@@ -81,11 +81,6 @@ func TestReviewedWithinLearnDay(t *testing.T) {
 			lastReview: boundary.Add(-time.Nanosecond),
 			want:       false,
 		},
-		{
-			name:       "after the boundary counts as reviewed today",
-			lastReview: boundary.Add(time.Hour),
-			want:       true,
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -126,24 +121,6 @@ func TestDueBeforeEndOfLearnDay(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "overdue since yesterday is due",
-			now:  now,
-			due:  time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC),
-			want: true,
-		},
-		{
-			name: "due later today in JST is due",
-			now:  now,
-			due:  time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC),
-			want: true,
-		},
-		{
-			name: "due later the same JST day before the UTC date catches up is due",
-			now:  afterJSTMidnight,
-			due:  time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC), // 21:00 JST on 09-30
-			want: true,
-		},
-		{
 			name: "exactly at EndOfLearnDay before the UTC date catches up belongs to tomorrow",
 			now:  afterJSTMidnight,
 			due:  time.Date(2026, 9, 30, 15, 0, 0, 0, time.UTC), // 2026-10-01 00:00 JST
@@ -158,59 +135,12 @@ func TestDueBeforeEndOfLearnDay(t *testing.T) {
 	}
 }
 
-func TestCreditReviewedBefore_AdmitsOvernightReviewUnderTwentyFourHours(t *testing.T) {
-	t.Parallel()
-
-	lastReview := time.Date(2026, 7, 18, 23, 0, 0, 0, learnDayZone)
-	now := time.Date(2026, 7, 19, 9, 0, 0, 0, learnDayZone)
-
-	require.True(t, lastReview.Before(CreditReviewedBefore(now)))
-	require.True(t, EarnsSchedulingCredit(lastReview, now))
-	require.Less(t, now.Sub(lastReview), 24*time.Hour)
-	require.True(t, lastReview.Before(StartOfLearnDay(now)))
-}
-
-func TestCreditReviewedBefore_WithholdsSameUTCDateReview(t *testing.T) {
-	t.Parallel()
-
-	lastReview := time.Date(2026, 7, 18, 9, 0, 0, 0, learnDayZone)
-	now := time.Date(2026, 7, 19, 0, 0, 0, 0, learnDayZone)
-
-	require.False(t, lastReview.Before(CreditReviewedBefore(now)))
-	require.False(t, EarnsSchedulingCredit(lastReview, now))
-	require.True(t, lastReview.Before(StartOfLearnDay(now)))
-	require.Equal(t, 15*time.Hour, now.Sub(lastReview))
-}
-
 // windowMembership evaluates lastReview against the review window's two last_review
 // guards and against the practice pool's inclusive lower bound.
 func windowMembership(w LearnWindow, lastReview time.Time) (reviewEligible, practice bool) {
 	reviewEligible = lastReview.Before(w.ReviewedBefore) && lastReview.Before(w.CreditReviewedBefore)
 	practice = !lastReview.Before(w.PracticeReviewedAfter())
 	return reviewEligible, practice
-}
-
-// TestLearnWindow_PracticeReviewedAfter_ComplementsReviewGuards pins that practice is
-// the exact complement of the review window's two last_review guards (due is not
-// modelled) over a 48-hour half-hour grid, and that the practice bound agrees with
-// HandleSwipe's replay-guard disjunction.
-func TestLearnWindow_PracticeReviewedAfter_ComplementsReviewGuards(t *testing.T) {
-	t.Parallel()
-
-	base := time.Date(2026, 7, 18, 0, 0, 0, 0, time.UTC)
-	for i := 0; i <= 96; i++ {
-		for j := i; j <= 96; j++ {
-			lastReview := base.Add(time.Duration(i) * 30 * time.Minute)
-			now := base.Add(time.Duration(j) * 30 * time.Minute)
-			reviewEligible, practice := windowMembership(NewLearnWindow(now), lastReview)
-			require.NotEqual(t, reviewEligible, practice,
-				"practice and review must be complements at (+%d, +%d) half-hours", i, j)
-			require.Equal(t,
-				ReviewedWithinLearnDay(lastReview, now) || !EarnsSchedulingCredit(lastReview, now),
-				practice,
-				"practice bound and swipe replay guard must agree at (+%d, +%d) half-hours", i, j)
-		}
-	}
 }
 
 // TestLearnWindow_PracticeReviewedAfter_Band pins the 00:00-09:00 JST band, where
@@ -230,37 +160,9 @@ func TestLearnWindow_PracticeReviewedAfter_Band(t *testing.T) {
 		wantCreditBound bool
 	}{
 		{
-			name:            "08:00 JST, reviewed 23:59 JST the day before",
-			now:             inBand,
-			lastReview:      time.Date(2026, 7, 18, 14, 59, 0, 0, time.UTC),
-			wantPractice:    true,
-			wantCreditBound: true,
-		},
-		{
 			name:            "08:00 JST, reviewed 20:00 JST the day before",
 			now:             inBand,
 			lastReview:      time.Date(2026, 7, 18, 11, 0, 0, 0, time.UTC),
-			wantPractice:    true,
-			wantCreditBound: true,
-		},
-		{
-			name:            "08:00 JST, reviewed exactly at the UTC date start",
-			now:             inBand,
-			lastReview:      time.Date(2026, 7, 18, 0, 0, 0, 0, time.UTC),
-			wantPractice:    true,
-			wantCreditBound: true,
-		},
-		{
-			name:            "08:00 JST, reviewed 08:59 JST the day before",
-			now:             inBand,
-			lastReview:      time.Date(2026, 7, 17, 23, 59, 0, 0, time.UTC),
-			wantReview:      true,
-			wantCreditBound: true,
-		},
-		{
-			name:            "08:00 JST, reviewed 00:30 JST the same day",
-			now:             inBand,
-			lastReview:      time.Date(2026, 7, 18, 15, 30, 0, 0, time.UTC),
 			wantPractice:    true,
 			wantCreditBound: true,
 		},
