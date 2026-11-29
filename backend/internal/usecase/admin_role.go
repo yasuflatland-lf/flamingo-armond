@@ -36,8 +36,8 @@ type CreateRoleOutcome struct {
 // assignment plumbing they never exercise.
 type adminRoleRepoForCRUD interface {
 	FindByID(ctx context.Context, id string) (*domain.Role, error)
-	Create(ctx context.Context, name string) (*domain.Role, error)
-	Update(ctx context.Context, id, name string) (*domain.Role, error)
+	Create(ctx context.Context, role *domain.Role) error
+	Update(ctx context.Context, id string, name domain.RoleName) (*domain.Role, error)
 	Delete(ctx context.Context, id string) error
 	ListAll(ctx context.Context) ([]*domain.Role, error)
 }
@@ -113,9 +113,11 @@ func (u *adminRoleUsecase) Create(ctx context.Context, name string) (CreateRoleO
 		}
 		return CreateRoleOutcome{Validation: info}, nil
 	}
-	normalized := string(parsed)
-	role, err := u.roles.Create(ctx, normalized)
+	role, err := domain.NewRole(parsed)
 	if err != nil {
+		return CreateRoleOutcome{}, wrapInfraErr(err, "usecase: admin role create: new role")
+	}
+	if err := u.roles.Create(ctx, role); err != nil {
 		info, perr := mapAdminRoleError(err, "name", "usecase: admin role create")
 		if perr != nil {
 			return CreateRoleOutcome{}, perr
@@ -176,20 +178,22 @@ func (u *adminRoleUsecase) Update(ctx context.Context, id, name string) (UpdateR
 	if err != nil {
 		return UpdateRoleOutcome{}, translateRoleNameErr(err)
 	}
-	normalized := string(parsed)
 
 	existing, err := u.roles.FindByID(ctx, id)
 	if err != nil {
 		return UpdateRoleOutcome{}, lowerValidationInfo(mapAdminRoleError(err, "id", "usecase: admin role update: find"))
 	}
-	if existing.IsSystem() {
+	if err := existing.Rename(parsed); err != nil {
+		if !errors.Is(err, domain.ErrSystemRoleImmutable) {
+			return UpdateRoleOutcome{}, wrapInfraErr(err, "usecase: admin role update: rename")
+		}
 		return UpdateRoleOutcome{SystemRoleConflict: &SystemRoleConflictInfo{
 			ID:   existing.ID,
 			Name: string(existing.Name),
 		}}, nil
 	}
 
-	role, err := u.roles.Update(ctx, id, normalized)
+	role, err := u.roles.Update(ctx, id, existing.Name)
 	if err != nil {
 		return UpdateRoleOutcome{}, lowerValidationInfo(mapAdminRoleError(err, "id", "usecase: admin role update"))
 	}
@@ -215,7 +219,7 @@ func (u *adminRoleUsecase) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return lowerValidationInfo(mapAdminRoleError(err, "id", "usecase: admin role delete: find"))
 	}
-	if existing.IsSystem() {
+	if !existing.CanDelete() {
 		return ucerr.NewForbiddenError(fmt.Sprintf("cannot delete system role %q", existing.Name))
 	}
 
