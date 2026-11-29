@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 )
 
 func TestRoleShape(t *testing.T) {
@@ -73,4 +75,58 @@ func TestIsLastAdmin(t *testing.T) {
 			require.Equal(t, tc.want, IsLastAdmin(tc.adminCount))
 		})
 	}
+}
+
+func TestNewRole(t *testing.T) {
+	t.Parallel()
+	first, err := NewRole("editor")
+	require.NoError(t, err)
+	second, err := NewRole("editor")
+	require.NoError(t, err)
+	require.NotEmpty(t, first.ID)
+	require.NotEmpty(t, second.ID)
+	require.NotEqual(t, first.ID, second.ID)
+	require.Equal(t, RoleName("editor"), first.Name)
+}
+
+func TestRole_Rename(t *testing.T) {
+	t.Parallel()
+	role := Role{Name: "editor"}
+	require.NoError(t, role.Rename("reviewer"))
+	require.Equal(t, RoleName("reviewer"), role.Name)
+	for _, name := range []RoleName{AdminRoleName, GeneralRoleName} {
+		role := Role{Name: name}
+		require.ErrorIs(t, role.Rename("reviewer"), ErrSystemRoleImmutable)
+		require.Equal(t, name, role.Name)
+	}
+}
+
+func TestRole_CanDelete(t *testing.T) {
+	t.Parallel()
+	require.False(t, Role{Name: AdminRoleName}.CanDelete())
+	require.False(t, Role{Name: GeneralRoleName}.CanDelete())
+	require.True(t, Role{Name: "editor"}.CanDelete())
+}
+
+func TestRole_RenameAndDeleteProperties(t *testing.T) {
+	t.Parallel()
+	names := rapid.OneOf(
+		rapid.SampledFrom([]string{string(AdminRoleName), string(GeneralRoleName)}),
+		rapid.StringMatching(fmt.Sprintf("^[a-z0-9_-]{1,%d}$", RoleNameMax)),
+	)
+	rapid.Check(t, func(t *rapid.T) {
+		a := RoleName(names.Draw(t, "current"))
+		b := RoleName(names.Draw(t, "requested"))
+		role := Role{Name: a}
+		system := role.IsSystem()
+		require.Equal(t, !system, role.CanDelete())
+		err := role.Rename(b)
+		if system {
+			require.ErrorIs(t, err, ErrSystemRoleImmutable)
+			require.Equal(t, a, role.Name)
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, b, role.Name)
+		}
+	})
 }
