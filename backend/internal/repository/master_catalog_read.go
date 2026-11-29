@@ -96,12 +96,9 @@ func masterCatalogCursorFieldValue(c *MasterCatalogCursor) (any, error) {
 	return nil, eris.New("repository: master cardgroup: cursor missing sort_order column")
 }
 
-// findCatalogPage is the shared cursor-paginated catalog engine. publishedOnly
-// adds the public catalog-visibility filter — `status = published AND at least
-// one master card exists` (see masterCardsExistPredicate) — and everything else
-// is identical for the published and admin lists. FindPublishedPage and
-// FindPageAnyStatus are thin wrappers over it
-// (mirrors card_pagination.go's FindPageByCardgroup).
+// findCatalogPage paginates the public and admin catalog lists. When
+// publishedOnly is set, its read filters mirror
+// domain.MasterCardgroup.IsCatalogVisible.
 func (r *masterCardgroupRepo) findCatalogPage(
 	ctx context.Context,
 	after *MasterCatalogCursor,
