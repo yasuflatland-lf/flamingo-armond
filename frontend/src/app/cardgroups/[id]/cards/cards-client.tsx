@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { CardListScreen, type SectionHeaderArgs } from "@/components/cardgroups/card-list-screen";
-import { CardgroupBatchImportForm } from "@/components/cardgroups/cardgroup-batch-import-form";
+import { CardgroupBatchImportForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-batch-import-form";
 import type { CardsByCardgroupConnectionQuery } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { type AddCardDetail, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";

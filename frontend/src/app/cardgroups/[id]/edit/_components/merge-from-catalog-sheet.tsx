@@ -12,7 +12,7 @@ import {
   CatalogDeckFieldsFragment,
   mergeCatalogConnection,
 } from "@/app/catalog/queries";
-import { MergeReviewPanel } from "@/components/cardgroups/merge-review-panel";
+import { MergeReviewPanel } from "@/app/cardgroups/[id]/edit/_components/merge-review-panel";
 import { ConnectionListFooter } from "@/components/layout/connection-list-footer";
 import { SearchInput } from "@/components/search/search-input";
 import { ErrorBanner } from "@/components/ui/error-banner";
