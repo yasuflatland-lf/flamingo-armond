@@ -1,29 +1,34 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { learnDayKey } from "./learn-day";
 
 describe("learnDayKey", () => {
-  it("returns the JST calendar date, not the UTC one, after 15:00 UTC", () => {
-    // 2026-07-20T15:00:00Z is 2026-07-21T00:00:00+09:00 — the first instant of
-    // the next JST learn day.
-    expect(learnDayKey(new Date("2026-07-20T15:00:00.000Z"))).toBe("2026-07-21");
+  // Japan observed daylight saving time in 1948-1951, so this range starts in 2000.
+  const dates = fc.date({
+    min: new Date("2000-01-01T00:00:00.000Z"),
+    max: new Date("2100-12-31T23:59:59.999Z"),
+    noInvalidDate: true,
   });
 
-  it("still returns the previous JST day one millisecond before 15:00 UTC", () => {
-    // The exclusive-boundary counterpart: 14:59:59.999Z is the last instant of
-    // the 2026-07-20 learn day.
-    expect(learnDayKey(new Date("2026-07-20T14:59:59.999Z"))).toBe("2026-07-20");
+  it("matches the Asia/Tokyo calendar date for any instant in 2000-2100 (property)", () => {
+    const formatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" });
+    fc.assert(fc.property(dates, (date) => learnDayKey(date) === formatter.format(date)));
   });
 
-  it("agrees with the UTC date during the JST morning and afternoon", () => {
-    // Between 15:00 UTC of the previous day and 15:00 UTC of this one, the
-    // shifted instant stays inside the same UTC calendar date.
-    expect(learnDayKey(new Date("2026-07-20T00:00:00.000Z"))).toBe("2026-07-20");
-    expect(learnDayKey(new Date("2026-07-20T14:00:00.000Z"))).toBe("2026-07-20");
-  });
-
-  it("rolls the month and year over at the JST boundary", () => {
-    expect(learnDayKey(new Date("2026-12-31T15:00:00.000Z"))).toBe("2027-01-01");
-    expect(learnDayKey(new Date("2026-12-31T14:59:59.999Z"))).toBe("2026-12-31");
+  it("rolls over exactly at 15:00Z (property)", () => {
+    fc.assert(
+      fc.property(dates, (date) => {
+        const boundary = new Date(
+          Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 15),
+        );
+        const previous = new Date(boundary.getTime() - 1);
+        const beforeKey = learnDayKey(previous);
+        const afterKey = learnDayKey(boundary);
+        const previousDay = new Date(`${afterKey}T00:00:00.000Z`);
+        previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+        return beforeKey !== afterKey && beforeKey === previousDay.toISOString().slice(0, 10);
+      }),
+    );
   });
 
   it("defaults to the current system time when called with no argument", () => {
