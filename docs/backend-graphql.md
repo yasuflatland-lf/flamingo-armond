@@ -244,12 +244,9 @@ The DB side of the same check is `private.is_admin(uid uuid) RETURNS boolean`, c
 
 ### System-role guard reads the persisted name, not the input
 
-`AdminRoleUsecase.Update` rejects renaming the system `"admin"` role. The check is `existing.IsSystem()` against the row just loaded by `FindByID`, not against the post-normalisation new name. The reasoning is asymmetric:
+`AdminRoleUsecase.Update` loads the role with `FindByID` and calls `Role.Rename` with the parsed name. If the persisted name is `"admin"` or `"general"`, the method leaves it unchanged and returns `domain.ErrSystemRoleImmutable`. The usecase returns the existing ID and name in `SystemRoleConflict`.
 
-- "Renaming admin away" is what the guard must block — the persisted name is what tells you whether this row is admin.
-- "Renaming something else *to* admin" is also blocked, but by the unique-name guard at the repository layer (`ErrRoleDuplicate` on `name`) — admin always exists, so the new-name collision is automatic.
-
-Reading the input name instead would force the guard to also know that admin exists in the DB, duplicating the duplicate-detection logic. Read the persisted name; let the duplicate guard handle the inverse case.
+Renaming a custom role to either built-in name reaches the repository. The unique constraint on `roles.name` produces `ErrRoleDuplicate`, which the usecase maps to a validation error on `name`.
 
 ### Sentinel errors and domain validation
 
