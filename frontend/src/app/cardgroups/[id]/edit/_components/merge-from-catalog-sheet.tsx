@@ -4,6 +4,7 @@ import { NetworkStatus } from "@apollo/client";
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MergeReviewPanel } from "@/app/cardgroups/[id]/edit/_components/merge-review-panel";
 import { useMergeFromCatalog } from "@/app/cardgroups/[id]/use-merge-from-catalog";
 import { useMergeFromCatalogPreview } from "@/app/cardgroups/[id]/use-merge-from-catalog-preview";
 import {
@@ -12,7 +13,6 @@ import {
   CatalogDeckFieldsFragment,
   mergeCatalogConnection,
 } from "@/app/catalog/queries";
-import { MergeReviewPanel } from "@/app/cardgroups/[id]/edit/_components/merge-review-panel";
 import { ConnectionListFooter } from "@/components/layout/connection-list-footer";
 import { SearchInput } from "@/components/search/search-input";
 import { ErrorBanner } from "@/components/ui/error-banner";
