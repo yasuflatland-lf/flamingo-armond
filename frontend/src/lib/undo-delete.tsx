@@ -8,18 +8,14 @@
  * once near the app root (e.g. providers.tsx) and consume via useUndoDelete().
  *
  * Behaviour:
- * - The caller performs an optimistic Apollo cache update BEFORE calling
- *   scheduleDelete. The hook does NOT touch the cache itself.
- * - A 5-second timer is started. While the timer is live, a sonner toast is
- *   displayed with an Undo action.
- * - On Undo: timer is cancelled and optimisticRollback is invoked.
- * - On timer elapse: commitDelete is called. On rejection, optimisticRollback
- *   is invoked and onCommitFailed is called with the error.
- * - flushPendingDeletes immediately fires all pending commitDeletes.
- *
- * The Provider also centralises:
- * - beforeunload flush: one listener for the whole app, not per-component.
- * - pathname-change flush: monitors usePathname and flushes on navigation.
+ * - The caller applies the optimistic Apollo cache update before scheduling.
+ * - Undo works only while its own entry is pending in the registry. It
+ *   cancels the timer, dismisses the toast, and invokes optimisticRollback.
+ * - After 5 seconds, the timer removes the pending entry and dismisses its
+ *   toast before calling commitDelete, even if Sonner has paused auto-close.
+ *   On rejection, optimisticRollback runs before onCommitFailed.
+ * - Pathname changes and beforeunload flush pending deletes. Flushing removes
+ *   their entries, dismisses their toasts, and starts their commits immediately.
  */
 
 import { usePathname } from "next/navigation";
@@ -52,7 +48,7 @@ export interface ScheduleDeleteOptions {
   id: string;
   /** Human-readable label for the toast, e.g. "Card deleted". */
   label: string;
-  /** Called on Undo click or on commitDelete rejection to restore the
+  /** Called on Undo while pending or on commitDelete rejection to restore the
    *  optimistic cache snapshot the caller applied before calling this. */
   optimisticRollback: () => void;
   /** Fires the real DELETE mutation. Called after the undo window elapses. */
@@ -64,7 +60,7 @@ export interface ScheduleDeleteOptions {
 
 /** Return value from scheduleDelete. */
 export interface ScheduleDeleteHandle {
-  /** Cancel the pending delete and invoke optimisticRollback. */
+  /** Cancel this delete and invoke optimisticRollback if it is still pending. */
   undo(): void;
 }
 
@@ -101,6 +97,7 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
     }
     await Promise.allSettled(
       entries.map(async ([, entry]) => {
+        if (entry.toastId !== undefined) toast.dismiss(entry.toastId);
         try {
           await entry.commitDelete();
         } catch (commitErr) {
@@ -117,12 +114,12 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const cancelPending = useCallback((id: string): void => {
-    // Does not invoke optimisticRollback — callers are responsible for side effects.
+  const cancelPending = useCallback((id: string, expectedEntry?: PendingDelete): boolean => {
     const entry = pendingRef.current.get(id);
-    if (!entry) return;
+    if (!entry || (expectedEntry !== undefined && entry !== expectedEntry)) return false;
     clearTimeout(entry.timerId);
     pendingRef.current.delete(id);
+    return true;
   }, []);
 
   const scheduleDelete = useCallback(
@@ -141,9 +138,8 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
             id,
           },
         );
+        cancelPending(id);
         if (existing.toastId !== undefined) toast.dismiss(existing.toastId);
-        clearTimeout(existing.timerId);
-        pendingRef.current.delete(id);
         // onCommitFailed of the prior entry is deliberately NOT called here: the
         // new schedule is the authoritative intent, the item is already removed from
         // the user's view, and surfacing a banner would be misleading with no retry path.
@@ -155,8 +151,13 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      let toastId: PendingDelete["toastId"];
+      let entry: PendingDelete;
+
       const commit = async () => {
+        if (pendingRef.current.get(id) !== entry) return;
         pendingRef.current.delete(id);
+        if (toastId !== undefined) toast.dismiss(toastId);
         try {
           await commitDelete();
         } catch (commitErr) {
@@ -176,12 +177,13 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
 
       const handle: ScheduleDeleteHandle = {
         undo() {
-          cancelPending(id);
+          if (!cancelPending(id, entry)) return;
+          if (toastId !== undefined) toast.dismiss(toastId);
           optimisticRollback();
         },
       };
 
-      const toastId = toast(label, {
+      toastId = toast(label, {
         duration: UNDO_DELAY_MS,
         action: {
           label: undoLabel,
@@ -189,7 +191,7 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
         },
       });
 
-      const entry: PendingDelete = {
+      entry = {
         timerId,
         toastId,
         commitDelete,

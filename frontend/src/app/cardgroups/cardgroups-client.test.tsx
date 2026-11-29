@@ -27,11 +27,14 @@ import { CARDGROUPS_DEFAULT_VARS, CARDGROUPS_PAGE_SIZE } from "./queries";
 let lastToastLabel: string | undefined;
 let lastUndoAction: (() => void) | undefined;
 vi.mock("sonner", () => ({
-  toast: vi.fn((label: string, opts?: { action?: { onClick?: () => void } }) => {
-    lastToastLabel = label;
-    lastUndoAction = opts?.action?.onClick;
-    return "toast-id";
-  }),
+  toast: Object.assign(
+    vi.fn((label: string, opts?: { action?: { onClick?: () => void } }) => {
+      lastToastLabel = label;
+      lastUndoAction = opts?.action?.onClick;
+      return "toast-id";
+    }),
+    { dismiss: vi.fn() },
+  ),
   Toaster: () => null,
 }));
 
