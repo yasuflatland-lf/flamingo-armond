@@ -92,21 +92,6 @@ export const cardsFixture: Card[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Factories
-// ---------------------------------------------------------------------------
-
-/**
- * Builds an ad-hoc Cardgroup by merging caller-supplied overrides onto the
- * baseline fixture.
- */
-export function makeCardgroup(overrides: Partial<Cardgroup> = {}): Cardgroup {
-  return {
-    ...cardgroupFixture,
-    ...overrides,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Connection builder
 // ---------------------------------------------------------------------------
 
