@@ -15,14 +15,6 @@ describe("masterNameSchema", () => {
     );
   });
 
-  it("rejects a name longer than 100 grapheme clusters", () => {
-    expect(masterNameSchema.safeParse("a".repeat(101)).success).toBe(false);
-  });
-
-  it("accepts a 100-grapheme name", () => {
-    expect(masterNameSchema.safeParse("a".repeat(100)).success).toBe(true);
-  });
-
   it("rejects a name of only U+0085", () => {
     expect(masterNameSchema.safeParse("\u0085").success).toBe(false);
   });
@@ -41,14 +33,6 @@ describe("masterDescriptionSchema", () => {
       (d: string) => d,
       { max: 500, tooLong: "description must be at most 500 characters" },
     );
-  });
-
-  it("accepts a 500-grapheme description", () => {
-    expect(masterDescriptionSchema.safeParse("a".repeat(500)).success).toBe(true);
-  });
-
-  it("rejects a description longer than 500 grapheme clusters", () => {
-    expect(masterDescriptionSchema.safeParse("a".repeat(501)).success).toBe(false);
   });
 
   it("counts description graphemes after Go trim", () => {
