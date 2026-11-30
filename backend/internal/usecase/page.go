@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"backend/internal/cursor"
+	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -114,9 +116,8 @@ func assemblePage[T any](
 
 // decodeCursorOrBadInput decodes an opaque cursor string, returning present=false
 // for a nil/empty cursor and a BAD_USER_INPUT validation error for a malformed one.
-// It covers only the decode+guard prefix shared by every aggregate's resolve*Cursor
-// method; the per-aggregate hydration (FindByID / FindPublishedByID) and the
-// repository cursor-struct population stay inline in each method.
+// It is used directly by connections that only need the ID and by
+// resolveHydratedCursor for connections that also need an ordering key.
 //
 // The returned payload carries the raw entity id for every envelope version.
 // For a v2 cursor it additionally carries the ordering the page was served
@@ -164,6 +165,67 @@ func requireCursorOrdering(p cursor.Payload, ord PageOrdering, field string) err
 		return ucerr.NewValidationError(field, "cursor does not match the requested ordering")
 	}
 	return nil
+}
+
+type cursorHydration[T any, C any] struct {
+	ordering  PageOrdering
+	find      func(ctx context.Context, id string) (T, error)
+	inScope   func(row T) bool // Nil when find enforces the entire scope.
+	newCursor func(id string) *C
+	applyKey  func(c *C, key string) error
+	fromRow   func(c *C, row T)
+	infraWrap string
+}
+
+// resolveHydratedCursor verifies row scope before applying the embedded v2 key.
+// For v1 and legacy cursors, it takes the ordering key from the current row.
+func resolveHydratedCursor[T any, C any](
+	ctx context.Context,
+	cursorStr *string,
+	field string,
+	h cursorHydration[T, C],
+) (*C, error) {
+	p, present, err := decodeCursorOrBadInput(cursorStr, field)
+	if err != nil {
+		return nil, err
+	}
+	if !present {
+		return nil, nil
+	}
+	if err := requireCursorOrdering(p, h.ordering, field); err != nil {
+		return nil, err
+	}
+	row, err := h.find(ctx, p.ID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, ucerr.NewValidationError(field, "cursor not found")
+		}
+		return nil, wrapInfraErr(err, h.infraWrap)
+	}
+	if h.inScope != nil && !h.inScope(row) {
+		return nil, ucerr.NewValidationError(field, "cursor not found")
+	}
+
+	c := h.newCursor(p.ID)
+	if p.HasOrdering {
+		if err := h.applyKey(c, p.OrderKey); err != nil {
+			return nil, ucerr.NewValidationError(field, "invalid cursor")
+		}
+		return c, nil
+	}
+	h.fromRow(c, row)
+	return c, nil
+}
+
+// orderKeysOf snapshots the serialized ordering key of each eligible page row.
+func orderKeysOf[T any](rows []T, keyed func(T) (id, key string, ok bool)) map[string]string {
+	keys := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if id, key, ok := keyed(row); ok {
+			keys[id] = key
+		}
+	}
+	return keys
 }
 
 // rejectOrderedCursor is the counterpart requireCursorOrdering for connections
