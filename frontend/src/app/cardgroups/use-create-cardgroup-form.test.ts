@@ -153,7 +153,7 @@ describe("useCreateCardgroupForm.submit", () => {
       outcome = await result.current.submit({ name: "My Group" });
     });
 
-    expect(outcome).toEqual({ status: "limit", limit: 5, current: 5 });
+    expect(outcome).toEqual({ status: "limit_reached", limit: 5, current: 5 });
     expect(result.current.limitError).toEqual({ limit: 5, current: 5 });
   });
 

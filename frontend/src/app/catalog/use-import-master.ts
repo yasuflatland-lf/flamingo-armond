@@ -4,6 +4,7 @@ import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { prependMyCardgroupEdge } from "@/app/cardgroups/cache";
 import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
+import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/lib/cardgroups/quota";
 import { ImportMasterCardgroupMutation } from "./queries";
 
 /**
@@ -11,6 +12,7 @@ import { ImportMasterCardgroupMutation } from "./queries";
  * on `status`: `success` shows a confirmation and the imported deck appears on
  * `/cardgroups` (the connection cache is updated inside this hook); `not_found`,
  * `limit_reached`, and `rejected` surface a banner; `auth` surfaces a sign-in prompt.
+ * The shared cardgroup quota module defines the `CardgroupLimitReached` variant.
  *
  * `not_found` carries no payload: it collapses both "unknown id" and "exists but
  * unpublished", and the backend's `MasterNotFoundError.message` must never reach
@@ -30,7 +32,7 @@ export type ImportMasterOutcome =
   // Unlike `not_found`, the payload IS carried: `limit` / `current` are non-sensitive
   // counts the client interpolates into its own localized copy (the backend message
   // is still dropped, same as everywhere else at this boundary).
-  | { status: "limit_reached"; limit: number; current: number }
+  | CardgroupLimitReached
   // `auth.kind` mirrors the two GraphQL auth codes. `importMasterCardgroup`
   // currently only emits UNAUTHENTICATED; `forbidden` is handled defensively so a
   // future authorization rule degrades to the sign-in prompt, not the generic
@@ -74,7 +76,7 @@ export function useImportMaster() {
           return { status: "not_found" };
         }
         if (payload?.__typename === "CardgroupLimitReachedError") {
-          return { status: "limit_reached", limit: payload.limit, current: payload.current };
+          return toCardgroupLimitReached(payload);
         }
         if (payload?.__typename === "ImportMasterCardgroupSuccess") {
           return {
