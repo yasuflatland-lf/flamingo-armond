@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rivo/uniseg"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
@@ -61,7 +60,7 @@ func TestRequiredTextVO_Property_TrimAndGraphemeCap(t *testing.T) {
 			rapid.Check(t, func(t *rapid.T) {
 				s := genText(12, vo.max).Draw(t, "s")
 				trimmed := strings.TrimSpace(s)
-				n := uniseg.GraphemeClusterCount(trimmed)
+				n := GraphemeCount(trimmed)
 				var want error
 				switch {
 				case n == 0:
@@ -125,7 +124,7 @@ func TestTrinaryText_Property_BioAndDescription(t *testing.T) {
 					return
 				}
 				trimmed := strings.TrimSpace(*in)
-				if uniseg.GraphemeClusterCount(trimmed) > vo.max {
+				if GraphemeCount(trimmed) > vo.max {
 					require.ErrorIs(t, err, vo.tooLong, "input %q", *in)
 					return
 				}

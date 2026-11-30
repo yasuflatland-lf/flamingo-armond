@@ -42,7 +42,6 @@ type Card {
   level is reported.
   """
   cefrLevel: CEFRLevel
-  createdAt: Time!
 }
 
 """Input for creating a new card."""

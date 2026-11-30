@@ -7,7 +7,7 @@ import { CardgroupManagementClient } from "./cardgroup-management-client";
 // Stub the children so this test focuses on layout chrome.
 // CardgroupHeader mutation behaviour is covered by cardgroup-header.test.tsx.
 // CardgroupCardsSection behaviour is covered by cardgroup-cards-section.test.tsx.
-vi.mock("@/components/cardgroups/cardgroup-header", () => ({
+vi.mock("@/app/cardgroups/[id]/edit/_components/cardgroup-header", () => ({
   CardgroupHeader: ({
     cardgroup,
     totalCount,
@@ -21,7 +21,7 @@ vi.mock("@/components/cardgroups/cardgroup-header", () => ({
     </div>
   ),
 }));
-vi.mock("@/components/cardgroups/cardgroup-cards-section", () => ({
+vi.mock("@/app/cardgroups/[id]/edit/_components/cardgroup-cards-section", () => ({
   CardgroupCardsSection: ({
     cardgroupId,
     initialTotalCount,

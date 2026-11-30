@@ -40,7 +40,6 @@ components:
   cmd_server:          { in: cmd/server }
   cmd_seed:            { in: cmd/seed }
   cmd_schema_lint:     { in: cmd/schema-lint }
-  cmd_migrate_to_master: { in: cmd/migrate-to-master }
 
 commonComponents:
   - graph_generated
@@ -52,7 +51,7 @@ deps:
   cursor:             { anyVendorDeps: true }           # leaf: vendor-only deps (eris, std)
   database:           { anyVendorDeps: true }           # leaf: vendor-only deps (gorm, pgx, migrate, eris)
   database_testsupport: { anyVendorDeps: true }         # leaf: test-only helper, vendor-only deps (pgx, eris)
-  domain:             { anyVendorDeps: true }           # leaf: vendor-only deps (uuid, uniseg, eris)
+  domain:             { anyVendorDeps: true }           # leaf: vendor-only deps (uuid, uax29, eris)
   domain_service:     { mayDependOn: [domain] }
   gqlerr:             { mayDependOn: [logging, ucerr] }
   # Test-only assertion helpers. Only _test.go files import this component, and
@@ -94,6 +93,4 @@ deps:
   cmd_seed:
     anyVendorDeps: true          # CLI must not pull in project/transport deps; vendor ok
   cmd_schema_lint:
-    anyVendorDeps: true          # CLI must not pull in project/transport deps; vendor ok
-  cmd_migrate_to_master:
     anyVendorDeps: true          # CLI must not pull in project/transport deps; vendor ok

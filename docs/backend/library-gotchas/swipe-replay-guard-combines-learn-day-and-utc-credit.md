@@ -1,11 +1,10 @@
-# `swipeUsecase` uses the `Clock` port and combines both replay rules
+# Swipe timing and review admission
 
 > Part of the [Go library gotchas](../../../.claude/rules/go-library-gotchas.md) rules.
 
-The swipe path now uses the same injected time port as the other time-sensitive
-usecases, and its replay guard enforces both the product's JST learn-day spacing
-rule and go-fsrs's UTC-calendar-date scheduling-credit rule. The two predicates
-overlap, but neither subsumes the other.
+`swipeUsecase` reads the request time through the injected `Clock` port.
+`UserCardFSRS.AdmitReview` enforces both the product's JST learn-day spacing
+rule and go-fsrs's UTC-calendar-date scheduling-credit rule.
 
 ## `swipeUsecase` holds the `Clock` port
 
@@ -18,7 +17,7 @@ lets boundary fixtures choose one reproducible instant.
 `TestSwipeUsecase_HandleSwipe_SameLearnDayRepeat_IsSuccessShapedNoOp` and
 `TestSwipeUsecase_HandleSwipe_LearnDayBoundary` in
 [`backend/internal/usecase/swipe_learn_day_test.go`](../../../backend/internal/usecase/swipe_learn_day_test.go)
-now use fixed instants. Fixture construction and the usecase read therefore
+use fixed instants. Fixture construction and the usecase read therefore
 cannot land on opposite sides of the 15:00 UTC learn-day boundary.
 
 The earlier TLA+ clock-skew check remains useful evidence about the old
@@ -29,16 +28,14 @@ result.
 
 ## The replay guard is a union, not a substitute
 
-The recording path accepts a repeat as a success-shaped no-op when either rule
-says the card must not be reviewed:
+`UserCardFSRS.AdmitReview` classifies a swipe on an existing scheduling row
+as a repeat when either replay rule applies. The usecase logs that verdict and
+returns the normal success payload without writing.
 
 ```go
-// backend/internal/usecase/swipe.go
-if existing != nil &&
-	(domain.ReviewedWithinLearnDay(existing.State.LastReview, now) ||
-		!domain.EarnsSchedulingCredit(existing.State.LastReview, now)) {
-	// ... structured log of the ignored repeat ...
-	return nil
+// backend/internal/domain/user_card_fsrs.go, UserCardFSRS.AdmitReview
+if ReviewedWithinLearnDay(u.State.LastReview, now) || !EarnsSchedulingCredit(u.State.LastReview, now) {
+	return ReviewIgnoredRepeat
 }
 ```
 
@@ -97,16 +94,15 @@ and the queue does not serve it. Accepting it would record an early review and
 reschedule the card from it: an `Again` pulls the due date in, while `Hard` or
 `Easy` pushes it out.
 
-A second guard, evaluated after the replay guard, ignores the swipe when an
-FSRS row exists and `!domain.DueBeforeEndOfLearnDay(existing.State.Due, now)`.
-`DueBeforeEndOfLearnDay` is the Go form of the serving-side
-`ucs.due < EndOfLearnDay(now)`, so a card due exactly at the next JST midnight
-is ignored and one due a microsecond earlier, the resolution of the `due`
-column, is accepted. A card without a row
-never reaches the check: the new-card window serves it. The response is the
-same success-shaped no-op, logged as `swipe: not-due review ignored`. Together
-the two guards keep one invariant: every accepted rating was servable by the
-learn queue at the moment it was recorded.
+After checking for repeats, `UserCardFSRS.AdmitReview` returns
+`ReviewIgnoredNotDue` when `DueBeforeEndOfLearnDay` fails. This helper implements
+the serving-side comparison `ucs.due < EndOfLearnDay(now)`. A card due exactly
+at the next JST midnight is ignored, and one due a microsecond earlier passes
+the due check. A microsecond is the resolution of the `due` column.
+`HandleSwipe` logs `swipe: not-due review ignored` and returns the normal
+success payload without writing. Cards from the new-card window have no
+scheduling row and bypass admission. Every accepted rating meets the learn
+queue's time bounds for its window.
 
 ## Reference
 
@@ -115,7 +111,9 @@ learn queue at the moment it was recorded.
 - [`backend/internal/domain/learn_day.go`](../../../backend/internal/domain/learn_day.go) —
   `EarnsSchedulingCredit`, `ReviewedWithinLearnDay`, `DueBeforeEndOfLearnDay`,
   and the learn-day bounds.
+- [`backend/internal/domain/user_card_fsrs.go`](../../../backend/internal/domain/user_card_fsrs.go) —
+  `UserCardFSRS.AdmitReview`.
 - [`backend/internal/usecase/swipe.go`](../../../backend/internal/usecase/swipe.go) —
-  the injected clock read, the union replay guard, and the not-due guard.
+  the injected clock read and the handling of admission verdicts.
 - [`backend/internal/usecase/swipe_learn_day_test.go`](../../../backend/internal/usecase/swipe_learn_day_test.go) —
   fixed-clock coverage of both replay rules and the not-due guard.

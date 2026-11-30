@@ -47,15 +47,10 @@ type gormMasterCardgroup struct {
 
 func (gormMasterCardgroup) TableName() string { return "master_cardgroups" }
 
-// masterCardsExistPredicate renders the "this deck holds at least one master
-// card" SQL predicate for the supplied master_cardgroups alias. Public catalog
-// visibility is the read-side conjunction `status = published AND at least one
-// card exists`: MasterCardgroup and MasterCard are separate aggregates, so the
-// emptiness rule is expressed at the read boundary instead of being synchronised
-// on the write side. Nothing has to be recomputed when cards are deleted, and
-// visibility self-heals the moment a card comes back. The publish-time empty
-// guard in the usecase layer stays as immediate admin feedback; it is not what
-// enforces this.
+// masterCardsExistPredicate mirrors the card-count condition of
+// domain.MasterCardgroup.IsCatalogVisible in read queries. Callers pair it with
+// a published-status filter. A published deck leaves the catalog when its last
+// card is deleted and returns when a card is restored.
 //
 // alias is always a compile-time literal supplied by this package (the empty
 // alias is not supported — pass the table name when the query is unaliased), so
@@ -305,9 +300,10 @@ func (r *masterCardgroupRepo) Delete(ctx context.Context, id string) error {
 
 // ListPublishedDefaultStartersTx returns all published, NON-EMPTY master cardgroups
 // flagged as default starters, on tx, ordered by (sort_order, id) so the set is
-// deterministic. An emptied starter is skipped, so the seed never hands out an empty
-// deck. Reading on tx keeps the seed, which holds the per-owner cardgroup lock, off
-// a second pooled connection. Returns an empty slice when none are found.
+// deterministic. The read filters mirror domain.MasterCardgroup.IsCatalogVisible
+// so seeding skips empty decks. Reading on tx keeps the seed, which holds the
+// per-owner cardgroup lock, on the same connection. Returns an empty slice when
+// none are found.
 func (r *masterCardgroupRepo) ListPublishedDefaultStartersTx(ctx context.Context, tx *gorm.DB) ([]*domain.MasterCardgroup, error) {
 	var rows []gormMasterCardgroup
 	if err := tx.WithContext(ctx).
@@ -348,10 +344,9 @@ func (r *masterCardgroupRepo) FindPublishedByIDTx(ctx context.Context, tx *gorm.
 		tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}), id)
 }
 
-// findPublishedMasterCardgroupByID is the single catalog-visibility read shared
-// by the pooled and transaction-scoped entry points, so the two can never drift
-// on what "catalog-visible" means. The caller supplies a prepared session: the
-// tx variant adds the FOR SHARE locking clause before handing it over.
+// findPublishedMasterCardgroupByID mirrors domain.MasterCardgroup.IsCatalogVisible
+// in the read shared by the pooled and transaction-scoped entry points. The
+// transaction-scoped caller supplies a session with a FOR SHARE locking clause.
 func findPublishedMasterCardgroupByID(db *gorm.DB, id string) (*domain.MasterCardgroup, error) {
 	var row gormMasterCardgroup
 	err := db.
@@ -368,14 +363,20 @@ func findPublishedMasterCardgroupByID(db *gorm.DB, id string) (*domain.MasterCar
 	return masterCardgroupToDomain(row)
 }
 
-// Publish transitions the master cardgroup to the published state, bumping its
-// version exactly once. The publish state machine and the version-bump rule live
-// in domain.MasterCardgroup.Publish; this method only loads, applies, and
-// persists. The row is loaded FOR UPDATE inside a transaction so concurrent
-// publishes serialize and the idempotent aggregate method cannot double-bump or
-// lose the version increment. Returns ErrNotFound when no row matches id.
+// Publish loads the master cardgroup FOR UPDATE and counts its cards in the
+// same transaction. domain.MasterCardgroup.Publish rejects empty decks and
+// increments the version when a draft becomes published. The row lock
+// serializes concurrent publishes. Returns ErrNotFound when no row matches id.
 func (r *masterCardgroupRepo) Publish(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
-	return r.applyStatusTransition(ctx, id, "publish", (*domain.MasterCardgroup).Publish)
+	return r.applyStatusTransition(ctx, id, "publish", func(tx *gorm.DB, m *domain.MasterCardgroup) error {
+		var count int64
+		if err := tx.Table("master_cards").
+			Where("master_cardgroup_id = ?", m.ID).
+			Count(&count).Error; err != nil {
+			return eris.Wrap(err, "repository: master cardgroup: publish: count cards")
+		}
+		return m.Publish(int(count))
+	})
 }
 
 // Unpublish transitions the master cardgroup back to draft without changing the
@@ -383,17 +384,18 @@ func (r *masterCardgroupRepo) Publish(ctx context.Context, id string) (*domain.M
 // Publish; the version-unchanged rule lives in domain.MasterCardgroup.Unpublish.
 // Returns ErrNotFound when no row matches id.
 func (r *masterCardgroupRepo) Unpublish(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
-	return r.applyStatusTransition(ctx, id, "unpublish", (*domain.MasterCardgroup).Unpublish)
+	return r.applyStatusTransition(ctx, id, "unpublish", func(_ *gorm.DB, m *domain.MasterCardgroup) error {
+		m.Unpublish()
+		return nil
+	})
 }
 
 // applyStatusTransition loads the master cardgroup FOR UPDATE inside a single
-// transaction, applies the supplied aggregate state transition, and persists the
-// resulting status and version. The row lock serializes concurrent transitions
-// so the version invariant encoded in the aggregate holds without the previous
-// two divergent Updates(map) statements. op is the caller-supplied verb embedded
-// in the wrap prefix so the error chain attributes to publish vs. unpublish.
+// transaction and persists the resulting status and version if the transition
+// succeeds. The row lock serializes concurrent transitions. op identifies the
+// operation in wrapped errors.
 func (r *masterCardgroupRepo) applyStatusTransition(
-	ctx context.Context, id, op string, transition func(*domain.MasterCardgroup),
+	ctx context.Context, id, op string, transition func(*gorm.DB, *domain.MasterCardgroup) error,
 ) (*domain.MasterCardgroup, error) {
 	var out *domain.MasterCardgroup
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -409,7 +411,9 @@ func (r *masterCardgroupRepo) applyStatusTransition(
 		if err != nil {
 			return err
 		}
-		transition(m)
+		if err := transition(tx, m); err != nil {
+			return err
+		}
 		res := tx.Model(&gormMasterCardgroup{}).Where("id = ?", id).
 			Updates(map[string]any{"status": string(m.Status), "version": m.Version})
 		if res.Error != nil {

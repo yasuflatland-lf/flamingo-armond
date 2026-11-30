@@ -27,10 +27,13 @@ import { AdminRolesClient, type RoleItem } from "./admin-roles-client";
 // is the only seam that observes the label.
 let lastToastLabel: string | undefined;
 vi.mock("sonner", () => ({
-  toast: vi.fn((label: string) => {
-    lastToastLabel = label;
-    return "toast-id";
-  }),
+  toast: Object.assign(
+    vi.fn((label: string) => {
+      lastToastLabel = label;
+      return "toast-id";
+    }),
+    { dismiss: vi.fn() },
+  ),
   Toaster: () => null,
 }));
 
