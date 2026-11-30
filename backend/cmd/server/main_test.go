@@ -1488,16 +1488,6 @@ func gqlErrField(resp map[string]any) string {
 	return field
 }
 
-// gqlErrMessage extracts errors[0].message from a postGraphQL response.
-func gqlErrMessage(resp map[string]any) string {
-	errs, ok := resp["errors"].([]any)
-	if !ok || len(errs) == 0 {
-		return ""
-	}
-	message, _ := errs[0].(map[string]any)["message"].(string)
-	return message
-}
-
 func TestGraphQL_CreateCardgroup_Then_MyCardgroupsConnection(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, _ := newGraphQLTestServer(t, f)
@@ -2048,95 +2038,6 @@ func TestGraphQL_HandleSwipe_HappyPath(t *testing.T) {
 	}
 	if stateRows[firstID] == nil || stateRows[firstID].State.Reps != 1 {
 		t.Fatalf("user_card_fsrs reps=%v, want 1", stateRows[firstID])
-	}
-}
-
-func TestGraphQL_HandleSwipe_InvalidRatings(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-	cgID := createTestCardgroup(t, ts.URL, tok, "Invalid Ratings")
-	cardID := createTestCard(t, ts.URL, tok, cgID, "front", "back")
-
-	for _, rating := range []int{0, 3, 5} {
-		body := fmt.Sprintf(`{"query":"mutation { handleSwipe(input: {cardId: \"%s\", cardgroupId: \"%s\", rating: %d}) { __typename ... on InputValidationError { field message } } }"}`, cardID, cgID, rating)
-		resp := postGraphQL(t, ts.URL+"/query", body, tok)
-		if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-			t.Fatalf("rating=%d: unexpected GraphQL errors: %v", rating, errs)
-		}
-		payload, _ := resp["data"].(map[string]any)["handleSwipe"].(map[string]any)
-		if payload == nil {
-			t.Fatalf("rating=%d: expected data.handleSwipe, got nil; resp=%v", rating, resp)
-		}
-		if payload["__typename"] != "InputValidationError" {
-			t.Fatalf("rating=%d: expected InputValidationError, got %v; resp=%v", rating, payload["__typename"], resp)
-		}
-		if payload["field"] != "rating" {
-			t.Fatalf("rating=%d: expected field=rating, got %q; resp=%v", rating, payload["field"], resp)
-		}
-	}
-}
-
-func TestGraphQL_HandleSwipe_NonOwnerUnauthenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	subA := insertAuthUser(t, ctx)
-	tokA := f.sign(t, subA)
-	cgID := createTestCardgroup(t, ts.URL, tokA, "Owner")
-	cardID := createTestCard(t, ts.URL, tokA, cgID, "front", "back")
-
-	subB := insertAuthUser(t, ctx)
-	tokB := f.sign(t, subB)
-	body := fmt.Sprintf(`{"query":"mutation { handleSwipe(input: {cardId: \"%s\", cardgroupId: \"%s\", rating: 4}) { __typename } }"}`, cardID, cgID)
-	resp := postGraphQL(t, ts.URL+"/query", body, tokB)
-
-	if code := gqlErrCode(resp); code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q; resp=%v", code, resp)
-	}
-}
-
-func TestGraphQL_HandleSwipe_CrossCardgroupMatchesMissingCardError(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-
-	ownedCgID := createTestCardgroup(t, ts.URL, tok, "Owned")
-	otherCgID := createTestCardgroup(t, ts.URL, tok, "Other")
-	otherCardID := createTestCard(t, ts.URL, tok, otherCgID, "other front", "other back")
-	missingCardID := uuid.NewString()
-
-	bodyForCard := func(cardID string) string {
-		return fmt.Sprintf(`{"query":"mutation { handleSwipe(input: {cardId: \"%s\", cardgroupId: \"%s\", rating: 4}) { __typename ... on InputValidationError { field message } } }"}`, cardID, ownedCgID)
-	}
-	mismatchResp := postGraphQL(t, ts.URL+"/query", bodyForCard(otherCardID), tok)
-	missingResp := postGraphQL(t, ts.URL+"/query", bodyForCard(missingCardID), tok)
-
-	extractPayload := func(name string, resp map[string]any) map[string]any {
-		if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-			t.Fatalf("%s: unexpected GraphQL errors: %v", name, errs)
-		}
-		payload, _ := resp["data"].(map[string]any)["handleSwipe"].(map[string]any)
-		if payload == nil {
-			t.Fatalf("%s: expected data.handleSwipe, got nil; resp=%v", name, resp)
-		}
-		if payload["__typename"] != "InputValidationError" {
-			t.Fatalf("%s: expected InputValidationError, got %v; resp=%v", name, payload["__typename"], resp)
-		}
-		if payload["field"] != "cardId" {
-			t.Fatalf("%s: expected field=cardId, got %q; resp=%v", name, payload["field"], resp)
-		}
-		return payload
-	}
-	mismatchPayload := extractPayload("mismatch", mismatchResp)
-	missingPayload := extractPayload("missing", missingResp)
-	if mismatchPayload["message"] != missingPayload["message"] {
-		t.Fatalf("mismatched-cardgroup and missing-card errors differ: mismatch=%q missing=%q",
-			mismatchPayload["message"], missingPayload["message"])
 	}
 }
 

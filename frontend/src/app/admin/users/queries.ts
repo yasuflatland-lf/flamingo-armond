@@ -1,4 +1,17 @@
 import { graphql } from "@/generated";
+import type {
+  AdminUserFieldsFragment as AdminUserFieldsData,
+  AdminUserProfileFieldsFragment as AdminUserProfileFieldsData,
+} from "@/generated/graphql";
+import type { AdminRoleView } from "../roles/queries";
+
+export type AdminUserRowView = Omit<AdminUserFieldsData, "__typename"> & {
+  roles: AdminRoleView[];
+};
+
+export type AdminUserProfileView = Omit<AdminUserProfileFieldsData, "__typename"> & {
+  roles: AdminRoleView[];
+};
 
 /** Default page size for the admin users connection. Must stay in sync between SSR seed and client useQuery/cache reads. */
 export const ADMIN_USERS_PAGE_SIZE = 20;
