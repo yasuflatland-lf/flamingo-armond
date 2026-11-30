@@ -90,17 +90,13 @@ type ImportMasterOutcome struct {
 // now-invisible deck. Both halves are airtight: emptiness because the verdict
 // comes from the enumeration the copy consumes, the unpublish because the lock
 // serialises it against the write. See masterDeckUsecase.copyMasterToUserTx.
-// For a non-admin at the quota the per-owner lock and count run before that
-// re-read (lock order: advisory lock, then FOR SHARE, matching SeedForNewUser), so
-// a mid-flight unpublish returns LimitReached instead; unknown or draft ids are
-// still answered NotFound by the gate, so nothing is disclosed. Unauthenticated
-// callers receive ucerr.ErrUnauthenticated. Import is the second entry point into
-// "the caller now owns a new cardgroup", so it applies the same per-user cardgroup quota as
-// CardgroupUsecase.Create by passing enforceQuota to CopyMasterToUser, which
-// locks, counts and inserts on one transaction (admins exempt) — without it the
-// cap would be a property of the create form rather than an invariant of the
-// system. The copy is a one-time snapshot delegated to CopyMasterToUserUsecase;
-// FSRS/swipe state starts empty.
+// The published gate runs first and returns NotFound for unknown or draft IDs.
+// CopyMasterToUser then applies the same quota as Create in the copy
+// transaction. It takes the owner lock, reads admin membership and counts
+// cardgroups before the FOR SHARE re-read. A capped owner receives LimitReached
+// even if the master is unpublished between the gate and the copy.
+// Unauthenticated callers receive ucerr.ErrUnauthenticated. The copy is a
+// one-time snapshot with empty FSRS and swipe state.
 func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error) {
 	caller := auth.UserFrom(ctx)
 	if err := requireCallerSub(caller); err != nil {
@@ -118,11 +114,7 @@ func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string
 	// The quota runs after the published gate so a capped caller probing an
 	// unknown id still gets the non-disclosure not-found outcome, and inside the
 	// copy transaction so no cardgroup row is ever written for a rejected import.
-	isAdmin, err := u.adminGate.IsAdmin(ctx, caller.Sub)
-	if err != nil {
-		return ImportMasterOutcome{}, wrapInfraErr(err, "usecase: master catalog: import: check admin")
-	}
-	res, err := u.deckUC.CopyMasterToUser(ctx, masterID, domain.UserID(caller.Sub), !isAdmin)
+	res, err := u.deckUC.CopyMasterToUser(ctx, masterID, domain.UserID(caller.Sub))
 	if err != nil {
 		if isContextDone(err) {
 			return ImportMasterOutcome{}, err
