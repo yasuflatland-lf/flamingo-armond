@@ -24,8 +24,8 @@ import { FormField } from "@/lib/forms/form-field";
 import { submitFormHandler } from "@/lib/forms/submit-handler";
 import { trimLikeGo } from "@/schemas/go-text";
 import { updateProfileSchema } from "@/schemas/profile";
-import type { AdminUserListItem, AdminUserRole } from "./admin-user-row";
-import { AdminEditUserMutation } from "./queries";
+import type { AdminRoleView } from "../roles/queries";
+import { AdminEditUserMutation, type AdminUserProfileView } from "./queries";
 
 // The displayName/bio block is validated through the shared profile schema —
 // the same source of truth the /profile and onboarding forms use — so the
@@ -60,8 +60,8 @@ type ProfileFieldsForm = ReturnType<typeof useProfileFieldsForm>;
 
 type Props = {
   open: boolean;
-  user: AdminUserListItem | null;
-  allRoles: AdminUserRole[];
+  user: AdminUserProfileView | null;
+  allRoles: AdminRoleView[];
   loading: boolean;
   queryError: string | null;
   onDismiss: () => void;
@@ -258,7 +258,7 @@ function AdminUserProfileSheetBody({
   onRoleToggle,
   onDelete,
 }: {
-  allRoles: AdminUserRole[];
+  allRoles: AdminRoleView[];
   form: ProfileFieldsForm;
   loading: boolean;
   open: boolean;
@@ -266,7 +266,7 @@ function AdminUserProfileSheetBody({
   saveError: string;
   saving: boolean;
   stagedRoleIds: ReadonlySet<string>;
-  user: AdminUserListItem | null;
+  user: AdminUserProfileView | null;
   onRoleToggle: (roleId: string) => void;
   onDelete?: (id: string) => Promise<void>;
 }) {

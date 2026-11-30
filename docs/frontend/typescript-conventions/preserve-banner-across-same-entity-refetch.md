@@ -9,7 +9,7 @@ A typed-error outcome (e.g. an optimistic-concurrency `ConcurrentUpdateError`) i
 Two Apollo subtleties make a naive fix fail:
 
 1. **`useFragment` returns a new object reference on every cache broadcast**, even when the underlying data is unchanged. So the form-sync effect (keyed on the entity object identity) can fire more than once per logical change.
-2. **A conflict reload writes the same normalized entity from more than one query.** The parent reload runs both a list `refetch()` and a detail `loadAdminUser()`, and both write `User:<id>`. The same-id object therefore swaps **two or more times**. A single-shot "re-show the banner once, then clear a flag" ref survives the first swap but the second swap clears the banner again.
+2. **A conflict reload writes the same normalized entity from more than one query.** The parent's `reloadEditedUser` calls the list query's `refetch()` and the detail `reload()` from `useSheetEditTarget`, and both write `User:<id>`. The same-id object therefore swaps **two or more times**. A single-shot "re-show the banner once, then clear a flag" ref survives the first swap but the second swap clears the banner again.
 
 ## The fix: track the last-synced id, not a one-shot flag
 

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { InMemoryCache } from "@apollo/client";
 import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -7,6 +8,7 @@ import { GraphQLError } from "graphql";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CreateCardDocument,
+  LastViewedCardgroupFieldsFragmentDoc,
   SetLastViewedCardgroupDocument,
   UpdateCardDocument,
 } from "@/generated/graphql";
@@ -252,11 +254,12 @@ function renderClient(
     initialCardgroupId?: string | null;
     forcePickerOpen?: boolean;
     mocks?: MockedResponse[];
+    cache?: InMemoryCache;
   } = {},
 ) {
-  const { initialCardgroupId = CG_ID, forcePickerOpen = false, mocks = [] } = opts;
+  const { initialCardgroupId = CG_ID, forcePickerOpen = false, mocks = [], cache } = opts;
   return renderWithIntl(
-    <MockedProvider mocks={mocks}>
+    <MockedProvider mocks={mocks} cache={cache}>
       <CardsNewClient
         initialCardgroupId={initialCardgroupId}
         forcePickerOpen={forcePickerOpen}
@@ -374,9 +377,12 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("fires SetLastViewedCardgroup exactly once with the current cardgroup id", async () => {
+  it("records the current cardgroup in the cache after creating a card", async () => {
     const persistCalled = vi.fn();
+    const cache = new InMemoryCache();
+    const writeFragment = vi.spyOn(cache, "writeFragment");
     renderClient({
+      cache,
       mocks: [
         makeCreateMock({ front: "Hello", back: "Hola" }),
         makePersistMock({ onCalled: persistCalled }),
@@ -387,6 +393,18 @@ describe("<CardsNewClient> — navigate-on-success", () => {
 
     await waitFor(() => {
       expect(persistCalled).toHaveBeenCalledTimes(1);
+      expect(writeFragment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "User:u-1",
+          fragment: LastViewedCardgroupFieldsFragmentDoc,
+        }),
+      );
+      expect(
+        cache.readFragment({
+          id: "User:u-1",
+          fragment: LastViewedCardgroupFieldsFragmentDoc,
+        })?.lastViewedCardgroup?.id,
+      ).toBe(CG_ID);
     });
   });
 
@@ -418,10 +436,11 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        "[cards-new] setLastViewedCardgroup failed",
-        expect.objectContaining({ cardgroupId: CG_ID }),
-      );
+      expect(consoleWarnSpy).toHaveBeenCalledWith("[cards-new] setLastViewedCardgroup failed", {
+        cardgroupId: CG_ID,
+        name: expect.any(String),
+        codes: ["BAD_USER_INPUT"],
+      });
     });
 
     // PII redaction contract — docs/frontend/rsc-error-handling/redact-err-message-from-console-payloads.md.

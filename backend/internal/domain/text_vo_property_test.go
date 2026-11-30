@@ -86,6 +86,23 @@ func TestRequiredTextVO_Property_TrimAndGraphemeCap(t *testing.T) {
 	}
 }
 
+func TestCardTextMatchKey_Property_Idempotent(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		s := genText(12, CardTextMax).Draw(t, "s")
+		key := CardText(s).MatchKey()
+		require.Equal(t, key, CardText(key).MatchKey())
+	})
+}
+
+func TestCardTextMatchKey_Property_ASCIICaseInvariant(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		s := rapid.StringMatching(`[\x00-\x7F]*`).Draw(t, "ASCII text")
+		require.Equal(t, CardText(s).MatchKey(), CardText(strings.ToUpper(s)).MatchKey())
+	})
+}
+
 // TestTrinaryText_Property_BioAndDescription: nil stays unset (Ptr is nil); a non-nil input
 // stores TrimSpace(s) (whitespace-only becomes the explicit empty value) unless
 // it exceeds max graphemes; Ptr is always a fresh copy; FromPtr keeps the value

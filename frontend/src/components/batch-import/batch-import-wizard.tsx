@@ -6,28 +6,23 @@ import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { JSX, ReactNode } from "react";
 import { memo, useState } from "react";
-import { ValidateCardImportQuery } from "@/app/cardgroups/[id]/cards/queries";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Textarea } from "@/components/ui/textarea";
-import type { CardImportErrorKind } from "@/generated/graphql";
+import type {
+  CardImportErrorKind,
+  ImportCardsMutation as ImportCardsMutationData,
+  ValidateCardImportQuery as ValidateCardImportQueryData,
+} from "@/generated/graphql";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 // `payload` in ValidateCardImportInput / ImportCardsInput / ImportMasterCardsInput is base64 text.
 import { encodeUtf8Base64 } from "@/lib/encode-utf8-base64";
 import { cn } from "@/lib/utils";
+import { ValidateCardImportQuery } from "./queries";
 
-type ValidationResult = {
-  valid: boolean;
-  parsedCards: Array<{ front: string; back: string; line: number }>;
-  errors: Array<{ line: number; message: string; kind: CardImportErrorKind }>;
-};
-
-export type ImportResult = {
-  inserted: number;
-  updated: number;
-  errors: Array<{ line: number; message: string; kind: CardImportErrorKind }>;
-};
+type ValidationResult = ValidateCardImportQueryData["validateCardImport"];
+export type ImportResult = ImportCardsMutationData["importCards"];
 
 /**
  * `DUPLICATE` is non-fatal: the row still persisted via last-write-wins, so it

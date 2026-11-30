@@ -7,7 +7,7 @@ import { useFormSheetClose } from "@/components/ui/form-sheet";
 
 /**
  * Shared "add card" drawer body used by the cards screen
- * (`/cardgroups/[id]/cards`) and the learn screen's in-context add sheet.
+ * (`/cardgroups/[id]/edit`) and the learn screen's in-context add sheet.
  *
  * `idPrefix` namespaces the form field ids per call site. When `addedCount`
  * is provided and greater than zero, a success row surfaces the running

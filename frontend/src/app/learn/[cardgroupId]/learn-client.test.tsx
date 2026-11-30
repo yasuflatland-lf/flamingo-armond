@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { gql, InMemoryCache } from "@apollo/client";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -24,7 +25,8 @@ import {
 } from "../../../../__tests__/utils/mock-apollo-paginated";
 import enMessages from "../../../../messages/en.json";
 import jaMessages from "../../../../messages/ja.json";
-import { LearnClient, PREFETCH_THRESHOLD } from "./learn-client";
+import { LearnClient } from "./learn-client";
+import { PREFETCH_THRESHOLD } from "./use-learn-queue";
 
 // ---------------------------------------------------------------------------
 // SwipeCardStack mock
@@ -232,8 +234,8 @@ function makeDefaultPrefetchMocks(count = 4) {
  * longer fetches a last-viewed value to short-circuit it), so every render of
  * `LearnClient` issues one `SetLastViewedCardgroup` mutation. Without a matching
  * mock the file-wide leak spy (which includes `SetLastViewedCardgroup` in
- * `operationNames`) records an unmatched-request warning. Tests in the dedicated
- * persist-last-viewed describe supply their own mocks instead.
+ * `operationNames`) records an unmatched-request warning. The mount wiring test
+ * wraps the result in a spy to count dispatches.
  */
 function makeDefaultPersistMock() {
   return {
@@ -272,8 +274,8 @@ function renderLearnClient(
   options: RenderLearnClientOptions = {},
 ) {
   // The persist-last-viewed effect fires unconditionally on mount, so append a
-  // no-op `SetLastViewedCardgroup` mock to satisfy it; that mutation's behaviour
-  // is exercised in its own describe below. Append default no-op
+  // no-op `SetLastViewedCardgroup` mock to satisfy it; that mutation's behavior
+  // is exercised in use-mark-last-viewed-cardgroup.test.tsx. Append default no-op
   // `LearnNextDueCards` mocks so the prefetch effect is satisfied for any test
   // whose initial queue length is 1..PREFETCH_THRESHOLD. See the
   // `makeDefaultPersistMock` / `makeDefaultPrefetchMocks` JSDoc for rationale.
@@ -857,7 +859,7 @@ describe("<LearnClient>", () => {
     // `renderLearnClient`'s `initialCards` parameter is inferred from the
     // default `[CARD_1]`, which narrows `cefrLevel` to `null`. Inline the render
     // to pass a LearnClient-compatible card with a non-null level without fighting
-    // that inference — the same pattern used by the persist-last-viewed tests.
+    // that inference.
     renderWithIntl(
       <MockedProvider mocks={[makeDefaultPersistMock(), ...makeDefaultPrefetchMocks()]}>
         <LearnClient
@@ -882,251 +884,36 @@ describe("<LearnClient>", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Persist-last-viewed path
-// ---------------------------------------------------------------------------
+it("records the route cardgroup once when LearnClient mounts", async () => {
+  const persistMock = makeDefaultPersistMock();
+  const mutationCalled = vi.fn(() => persistMock.result);
+  renderWithIntl(
+    <MockedProvider mocks={[{ ...persistMock, result: mutationCalled }]}>
+      <LearnClient cardgroupId={CG_ID} initialCards={[]} displayMode="FLIP_TO_REVEAL" />
+    </MockedProvider>,
+  );
 
-const USER_ID = "u-1";
-
-/** Builds a SetLastViewedCardgroup mock that tracks whether it was called. */
-function makePersistMock(cardgroupId: string, onCalled?: () => void) {
-  return {
-    request: {
-      query: SetLastViewedCardgroupDocument,
-      variables: { cardgroupId },
-    },
-    result: () => {
-      onCalled?.();
-      return {
-        data: {
-          setLastViewedCardgroup: {
-            __typename: "SetLastViewedCardgroupSuccess" as const,
-            user: {
-              __typename: "User" as const,
-              id: USER_ID,
-              lastViewedCardgroup: {
-                __typename: "Cardgroup" as const,
-                id: cardgroupId,
-              },
-            },
-          },
-        },
-      };
-    },
-  };
-}
-
-describe("<LearnClient> persist-last-viewed path", () => {
-  // Forwarding spy: do NOT call `mockImplementation(() => {})` here. Per
-  // docs/pagination/capture-mockedprovider-warn-leaks.md § "Spy stacking",
-  // this spy is the OUTER spy (installed after the file-wide leak spy) and
-  // must forward every `console.warn` call through to the underlying leak spy
-  // so MockedProvider leaks are still recorded.
-  // Tests that expect a `[learn] setLastViewedCardgroup failed` warn assert
-  // it explicitly via `toHaveBeenCalledWith` below. LIFO teardown is preserved
-  // automatically: this describe-scoped `afterEach` runs before the file-wide
-  // `afterEach`, so `consoleWarnSpy` restores first, then the leak spy.
-  let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    consoleWarnSpy = vi.spyOn(console, "warn");
+  await waitFor(() => {
+    expect(mutationCalled).toHaveBeenCalledExactlyOnceWith({ cardgroupId: CG_ID });
   });
+});
 
-  afterEach(() => {
-    consoleWarnSpy.mockRestore();
-  });
+it("does not carry optimisticResponse in the handleSwipe mutation", () => {
+  // The mutation can return a typed error. Check its options in source while
+  // the integration tests cover the optimistic React queue advance.
+  const source = readFileSync(
+    join(process.cwd(), "src/app/learn/[cardgroupId]/use-learn-queue.ts"),
+    "utf8",
+  );
+  const swipeStart = source.indexOf("handleSwipe({");
+  expect(swipeStart).toBeGreaterThan(-1);
 
-  it("fires SetLastViewedCardgroup mutation on mount", async () => {
-    const mutationCalled = vi.fn();
-    renderWithIntl(
-      <MockedProvider
-        mocks={[makePersistMock(CG_ID, mutationCalled), ...makeDefaultPrefetchMocks()]}
-      >
-        <LearnClient cardgroupId={CG_ID} initialCards={[CARD_1]} displayMode="FLIP_TO_REVEAL" />
-      </MockedProvider>,
-    );
+  const swipeCatchIdx = source.indexOf(".catch(", swipeStart);
+  expect(swipeCatchIdx).toBeGreaterThan(-1);
 
-    await waitFor(() => {
-      expect(mutationCalled).toHaveBeenCalledOnce();
-    });
-  });
-
-  it("writes lastViewedCardgroup into the Apollo cache after mutation resolves", async () => {
-    const cache = new InMemoryCache();
-
-    renderWithIntl(
-      <MockedProvider mocks={[makePersistMock(CG_ID), ...makeDefaultPrefetchMocks()]} cache={cache}>
-        <LearnClient cardgroupId={CG_ID} initialCards={[CARD_1]} displayMode="FLIP_TO_REVEAL" />
-      </MockedProvider>,
-    );
-
-    const LastViewedFragment = gql`
-      fragment LastViewedCheck on User {
-        lastViewedCardgroup {
-          id
-        }
-      }
-    `;
-
-    await waitFor(() => {
-      const cached = cache.readFragment<{ lastViewedCardgroup: { id: string } | null }>({
-        id: `User:${USER_ID}`,
-        fragment: LastViewedFragment,
-      });
-      expect(cached?.lastViewedCardgroup?.id).toBe(CG_ID);
-    });
-  });
-
-  it("InputValidationError variant — does not write to the cache (regression guard)", async () => {
-    // When the server returns an InputValidationError variant, the update callback
-    // must return early without calling cache.writeFragment. This test asserts that
-    // the User fragment is NOT written to the cache — the __typename narrowing guard
-    // in learn-client.tsx is load-bearing.
-    const cache = new InMemoryCache();
-
-    const validationMock = {
-      request: {
-        query: SetLastViewedCardgroupDocument,
-        variables: { cardgroupId: CG_ID },
-      },
-      result: () => ({
-        data: {
-          setLastViewedCardgroup: {
-            __typename: "InputValidationError" as const,
-            field: "cardgroupId",
-            message: "cardgroup not found or not owned",
-          },
-        },
-      }),
-    };
-
-    renderWithIntl(
-      <MockedProvider mocks={[validationMock, ...makeDefaultPrefetchMocks()]} cache={cache}>
-        <LearnClient cardgroupId={CG_ID} initialCards={[CARD_1]} displayMode="FLIP_TO_REVEAL" />
-      </MockedProvider>,
-    );
-
-    // Wait for the mutation to resolve (the non-success warn fires).
-    await waitFor(() => {
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        "[learn] setLastViewedCardgroup non-success variant",
-        expect.objectContaining({ typename: "InputValidationError" }),
-      );
-    });
-
-    // The User fragment must NOT have been written.
-    const LastViewedFragment = gql`
-      fragment LastViewedValidationCheck on User {
-        lastViewedCardgroup {
-          id
-        }
-      }
-    `;
-    const cached = cache.readFragment<{ lastViewedCardgroup: { id: string } | null }>({
-      id: `User:${USER_ID}`,
-      fragment: LastViewedFragment,
-    });
-    expect(cached).toBeNull();
-
-    // Component still renders the card stack — no crash.
-    expect(screen.getByText("Hello")).toBeInTheDocument();
-  });
-
-  it.each([
-    [
-      "a GraphQLError",
-      {
-        request: { query: SetLastViewedCardgroupDocument, variables: { cardgroupId: CG_ID } },
-        result: {
-          errors: [new GraphQLError("forbidden", { extensions: { code: "BAD_USER_INPUT" } })],
-        },
-      },
-    ],
-    [
-      "a network error",
-      {
-        request: { query: SetLastViewedCardgroupDocument, variables: { cardgroupId: CG_ID } },
-        error: new Error("network failure"),
-      },
-    ],
-  ] as const)("swallows %s from the persist mutation without throwing", async (_, mockEntry) => {
-    renderWithIntl(
-      <MockedProvider mocks={[mockEntry, ...makeDefaultPrefetchMocks()]}>
-        <LearnClient cardgroupId={CG_ID} initialCards={[CARD_1]} displayMode="FLIP_TO_REVEAL" />
-      </MockedProvider>,
-    );
-
-    await waitFor(() => {
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        "[learn] setLastViewedCardgroup failed",
-        expect.objectContaining({ cardgroupId: CG_ID }),
-      );
-    });
-    // Component must still render the card stack — no crash.
-    expect(screen.getByText("Hello")).toBeInTheDocument();
-
-    // PII redaction contract — docs/frontend/rsc-error-handling/redact-err-message-from-console-payloads.md.
-    const warnCall = consoleWarnSpy.mock.calls.find(
-      (call: unknown[]) => call[0] === "[learn] setLastViewedCardgroup failed",
-    );
-    expect(warnCall).toBeDefined();
-    const payload = warnCall?.[1];
-    expect(payload).toMatchObject({
-      cardgroupId: CG_ID,
-      name: expect.any(String),
-    });
-    expect(payload).not.toHaveProperty("message");
-  });
-
-  it("does not carry optimisticResponse in the persist mutation", () => {
-    // Static assertion: the source of the LearnClient function must not include
-    // `optimisticResponse` inside the SetLastViewedCardgroup mutate call.
-    // The comment block in learn-client.tsx explains why — typed errors from
-    // @apollo/client v3.x are not reliably rolled back from optimistic writes
-    // (see .claude/rules/pagination.md § "Drop `optimisticResponse` for mutations
-    // that can fail with typed GraphQL errors").
-    //
-    // Strategy: find the section of source between `SetLastViewedCardgroup` and
-    // the next `.catch(` that follows it, and assert no `optimisticResponse`
-    // key appears there.
-    const source = LearnClient.toString();
-
-    const persistStart = source.indexOf("SetLastViewedCardgroup");
-    expect(persistStart).toBeGreaterThan(-1);
-
-    // Find the .catch( that closes the persist mutation chain.
-    const persistCatchIdx = source.indexOf(".catch(", persistStart);
-    expect(persistCatchIdx).toBeGreaterThan(-1);
-
-    const persistBlock = source.slice(persistStart, persistCatchIdx);
-    expect(persistBlock).not.toContain("optimisticResponse");
-  });
-
-  it("does not carry optimisticResponse in the handleSwipe mutation", () => {
-    // Static assertion: handleSwipe can return InputValidationError (a typed
-    // GraphQL error variant). Apollo v3 does not reliably roll back optimistic
-    // writes on typed GraphQL errors — only on network errors. So no
-    // `optimisticResponse` must appear in the handleSwipe call.
-    // See .claude/rules/pagination.md § "Drop `optimisticResponse` for mutations
-    // that can fail with typed GraphQL errors".
-    //
-    // Strategy: the handleSwipe call is in the `applySwipe` callback. Find the
-    // region between `handleSwipe({` and the `.catch(` that follows it, and
-    // assert no `optimisticResponse` key appears there.
-    const source = LearnClient.toString();
-
-    const swipeStart = source.indexOf("handleSwipe({");
-    expect(swipeStart).toBeGreaterThan(-1);
-
-    const swipeCatchIdx = source.indexOf(".catch(", swipeStart);
-    expect(swipeCatchIdx).toBeGreaterThan(-1);
-
-    const swipeBlock = source.slice(swipeStart, swipeCatchIdx);
-    expect(swipeBlock).not.toHaveLength(0);
-    // The anchor is present by construction; a call-body token proves the slice spans the mutation.
-    expect(swipeBlock).toContain("variables:");
-    expect(swipeBlock).not.toContain("optimisticResponse");
-  });
+  const swipeBlock = source.slice(swipeStart, swipeCatchIdx);
+  expect(swipeBlock).toContain("variables:");
+  expect(swipeBlock).not.toMatch(/\boptimisticResponse\s*:/);
 });
 
 describe("<LearnClient> LearnActionBar integration", () => {

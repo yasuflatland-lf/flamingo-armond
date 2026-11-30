@@ -78,6 +78,14 @@ export const SetLastViewedCardgroupMutation = graphql(`
   }
 `);
 
+export const LastViewedCardgroupFieldsFragment = graphql(`
+  fragment LastViewedCardgroupFields on User {
+    lastViewedCardgroup {
+      id
+    }
+  }
+`);
+
 export const UpdateLearnDisplayModeMutation = graphql(`
   mutation UpdateLearnDisplayMode($mode: LearnDisplayMode!) {
     updateLearnDisplayMode(mode: $mode) {

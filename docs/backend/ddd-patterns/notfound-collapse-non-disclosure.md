@@ -70,7 +70,8 @@ closed by different mechanisms:
 - **Unpublish** — the probe runs on the **transaction connection** and takes a
   **`FOR SHARE` lock on the master row**. `FindPublishedByIDTx` is the tx-scoped sibling
   of `FindPublishedByID`; both delegate to one private helper so the visibility filter
-  cannot drift between them. `Unpublish` loads the same row `FOR UPDATE`, so the two
+  cannot drift between them. `UnpublishMaster` locks the same row through
+  `FindByIDForUpdateTx`, so the two
   serialise: an unpublish that committed first is seen by the probe, and one that
   arrives later waits until the import transaction ends. This is the read-side sibling
   of

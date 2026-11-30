@@ -54,7 +54,7 @@ const BASE_CATALOG: MockedResponse = {
 
 // Stub CardsClient so this test focuses on the section header (the only piece
 // CardgroupCardsSection actually owns) and how the render-prop is invoked.
-vi.mock("@/app/cardgroups/[id]/cards/cards-client", () => ({
+vi.mock("@/app/cardgroups/[id]/edit/cards/cards-client", () => ({
   CardsClient: ({
     sectionHeader,
   }: {

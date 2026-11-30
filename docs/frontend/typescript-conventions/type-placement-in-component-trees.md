@@ -50,7 +50,7 @@ import type { SwipeDirection } from "./types";
 // frontend/src/components/learn/animated-card.tsx
 import type { SwipeDirection } from "./types";
 
-// frontend/src/app/learn/[cardgroupId]/learn-client.tsx — imports the same module
+// frontend/src/app/learn/[cardgroupId]/use-learn-queue.ts — imports the same module
 import type { SwipeDirection } from "@/components/learn/types";
 ```
 
@@ -76,13 +76,13 @@ If the grep returns anything other than expected feature siblings, move the type
 ### Sibling subtrees with no shared route ancestor
 
 When the same type is consumed by sibling feature directories with no common route ancestor below `frontend/src/`
-(e.g. `app/cardgroups/[id]/cards/` and `app/admin/users/`), the deepest common ancestor would be `frontend/src/app/`
+(e.g. `app/cardgroups/[id]/edit/cards/` and `app/admin/users/`), the deepest common ancestor would be `frontend/src/app/`
 itself — too high. In that case, the type belongs in `frontend/src/lib/<domain>/types.ts`. This is the `lib`-level
 analogue of the per-feature `types.ts` and follows the same single-purpose rule: pure type exports, no runtime values.
 
 Reference: `frontend/src/lib/pagination/types.ts` exports `FetchNextPageInput`, consumed by both the cards
-connection hook (`app/cardgroups/[id]/cards/use-cards-connection.ts`) and the admin users client
+connection hook (`app/cardgroups/[id]/edit/cards/use-cards-connection.ts`) and the admin users client
 (`app/admin/users/admin-users-client.tsx`). Before extraction, the interface was declared identically in
 three call sites — three places to maintain, three places for the shape to silently drift.
 
-Reference: `frontend/src/components/learn/types.ts` (`SwipeDirection`), imported by `swipe-card.tsx`, `animated-card.tsx`, `swipe-progress-overlay.tsx`, `learn-action-bar.tsx`, `swipe-card-stack.tsx`, and the route-level `learn-client.tsx`.
+Reference: `frontend/src/components/learn/types.ts` (`SwipeDirection`), imported by `swipe-card.tsx`, `animated-card.tsx`, `swipe-progress-overlay.tsx`, `learn-action-bar.tsx`, `swipe-card-stack.tsx`, and the route-level `use-learn-queue.ts`.

@@ -1,7 +1,7 @@
 /**
  * Shared outcome types and search predicate for the card mutation hooks.
  *
- * The cards (`/cardgroups/[id]/cards`) and master-cards
+ * The cards (`/cardgroups/[id]/edit`) and master-cards
  * (`/admin/masters/[id]/edit/cards`) screens both drive their create/update
  * mutations through `useEntityCardMutations`. Their typed outcome unions and
  * the front/back search predicate were byte-identical; centralizing them here
