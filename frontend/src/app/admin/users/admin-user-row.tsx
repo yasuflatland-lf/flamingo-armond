@@ -6,29 +6,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
-
-export type AdminUserRole = {
-  id: string;
-  name: string;
-};
-
-/**
- * Display shape for an admin user row. Nullable string fields are `string |
- * null` (required, nullable), not `string | null | undefined` — see
- * docs/frontend/typescript-conventions/required-string-null-over-optional-string-null.md.
- */
-export type AdminUserListItem = {
-  id: string;
-  version: number;
-  displayName: string | null;
-  bio: string | null;
-  avatarUrl: string | null;
-  lastSignInAt: string | null;
-  roles: AdminUserRole[];
-};
+import type { AdminUserRowView } from "./queries";
 
 type Props = {
-  user: AdminUserListItem;
+  user: AdminUserRowView;
   onEdit: (id: string) => void;
 };
 
