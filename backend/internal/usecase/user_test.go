@@ -55,18 +55,28 @@ func (m *mockUserRepository) AuthUserExists(_ context.Context, _ string) (bool, 
 }
 
 type mockUserRolesRepository struct {
-	adminCount     int64
-	countAdminsErr error
-	lockErr        error
-	lockCalls      int
-	countCalls     int
+	adminCount         int64
+	countAdminsErr     error
+	lockErr            error
+	lockCalls          int
+	countCalls         int
+	isAdmin            bool
+	hasRoleErr         error
+	hasRoleCalls       int
+	lockCallsAtHasRole int
 }
 
-// AcquireAdminRoleLockTx records that the guard serialized before counting; the
-// counter asserts the lock is taken ahead of every count.
+// AcquireAdminRoleLockTx increments lockCalls, which HasRoleTx snapshots in
+// lockCallsAtHasRole so tests can assert that the membership read holds the lock.
 func (m *mockUserRolesRepository) AcquireAdminRoleLockTx(_ context.Context, _ *gorm.DB) error {
 	m.lockCalls++
 	return m.lockErr
+}
+
+func (m *mockUserRolesRepository) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+	m.hasRoleCalls++
+	m.lockCallsAtHasRole = m.lockCalls
+	return m.isAdmin, m.hasRoleErr
 }
 
 func (m *mockUserRolesRepository) CountAdminsTx(_ context.Context, _ *gorm.DB) (int64, error) {
@@ -582,10 +592,7 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		repo := &mockUserRepository{}
 		// adminCount is a blocking value to prove it is never consulted for non-admins.
 		roles := &mockUserRolesRepository{adminCount: 1}
-		lockCallsAtIsAdmin := -1
-		authChk := &mockAdminChecker{isAdmin: false}
-		authChk.onCall = func() { lockCallsAtIsAdmin = roles.lockCalls }
-		uc := NewUserUsecase(nil, repo, roles, authChk, newTestLogger())
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		if err := uc.DeleteMyAccount(authedCtx(caller)); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -596,20 +603,13 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		if roles.countCalls != 0 {
 			t.Fatalf("count=%d, want 0 for a non-admin caller", roles.countCalls)
 		}
-		// The lock is still taken once: the membership read that decides the
-		// caller is a non-admin must itself happen under it, otherwise a caller
-		// promoted concurrently is read as a non-admin and skips the count.
-		if roles.lockCalls != 1 || lockCallsAtIsAdmin != 1 {
-			t.Fatalf("lock=%d lockCallsAtIsAdmin=%d, want the membership read taken once under the lock",
-				roles.lockCalls, lockCallsAtIsAdmin)
-		}
 	})
 
 	t.Run("admin caller that is not the last admin is deleted", func(t *testing.T) {
 		t.Parallel()
 		repo := &mockUserRepository{}
-		roles := &mockUserRolesRepository{adminCount: 2}
-		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{isAdmin: true}, newTestLogger())
+		roles := &mockUserRolesRepository{isAdmin: true, adminCount: 2}
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		if err := uc.DeleteMyAccount(authedCtx(caller)); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -622,8 +622,8 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 	t.Run("last admin is forbidden", func(t *testing.T) {
 		t.Parallel()
 		repo := &mockUserRepository{}
-		roles := &mockUserRolesRepository{adminCount: 1}
-		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{isAdmin: true}, newTestLogger())
+		roles := &mockUserRolesRepository{isAdmin: true, adminCount: 1}
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		err := uc.DeleteMyAccount(authedCtx(caller))
 
@@ -642,9 +642,8 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 	t.Run("advisory lock failure fails closed", func(t *testing.T) {
 		t.Parallel()
 		repo := &mockUserRepository{}
-		roles := &mockUserRolesRepository{adminCount: 2, lockErr: errors.New("boom")}
-		authChk := &mockAdminChecker{isAdmin: true}
-		uc := NewUserUsecase(nil, repo, roles, authChk, newTestLogger())
+		roles := &mockUserRolesRepository{isAdmin: true, adminCount: 2, lockErr: errors.New("boom")}
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		err := uc.DeleteMyAccount(authedCtx(caller))
 
@@ -652,9 +651,9 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		// the lock closes, so the request must abort before the membership
 		// read, before the count, and before the delete.
 		assertInternalChain(t, err, "usecase: user: delete my account: count admins")
-		if authChk.calls != 0 || roles.countCalls != 0 {
-			t.Fatalf("isAdmin=%d count=%d, want neither once the lock could not be taken",
-				authChk.calls, roles.countCalls)
+		if roles.hasRoleCalls != 0 || roles.countCalls != 0 {
+			t.Fatalf("membership=%d count=%d, want neither once the lock could not be taken",
+				roles.hasRoleCalls, roles.countCalls)
 		}
 		if repo.deleteAuthCalls != 0 {
 			t.Fatalf("DeleteAuthUserTx calls = %d, want 0 once the lock could not be taken", repo.deleteAuthCalls)
@@ -665,7 +664,7 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		t.Parallel()
 		repo := &mockUserRepository{}
 		roles := &mockUserRolesRepository{lockErr: context.Canceled}
-		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{isAdmin: true}, newTestLogger())
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		assertCancelled(t, uc.DeleteMyAccount(authedCtx(caller)))
 		if repo.deleteAuthCalls != 0 {
@@ -677,7 +676,7 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		t.Parallel()
 		repo := &mockUserRepository{deleteAuthErr: repository.ErrNotFound}
 		roles := &mockUserRolesRepository{}
-		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{isAdmin: false}, newTestLogger())
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		if err := uc.DeleteMyAccount(authedCtx(caller)); err != nil {
 			t.Fatalf("expected nil (idempotent), got %v", err)
@@ -688,14 +687,14 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		t.Parallel()
 		repo := &mockUserRepository{deleteAuthErr: errors.New("boom")}
 		roles := &mockUserRolesRepository{}
-		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{isAdmin: false}, newTestLogger())
+		uc := NewUserUsecase(nil, repo, roles, &mockAdminChecker{}, newTestLogger())
 
 		assertInternalChain(t, uc.DeleteMyAccount(authedCtx(caller)), "usecase: user: delete my account")
 	})
 
 	t.Run("context cancellation propagates", func(t *testing.T) {
 		t.Parallel()
-		uc := NewUserUsecase(nil, &mockUserRepository{}, &mockUserRolesRepository{}, &mockAdminChecker{err: context.Canceled}, newTestLogger())
+		uc := NewUserUsecase(nil, &mockUserRepository{}, &mockUserRolesRepository{hasRoleErr: context.Canceled}, &mockAdminChecker{}, newTestLogger())
 		assertCancelled(t, uc.DeleteMyAccount(authedCtx(caller)))
 	})
 
@@ -709,4 +708,23 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 			t.Fatalf("DeleteAuthUserTx must not run when guard deps are missing, got %d calls", repo.deleteAuthCalls)
 		}
 	})
+}
+
+func TestUserUsecase_DeleteMyAccount_ReadsMembershipInTx(t *testing.T) {
+	t.Parallel()
+
+	roles := &mockUserRolesRepository{}
+	authChk := &mockAdminChecker{}
+	uc := NewUserUsecase(nil, &mockUserRepository{}, roles, authChk, newTestLogger())
+
+	if err := uc.DeleteMyAccount(authedCtx("user-1")); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if authChk.calls != 0 {
+		t.Errorf("IsAdmin calls = %d, want 0", authChk.calls)
+	}
+	if roles.hasRoleCalls != 1 || roles.lockCallsAtHasRole != 1 {
+		t.Errorf("HasRoleTx calls = %d, lock calls at membership read = %d, want 1 each",
+			roles.hasRoleCalls, roles.lockCallsAtHasRole)
+	}
 }

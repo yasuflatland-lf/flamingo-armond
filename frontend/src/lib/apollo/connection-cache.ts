@@ -1,4 +1,5 @@
 import type { ApolloCache, OperationVariables, Reference } from "@apollo/client";
+import { canonicalStringify } from "@apollo/client/utilities";
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 
 /**
@@ -13,9 +14,8 @@ import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
  * mechanics here means a fix to any invariant lands once instead of being
  * hand-propagated to N call sites.
  *
- * These helpers are behavior-preserving factor-outs. They take the live
- * `variables` object by reference (never re-spell it) so the cache key matches
- * the `useQuery`-keyed entry under any active search filter — see
+ * Pass the live `variables` object by reference so the cache key matches
+ * the `useQuery` entry under any active search filter. See
  * `docs/pagination/optimistic-rollback-cache-key.md`.
  */
 
@@ -149,6 +149,178 @@ export function prependConnectionEdge<
     query: document,
     variables,
     data: { [connectionField]: nextConnection } as unknown as TData,
+  });
+}
+
+/** A removed connection edge and its saved position for rollback. */
+export interface RemovedConnectionEdge<TEdge = unknown> {
+  /** The removed edge, including its full node projection. */
+  edge: TEdge;
+  /** The edge's position at removal time, used as the fallback on reinsertion. */
+  index: number;
+}
+
+interface ConnectionQueryInput<
+  TData,
+  TVariables extends OperationVariables,
+  K extends keyof TData,
+> {
+  document: TypedDocumentNode<TData, TVariables>;
+  variables: TVariables;
+  connectionField: K;
+}
+
+type EdgeWithId = { node: { id: string } };
+type EdgeOrder = ReadonlyMap<string, number>;
+
+// Earlier removals shift the indices seen by later removals. Share the original
+// ID order per connection variant while the visible rows still follow it so
+// overlapping rollbacks can recover the relative positions of removed rows.
+// The WeakMap keeps the order alive while a removed-edge record is reachable.
+// The connection lookup holds only a WeakRef to that order. Once no record
+// needs it, the order can be collected and a later lookup prunes the stale
+// entry, so neither commit nor rollback needs an explicit cleanup callback.
+const removedEdgeOrders = new WeakMap<RemovedConnectionEdge, EdgeOrder>();
+const connectionOrders = new WeakMap<
+  ApolloCache,
+  WeakMap<object, Map<string, WeakRef<EdgeOrder>>>
+>();
+
+function getConnectionOrder<TData, TVariables extends OperationVariables, K extends keyof TData>(
+  cache: ApolloCache,
+  { document, variables, connectionField }: ConnectionQueryInput<TData, TVariables, K>,
+  edges: EdgeWithId[],
+): EdgeOrder {
+  let documents = connectionOrders.get(cache);
+  if (!documents) {
+    documents = new WeakMap();
+    connectionOrders.set(cache, documents);
+  }
+  let variants = documents.get(document);
+  if (!variants) {
+    variants = new Map();
+    documents.set(document, variants);
+  }
+
+  for (const [key, ref] of variants) {
+    if (!ref.deref()) variants.delete(key);
+  }
+
+  const key = canonicalStringify([connectionField, variables]);
+  const previous = variants.get(key)?.deref();
+  if (previous) {
+    let last = -1;
+    const sameOrder = edges.every(({ node }) => {
+      const position = previous.get(node.id);
+      if (position === undefined || position <= last) return false;
+      last = position;
+      return true;
+    });
+    if (sameOrder) return previous;
+  }
+
+  const order = new Map(edges.map(({ node }, index) => [node.id, index]));
+  variants.set(key, new WeakRef(order));
+  return order;
+}
+
+function getReinsertionIndex(
+  edges: EdgeWithId[],
+  removed: RemovedConnectionEdge,
+  id: string,
+): number {
+  const fallback = Math.min(removed.index, edges.length);
+  const order = removedEdgeOrders.get(removed);
+  const position = order?.get(id);
+  if (!order || position === undefined) return fallback;
+
+  let last = -1;
+  let afterPredecessor: number | undefined;
+  let beforeSuccessor: number | undefined;
+  for (const [index, { node }] of edges.entries()) {
+    const neighbor = order.get(node.id);
+    if (neighbor === undefined) continue;
+    // A refetch may have reordered the visible rows.
+    if (neighbor <= last) return fallback;
+    last = neighbor;
+    if (neighbor < position) afterPredecessor = index + 1;
+    if (neighbor > position) beforeSuccessor ??= index;
+  }
+
+  return beforeSuccessor ?? afterPredecessor ?? fallback;
+}
+
+/**
+ * Remove one edge by node ID and record its position for {@link reinsertConnectionEdge}.
+ * The normalized entity remains in the cache during the undo window. A cold
+ * connection or missing edge leaves the cache untouched.
+ */
+export function takeConnectionEdge<
+  TData,
+  TVariables extends OperationVariables,
+  K extends keyof TData,
+>(
+  cache: ApolloCache,
+  input: ConnectionQueryInput<TData, TVariables, K> & { id: string },
+): RemovedConnectionEdge | null {
+  const { document, variables, connectionField, id } = input;
+  const existing = cache.readQuery({ query: document, variables });
+  const current = existing?.[connectionField] as CacheConnectionShape<EdgeWithId> | undefined;
+  if (!current) return null;
+
+  const index = current.edges.findIndex((edge) => edge.node.id === id);
+  const edge = current.edges[index];
+  if (!edge) return null;
+
+  const removed = { edge, index };
+  removedEdgeOrders.set(removed, getConnectionOrder(cache, input, current.edges));
+  const edges = current.edges.slice();
+  edges.splice(index, 1);
+  cache.writeQuery({
+    query: document,
+    variables,
+    data: {
+      ...existing,
+      [connectionField]: { ...current, edges, totalCount: Math.max(0, current.totalCount - 1) },
+    } as TData,
+  });
+  return removed;
+}
+
+/**
+ * Reinsert a missing edge into the current connection after Undo or a failed
+ * commit. Restoring a whole-list snapshot could resurrect a concurrently
+ * deleted row or erase a row restored by another Undo.
+ *
+ * Use the original relative order when neighboring rows are still known,
+ * since overlapping deletes can shift numeric indices. Fall back to the
+ * clamped index recorded by {@link takeConnectionEdge}.
+ */
+export function reinsertConnectionEdge<
+  TData,
+  TVariables extends OperationVariables,
+  K extends keyof TData,
+>(
+  cache: ApolloCache,
+  input: ConnectionQueryInput<TData, TVariables, K> & { removed: RemovedConnectionEdge },
+): void {
+  const { document, variables, connectionField, removed } = input;
+  const existing = cache.readQuery({ query: document, variables });
+  const current = existing?.[connectionField] as CacheConnectionShape<EdgeWithId> | undefined;
+  if (!current) return;
+
+  const edge = removed.edge as EdgeWithId;
+  if (current.edges.some((entry) => entry.node.id === edge.node.id)) return;
+
+  const edges = current.edges.slice();
+  edges.splice(getReinsertionIndex(edges, removed, edge.node.id), 0, edge);
+  cache.writeQuery({
+    query: document,
+    variables,
+    data: {
+      ...existing,
+      [connectionField]: { ...current, edges, totalCount: current.totalCount + 1 },
+    } as TData,
   });
 }
 

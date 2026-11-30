@@ -87,7 +87,7 @@ func TestCardgroupUsecase_Create_TextLengthViolation_SurfacesAsValidationOutcome
 			"repository: cardgroup: create",
 		),
 	}
-	uc := NewCardgroupUsecase(nil, repo, cgDefaultAdmin())
+	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
 
@@ -183,7 +183,7 @@ func TestCardgroupUsecase_Update_TextLengthViolation_SurfacesAsValidationOutcome
 			"repository: cardgroup: update",
 		),
 	}
-	uc := NewCardgroupUsecase(nil, repo, cgDefaultAdmin())
+	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	outcome, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New Name")})
 

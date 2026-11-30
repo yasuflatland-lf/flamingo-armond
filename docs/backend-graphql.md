@@ -163,10 +163,11 @@ the authoritative argument lists:
 userRepo      := repository.NewUserRepository(db.GORM)
 cardgroupRepo := repository.NewCardgroupRepository(db.GORM)
 cardRepo      := repository.NewCardRepository(db.GORM)
+userRoleRepo  := repository.NewUserRoleRepository(db.GORM)
 // ... additional repositories, authSvc, adminGate, etc.
 
 userUC      := usecase.NewUserUsecase(db.GORM, userRepo, userRoleRepo, authSvc, logger)
-cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, authSvc)
+cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, userRoleRepo)
 cardUC      := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
 // ... swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, learnUC
 
@@ -257,7 +258,7 @@ Reading the input name instead would force the guard to also know that admin exi
 
 ### Validation rules in `usecase.UpdateUser`
 
-- `displayName` is `strings.TrimSpace`-ed, then validated as 1–50 grapheme clusters via `rivo/uniseg`.
+- `displayName` is `strings.TrimSpace`-ed, then validated as 1–50 grapheme clusters via `domain.GraphemeCount` (`clipperhouse/uax29/v2`).
 - `bio` accepts up to 500 grapheme clusters (trimmed; whitespace-only collapses to explicit clear).
 - Out-of-bounds returns `gqlerr.BadUserInput("displayName", ...)` (extensions.code = "BAD_USER_INPUT", field = "displayName"). See [Validation (grapheme clusters)](#validation-grapheme-clusters) for the WHY.
 
@@ -288,7 +289,11 @@ The sentinel `repository.ErrCardgroupNotFound` lives in `repository/user_prefere
 
 No read follows the commit, so the `handleSwipe` error channel means exactly one thing — "the swipe was NOT persisted" — which is what lets the client re-queue the card on error without risking a double review.
 
-The re-queue is safe in the other direction too: a replayed request is a success-shaped no-op. Inside the transaction, `HandleSwipe` reads the row loaded by `FindByUserAndCardIDsTx` and ignores the swipe when either `domain.ReviewedWithinLearnDay(last_review, now)` (reviewed in the current JST learn day) or `!domain.EarnsSchedulingCredit(last_review, now)` (reviewed on the current UTC calendar date, which earns no FSRS scheduling credit) holds, or when `!domain.DueBeforeEndOfLearnDay(due, now)` (the row's `due` is at or after the next JST midnight, so the queue does not serve the card); an ignored swipe skips both the FSRS upsert and the swipe-record insert, logs the skip, and still returns the normal success payload. For example, a card reviewed at 20:00 JST and swiped again at 08:00 JST the next morning is ignored: the JST learn days differ, but both instants fall on the same UTC calendar date. This is the write-side complement of the serving-side window described in [`docs/backend/ddd-patterns/learn-queue-ordering.md` § "Contracts"](backend/ddd-patterns/learn-queue-ordering.md#contracts) — the queue includes only cards whose `due` is before `domain.EndOfLearnDay(now)` and whose `last_review` is strictly before both `domain.StartOfLearnDay(now)` and `domain.CreditReviewedBefore(now)`, so for an existing row the guard as a whole is the exact complement of those three serving-side conditions and both sides agree on each boundary instant. The practice window (`LearnWindow.PracticeReviewedAfter`) uses the same `last_review` complement. The comparison must read the loaded row, not the state synthesized by `domain.NewUserCardFSRSForNewCard`, which stamps `LastReview` with `now` and would otherwise swallow the first-ever swipe of every card.
+Inside the transaction, `HandleSwipe` loads the scheduling row through `FindByUserAndCardIDsTx`. For an existing row, `UserCardFSRS.AdmitReview` returns `ReviewIgnoredRepeat` if `domain.ReviewedWithinLearnDay(last_review, now)` holds or the swipe earns no credit under `domain.EarnsSchedulingCredit(last_review, now)`. For example, a card reviewed at 20:00 JST and swiped again at 08:00 JST the next morning is a repeat because both instants fall on the same UTC date. After the repeat check, admission returns `ReviewIgnoredNotDue` if `domain.DueBeforeEndOfLearnDay(due, now)` fails. For either ignored verdict, `HandleSwipe` logs the skip and returns the normal success payload without writing.
+
+For an existing row with a nonzero `last_review`, admission accepts exactly when `due` is before `domain.EndOfLearnDay(now)` and `last_review` is strictly before both `domain.StartOfLearnDay(now)` and `domain.CreditReviewedBefore(now)`. The practice window (`LearnWindow.PracticeReviewedAfter`) uses the complement of the last-review conditions. See [`docs/backend/ddd-patterns/learn-queue-ordering.md` § "Contracts"](backend/ddd-patterns/learn-queue-ordering.md#contracts).
+
+Cards with no scheduling row come from the new-card window and bypass admission. `domain.NewUserCardFSRSForNewCard` initializes `LastReview` to `now`, which would classify the first swipe as a repeat.
 
 `AvgDifficulty` normalizes each stored FSRS difficulty (on the `1..10` scale) as `normalized = difficulty / 10`, clamped to `[0, 1]`. The division is unconditional: a card whose FSRS difficulty is pinned at the floor of exactly `1.0` maps to `0.1`, not `1.0`; a strict `> 1` guard would leave the floor at `1.0` and report the easiest cards as the hardest.
 
@@ -562,9 +567,8 @@ what users perceive as "characters". A 👨‍👩‍👧‍👦 ZWJ sequence is
 visible character. Backend and frontend must agree on the same counting rule to
 avoid inconsistent rejections.
 
-`backend/internal/usecase/user.go` uses
-`github.com/rivo/uniseg` (UAX #29 compliant) via
-`uniseg.GraphemeClusterCount(s)`:
+The domain parsers count UAX #29 grapheme clusters via
+`domain.GraphemeCount` (`clipperhouse/uax29/v2`):
 
 | Field | Rule | Trim before check? |
 |---|---|---|
