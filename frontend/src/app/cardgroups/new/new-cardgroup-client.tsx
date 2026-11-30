@@ -7,6 +7,7 @@ import { FlamingoMark } from "@/components/brand/flamingo-mark";
 import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 
 interface NewCardgroupClientProps {
   showWelcome?: boolean;
@@ -29,9 +30,7 @@ export function NewCardgroupClient({ showWelcome = false, returnTo }: NewCardgro
 
   // Server-enforced cardgroup limit reached. Rendered as a banner so the user
   // knows creation is blocked without a field-level error indicator.
-  const formattedLimitError = limitError
-    ? t("limitReached", { limit: limitError.limit, current: limitError.current })
-    : null;
+  const formattedLimitError = limitError ? formatCardgroupLimit(t, limitError) : null;
 
   // Degraded "Something went wrong" banner when the server returns a __typename
   // the client was not regenerated against, or a null payload from a partial-

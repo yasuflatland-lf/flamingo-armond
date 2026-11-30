@@ -19,6 +19,7 @@ import {
 } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError, getBackendErrorBanner } from "@/lib/apollo/errors";
+import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
 import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
@@ -151,9 +152,7 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
   // Translate the hook's structured error state to display copy. The drawer is
   // modal, so surface a banner for both an unparseable payload ("unexpected")
   // and a transport failure ("rejected") rather than failing silently.
-  const addLimitError = limitError
-    ? t("limitReached", { limit: limitError.limit, current: limitError.current })
-    : null;
+  const addLimitError = limitError ? formatCardgroupLimit(t, limitError) : null;
   const addUnexpectedError = unexpectedError ? tCommon("somethingWentWrong") : null;
 
   const openAddSheet = useCallback(() => {
