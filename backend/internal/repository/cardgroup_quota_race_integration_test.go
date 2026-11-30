@@ -76,7 +76,8 @@ func TestCardgroupCreate_Integration_ConcurrentCreatesRespectQuota(t *testing.T)
 }
 
 func TestCardgroupCreate_Integration_DemotionWhileWaitingOnOwnerLockEnforcesQuota(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the holder and the blocked create hold two connections of the shared test pool
+	// while the poll and the demotion each need a third, so a parallel peer doing the same deadlocks the pool.
 	const limit = domain.GeneralUserCardgroupLimit
 	ownerID, authedCtx := seedOwnerWithCardgroups(t, limit)
 	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
@@ -235,7 +236,8 @@ func TestCardgroupQuota_Integration_ConcurrentImportsRespectQuota(t *testing.T) 
 	require.Equal(t, domain.GeneralUserCardgroupLimit, countCardgroupsForOwner(t, ctx, ownerID))
 }
 func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the holder and the blocked import hold two connections of the shared test pool
+	// while the poll and the demotion each need a third, so a parallel peer doing the same deadlocks the pool.
 	const limit = domain.GeneralUserCardgroupLimit
 	ownerID, authedCtx := seedOwnerWithCardgroups(t, limit)
 	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
