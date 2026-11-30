@@ -4,13 +4,14 @@ import { MockedProvider } from "@apollo/client/testing/react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CreateCardgroupDocument,
   DeleteCardgroupDocument,
   MyCardgroupsConnectionDocument,
 } from "@/generated/graphql";
-import { UndoDeleteProvider } from "@/lib/undo-delete";
+import { UndoDeleteProvider, useUndoDelete } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
 import {
   type ApolloMockLeakSpyResult,
@@ -33,7 +34,7 @@ vi.mock("sonner", () => ({
       lastUndoAction = opts?.action?.onClick;
       return "toast-id";
     }),
-    { dismiss: vi.fn() },
+    { dismiss: vi.fn(), error: vi.fn() },
   ),
   Toaster: () => null,
 }));
@@ -151,6 +152,7 @@ beforeEach(() => {
     operationNames: ["MyCardgroupsConnection", "DeleteCardgroup", "CreateCardgroup"],
   });
   ioCallbacks = [];
+  vi.mocked(toast.error).mockClear();
   lastToastLabel = undefined;
   lastUndoAction = undefined;
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
@@ -168,6 +170,27 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 // Render helper
 // ---------------------------------------------------------------------------
+
+function ScheduleDeleteButton() {
+  const { scheduleDelete } = useUndoDelete();
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        scheduleDelete({
+          id: CG_1.id,
+          label: "Cardgroup deleted",
+          retainAcrossNavigation: true,
+          optimisticRollback: vi.fn(),
+          commitDelete: vi.fn().mockResolvedValue(undefined),
+        });
+      }}
+    >
+      Schedule delete
+    </button>
+  );
+}
 
 function renderClient(
   mocks: unknown[],
@@ -923,7 +946,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     await waitFor(() => {});
   });
 
-  it("shows delete-error banner and restores row when commit fails with FORBIDDEN", async () => {
+  it("shows an error toast and restores row when commit fails with FORBIDDEN", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
@@ -980,8 +1003,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
       expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
     });
 
-    // Error banner is visible
-    expect(screen.getByTestId("cardgroups-delete-error")).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith("Forbidden");
   });
 
   it("restores the edge in the cache when Undo is invoked within the window", async () => {
@@ -1071,7 +1093,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     act(() => undoFirst?.());
     await waitFor(() => expectRows(CG_1, CG_2));
     act(() => undoThird?.());
-    await waitFor(() => expectRows(CG_1, CG_2, CG_3));
+    await waitFor(() => expectRows(CG_1, CG_3, CG_2));
   });
 
   it("a failed commit restores only its own row", async () => {
@@ -1098,13 +1120,45 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     expectRows(CG_3);
 
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(screen.getByTestId("cardgroups-delete-error")).toBeInTheDocument();
-    expectRows(CG_2, CG_3);
+    expect(toast.error).toHaveBeenCalledWith("Forbidden");
+    expectRows(CG_3, CG_2);
   });
 
-  // S-delete-search: handleDelete uses active search variables, not default vars.
-  // A delete while a search is active must read/write the search-keyed cache entry.
-  it("optimistically removes the edge from the search-keyed cache entry when a search is active", async () => {
+  it("the SSR seed skips decks that are still being deleted", () => {
+    const cache = new InMemoryCache();
+    const initialConnection = makeConnection([CG_1, CG_2], false, 5);
+
+    const ui = (showList: boolean) => (
+      <MockedProvider cache={cache}>
+        <UndoDeleteProvider>
+          {showList ? (
+            <CardgroupsClient initialConnection={initialConnection} />
+          ) : (
+            <ScheduleDeleteButton />
+          )}
+        </UndoDeleteProvider>
+      </MockedProvider>
+    );
+
+    vi.useFakeTimers();
+    const { rerender } = renderWithIntl(ui(false));
+    act(() => screen.getByRole("button", { name: "Schedule delete" }).click());
+    rerender(ui(true));
+
+    expect(screen.queryByText(CG_1.name)).not.toBeInTheDocument();
+    expect(screen.getByText(CG_2.name)).toBeInTheDocument();
+    const seeded = cache.readQuery({
+      query: MyCardgroupsConnectionDocument,
+      variables: CARDGROUPS_DEFAULT_VARS,
+    });
+    expect(seeded?.myCardgroupsConnection).toMatchObject({
+      edges: [cgEdge(CG_2)],
+      totalCount: 4,
+    });
+    act(() => lastUndoAction?.());
+  });
+
+  it("deleting under an active search also removes the row from the default variant", async () => {
     const user = userEvent.setup({ delay: null });
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
@@ -1146,8 +1200,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     // Advance through the 300ms debounce after typing the search term.
     const searchInput = screen.getByRole("searchbox");
     await user.type(searchInput, "Spanish");
-    vi.advanceTimersByTime(300);
-    vi.useRealTimers();
+    await act(() => vi.advanceTimersByTimeAsync(300));
 
     // Wait for the search result to render.
     await waitFor(() => {
@@ -1165,7 +1218,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
       expect(screen.queryByText("Spanish Vocab")).not.toBeInTheDocument();
     });
 
-    // The search-keyed cache entry must be updated, not the default-vars entry.
+    // Both cached variants reflect the optimistic removal.
     const searchAfter = cache.readQuery({
       query: MyCardgroupsConnectionDocument,
       variables: searchVars,
@@ -1173,18 +1226,15 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     expect(searchAfter?.myCardgroupsConnection.edges).toHaveLength(0);
     expect(searchAfter?.myCardgroupsConnection.totalCount).toBe(0);
 
-    // Default-vars entry must be untouched (still has both CG_1 and CG_2).
     const defaultAfter = cache.readQuery({
       query: MyCardgroupsConnectionDocument,
       variables: CARDGROUPS_DEFAULT_VARS,
     });
-    expect(defaultAfter?.myCardgroupsConnection.edges).toHaveLength(2);
+    expect(defaultAfter?.myCardgroupsConnection.edges).toEqual([cgEdge(CG_2)]);
+    expect(defaultAfter?.myCardgroupsConnection.totalCount).toBe(1);
 
     // Advance past the undo window to consume the delete mock.
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.advanceTimersByTime(5100);
-    vi.useRealTimers();
-    await waitFor(() => {});
+    await act(() => vi.advanceTimersByTimeAsync(5100));
   });
 });
 

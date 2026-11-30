@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"backend/internal/domain"
-	"backend/internal/repository"
 )
 
 // UpdateLearnDisplayModeUsecase persists the authenticated caller's preferred
@@ -31,17 +30,8 @@ type updateLearnDisplayModeUsecase struct {
 	users updateLearnDisplayModeUsersRepo
 }
 
-// NewUpdateLearnDisplayMode is the production constructor. Tests should prefer
-// newUpdateLearnDisplayModeWithDeps to inject narrow stubs.
+// NewUpdateLearnDisplayMode accepts the repository operations needed for saving the learning display mode.
 func NewUpdateLearnDisplayMode(
-	prefs repository.UserPreferenceRepository,
-	users repository.UserRepository,
-) UpdateLearnDisplayModeUsecase {
-	return &updateLearnDisplayModeUsecase{prefs: prefs, users: users}
-}
-
-// newUpdateLearnDisplayModeWithDeps accepts narrow interfaces for tests.
-func newUpdateLearnDisplayModeWithDeps(
 	prefs updateLearnDisplayModePrefsRepo,
 	users updateLearnDisplayModeUsersRepo,
 ) UpdateLearnDisplayModeUsecase {

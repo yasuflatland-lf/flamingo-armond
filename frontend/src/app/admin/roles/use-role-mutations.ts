@@ -1,13 +1,12 @@
 "use client";
 
-import { useLazyQuery, useMutation } from "@apollo/client/react";
+import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { classifyAndLogAuthOutcome, type MutationAuthKind } from "@/lib/apollo/errors";
 import { toLowerLikeGo, trimLikeGo } from "@/schemas/go-text";
 import {
   AdminCreateRoleMutation,
   AdminDeleteRoleMutation,
-  AdminRoleQuery,
   AdminUpdateRoleMutation,
 } from "./queries";
 
@@ -34,8 +33,8 @@ function normalizeName(name: string): string {
 }
 
 /**
- * Owns the three admin-roles mutations (create / update / delete) plus the
- * edit-sheet lazy query. The client maps the returned typed outcomes to its own
+ * Owns the three admin-roles mutations (create / update / delete).
+ * The client maps the returned typed outcomes to its own
  * banner state, sheet navigation, and the delete undo/optimistic orchestration.
  * Mirrors the thin-outcome-hook shape of `useMasterMutations`.
  *
@@ -57,16 +56,6 @@ export function useRoleMutations() {
   const [runUpdate, { loading: updating, error: updateMutationError, reset: resetUpdateRole }] =
     useMutation(AdminUpdateRoleMutation);
   const [runDelete, { loading: deleting }] = useMutation(AdminDeleteRoleMutation);
-  const [
-    loadRole,
-    {
-      data: editRoleData,
-      loading: loadingEditRole,
-      error: editRoleQueryError,
-      called: loadRoleCalled,
-      variables: loadRoleVariables,
-    },
-  ] = useLazyQuery(AdminRoleQuery, { fetchPolicy: "no-cache" });
 
   const createRole = useCallback(
     async (values: { name: string }): Promise<CreateRoleOutcome> => {
@@ -122,12 +111,6 @@ export function useRoleMutations() {
     createRole,
     updateRole,
     deleteRole,
-    loadRole,
-    editRoleData,
-    loadingEditRole,
-    editRoleQueryError,
-    loadRoleCalled,
-    loadRoleVariables,
     updateMutationError,
     creating,
     updating,

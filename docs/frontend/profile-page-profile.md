@@ -65,9 +65,9 @@ A sidebar that highlights the parent route on nested paths (`/admin/users/123/ed
 
 ### Fragment-less SSR query for pages that share a fragment with their client
 
-`useFragment(...)` from the generated `@apollo/client` runtime is a React Hook and cannot run inside a Server Component. When an RSC seeds the same data the client component reads through a fragment (e.g. `AdminRoleFields`), define a separate inline-fields query for the SSR seed (`AdminRolesPageQuery` in `app/admin/roles/page.tsx`) and pass the result as plain props. The client component still uses the fragment for cache reads and mutation responses; only the SSR boundary needs the un-masked shape.
+The Server Component in `app/admin/roles/page.tsx` uses a separate `AdminRolesPageQuery` that selects `id` and `name` inline so it can seed the client with plain props. The client uses the generated `useFragment` helper to read `AdminRoleFields` from the edit query. The create and update mutations also select `AdminRoleFields` in their success payloads.
 
-The seed result is typed as the masked union, so the page must `as unknown as RoleItem[]` before passing it down. The runtime value is already plain — the cast is purely a type-system bridge — so do not invent a runtime un-masking helper just to please the compiler.
+Because the inline selection spreads no fragment, the generated result type exposes the fields directly. `data.roles` passes straight to the `AdminRolesClient` prop typed as `AdminRoleView[]` without a cast.
 
 ### Per-row / per-form field error state must not be shared
 

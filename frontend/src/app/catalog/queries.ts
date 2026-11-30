@@ -31,10 +31,10 @@ type CatalogEdge = CatalogConnection["edges"][number];
 /**
  * Render fallback for the catalog list's {@link useConnectionPagination}. Both
  * the /catalog page ({@link CatalogClient}) and the merge-from-catalog sheet
- * ({@link MergeFromCatalogSheet}) seed the SAME Apollo cache entry
- * ({@link CATALOG_DEFAULT_VARS}); sharing this empty-edges shape keeps the two
- * consumers from diverging on the same cache key. The client seeds the cache
- * synchronously before `useQuery` runs, so this is never read on the happy path.
+ * ({@link MergeFromCatalogSheet}) use this fallback through {@link useMasterCatalogConnection},
+ * its only direct user. Sharing this empty-edges shape keeps the two consumers
+ * from diverging on the same cache key ({@link CATALOG_DEFAULT_VARS}). The client seeds
+ * the cache synchronously before `useQuery` runs, so this is never read on the happy path.
  */
 export const CATALOG_INITIAL = {
   edges: [] as CatalogEdge[],
@@ -43,11 +43,12 @@ export const CATALOG_INITIAL = {
 };
 
 /**
- * Concatenate the next page's edges onto the cached catalog connection. A single
- * module-level instance so its two consumers ({@link CatalogClient} and
- * {@link MergeFromCatalogSheet}), which share the {@link CATALOG_DEFAULT_VARS}
- * cache entry, cannot diverge on the same cache key — and so the reducer
- * identity `useConnectionPagination` memoizes on stays stable across renders.
+ * Concatenate the next page's edges onto the cached catalog connection.
+ * {@link CatalogClient} and {@link MergeFromCatalogSheet} reach this reducer
+ * through {@link useMasterCatalogConnection}, its only direct user. A single
+ * module-level instance keeps the two consumers from diverging on the shared
+ * {@link CATALOG_DEFAULT_VARS} cache entry and keeps the reducer identity
+ * `useConnectionPagination` memoizes on stable across renders.
  */
 export const mergeCatalogConnection = makeMergeConnection<MasterCatalogQueryData>("masterCatalog");
 
@@ -55,11 +56,11 @@ export const mergeCatalogConnection = makeMergeConnection<MasterCatalogQueryData
  * The `MasterCardgroup` field set shared by the catalog list row
  * ({@link CatalogListItem}), the onboarding chooser tile ({@link OnboardingDeckTile}),
  * and the merge-from-catalog sheet ({@link MergeFromCatalogSheet}).
- * `MasterCatalogQuery` (the /catalog list), `OnboardingStartQuery` (the
- * /onboarding/start chooser), and the merge sheet's inline `MasterCatalog` query
- * all spread this fragment, so all three queries share a single declared contract
- * instead of hand-mirrored node selections that can silently drift. Each consumer
- * unmasks it via `useFragment`.
+ * `MasterCatalogQuery` (the /catalog list) and `OnboardingStartQuery` (the
+ * /onboarding/start chooser) both spread this fragment. The merge sheet reads
+ * the same `MasterCatalogQuery` via {@link useMasterCatalogConnection}, so all
+ * three consumers share a single declared contract instead of hand-mirrored
+ * node selections that can silently drift. Each consumer unmasks it via `useFragment`.
  */
 export const CatalogDeckFieldsFragment = graphql(`
   fragment CatalogDeckFields on MasterCardgroup {

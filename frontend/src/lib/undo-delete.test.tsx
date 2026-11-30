@@ -452,6 +452,76 @@ describe("useUndoDelete — flushPendingDeletes", () => {
     expect(result.current.pendingCount()).toBe(0);
   });
 
+  it("retainAcrossNavigation entries survive a pathname change and still commit at 5s", async () => {
+    const { result, rerender } = renderHook(useUndoDelete, { wrapper });
+    const retained = makeOpts({ id: "retained", retainAcrossNavigation: true });
+    const ordinary = makeOpts({ id: "ordinary" });
+    result.current.scheduleDelete(retained);
+    result.current.scheduleDelete(ordinary);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    pathname = "/next";
+    rerender();
+
+    expect(ordinary.commitDelete).toHaveBeenCalledOnce();
+    expect(retained.commitDelete).not.toHaveBeenCalled();
+    expect(result.current.pendingCount()).toBe(1);
+    expect(mockToastDismiss.mock.calls).toEqual([[2]]);
+    await act(() => vi.advanceTimersByTimeAsync(3999));
+    expect(retained.commitDelete).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(retained.commitDelete).toHaveBeenCalledOnce();
+  });
+
+  it("beforeunload still flushes retained entries", async () => {
+    const { result } = renderHook(useUndoDelete, { wrapper });
+    const retained = makeOpts({ retainAcrossNavigation: true });
+    result.current.scheduleDelete(retained);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("beforeunload"));
+    });
+
+    expect(retained.commitDelete).toHaveBeenCalledOnce();
+    expect(result.current.pendingCount()).toBe(0);
+  });
+
+  it.each(["success", "failure"])(
+    "isDeleting tracks pending, in-flight, and undone deletes on commit %s",
+    async (outcome) => {
+      const { result } = renderHook(useUndoDelete, { wrapper });
+      let settleCommit: () => void = () => {
+        throw new Error("Commit has not started");
+      };
+      const opts = makeOpts({
+        commitDelete: vi.fn(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              settleCommit =
+                outcome === "success" ? resolve : () => reject(new Error("Delete failed"));
+            }),
+        ),
+      });
+
+      expect(result.current.isDeleting(opts.id)).toBe(false);
+      const handle = result.current.scheduleDelete(opts);
+      expect(result.current.isDeleting(opts.id)).toBe(true);
+      handle.undo();
+      expect(result.current.isDeleting(opts.id)).toBe(false);
+
+      result.current.scheduleDelete(opts);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(opts.commitDelete).toHaveBeenCalledOnce();
+      expect(result.current.pendingCount()).toBe(0);
+      expect(result.current.isDeleting(opts.id)).toBe(true);
+
+      await act(async () => {
+        settleCommit();
+      });
+      expect(result.current.isDeleting(opts.id)).toBe(false);
+    },
+  );
+
   it("immediately fires all pending commitDeletes without waiting for the timer", async () => {
     const { result } = renderHook(useUndoDelete, { wrapper });
     const optsA = makeOpts({ id: "flush-a" });
