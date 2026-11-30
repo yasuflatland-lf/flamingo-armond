@@ -279,11 +279,21 @@ Vercel runs its own build pipeline, distinct from the repository's `pnpm build` 
 
 #### Skipping builds when no frontend input changed
 
-`frontend/vercel.json` sets an `ignoreCommand` so Vercel skips a deployment when nothing the frontend build reads has changed. Without it, every push to any branch builds the frontend: `pnpm-workspace.yaml` lists only `frontend`, and Vercel's built-in monorepo skipping treats a change outside the workspace definition (`backend/`, `docs/`, `playbooks/`, ...) as a global change that deploys every project. Hobby teams get 10 GB of Deployment Storage, and deployments count against it.
+`frontend/vercel.json` sets an `ignoreCommand` so Vercel skips a deployment when nothing the frontend build reads has changed. Only `main` deploys at all (see [Production-only deployments](#production-only-deployments)); without the `ignoreCommand`, every push to `main` would build the frontend: `pnpm-workspace.yaml` lists only `frontend`, and Vercel's built-in monorepo skipping treats a change outside the workspace definition (`backend/`, `docs/`, `playbooks/`, ...) as a global change that deploys every project. Hobby teams get 10 GB of Deployment Storage, and deployments count against it.
 
 The command diffs `HEAD` against `VERCEL_GIT_PREVIOUS_SHA` (the last successful deployment of the same branch) over `frontend/`, `schema/` (`prebuild` runs GraphQL codegen from `../schema/*.graphql`), the root `package.json`, `pnpm-lock.yaml`, and `pnpm-workspace.yaml`. Vercel expects the command to exit with 0 (skip the build) or 1 (build), and any other exit code fails the deployment. The command is therefore wrapped in an `if` that exits 0 only when the diff is verified empty and exits 1 in every other case. Two such cases occur in practice: an empty `VERCEL_GIT_PREVIOUS_SHA` (a branch's first deployment), and a previous SHA missing from Vercel's shallow clone (`git clone --depth=10`), as after a rebase and force-push. A bare `git diff` exits 128 with `fatal: bad object` there, and the deployment ends in ERROR.
 
 Add a path to the command whenever the frontend build starts reading a file outside `frontend/`. A path missing from the list means a change to that file alone does not produce a deployment.
+
+#### Production-only deployments
+
+`frontend/vercel.json` sets `git.deploymentEnabled` so only pushes to `main` create a deployment. Every other branch, including feature branches, Renovate branches, and PR branches, gets no Vercel deployment, preview URL, or Vercel commit status.
+
+Preview deployments count against the Hobby plan's deployment limits. When many PRs are open at once, the account can hit "Deployment rate limited — retry in 24 hours", which also blocks production deployment of `main`. No CI job consumes preview deployments.
+
+The `**` pattern matches every branch, including names containing `/`; `*` does not cross `/`. A branch matching several rules deploys if any rule is `true`, so `main` still deploys. See the [Vercel Git configuration documentation](https://vercel.com/docs/project-configuration/git-configuration). The `ignoreCommand` still applies to pushes to `main` and skips deployments when no frontend input changed.
+
+For a one-off preview, deploy manually (for example, run `vercel deploy` from `frontend/`) or temporarily add the branch name with `true` to `git.deploymentEnabled`.
 
 #### Disabling Git integration
 
