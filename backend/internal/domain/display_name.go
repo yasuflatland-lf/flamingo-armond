@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/rivo/uniseg"
 	"github.com/rotisserie/eris"
 )
 
@@ -55,7 +54,7 @@ type DisplayName string
 // or a sentinel error.
 func ParseDisplayName(s string) (DisplayName, error) {
 	trimmed := strings.TrimSpace(s)
-	n := uniseg.GraphemeClusterCount(trimmed)
+	n := GraphemeCount(trimmed)
 	if n < 1 {
 		return "", ErrDisplayNameRequired
 	}

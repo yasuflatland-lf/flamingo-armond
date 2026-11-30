@@ -213,6 +213,7 @@ func TestMasterCardgroupRepository_Publish_SetsPublishedAndBumpsVersion(t *testi
 	m.Version = 1
 	m.Status = domain.MasterStatusDraft
 	require.NoError(t, repo.Create(ctx, m))
+	insertMasterCards(t, ctx, m.ID, 1)
 
 	got, err := repo.Publish(ctx, m.ID)
 	require.NoError(t, err)
@@ -228,6 +229,22 @@ func TestMasterCardgroupRepository_Publish_SetsPublishedAndBumpsVersion(t *testi
 	require.Equal(t, 2, refetched.Version)
 }
 
+func TestMasterCardgroupRepository_Publish_EmptyReturnsErrMasterCardgroupEmpty(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+
+	m := insertDraftMCG(t, ctx, "Empty Publish "+uuid.NewString())
+	got, err := repo.Publish(ctx, m.ID)
+	require.ErrorIs(t, err, domain.ErrMasterCardgroupEmpty)
+	require.Nil(t, got)
+
+	refetched, err := repo.FindByID(ctx, m.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.MasterStatusDraft, refetched.Status)
+	require.Equal(t, 1, refetched.Version)
+}
+
 func TestMasterCardgroupRepository_Publish_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -241,7 +258,7 @@ func TestMasterCardgroupRepository_Publish_NotFound(t *testing.T) {
 // TestMasterCardgroupRepository_Publish_ConcurrentBumpsVersionExactlyOnce proves
 // the version invariant under contention. Two goroutines publish the same draft
 // at the same time; the repository loads the row FOR UPDATE inside a tx and the
-// aggregate's idempotent Publish() makes the second call a no-op. The version
+// aggregate's idempotent Publish makes the second call a no-op. The version
 // therefore bumps exactly once (1 -> 2): the row lock prevents a lost update and
 // the idempotency guard prevents a double bump.
 func TestMasterCardgroupRepository_Publish_ConcurrentBumpsVersionExactlyOnce(t *testing.T) {
@@ -253,6 +270,7 @@ func TestMasterCardgroupRepository_Publish_ConcurrentBumpsVersionExactlyOnce(t *
 	m.Version = 1
 	m.Status = domain.MasterStatusDraft
 	require.NoError(t, repo.Create(ctx, m))
+	insertMasterCards(t, ctx, m.ID, 1)
 
 	const n = 2
 	var wg sync.WaitGroup
@@ -323,6 +341,7 @@ func TestMasterCardgroupRepository_PublishUnpublish_RefreshesUpdatedAt(t *testin
 	m.Version = 1
 	m.Status = domain.MasterStatusDraft
 	require.NoError(t, repo.Create(ctx, m))
+	insertMasterCards(t, ctx, m.ID, 1)
 
 	before, err := repo.FindByID(ctx, m.ID)
 	require.NoError(t, err)

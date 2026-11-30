@@ -4,7 +4,12 @@ import type {
   MyCardgroupsConnectionQueryVariables,
 } from "@/generated/graphql";
 import { MyCardgroupsConnectionDocument } from "@/generated/graphql";
-import { prependConnectionEdge } from "@/lib/apollo/connection-cache";
+import {
+  prependConnectionEdge,
+  type RemovedConnectionEdge,
+  reinsertConnectionEdge,
+  takeConnectionEdge,
+} from "@/lib/apollo/connection-cache";
 import { CARDGROUPS_DEFAULT_VARS } from "./queries";
 
 /**
@@ -58,66 +63,50 @@ export function prependMyCardgroupEdge(cache: ApolloCache, node: MyCardgroupNode
 
 /**
  * Optimistically remove a cardgroup edge from the cached `myCardgroupsConnection`
- * and decrement `totalCount` (clamped at 0 — the deleted item may live on a page
- * that was never fetched into `edges`), returning the pre-removal snapshot so the
- * caller can restore it via {@link restoreMyCardgroupSnapshot} if the user undoes
- * the delete.
+ * and decrement `totalCount` (clamped at 0). Return the removed edge and its
+ * position for {@link reinsertMyCardgroupEdge} on Undo or a failed commit.
  *
- * Deliberately does NOT evict the normalized `Cardgroup:<id>` entity: the
- * delayed-DELETE undo-toast flow keeps the entity live during the undo window and
- * evicts + gcs only after the `deleteCardgroup` mutation commits, so an early
- * evict would change the observable cache timing. Returns `null` on a cold-cache
- * miss so the caller can surface a reload error instead of writing an empty
- * connection.
+ * Keep the normalized `Cardgroup:<id>` entity live during the undo window. The
+ * delayed-delete flow evicts the entity and runs garbage collection only after
+ * the `deleteCardgroup` mutation commits. An early eviction would change when
+ * the entity disappears from other cache reads. Return `null` on a cold-cache
+ * miss or missing row so the caller can surface a reload error.
  *
- * `variables` is the live query variables passed by reference (never re-spelled)
- * so the cache key matches the `useQuery`-keyed entry under any active search
- * filter — see `docs/pagination/optimistic-rollback-cache-key.md`. Resolves the
- * edge by `node.id`, never `edge.cursor` (per `.claude/rules/pagination.md`).
+ * Pass the live `variables` object by reference so the cache key matches the
+ * `useQuery`-keyed entry under any active search filter. See
+ * `docs/pagination/optimistic-rollback-cache-key.md`. Resolve the edge by
+ * `node.id` and treat `edge.cursor` as opaque per `.claude/rules/pagination.md`.
  */
 export function removeMyCardgroupEdge(
   cache: ApolloCache,
   id: string,
   variables: MyCardgroupsConnectionQueryVariables,
-): MyCardgroupsConnectionQuery | null {
-  const snapshot = cache.readQuery({
-    query: MyCardgroupsConnectionDocument,
+): RemovedConnectionEdge | null {
+  return takeConnectionEdge(cache, {
+    document: MyCardgroupsConnectionDocument,
     variables,
+    connectionField: "myCardgroupsConnection",
+    id,
   });
-  if (!snapshot) return null;
-
-  cache.writeQuery({
-    query: MyCardgroupsConnectionDocument,
-    variables,
-    data: {
-      myCardgroupsConnection: {
-        ...snapshot.myCardgroupsConnection,
-        edges: snapshot.myCardgroupsConnection.edges.filter((edge) => edge.node.id !== id),
-        totalCount: Math.max(0, snapshot.myCardgroupsConnection.totalCount - 1),
-      },
-    },
-  });
-
-  return snapshot;
 }
 
 /**
- * Restore a previously-captured `myCardgroupsConnection` snapshot, re-inserting
- * the optimistically-removed edge when the user undoes a delete. The snapshot
- * carries each node's full projection, so `writeQuery` re-normalizes the entity
- * on its own.
+ * Reinsert only the removed cardgroup edge into the current connection when its
+ * `node.id` is absent. Replaying a whole-list snapshot could overwrite changes
+ * from overlapping deletes or their rollbacks.
  *
- * `variables` MUST match the object passed to the {@link removeMyCardgroupEdge}
- * call that produced the snapshot so the write targets the same cache key.
+ * `variables` MUST be the same object passed to {@link removeMyCardgroupEdge}
+ * so the rollback targets the same cache key.
  */
-export function restoreMyCardgroupSnapshot(
+export function reinsertMyCardgroupEdge(
   cache: ApolloCache,
-  snapshot: MyCardgroupsConnectionQuery,
+  removed: RemovedConnectionEdge,
   variables: MyCardgroupsConnectionQueryVariables,
 ): void {
-  cache.writeQuery({
-    query: MyCardgroupsConnectionDocument,
+  reinsertConnectionEdge(cache, {
+    document: MyCardgroupsConnectionDocument,
     variables,
-    data: snapshot,
+    connectionField: "myCardgroupsConnection",
+    removed,
   });
 }

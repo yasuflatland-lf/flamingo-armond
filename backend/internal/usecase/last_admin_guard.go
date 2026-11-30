@@ -8,68 +8,49 @@ import (
 	"backend/internal/usecase/ucerr"
 )
 
-// AdminCounter serializes and reports the number of users holding the admin
-// role. It is the narrow port consumed by acquireAdminRoleLock and
-// guardNotLastAdmin; both
-// adminUserRoleRepository (EditUser, DeleteUser) and UserRolesRepository
-// (DeleteMyAccount) satisfy it via their AcquireAdminRoleLockTx and
-// CountAdminsTx methods.
-type AdminCounter interface {
+// adminRemovalGuardRepo is satisfied by adminUserRoleRepository and UserRolesRepository.
+type adminRemovalGuardRepo interface {
 	AcquireAdminRoleLockTx(ctx context.Context, tx repository.Tx) error
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
 	CountAdminsTx(ctx context.Context, tx repository.Tx) (int64, error)
 }
 
-// acquireAdminRoleLock takes the admin-role advisory lock inside the caller's
-// transaction. Every request that may remove an admin must call it before
-// reading whether its target currently holds the admin role, so the membership
-// read, the admin count, and the mutation they guard form one serialized unit.
+// guardAdminRemovalTx enforces the invariant that the system always has an admin.
+// It guards EditUser's demote-other branch, DeleteUser, and DeleteMyAccount.
 //
-// Taking the lock only after the membership read reopens the race the lock
-// exists to close: a target read as a non-admin (so the guard is skipped
-// entirely) can be promoted concurrently, and the demotion or deletion then
-// commits against a target that has since become the last admin.
+// It acquires the advisory lock, then uses HasRoleTx to check whether targetID
+// has the admin role. It skips the count for non-admin targets. Otherwise, it
+// calls CountAdminsTx and returns a forbidden error with forbidMsg if
+// domain.IsLastAdmin reports that the target is the last admin.
 //
-// wrapPrefix is caller-supplied so the repository failure is attributed to the
-// calling module, not this helper, per the shared-helper rule in
-// .claude/rules/error-wrapping.md.
-func acquireAdminRoleLock(ctx context.Context, tx repository.Tx, counter AdminCounter, wrapPrefix string) error {
-	if err := counter.AcquireAdminRoleLockTx(ctx, tx); err != nil {
-		return wrapInfraErr(err, wrapPrefix)
+// Locking after the membership read would reopen the race. A target read as a
+// non-admin could be promoted concurrently, so the mutation could commit
+// against the last admin after skipping the count. Without the lock, the count
+// is a time-of-check/time-of-use race. Two callers demoting each other could
+// each see two admins, both pass the check, and both commit, leaving zero admins.
+// The caller must run the guarded mutation in the same transaction so it
+// commits while holding the lock.
+//
+// Callers supply wrapPrefix and forbidMsg. The shared-helper rule in
+// .claude/rules/error-wrapping.md uses the caller's prefix to attribute repository
+// failures to the calling module. Lock and count failures wrap as
+// "<wrapPrefix>: count admins" and membership failures as
+// "<wrapPrefix>: check admin role". repository.ErrNotFound remains detectable
+// through the wrap, and context cancellation errors pass through unchanged.
+func guardAdminRemovalTx(ctx context.Context, tx repository.Tx, repo adminRemovalGuardRepo, targetID, wrapPrefix, forbidMsg string) error {
+	if err := repo.AcquireAdminRoleLockTx(ctx, tx); err != nil {
+		return wrapInfraErr(err, wrapPrefix+": count admins")
 	}
-	return nil
-}
-
-// guardNotLastAdmin enforces the "never leave the system without an admin"
-// availability invariant shared by EditUser's demote-other branch, DeleteUser,
-// and DeleteMyAccount. When isTargetAdmin is true and the account losing the
-// admin role is the only remaining admin, it returns a forbidden error carrying
-// forbidMsg. When isTargetAdmin is false the admin count is never consulted.
-//
-// Precondition: the caller already holds the admin-role advisory lock, taken
-// via acquireAdminRoleLock inside tx, and read isTargetAdmin under it. The
-// count is then read inside the same transaction while the lock is held, so the
-// guard and the mutation it protects are serialized against every other request
-// that can remove an admin. Without the lock the check is a pure TOCTOU: two
-// callers each demoting the other observe two admins, both pass, and both
-// commit, leaving zero admins.
-//
-// The membership decision differs per caller (HasRoleTx for an arbitrary target
-// vs IsAdmin for the caller), so it is computed at the call site and passed in
-// as isTargetAdmin. wrapPrefix and forbidMsg are likewise caller-supplied.
-func guardNotLastAdmin(
-	ctx context.Context,
-	tx repository.Tx,
-	isTargetAdmin bool,
-	counter AdminCounter,
-	wrapPrefix string,
-	forbidMsg string,
-) error {
-	if !isTargetAdmin {
+	isAdmin, err := repo.HasRoleTx(ctx, tx, targetID, domain.AdminRoleName)
+	if err != nil {
+		return wrapInfraErr(err, wrapPrefix+": check admin role")
+	}
+	if !isAdmin {
 		return nil
 	}
-	n, err := counter.CountAdminsTx(ctx, tx)
+	n, err := repo.CountAdminsTx(ctx, tx)
 	if err != nil {
-		return wrapInfraErr(err, wrapPrefix)
+		return wrapInfraErr(err, wrapPrefix+": count admins")
 	}
 	if domain.IsLastAdmin(n) {
 		return ucerr.NewForbiddenError(forbidMsg)
