@@ -61,8 +61,8 @@ func (m *mockAdminUserUsecase) DeleteUser(_ context.Context, id string) error {
 	return m.deleteErr
 }
 
-// mockRoleByUserIDRepo satisfies the minimal interface needed to build the
-// RoleByUserID DataLoader.
+// mockRoleByUserIDRepo backs the RoleByUserID DataLoader and the
+// DeleteMyAccount guard in resolver tests.
 type mockRoleByUserIDRepo struct {
 	mu sync.Mutex
 	// byUserID maps user id → roles returned for that user.
@@ -71,7 +71,8 @@ type mockRoleByUserIDRepo struct {
 	// lastIDs holds the key slice from the most recent ListByUserIDs call so
 	// N+1 batch assertions can verify all expected user IDs were batched together.
 	lastIDs []string
-	// adminCount is returned by CountAdminsTx; used by DeleteMyAccount tests.
+	// isAdmin and adminCount drive the DeleteMyAccount guard.
+	isAdmin    bool
 	adminCount int64
 }
 
@@ -92,6 +93,10 @@ func (m *mockRoleByUserIDRepo) ListByUserIDs(_ context.Context, ids []string) (m
 
 func (m *mockRoleByUserIDRepo) AcquireAdminRoleLockTx(_ context.Context, _ *gorm.DB) error {
 	return nil
+}
+
+func (m *mockRoleByUserIDRepo) HasRoleTx(_ context.Context, _ *gorm.DB, _ string, _ domain.RoleName) (bool, error) {
+	return m.isAdmin, nil
 }
 
 func (m *mockRoleByUserIDRepo) CountAdminsTx(_ context.Context, _ *gorm.DB) (int64, error) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 )
 
 func TestNewMasterCardgroup(t *testing.T) {
@@ -122,7 +123,7 @@ func TestMasterCardgroupPublish(t *testing.T) {
 	t.Run("draft transitions to published and bumps version by one", func(t *testing.T) {
 		t.Parallel()
 		m := &MasterCardgroup{Name: "n", Status: MasterStatusDraft, Version: 1}
-		m.Publish()
+		require.NoError(t, m.Publish(1))
 		require.Equal(t, MasterStatusPublished, m.Status)
 		require.Equal(t, 2, m.Version, "publish must increment version 1 -> 2")
 	})
@@ -130,9 +131,62 @@ func TestMasterCardgroupPublish(t *testing.T) {
 	t.Run("already published is idempotent and does not bump version", func(t *testing.T) {
 		t.Parallel()
 		m := &MasterCardgroup{Name: "n", Status: MasterStatusPublished, Version: 5}
-		m.Publish()
+		require.NoError(t, m.Publish(1))
 		require.Equal(t, MasterStatusPublished, m.Status)
 		require.Equal(t, 5, m.Version, "re-publishing an already-published group must not bump version")
+	})
+}
+
+func TestMasterCardgroup_Publish_EmptyRejected(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []MasterCardgroupStatus{MasterStatusDraft, MasterStatusPublished} {
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+
+			m := &MasterCardgroup{Status: status, Version: 3}
+			for _, count := range []int{0, -1} {
+				require.ErrorIs(t, m.Publish(count), ErrMasterCardgroupEmpty)
+				require.Equal(t, status, m.Status)
+				require.Equal(t, 3, m.Version)
+			}
+		})
+	}
+}
+
+func TestMasterCardgroup_IsCatalogVisible_Property(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(t *rapid.T) {
+		status := rapid.OneOf(
+			rapid.SampledFrom([]MasterCardgroupStatus{MasterStatusDraft, MasterStatusPublished}),
+			rapid.Map(rapid.String(), func(s string) MasterCardgroupStatus { return MasterCardgroupStatus(s) }),
+		).Draw(t, "status")
+		count := rapid.Int().Draw(t, "card count")
+		m := &MasterCardgroup{Status: status}
+
+		require.Equal(t, status == MasterStatusPublished && count > 0, m.IsCatalogVisible(count))
+	})
+}
+
+func TestMasterCardgroup_Publish_Property(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(t *rapid.T) {
+		status := rapid.SampledFrom([]MasterCardgroupStatus{MasterStatusDraft, MasterStatusPublished}).Draw(t, "status")
+		count := rapid.IntMin(1).Draw(t, "card count")
+		version := rapid.IntRange(1, 1000).Draw(t, "version")
+		m := &MasterCardgroup{Status: status, Version: version}
+
+		wantVersion := version
+		if status == MasterStatusDraft {
+			wantVersion++
+		}
+		for range 2 {
+			require.NoError(t, m.Publish(count))
+			require.Equal(t, MasterStatusPublished, m.Status)
+			require.Equal(t, wantVersion, m.Version)
+		}
 	})
 }
 
