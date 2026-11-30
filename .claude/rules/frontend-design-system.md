@@ -99,7 +99,7 @@ Two distinct surfaces, two checks:
 
    Today's danger confirm commits that MUST carry `buttonVariants({ variant: "destructive" })`:
    `admin-master-form.tsx` (Delete master), `bulk-action-bar.tsx` (bulk delete),
-   `cards-new-client.tsx` (Overwrite), `form-sheet.tsx` (Discard).
+   `duplicate-overwrite-dialog.tsx` (Overwrite), `form-sheet.tsx` (Discard).
    `cardgroup-header.tsx` (Delete group) styles its commit red inline (`bg-destructive`).
    A confirm with no danger color and a delete/overwrite/discard onClick is a bug, not a style choice.
 
