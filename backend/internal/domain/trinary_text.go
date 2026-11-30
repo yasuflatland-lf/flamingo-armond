@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"strings"
-
-	"github.com/rivo/uniseg"
-)
+import "strings"
 
 // trinaryText is the shared value object behind the optional, trimmed,
 // grapheme-bounded text fields Bio and Description. It encodes a trinary via a
@@ -36,7 +32,7 @@ func parseTrinaryText(s *string, max int, tooLongErr error) (trinaryText, error)
 		return trinaryText{}, nil
 	}
 	trimmed := strings.TrimSpace(*s)
-	if uniseg.GraphemeClusterCount(trimmed) > max {
+	if GraphemeCount(trimmed) > max {
 		return trinaryText{}, tooLongErr
 	}
 	return trinaryText{value: &trimmed}, nil

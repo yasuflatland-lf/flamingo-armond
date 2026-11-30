@@ -9,38 +9,18 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
+	"github.com/stretchr/testify/require"
 )
 
-// fakePingRepo is an in-memory implementation of repository.PingRecordRepository.
 type fakePingRepo struct {
-	rows      int64
-	countErr  error
-	createErr error
-	deleteErr error
+	inserted bool
+	err      error
+	calls    int
 }
 
-func (f *fakePingRepo) Count(_ context.Context) (int64, error) {
-	if f.countErr != nil {
-		return 0, f.countErr
-	}
-	return f.rows, nil
-}
-
-func (f *fakePingRepo) Create(_ context.Context) error {
-	if f.createErr != nil {
-		return f.createErr
-	}
-	f.rows++
-	return nil
-}
-
-func (f *fakePingRepo) DeleteAll(_ context.Context) (int64, error) {
-	if f.deleteErr != nil {
-		return 0, f.deleteErr
-	}
-	deleted := f.rows
-	f.rows = 0
-	return deleted, nil
+func (f *fakePingRepo) Touch(context.Context) (bool, error) {
+	f.calls++
+	return f.inserted, f.err
 }
 
 const testToken = "secret-token"
@@ -64,44 +44,22 @@ func TestNew_PanicsOnEmptyToken(t *testing.T) {
 	_ = New(&fakePingRepo{}, "")
 }
 
-func TestHandler_Create(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{rows: 0}, testToken)
-	c, rec := newTestContext(e, testToken)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `"action":"created"`) {
-		t.Errorf("body %q missing action:created", body)
-	}
-	if !strings.Contains(body, `"count":1`) {
-		t.Errorf("body %q missing count:1", body)
-	}
+func TestHandler_Touch_Created(t *testing.T) {
+	repo := &fakePingRepo{inserted: true}
+	c, rec := newTestContext(echo.New(), testToken)
+	require.NoError(t, New(repo, testToken).Handle(c))
+	require.Equal(t, 1, repo.calls)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"action":"created","count":1}`, rec.Body.String())
 }
 
-func TestHandler_Delete(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{rows: 1}, testToken)
-	c, rec := newTestContext(e, testToken)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `"action":"deleted"`) {
-		t.Errorf("body %q missing action:deleted", body)
-	}
-	if !strings.Contains(body, `"count":1`) {
-		t.Errorf("body %q missing count:1", body)
-	}
+func TestHandler_Touch_Updated(t *testing.T) {
+	repo := &fakePingRepo{}
+	c, rec := newTestContext(echo.New(), testToken)
+	require.NoError(t, New(repo, testToken).Handle(c))
+	require.Equal(t, 1, repo.calls)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"action":"updated","count":1}`, rec.Body.String())
 }
 
 func TestHandler_Unauthorized_NoHeader(t *testing.T) {
@@ -149,9 +107,9 @@ func TestHandler_Unauthorized_MalformedHeader(t *testing.T) {
 	}
 }
 
-func TestHandler_Count_RepoError(t *testing.T) {
+func TestHandler_Touch_RepoError(t *testing.T) {
 	e := echo.New()
-	h := New(&fakePingRepo{countErr: errors.New("boom")}, testToken)
+	h := New(&fakePingRepo{err: errors.New("boom")}, testToken)
 	c, rec := newTestContext(e, testToken)
 
 	if err := h.Handle(c); err != nil {
@@ -165,46 +123,6 @@ func TestHandler_Count_RepoError(t *testing.T) {
 		t.Errorf("body %q missing sanitized error message", body)
 	}
 	if strings.Contains(body, "boom") {
-		t.Errorf("body %q must not contain raw error string", body)
-	}
-}
-
-func TestHandler_Create_RepoError(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{rows: 0, createErr: errors.New("create boom")}, testToken)
-	c, rec := newTestContext(e, testToken)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `"error":"internal server error"`) {
-		t.Errorf("body %q missing sanitized error message", body)
-	}
-	if strings.Contains(body, "create boom") {
-		t.Errorf("body %q must not contain raw error string", body)
-	}
-}
-
-func TestHandler_DeleteAll_RepoError(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{rows: 1, deleteErr: errors.New("delete boom")}, testToken)
-	c, rec := newTestContext(e, testToken)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `"error":"internal server error"`) {
-		t.Errorf("body %q missing sanitized error message", body)
-	}
-	if strings.Contains(body, "delete boom") {
 		t.Errorf("body %q must not contain raw error string", body)
 	}
 }
