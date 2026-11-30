@@ -72,3 +72,51 @@ func TestEarnsSchedulingCredit_Property_AgreesWithBounds(t *testing.T) {
 		require.False(t, EarnsSchedulingCredit(time.Time{}, now))
 	})
 }
+
+// TestDueBeforeEndOfLearnDay_Property_SameOrEarlierLearnDay checks that a card is due exactly when its learn day is today or earlier.
+func TestDueBeforeEndOfLearnDay_Property_SameOrEarlierLearnDay(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		now := genInstant().Draw(t, "now")
+		var due time.Time
+		if rapid.Bool().Draw(t, "atBoundary") {
+			end := EndOfLearnDay(now)
+			due = rapid.SampledFrom([]time.Time{end, end.Add(-time.Nanosecond)}).Draw(t, "due")
+		} else {
+			due = genInstant().Draw(t, "due")
+		}
+		require.Equal(t, LearnDayKey(due) <= LearnDayKey(now), DueBeforeEndOfLearnDay(due, now))
+	})
+}
+
+// TestLearnWindow_Property_PracticeComplementsReviewGuards checks that practice complements review eligibility and agrees with the swipe replay guard.
+func TestLearnWindow_Property_PracticeComplementsReviewGuards(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		now := genInstant().Draw(t, "now")
+		var last time.Time
+		if rapid.Bool().Draw(t, "atBoundary") {
+			start, credit := StartOfLearnDay(now), CreditReviewedBefore(now)
+			last = rapid.SampledFrom([]time.Time{start, credit, start.Add(-time.Nanosecond), credit.Add(-time.Nanosecond)}).Draw(t, "last")
+		} else {
+			back := rapid.Int64Range(0, int64(72*time.Hour)).Draw(t, "back")
+			last = now.Add(-time.Duration(back))
+		}
+		review, practice := windowMembership(NewLearnWindow(now), last)
+		require.Equal(t, !review, practice)
+		require.Equal(t, ReviewedWithinLearnDay(last, now) || !EarnsSchedulingCredit(last, now), practice)
+	})
+}
+
+// TestLearnWindow_Property_PracticeBoundByJSTHour checks that the practice bound is UTC midnight before 09:00 JST and JST midnight thereafter.
+func TestLearnWindow_Property_PracticeBoundByJSTHour(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		now := genInstant().Draw(t, "now")
+		want := StartOfLearnDay(now)
+		if now.In(learnDayZone).Hour() < 9 {
+			want = CreditReviewedBefore(now)
+		}
+		require.True(t, NewLearnWindow(now).PracticeReviewedAfter().Equal(want), "now=%v want=%v", now, want)
+	})
+}
