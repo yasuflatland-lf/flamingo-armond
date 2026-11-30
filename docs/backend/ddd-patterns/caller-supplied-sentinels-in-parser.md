@@ -26,7 +26,7 @@ func ParseCardText(s string, requiredErr, tooLongErr error) (CardText, error) {
         panic("domain: ParseCardText requires non-nil requiredErr and tooLongErr sentinels")
     }
     trimmed := strings.TrimSpace(s)
-    n := uniseg.GraphemeClusterCount(trimmed)
+    n := GraphemeCount(trimmed)
     if n < 1 {
         return "", requiredErr
     }

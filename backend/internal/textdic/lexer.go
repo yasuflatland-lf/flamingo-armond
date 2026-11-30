@@ -66,9 +66,11 @@ func (l *lexer) IsWhitespace(r rune) bool {
 // token. Hyphen, colon, semicolon, and backslash are allowed because
 // existing dictionary payloads embed them in headwords (so-called,
 // alternates, escape-prefixed forms); widening or narrowing this set
-// should be a deliberate, separately reviewed change.
+// should be a deliberate, separately reviewed change. Numbers matched by
+// isJapanese (including fullwidth digits and U+3007) cannot start a front
+// word: lexWord would stop without consuming them, so Lex could never advance.
 func (l *lexer) isEnglishAndWhitespace(r rune) bool {
-	return unicode.IsLetter(r) && r < unicode.MaxASCII || l.IsWhitespace(r) || unicode.IsNumber(r) || strings.ContainsRune("-;:\\", r)
+	return unicode.IsLetter(r) && r < unicode.MaxASCII || l.IsWhitespace(r) || (unicode.IsNumber(r) && !l.isJapanese(r)) || strings.ContainsRune("-;:\\", r)
 }
 
 func (l *lexer) isJapanese(r rune) bool {

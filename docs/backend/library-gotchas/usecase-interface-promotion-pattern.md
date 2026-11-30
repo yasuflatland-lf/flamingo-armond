@@ -19,19 +19,19 @@ type CardgroupUsecase interface {
     ListCardgroupsByOwnerConnection(ctx context.Context, in CardgroupConnectionInput) (*CardgroupConnectionOutput, error)
 }
 
-// Unexported concrete struct — holds its narrow dependencies (repository, admin checker, tx runner).
+// Unexported concrete struct — holds its narrow dependencies (repository, admin role reader, tx runner).
 type cardgroupUsecase struct {
     repo  CardgroupRepository
-    admin AdminChecker
+    roles AdminRoleTxReader
     tx    txRunner
 }
 
 // Constructor returns the interface, not a pointer to the struct.
-func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, admin AdminChecker) CardgroupUsecase {
-    if admin == nil {
-        panic("usecase: cardgroup: admin checker is required")
+func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, roles AdminRoleTxReader) CardgroupUsecase {
+    if roles == nil {
+        panic("usecase: cardgroup: admin role reader is required")
     }
-    return &cardgroupUsecase{repo: repo, admin: admin, tx: newTxRunner(db)}
+    return &cardgroupUsecase{repo: repo, roles: roles, tx: newTxRunner(db)}
 }
 ```
 
@@ -42,11 +42,11 @@ The invariants:
   excluded from the interface. Go's visibility rules enforce this: unexported methods cannot
   appear on a named interface in another package, and same-package code does not need them on
   the interface.
-- `NewCardgroupUsecase` panics on nil dependencies. The panic is in the constructor, not in
+- `NewCardgroupUsecase` panics if the admin role reader is nil. The panic is in the constructor, not in
   the methods, because the invariant must be enforced before the struct can be used at all.
   See [`constructor-panics-for-non-empty-config.md`](constructor-panics-for-non-empty-config.md).
-- `cmd/server` wires the concrete `*gormCardgroupRepository` to the `CardgroupRepository`
-  parameter and calls `NewCardgroupUsecase(...)`. The returned `CardgroupUsecase` interface
+- `cmd/server` calls `NewCardgroupUsecase(...)` with the cardgroup and user role
+  repositories, which satisfy `CardgroupRepository` and `AdminRoleTxReader`. The returned `CardgroupUsecase` interface
   value is passed directly to `resolver.NewResolver(...)`. No cast is needed; the concrete
   struct satisfies the interface implicitly.
 
@@ -73,7 +73,7 @@ The correct pattern is a type assertion back to the concrete struct:
 
 ```go
 // In cardgroup_test.go (package usecase):
-uc := NewCardgroupUsecase(nil, repo, cgDefaultAdmin())
+uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 got, err := uc.(*cardgroupUsecase).resolveCardgroupCursor(ctx, after, ownerID, "after")
 ```
 

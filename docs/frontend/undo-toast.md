@@ -21,7 +21,7 @@ scheduleDelete({
   optimisticRollback,  // restores the caller's prior Apollo cache snapshot
   commitDelete,   // fires the real DELETE mutation; returns Promise<unknown>
   onCommitFailed, // optional; called with the rejection error after rollback
-}): ScheduleDeleteHandle  // .undo() cancels timer + calls optimisticRollback
+}): ScheduleDeleteHandle  // .undo() cancels this delete while it is pending
 ```
 
 `UndoDeleteAPI` also exposes `flushPendingDeletes(): Promise<void>` and `pendingCount(): number`. Mount `<UndoDeleteProvider>` once near the app root (e.g. `providers.tsx`) and call `useUndoDelete()` inside the tree to access the API.
@@ -31,12 +31,14 @@ scheduleDelete({
 1. Clear any stale error banner from a prior failed attempt (`setError(null)`) before applying any optimistic update. A banner left over from the previous attempt would mislead the user into thinking the new attempt also failed.
 2. Apply the optimistic Apollo cache update (remove the edge, decrement `totalCount`) using `readQuery + writeQuery`. See [`.claude/rules/pagination.md` § "Frontend cache patterns"](../../.claude/rules/pagination.md#frontend-cache-patterns) for the "Connection delete" cache pattern.
 3. Call `scheduleDelete(...)` with the rollback and commit closures. The helper does not touch the cache itself.
-4. On Undo click, `optimisticRollback` is invoked to restore the snapshot.
-5. On timer elapse, `commitDelete()` runs. Rejection triggers `optimisticRollback` then `onCommitFailed`.
+4. Undo works only while that delete's own entry is pending in the registry. It cancels the timer, dismisses the toast, and calls `optimisticRollback` to restore the snapshot.
+5. When the five-second timer elapses, the provider removes the pending entry and dismisses its toast before calling `commitDelete()`. Rejection triggers `optimisticRollback` then `onCommitFailed`.
 
-**Re-schedule guard.** A second call with the same `id` before the first timer elapses immediately commits the prior delete (to avoid leaving a dangling optimistic remove), then starts a new timer. A `console.warn` fires for operator triage.
+Sonner pauses toast auto-close while the toaster is hovered or interacted with, or while the document is hidden (`sonner@2.0.8`, `dist/index.mjs:667–672`). The toast keeps its five-second duration, and the provider's separate commit timer continues while auto-close is paused. Undo has no effect during the toast's exit animation once the entry is gone.
 
-**Navigation flush.** `UndoDeleteProvider` internally calls `flushPendingDeletes()` on pathname change and registers a `beforeunload` listener so navigating away cannot silently drop a pending commit. The flush fires all pending `commitDelete`s immediately and returns a `Promise` that settles when they all complete. The Provider detects pathname changes via a `previousPathnameRef` pattern, firing the flush in the effect body (not the cleanup) so the Apollo client context is still alive when the async work runs:
+**Re-schedule guard.** A second call with the same `id` before the first timer elapses dismisses the prior toast and commits the prior delete immediately, then starts a new timer. The prior handle has no effect on the replacement. A `console.warn` fires for operator triage.
+
+**Navigation flush.** A pathname change immediately flushes all pending deletes and ends their Undo windows. The `beforeunload` listener also triggers a flush. `flushPendingDeletes()` clears the pending entries, dismisses each toast before starting its `commitDelete`, and returns a `Promise` that settles when all commits complete. The provider tracks pathname changes with `previousPathnameRef` and flushes from the effect body while the Apollo client context is still available.
 
 ```ts
 useEffect(() => {

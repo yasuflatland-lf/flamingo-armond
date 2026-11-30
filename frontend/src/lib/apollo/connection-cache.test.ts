@@ -1,4 +1,5 @@
 import { InMemoryCache } from "@apollo/client";
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import {
   CardsByCardgroupConnectionDocument,
@@ -7,8 +8,11 @@ import {
 } from "@/generated/graphql";
 import {
   prependConnectionEdge,
+  type RemovedConnectionEdge,
+  reinsertConnectionEdge,
   removeConnectionEdgeAcrossVariants,
   removeConnectionEdges,
+  takeConnectionEdge,
 } from "./connection-cache";
 
 const CARDGROUP_ID = "cg-1";
@@ -34,7 +38,7 @@ function makeNode(id: string): CardNode {
 }
 
 function makeEdge(id: string) {
-  return { __typename: "CardEdge" as const, cursor: id, node: makeNode(id) };
+  return { __typename: "CardEdge" as const, cursor: `cursor:${id}`, node: makeNode(id) };
 }
 
 function makeConnection(
@@ -71,6 +75,128 @@ function read(cache: InMemoryCache) {
 }
 
 const buildColdConnection = () => makeConnection(["cold"], 1);
+
+const connectionInput = {
+  document: CardsByCardgroupConnectionDocument,
+  variables: VARS,
+  connectionField: "cardsByCardgroupConnection",
+} as const;
+
+describe("per-row connection rollback", () => {
+  it("takeConnectionEdge returns the edge and its index and decrements totalCount", () => {
+    const cache = new InMemoryCache();
+    seed(cache, makeConnection(["A", "B", "C"], 5));
+
+    expect(takeConnectionEdge(cache, { ...connectionInput, id: "B" })).toEqual({
+      edge: makeEdge("B"),
+      index: 1,
+    });
+    expect(read(cache)?.cardsByCardgroupConnection).toMatchObject({
+      edges: [makeEdge("A"), makeEdge("C")],
+      totalCount: 4,
+    });
+    expect(cache.extract()["Card:B"]).toBeDefined();
+  });
+
+  it("takeConnectionEdge returns null and writes nothing on a cold cache or a missing id", () => {
+    const cache = new InMemoryCache();
+    const write = vi.spyOn(cache, "writeQuery");
+    expect(takeConnectionEdge(cache, { ...connectionInput, id: "A" })).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+
+    seed(cache, makeConnection(["A"]));
+    write.mockClear();
+    expect(takeConnectionEdge(cache, { ...connectionInput, id: "cursor:A" })).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("reinsertConnectionEdge puts the edge back at its original index (clamped to length)", () => {
+    const cache = new InMemoryCache();
+    const removed = { edge: makeEdge("B"), index: 1 };
+    seed(cache, makeConnection(["A", "C"], 4));
+    reinsertConnectionEdge(cache, { ...connectionInput, removed });
+    expect(read(cache)?.cardsByCardgroupConnection).toMatchObject({
+      edges: [makeEdge("A"), makeEdge("B"), makeEdge("C")],
+      totalCount: 5,
+    });
+
+    seed(cache, makeConnection([]));
+    reinsertConnectionEdge(cache, { ...connectionInput, removed });
+    expect(read(cache)?.cardsByCardgroupConnection).toMatchObject({
+      edges: [makeEdge("B")],
+      totalCount: 1,
+    });
+  });
+
+  it("reinsertConnectionEdge is a no-op when the node is already present", () => {
+    const cache = new InMemoryCache();
+    const removed = { edge: { ...makeEdge("A"), cursor: "old-cursor" }, index: 0 };
+    seed(cache, makeConnection(["A"]));
+    const write = vi.spyOn(cache, "writeQuery");
+
+    reinsertConnectionEdge(cache, { ...connectionInput, removed });
+
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("reinsertConnectionEdge writes nothing on a cold cache", () => {
+    const cache = new InMemoryCache();
+    const write = vi.spyOn(cache, "writeQuery");
+    reinsertConnectionEdge(cache, {
+      ...connectionInput,
+      removed: { edge: makeEdge("A"), index: 0 },
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("matches the server in original order when all takes have settled", () => {
+    const ids = ["A", "B", "C"] as const;
+    const operation = fc.record({
+      id: fc.constantFrom(...ids),
+      kind: fc.constantFrom("take", "reinsert", "commit"),
+    });
+
+    fc.assert(
+      fc.property(
+        fc.shuffledSubarray([...ids], { minLength: ids.length, maxLength: ids.length }),
+        fc.array(operation),
+        fc.tuple(fc.boolean(), fc.boolean(), fc.boolean()),
+        (original, operations, commitRemaining) => {
+          const cache = new InMemoryCache();
+          seed(cache, makeConnection(original));
+          const server = new Set(original);
+          const pending = new Map<(typeof ids)[number], RemovedConnectionEdge>();
+
+          function assertQuiescent() {
+            const expected = original.filter((id) => server.has(id));
+            const connection = read(cache)?.cardsByCardgroupConnection;
+            expect(connection?.edges.map((edge) => edge.node.id)).toEqual(expected);
+            expect(connection?.totalCount).toBe(expected.length);
+          }
+
+          for (const { id, kind } of operations) {
+            const removed = pending.get(id);
+            if (kind === "take") {
+              const next = takeConnectionEdge(cache, { ...connectionInput, id });
+              if (next) pending.set(id, next);
+            } else if (removed) {
+              if (kind === "commit") server.delete(id);
+              else reinsertConnectionEdge(cache, { ...connectionInput, removed });
+              pending.delete(id);
+            }
+            if (pending.size === 0) assertQuiescent();
+          }
+
+          for (const [id, removed] of pending) {
+            if (commitRemaining[ids.indexOf(id)]) server.delete(id);
+            else reinsertConnectionEdge(cache, { ...connectionInput, removed });
+          }
+          assertQuiescent();
+        },
+      ),
+    );
+  });
+});
 
 describe("prependConnectionEdge", () => {
   it("no-ops on a cold cache when buildColdConnection is omitted", () => {
