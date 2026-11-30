@@ -156,18 +156,14 @@ silently double-wraps a `context.Canceled` / `context.DeadlineExceeded` from
 the second call, breaking the bare-identity contract for that path even though
 the chain still satisfies `errors.Is`.
 
-Worked example: `lockCardgroupQuotaTx` (`backend/internal/usecase/cardgroup.go`)
-calls `AcquireUserCardgroupLockTx` then `CountByOwnerTx`. Both error branches
-guard context errors via `wrapInfraErr` (which checks `isContextDone` first). An
-asymmetric version of its predecessor that guarded only the first branch shipped
-briefly and was caught in review — the count-cancelled path returned a wrapped
-error that failed an `err == context.Canceled` identity check at the caller. The
-fix mirrored the guard onto the second branch.
+In `backend/internal/usecase/cardgroup_admission.go`, `admitNewCardgroupTx`
+calls `AcquireUserCardgroupLockTx`, `HasRoleTx`, and `CountByOwnerTx` on the
+same transaction. Each step uses `wrapInfraErr`, which checks
+`isContextDone` before wrapping the error with the operation label.
 
-Pin the contract with identity tests on each branch:
-`TestLockCardgroupQuotaTx_ContextErrors_IdentityPreserved` asserts
-`err == context.Canceled` / `context.DeadlineExceeded` (bare identity) for the
-lock-cancelled, count-cancelled and count-deadline-exceeded paths.
+`TestAdmitNewCardgroupTx_ContextErrorPassesThroughUnwrapped` injects
+`context.Canceled` and `context.DeadlineExceeded` at each step. It checks
+both `errors.Is` and equality with the original sentinel.
 
 ## Delegating to another usecase: the delegate's bare sentinel must survive the outer wrap
 

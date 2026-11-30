@@ -89,7 +89,7 @@ interface PaginatedPublicListScreenProps {
  * loading / empty / empty-search three-branch gate, the query-error banner, and
  * the infinite-scroll footer — so a fix to any of those lands in one place.
  *
- * Each screen keeps its own `useConnectionPagination` call, its row rendering,
+ * Each screen supplies its pagination state, row rendering,
  * and its EXACT per-screen copy and behavior: the empty / empty-search nodes and
  * the list `<ul>` (plus any screen-specific banners / sheets) arrive as props /
  * `children`. Only the surrounding chrome moves here.
