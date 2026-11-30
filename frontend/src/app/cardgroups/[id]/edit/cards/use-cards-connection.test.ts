@@ -12,7 +12,7 @@ import {
 import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
-} from "../../../../../__tests__/utils/mock-apollo-paginated";
+} from "../../../../../../__tests__/utils/mock-apollo-paginated";
 import { type UseCardsConnectionResult, useCardsConnection } from "./use-cards-connection";
 
 // ---------------------------------------------------------------------------

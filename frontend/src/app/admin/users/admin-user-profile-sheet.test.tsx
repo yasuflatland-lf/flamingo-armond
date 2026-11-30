@@ -9,11 +9,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminEditUserDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import type { AdminRoleView } from "../roles/queries";
 import { AdminUserProfileSheet } from "./admin-user-profile-sheet";
-import type { AdminUserListItem, AdminUserRole } from "./admin-user-row";
+import type { AdminUserProfileView } from "./queries";
 
-const ADMIN_ROLE: AdminUserRole = { id: "r-admin", name: "admin" };
-const MOD_ROLE: AdminUserRole = { id: "r-mod", name: "moderator" };
+const ADMIN_ROLE: AdminRoleView = { id: "r-admin", name: "admin" };
+const MOD_ROLE: AdminRoleView = { id: "r-mod", name: "moderator" };
 
 function makeCodedError(code: string): CombinedGraphQLErrors {
   return new CombinedGraphQLErrors({
@@ -21,14 +22,13 @@ function makeCodedError(code: string): CombinedGraphQLErrors {
   });
 }
 
-function makeUser(overrides: Partial<AdminUserListItem> = {}): AdminUserListItem {
+function makeUser(overrides: Partial<AdminUserProfileView> = {}): AdminUserProfileView {
   return {
     id: "u-1",
     version: 41,
     displayName: "Alice",
     bio: "bio text",
     avatarUrl: null,
-    lastSignInAt: null,
     roles: [ADMIN_ROLE],
     ...overrides,
   };
@@ -63,8 +63,8 @@ function renderSheet({
   onReloadRequested = vi.fn(),
   onDelete,
 }: {
-  user?: AdminUserListItem | null;
-  allRoles?: AdminUserRole[];
+  user?: AdminUserProfileView | null;
+  allRoles?: AdminRoleView[];
   mocks?: React.ComponentProps<typeof MockedProvider>["mocks"];
   onDismiss?: () => void;
   onSaved?: () => void;
@@ -325,7 +325,7 @@ describe("AdminUserProfileSheet", () => {
       },
     ];
 
-    const renderTree = (u: AdminUserListItem) => (
+    const renderTree = (u: AdminUserProfileView) => (
       <MockedProvider mocks={mocks}>
         <AdminUserProfileSheet
           open

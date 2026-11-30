@@ -6,22 +6,15 @@ A `cardsDefaultVars(cardgroupId)` factory produces the cache vars for the unfilt
 
 **Why:** Apollo's cache key is the canonical-stringified variables object. The default-vars factory and the active-query variables are only equal when no filter is active; as soon as `searchQuery !== null`, they diverge and target different cache entries. This is the dual of [`variables-shape-must-match.md` § "Variables shape MUST match between SSR seed and client cache reads"](variables-shape-must-match.md): that rule governs the three SSR-seed/client-query/update call sites all agreeing on the *default* key; this rule governs mutation `update` and optimistic-rollback callbacks agreeing with the *active* key.
 
-**How to apply:** derive the edge removal read and rollback `writeQuery` vars from the same `queryVariables` memo that the component's active `useQuery` uses. Add `queryVariables` to the `useCallback` dep array. Reserve the default-vars factory for SSR seed and cold-cache base reads only. References: `frontend/src/app/cardgroups/[id]/cards/cards-client.tsx` `handleDeleteRow` and the bulk-delete `update` callback — both switched from `cardsDefaultVars(cardgroupId)` to `queryVariables`. The same fix landed in `frontend/src/app/cardgroups/cardgroups-client.tsx` `handleDelete`, which previously hard-coded `CARDGROUPS_DEFAULT_VARS` and silently skipped the optimistic remove during any active search.
+**How to apply:** derive the edge removal read and rollback `writeQuery` vars from the same `queryVariables` memo that the component's active `useQuery` uses. Add `queryVariables` to the `useCallback` dep array. Reserve the default-vars factory for SSR seed and cold-cache base reads only. References: `frontend/src/app/cardgroups/[id]/edit/cards/cards-client.tsx` `handleDeleteRow` and the bulk-delete `update` callback — both switched from `cardsDefaultVars(cardgroupId)` to `queryVariables`.
 
-**Surface cold-cache misses in the cardgroup list — never swallow them.** When `readQuery` returns `null` (the active query has not yet been fetched into cache, e.g. a direct-navigation cold load), `removeMyCardgroupEdge` returns `null`. It also returns `null` when the row is missing. The caller must surface the miss to the user and return early. A silent skip leaves the deleted row visible until the next server round-trip completes, with no feedback to the user:
+## Cardgroup deletion across cache variants
 
-```ts
-const removed = removeMyCardgroupEdge(apollo.cache, id, activeVars);
-if (!removed) {
-  console.warn("[cardgroups] handleDelete: cardgroup edge missing from active connection", { id });
-  setDeleteCommitError(t("deleteReloadError"));
-  return;
-}
-```
+The list and detail screens both call [`useDeleteCardgroup`](../../frontend/src/app/cardgroups/use-delete-cardgroup.ts). It calls `takeConnectionEdgeAcrossVariants` to visit every cached instance of `myCardgroupsConnection` with `cache.modify`. Each removed edge is recorded with its `storeFieldName` and index. The hook schedules the delete even when there were no cached matches, which can happen when opening the detail screen directly.
 
-A cold-cache miss is an edge case (direct navigation without SSR seed), not an error — but it should be surfaced with a banner, not silently dropped.
+On Undo or commit failure, `reinsertConnectionEdgeAcrossVariants` restores each recorded edge at its saved index, clamped to the current list length. It checks the current variant for the same node ID before reinserting the edge and increasing `totalCount`. On success, `removeConnectionEdgeAcrossVariants` removes any matching edges fetched since scheduling and evicts the normalized entity.
 
-## Roll back only the removed row
+## Roll back a single query variant
 
 On Undo or a failed commit, read the current connection and reinsert only the edge this delete removed, and only if its `node.id` is absent. Preserve its original relative order among known rows. If that position cannot be recovered, use the saved index clamped to the current list length. See `takeConnectionEdge` and `reinsertConnectionEdge` in [connection-cache.ts](../../frontend/src/lib/apollo/connection-cache.ts).
 

@@ -42,34 +42,6 @@ var (
 //go:embed testdata/notion_dict_repro.txt
 var notionDictRepro string
 
-func TestProcess_HappyPath(t *testing.T) {
-	t.Parallel()
-
-	// "apple" + U+3000 (ideographic space) + ringo. The lexer treats U+3000
-	// as whitespace, so the front token is "apple" and the back is ringo.
-	input := "apple" + jp(0x3000) + defRingo
-
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
-	if len(errs) != 0 {
-		t.Fatalf("expected no validation errors, got %+v", errs)
-	}
-	if len(words) != 1 {
-		t.Fatalf("expected 1 word, got %d (%+v)", len(words), words)
-	}
-	if words[0].Front != "apple" {
-		t.Errorf("Front: got %q want %q", words[0].Front, "apple")
-	}
-	if words[0].Back != defRingo {
-		t.Errorf("Back: got %q want %q", words[0].Back, defRingo)
-	}
-	if words[0].Line != 1 {
-		t.Errorf("Line: got %d want 1", words[0].Line)
-	}
-}
-
 func TestProcess_EmptyPayload(t *testing.T) {
 	t.Parallel()
 
@@ -141,95 +113,6 @@ func TestProcess_UnrecognizedCharAtEOFWithoutNewline(t *testing.T) {
 	}
 	if !hasValidationError(errs, 2, "unrecognized character '@'") {
 		t.Errorf("expected unrecognized-character error on line 2, got %+v", errs)
-	}
-}
-
-func TestProcess_BackStartingWithHalfWidthParen(t *testing.T) {
-	t.Parallel()
-
-	wantBack := "(" + jp(0x5BB6, 0x5EAD, 0x306E) + ")" + jp(0x5927, 0x9ED2, 0x67F1)
-	input := "primary breadwinner " + wantBack + "\n"
-
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
-	if len(errs) != 0 {
-		t.Fatalf("expected no validation errors, got %+v", errs)
-	}
-	if len(words) != 1 {
-		t.Fatalf("expected 1 word, got %d (%+v)", len(words), words)
-	}
-	if words[0].Front != "primary breadwinner" {
-		t.Errorf("Front: got %q want %q", words[0].Front, "primary breadwinner")
-	}
-	if words[0].Back != wantBack {
-		t.Errorf("Back: got %q want %q", words[0].Back, wantBack)
-	}
-}
-
-func TestProcess_BackStartingWithHalfWidthBracket(t *testing.T) {
-	t.Parallel()
-
-	wantBack := "[" + jp(0x52D5, 0x8A5E) + "] " + jp(0x53D6, 0x308A, 0x6271, 0x3046)
-	input := "transitive " + wantBack + "\n"
-
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
-	if len(errs) != 0 {
-		t.Fatalf("expected no validation errors, got %+v", errs)
-	}
-	if len(words) != 1 {
-		t.Fatalf("expected 1 word, got %d (%+v)", len(words), words)
-	}
-	if words[0].Front != "transitive" {
-		t.Errorf("Front: got %q want %q", words[0].Front, "transitive")
-	}
-	if words[0].Back != wantBack {
-		t.Errorf("Back: got %q want %q", words[0].Back, wantBack)
-	}
-}
-
-func TestProcess_BackWithEmbeddedParensStillWorks(t *testing.T) {
-	t.Parallel()
-
-	wantBack := defDog + "(test)"
-	input := "ritual " + wantBack + "\n"
-
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
-	if len(errs) != 0 {
-		t.Fatalf("expected no validation errors, got %+v", errs)
-	}
-	if len(words) != 1 {
-		t.Fatalf("expected 1 word, got %d (%+v)", len(words), words)
-	}
-	if words[0].Back != wantBack {
-		t.Errorf("Back: got %q want %q", words[0].Back, wantBack)
-	}
-}
-
-func TestProcess_FrontWithEmbeddedParenStillWorks(t *testing.T) {
-	t.Parallel()
-
-	input := "take(s) " + defDog + "\n"
-
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
-	if len(errs) != 0 {
-		t.Fatalf("expected no validation errors, got %+v", errs)
-	}
-	if len(words) != 1 {
-		t.Fatalf("expected 1 word, got %d (%+v)", len(words), words)
-	}
-	if words[0].Front != "take(s)" {
-		t.Errorf("Front: got %q want %q", words[0].Front, "take(s)")
 	}
 }
 

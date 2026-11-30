@@ -83,7 +83,7 @@ export interface UseCardMutationsInput {
 
 /**
  * Owns the four card mutations (create / update / per-row delete / bulk delete)
- * for the `/cardgroups/[id]/cards` screen, delegating all logic to the generic
+ * for the `/cardgroups/[id]/edit` screen, delegating all logic to the generic
  * `useEntityCardMutations`. Thin wrapper: binds the card config and translates
  * the route's `cardgroupId` to the generic hook's `ownerId`.
  */
