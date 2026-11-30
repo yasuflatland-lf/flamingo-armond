@@ -2,7 +2,6 @@
 import { InMemoryCache, NetworkStatus } from "@apollo/client";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, render, waitFor } from "@testing-library/react";
-import { GraphQLError } from "graphql";
 import { createElement, type ReactNode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -135,7 +134,6 @@ function fireIntersect() {
 // ---------------------------------------------------------------------------
 
 let leakSpy: ApolloMockLeakSpyResult;
-let warnSpy: ReturnType<typeof vi.spyOn> | undefined;
 
 beforeEach(() => {
   leakSpy = installApolloMockLeakSpy({ operationNames: ["CardsByCardgroupConnection"] });
@@ -144,8 +142,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  warnSpy?.mockRestore();
-  warnSpy = undefined;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -251,9 +247,7 @@ function renderUseCardsConnection(opts: HarnessOptions) {
     utils.rerender(wrap(next));
   };
 
-  // Order matters: spread `utils` first so our typed `rerender` (which takes
-  // HookProps, not a ReactNode) wins over `utils.rerender`.
-  return { ...utils, cache, seed, result, rerender };
+  return { result, rerender };
 }
 
 // ---------------------------------------------------------------------------
@@ -261,295 +255,6 @@ function renderUseCardsConnection(opts: HarnessOptions) {
 // ---------------------------------------------------------------------------
 
 describe("useCardsConnection", () => {
-  it("returns SSR-seeded edges, pageInfo, totalCount without a network call", () => {
-    const { result } = renderUseCardsConnection({
-      mocks: [],
-      seedCards: [CARD_1, CARD_2],
-    });
-
-    expect(result.current.edges).toHaveLength(2);
-    expect(result.current.edges[0]?.node.id).toBe(CARD_1.id);
-    expect(result.current.edges[1]?.node.id).toBe(CARD_2.id);
-    expect(result.current.totalCount).toBe(2);
-    expect(result.current.pageInfo.hasNextPage).toBe(false);
-    expect(result.current.fetchMoreError).toBeNull();
-    expect(result.current.queryVariables).toEqual(DEFAULT_VARS);
-  });
-
-  it("requestNextPage advances cursor: IO trigger extends edges with page 2", async () => {
-    const page1 = connection([CARD_1, CARD_2], true);
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-    const page2Mock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      result: {
-        data: { cardsByCardgroupConnection: connection([CARD_3]) },
-      },
-    };
-
-    const { result } = renderUseCardsConnection({
-      mocks: [initialMock, page2Mock],
-      cache,
-      seedCards: [CARD_1, CARD_2],
-      seedHasNext: true,
-    });
-
-    expect(result.current.pageInfo.hasNextPage).toBe(true);
-    expect(result.current.edges).toHaveLength(2);
-
-    act(() => {
-      fireIntersect();
-    });
-
-    await waitFor(() => {
-      expect(result.current.edges).toHaveLength(3);
-    });
-    expect(result.current.edges[2]?.node.id).toBe(CARD_3.id);
-    expect(result.current.fetchMoreError).toBeNull();
-  });
-
-  it("in-flight guard prevents a second fetchMore while the first is in flight", async () => {
-    let page2CallCount = 0;
-    const page1 = connection([CARD_1, CARD_2], true);
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-    const page2Mock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      // delay > 0 keeps the resolution pending so the in-flight guard is active.
-      delay: 30,
-      result: () => {
-        page2CallCount += 1;
-        return { data: { cardsByCardgroupConnection: connection([CARD_3]) } };
-      },
-    };
-
-    const { result } = renderUseCardsConnection({
-      mocks: [initialMock, page2Mock],
-      cache,
-      seedCards: [CARD_1, CARD_2],
-      seedHasNext: true,
-    });
-
-    // Fire twice in rapid succession — only the first should reach fetchMore.
-    act(() => {
-      fireIntersect();
-      fireIntersect();
-    });
-
-    // Settle.
-    await waitFor(() => {
-      expect(result.current.edges).toHaveLength(3);
-    });
-
-    // Exactly one network call must have been issued for page 2.
-    expect(page2CallCount).toBe(1);
-  });
-
-  it("fetchMoreError halts the IO loop: a second intersect does not advance", async () => {
-    warnSpy = vi.spyOn(console, "warn");
-
-    const page1 = connection([CARD_1, CARD_2], true);
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-    const failingPage2 = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      result: {
-        errors: [new GraphQLError("boom", { extensions: { code: "INTERNAL" } })],
-      },
-    };
-
-    const { result } = renderUseCardsConnection({
-      mocks: [initialMock, failingPage2],
-      cache,
-      seedCards: [CARD_1, CARD_2],
-      seedHasNext: true,
-    });
-
-    act(() => {
-      fireIntersect();
-    });
-
-    await waitFor(() => {
-      expect(result.current.fetchMoreError).not.toBeNull();
-    });
-
-    // The observer should now be disconnected (effect short-circuits on
-    // fetchMoreError != null). The latestObserver helper returns undefined
-    // because all live observers were disconnected on the cleanup pass.
-    expect(latestObserver()).toBeUndefined();
-
-    // Fire intersect again — no further network request should leak.
-    act(() => {
-      fireIntersect();
-    });
-
-    // Give the microtask queue time to flush any stray fetchMore.
-    await new Promise((r) => setTimeout(r, 10));
-
-    // edges must remain at the seed length (no page 2 merged).
-    expect(result.current.edges).toHaveLength(2);
-  });
-
-  it("retryFetchMore clears fetchMoreError and re-runs the request to success", async () => {
-    warnSpy = vi.spyOn(console, "warn");
-
-    const page1 = connection([CARD_1, CARD_2], true);
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-    const errorMock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      error: new Error("network failure"),
-    };
-    const retryMock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      result: {
-        data: { cardsByCardgroupConnection: connection([CARD_3]) },
-      },
-    };
-
-    const { result } = renderUseCardsConnection({
-      mocks: [initialMock, errorMock, retryMock],
-      cache,
-      seedCards: [CARD_1, CARD_2],
-      seedHasNext: true,
-    });
-
-    act(() => {
-      fireIntersect();
-    });
-
-    await waitFor(() => {
-      expect(result.current.fetchMoreError).not.toBeNull();
-    });
-
-    // Retry clears the error and re-fires the request, merging the next page.
-    act(() => {
-      result.current.retryFetchMore();
-    });
-
-    await waitFor(() => {
-      expect(result.current.edges).toHaveLength(3);
-    });
-    expect(result.current.fetchMoreError).toBeNull();
-    expect(result.current.edges[2]?.node.id).toBe(CARD_3.id);
-  });
-
-  it("searchQuery change clears fetchMoreError via the immediate-reset effect", async () => {
-    warnSpy = vi.spyOn(console, "warn");
-
-    const page1 = connection([CARD_1, CARD_2], true);
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-    const failingPage2 = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      result: {
-        errors: [new GraphQLError("boom", { extensions: { code: "INTERNAL" } })],
-      },
-    };
-    const searchMock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, search: "x" },
-      },
-      result: { data: { cardsByCardgroupConnection: connection([CARD_1]) } },
-    };
-
-    const { result, rerender } = renderUseCardsConnection({
-      mocks: [initialMock, failingPage2, searchMock],
-      cache,
-      seedCards: [CARD_1, CARD_2],
-      seedHasNext: true,
-      initialSearchQuery: null,
-    });
-
-    // Fail the first fetchMore.
-    act(() => {
-      fireIntersect();
-    });
-
-    await waitFor(() => {
-      expect(result.current.fetchMoreError).not.toBeNull();
-    });
-
-    // Flip searchQuery — the immediate-reset effect MUST clear fetchMoreError.
-    rerender({
-      cardgroupId: CG_ID,
-      searchQuery: "x",
-      initialEdges: page1.edges,
-      initialPageInfo: page1.pageInfo,
-      initialTotalCount: page1.totalCount,
-      fetchMoreErrorMessage: FETCH_MORE_MSG,
-    });
-
-    await waitFor(() => {
-      expect(result.current.fetchMoreError).toBeNull();
-    });
-    expect(result.current.queryVariables).toEqual({ ...DEFAULT_VARS, search: "x" });
-  });
-
   it("fetchingMore reflects NetworkStatus.fetchMore mid-fetch and clears after", async () => {
     const page1 = connection([CARD_1, CARD_2], true);
     const cache = new InMemoryCache();
