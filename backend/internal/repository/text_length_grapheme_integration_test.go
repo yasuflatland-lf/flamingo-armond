@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rivo/uniseg"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
@@ -21,9 +20,9 @@ import (
 
 // zwjFamily is one grapheme cluster and seven code points
 // (MAN ZWJ WOMAN ZWJ GIRL ZWJ BOY). It is the canonical case where Postgres
-// char_length() and uniseg.GraphemeClusterCount() disagree by 7x, which is what
+// char_length() and domain.GraphemeCount disagree by 7x, which is what
 // made the pre-widening CHECK reject text the domain accepted.
-const zwjFamily = "\U0001F468‍\U0001F469‍\U0001F467‍\U0001F466"
+const zwjFamily = "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466"
 
 // maxGraphemeText returns n repetitions of zwjFamily: n grapheme clusters and
 // 7*n code points.
@@ -35,7 +34,7 @@ func maxGraphemeText(n int) string { return strings.Repeat(zwjFamily, n) }
 func TestZWJEmojiAtGraphemeCap_CodePointExpansion(t *testing.T) {
 	t.Parallel()
 	s := maxGraphemeText(domain.CardTextMax)
-	require.Equal(t, domain.CardTextMax, uniseg.GraphemeClusterCount(s))
+	require.Equal(t, domain.CardTextMax, domain.GraphemeCount(s))
 	require.Equal(t, domain.CardTextMax*7, len([]rune(s)))
 }
 
@@ -64,6 +63,37 @@ func TestCardRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: &newFront})
 	require.NoError(t, err)
 	require.Equal(t, newFront, updated.Front.String())
+}
+
+func TestCardRepository_IndicConjunctAtGraphemeCap_RoundTrips(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ownerID := insertAuthUser(t, ctx)
+	cg := insertCardgroup(t, ctx, ownerID)
+	repo := repository.NewCardRepository(testDB.GORM)
+
+	const kssa = "\u0915\u094D\u0937"
+	capText := strings.Repeat(kssa, domain.CardTextMax)
+	card := newCard(cg.ID, capText, capText)
+	require.NoError(t, repo.Create(ctx, card))
+
+	got, err := repo.FindByID(ctx, card.ID)
+	require.NoError(t, err)
+	require.Equal(t, capText, got.Front.String())
+	require.Equal(t, capText, got.Back.String())
+
+	// Change both fields before writing the cap text again so the assertions
+	// also catch an update that omits either field.
+	shortText := "short"
+	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: &shortText, Back: &shortText})
+	require.NoError(t, err)
+	require.Equal(t, shortText, updated.Front.String())
+	require.Equal(t, shortText, updated.Back.String())
+
+	updated, err = repo.Update(ctx, card.ID, repository.CardUpdate{Front: &capText, Back: &capText})
+	require.NoError(t, err)
+	require.Equal(t, capText, updated.Front.String())
+	require.Equal(t, capText, updated.Back.String())
 }
 
 // TestCardgroupRepository_ZWJEmojiAtGraphemeCap_RoundTrips proves the same for
@@ -264,7 +294,7 @@ func TestIncompressibleFront_IsDomainValid(t *testing.T) {
 		s := incompressibleFront(tc.marks)
 		_, err := domain.ParseCardText(s, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong)
 		require.NoError(t, err, "marks=%d", tc.marks)
-		require.Equal(t, domain.CardTextMax, uniseg.GraphemeClusterCount(s), "marks=%d", tc.marks)
+		require.Equal(t, domain.CardTextMax, domain.GraphemeCount(s), "marks=%d", tc.marks)
 		require.Equal(t, tc.wantRunes, len([]rune(s)), "marks=%d", tc.marks)
 	}
 }
