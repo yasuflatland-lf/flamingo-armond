@@ -49,6 +49,34 @@
       "semicolons": "always"
     }
   },
+  "overrides": [
+    {
+      "includes": [
+        "src/components/**",
+        "src/features/**",
+        "src/hooks/**",
+        "src/lib/**",
+        "src/schemas/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/app/**", "**/app/**"],
+                    "message": "Shared layers (components/, features/, hooks/, lib/, schemas/) must not import from app/. Move the shared module into src/features/<entity>/; see .claude/rules/frontend-layering.md."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "assist": {
     "actions": {
       "source": {
