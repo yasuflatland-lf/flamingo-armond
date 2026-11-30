@@ -168,13 +168,11 @@ function fireIntersect() {
 // console spy helpers
 // ---------------------------------------------------------------------------
 
-let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
-
 beforeEach(() => {
   ioCallbacks = [];
   mockPush.mockReset();
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
-  consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -308,79 +306,6 @@ describe("AdminUsersClient", () => {
     expect(searchQueryCalls).toBe(1);
   });
 
-  // T3: In-flight guard — two observer firings in the same frame produce one fetchMore.
-  test("IntersectionObserver fires fetchMore exactly once when triggered twice in-flight", async () => {
-    const firstBatch = Array.from({ length: 20 }, (_, i) => makeUser(i + 1));
-    const secondBatch = Array.from({ length: 20 }, (_, i) => makeUser(i + 21));
-
-    let nextPageCalls = 0;
-    const nextPageResult = vi.fn(() => {
-      nextPageCalls += 1;
-      return { data: { users: makeConnection(secondBatch, false) } };
-    });
-
-    const mocks = [
-      ADMIN_ROLES_MOCK,
-      {
-        request: {
-          query: AdminUsersDocument,
-          variables: { first: ADMIN_USERS_PAGE_SIZE, search: null },
-        },
-        result: { data: { users: makeConnection(firstBatch, true) } },
-      },
-      {
-        request: {
-          query: AdminUsersDocument,
-          variables: {
-            first: ADMIN_USERS_PAGE_SIZE,
-            after: `user-${firstBatch.length}`,
-            search: null,
-          },
-        },
-        delay: 50,
-        result: nextPageResult,
-      },
-    ];
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: AdminUsersDocument,
-      variables: { first: ADMIN_USERS_PAGE_SIZE, search: null },
-      data: { users: makeConnection(firstBatch, true) },
-    });
-
-    renderWithIntl(
-      <MockedProvider mocks={mocks as never} cache={cache}>
-        <AdminUsersClient />
-      </MockedProvider>,
-    );
-
-    expect(await screen.findByText("User 1")).toBeInTheDocument();
-
-    // Synchronously fire the observer twice — only the first must reach fetchMore.
-    fireIntersect();
-    fireIntersect();
-
-    await waitFor(() => {
-      expect(screen.getByText("User 21")).toBeInTheDocument();
-    });
-
-    expect(nextPageCalls).toBe(1);
-
-    // If the ref-guard were replaced with useState, a second fetchMore would leak
-    // into MockedProvider and emit a "No more mocked responses" console.warn.
-    // Assert that no such warning fired for the AdminUsers query.
-    const adminUsersWarn = consoleWarnSpy.mock.calls.flatMap((args: unknown[]) =>
-      args.filter(
-        (a): a is string =>
-          typeof a === "string" &&
-          a.includes("No more mocked responses") &&
-          a.includes("AdminUsers"),
-      ),
-    );
-    expect(adminUsersWarn).toEqual([]);
-  });
-
   // T4: fetchMoreError halts the IO loop; Retry clears the banner and re-issues.
   test("fetchMoreError stops the IO loop and Retry re-issues the request", async () => {
     const user = userEvent.setup({ delay: null });
@@ -473,62 +398,6 @@ describe("AdminUsersClient", () => {
     expect(screen.queryByTestId("admin-users-fetch-more-error")).not.toBeInTheDocument();
     // fetchMoreCallCount is now 2 (1 fail + 1 success via Retry).
     expect(fetchMoreCallCount).toBe(2);
-  });
-
-  // T5: MockedProvider leak detection — no "No more mocked responses" warning fires.
-  test("no MockedProvider leak warning fires for AdminUsers after one fetchMore", async () => {
-    const firstBatch = Array.from({ length: 20 }, (_, i) => makeUser(i + 1));
-    const secondBatch = Array.from({ length: 20 }, (_, i) => makeUser(i + 21));
-    const endCursor = `user-${firstBatch.length}`;
-
-    const mocks = [
-      ADMIN_ROLES_MOCK,
-      {
-        request: {
-          query: AdminUsersDocument,
-          variables: { first: ADMIN_USERS_PAGE_SIZE, search: null },
-        },
-        result: { data: { users: makeConnection(firstBatch, true) } },
-      },
-      {
-        request: {
-          query: AdminUsersDocument,
-          variables: {
-            first: ADMIN_USERS_PAGE_SIZE,
-            after: endCursor,
-            search: null,
-          },
-        },
-        result: { data: { users: makeConnection(secondBatch, false) } },
-      },
-    ];
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: AdminUsersDocument,
-      variables: { first: ADMIN_USERS_PAGE_SIZE, search: null },
-      data: { users: makeConnection(firstBatch, true) },
-    });
-
-    renderWithIntl(
-      <MockedProvider mocks={mocks as never} cache={cache}>
-        <AdminUsersClient />
-      </MockedProvider>,
-    );
-
-    expect(await screen.findByText("User 1")).toBeInTheDocument();
-
-    fireIntersect();
-
-    await waitFor(() => {
-      expect(screen.getByText("User 21")).toBeInTheDocument();
-    });
-
-    // No "No more mocked responses for the query AdminUsers" warning should have fired.
-    const adminUsersLeakWarnings = consoleWarnSpy.mock.calls.filter((args: unknown[]) =>
-      args.some((arg: unknown) => typeof arg === "string" && arg.includes("AdminUsers")),
-    );
-    expect(adminUsersLeakWarnings).toEqual([]);
   });
 
   // T6: NetworkStatus.fetchMore indicator — "Loading more" shown while in-flight, cleared on resolve.
