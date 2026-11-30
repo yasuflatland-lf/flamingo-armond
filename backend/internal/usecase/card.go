@@ -196,64 +196,18 @@ func (u *cardUsecase) Update(ctx context.Context, id string, in UpdateCardInput)
 		return UpdateCardOutcome{}, err
 	}
 
-	// Validate and stage each requested field through the shared stageCardText helper.
-	// UpdateFront/UpdateBack errors are routed through wrapInfraErr inside each apply
-	// closure, not translateCardErr: ParseCardText (run inside stageCardText) already
-	// returns the sentinel for empty/zero input on the validation channel. If
-	// UpdateFront/UpdateBack still rejects the parsed VO, the invariant has been
-	// violated by a programmer error, not bad user input. INTERNAL is the honest
-	// classification — surfacing as BAD_USER_INPUT would mislead the client.
-	patch := repository.CardUpdate{}
-	frontStaged, frontInfo, err := stageCardText(in.Front,
-		domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
-		func(text domain.CardText) (string, error) {
-			if err := existing.UpdateFront(text); err != nil {
-				return "", wrapInfraErr(err, "usecase: card: update front")
-			}
-			return existing.Front.String(), nil
-		})
+	// Stage edits on the card loaded for authorization.
+	frontPatch, backPatch, info, err := stageCardFacePatch(existing, in.Front, in.Back, "usecase: card")
 	if err != nil {
 		return UpdateCardOutcome{}, err
 	}
-	if frontInfo != nil {
-		return UpdateCardOutcome{Validation: frontInfo}, nil
+	if info != nil {
+		return UpdateCardOutcome{Validation: info}, nil
 	}
-	if frontStaged != nil {
-		patch.Front = frontStaged
-	}
-	backStaged, backInfo, err := stageCardText(in.Back,
-		domain.ErrCardBackRequired, domain.ErrCardBackTooLong,
-		func(text domain.CardText) (string, error) {
-			if err := existing.UpdateBack(text); err != nil {
-				return "", wrapInfraErr(err, "usecase: card: update back")
-			}
-			return existing.Back.String(), nil
-		})
-	if err != nil {
-		return UpdateCardOutcome{}, err
-	}
-	if backInfo != nil {
-		return UpdateCardOutcome{Validation: backInfo}, nil
-	}
-	if backStaged != nil {
-		patch.Back = backStaged
-	}
-
+	patch := repository.CardUpdate{Front: frontPatch, Back: backPatch}
 	updated, err := u.cardRepo.Update(ctx, id, patch)
 	if err != nil {
-		// Renaming a front onto one that already exists in the same cardgroup is
-		// an ordinary, recoverable user mistake, not an infrastructure failure.
-		// UpdateCardResult has no duplicate variant, so it travels the error
-		// channel as a field-level validation error (BAD_USER_INPUT on "front")
-		// rather than defaulting to INTERNAL.
-		if errors.Is(err, repository.ErrCardDuplicateFront) {
-			return UpdateCardOutcome{}, ucerr.NewValidationError("front",
-				"A card with this front already exists in this cardgroup")
-		}
-		if translated := translateTextLengthViolation(err); translated != nil {
-			return UpdateCardOutcome{}, translated
-		}
-		return UpdateCardOutcome{}, wrapInfraErr(err, "usecase: card: update: repo update")
+		return UpdateCardOutcome{}, mapCardFaceUpdateErr(err, "usecase: card: update: repo update")
 	}
 	return UpdateCardOutcome{Card: updated}, nil
 }

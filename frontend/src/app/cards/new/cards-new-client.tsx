@@ -151,6 +151,7 @@ export default function CardsNewClient({
     currentId != null ? (myCardgroups.find((cg) => cg.id === currentId)?.name ?? null) : null;
 
   const [createCard, { loading: creating, error: createError }] = useMutation(CreateCardMutation);
+  const [createUnexpected, setCreateUnexpected] = useState(false);
   // Do not carry an `optimisticResponse` for either mutation. setLastViewed can
   // fail typed (BAD_USER_INPUT when the cardgroup was deleted between page render
   // and submit) and Apollo v3.x does not roll back optimistic writes on typed
@@ -187,6 +188,7 @@ export default function CardsNewClient({
   }
 
   async function handleCreate(values: { front: string; back: string }) {
+    setCreateUnexpected(false);
     if (!currentId) return;
     try {
       const result = await createCard({
@@ -198,6 +200,11 @@ export default function CardsNewClient({
       // (CardDuplicateFrontError) rather than catching a thrown gqlerror — thrown
       // errors are reserved for real failures (auth, network, internal).
       const payload = result.data?.createCard;
+      const typename = payload?.__typename ?? null;
+      if (payload?.__typename === "CreateCardSuccess") {
+        finishCreationAndNavigate();
+        return;
+      }
       if (payload?.__typename === "CardDuplicateFrontError") {
         setDuplicate({
           existingCardId: payload.existingCardId,
@@ -207,7 +214,11 @@ export default function CardsNewClient({
         });
         return;
       }
-      finishCreationAndNavigate();
+      console.warn("[cards-new-client] unexpected createCard payload", {
+        typename,
+        cardgroupId: currentId,
+      });
+      setCreateUnexpected(true);
     } catch (err) {
       console.error("[cards-new-client] create card rejection", {
         name: err instanceof Error ? err.name : "unknown",
@@ -275,6 +286,7 @@ export default function CardsNewClient({
   }
 
   function handlePickerSelect(newId: string) {
+    setCreateUnexpected(false);
     // Preserve the sanitized ?return= param so the post-create navigation
     // intent survives a cardgroup switch. Only the already-sanitized returnTo
     // value is re-encoded here — raw searchParams.get("return") is never used
@@ -300,16 +312,19 @@ export default function CardsNewClient({
       />
 
       {currentId != null ? (
-        <CardForm
-          mode="create"
-          idPrefix="cards-new-"
-          defaultValues={{ front: "", back: "" }}
-          submit={handleCreate}
-          submitLabel={t("addCard")}
-          submitting={creating}
-          error={createError}
-          onCancel={() => router.push(returnTo ?? `/cardgroups/${currentId}/cards`)}
-        />
+        <>
+          {createUnexpected && <ErrorBanner>{t("addFailed")}</ErrorBanner>}
+          <CardForm
+            mode="create"
+            idPrefix="cards-new-"
+            defaultValues={{ front: "", back: "" }}
+            submit={handleCreate}
+            submitLabel={t("addCard")}
+            submitting={creating}
+            error={createError}
+            onCancel={() => router.push(returnTo ?? `/cardgroups/${currentId}/cards`)}
+          />
+        </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("selectCardgroupPrompt")}</p>
       )}

@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -145,27 +144,13 @@ func (u *cardImportUsecase) Validate(ctx context.Context, payload string) (Valid
 		return ValidateCardImportOutcome{}, err
 	}
 
-	if payload == "" {
-		return ValidateCardImportOutcome{}, ucerr.NewValidationError("payload", "payload must not be empty")
-	}
-	decoded, err := base64.StdEncoding.DecodeString(payload)
+	words, parseErrs, v, err := decodeAndParseImportPayload(payload, u.processCardImport, "usecase: card import validate")
 	if err != nil {
-		return ValidateCardImportOutcome{}, ucerr.NewValidationError("payload", "payload must be standard base64-encoded text")
+		return ValidateCardImportOutcome{}, err
 	}
-	// Whole-payload reject (byte cap): same channel as the row cap below — the
-	// call succeeds, Valid is false, and the violation is a HARD line-0 entry
-	// with no preview rows. An over-size payload is never parsed.
-	if v := validateImportPayloadSize(len(decoded)); v != nil {
+	// Report the byte cap through the same HARD line-0 entry as the row cap.
+	if v != nil {
 		return ValidateCardImportOutcome{Valid: false, Errors: []CardImportError{{Line: v.Line, Message: v.Message, Kind: CardImportErrKindHard}}}, nil
-	}
-
-	process := u.processCardImport
-	if process == nil {
-		process = textdic.Process
-	}
-	words, parseErrs, perr := process(string(decoded))
-	if perr != nil {
-		return ValidateCardImportOutcome{}, eris.Wrap(perr, "usecase: card import validate: parse")
 	}
 
 	errs, err := cardImportErrorsFromTextdic(parseErrs)
