@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ADMIN_ROLE_NAME, GENERAL_ROLE_NAME } from "@/lib/auth/roles";
 import { toLowerLikeGo, trimLikeGo } from "./go-text";
 import { graphemeCount } from "./grapheme";
 
@@ -12,9 +13,10 @@ const BIO_MAX = 500;
 // The backend (`domain.ParseDisplayName`) remains the sole authority; this set only
 // gives instant inline feedback so a reserved name need not cost a server round-trip.
 // Exact lowercased equality only — no substring matching. Includes the lowercased
-// role-name constants (`admin` = AdminRoleName, `general` = GeneralRoleName).
-const reservedDisplayNames = new Set([
-  "admin",
+// role-name constants ADMIN_ROLE_NAME and GENERAL_ROLE_NAME, mirroring backend
+// AdminRoleName and GeneralRoleName.
+const reservedDisplayNames = new Set<string>([
+  ADMIN_ROLE_NAME,
   "administrator",
   "root",
   "system",
@@ -25,7 +27,7 @@ const reservedDisplayNames = new Set([
   "official",
   "flamingo",
   "flamingo-armond",
-  "general",
+  GENERAL_ROLE_NAME,
 ]);
 
 const displayName = z
