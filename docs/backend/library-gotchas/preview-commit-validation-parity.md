@@ -119,8 +119,7 @@ Why each parser property is load-bearing for the parity:
   keys yet collide on one trimmed conflict key inside a single `INSERT`, raising
   Postgres `21000` ("cannot affect row a second time") → an opaque `INTERNAL`.
   This is the same "key must match the storage layer's equivalence relation"
-  discipline as the citext `frontMatchKey` case-fold in
-  [`citext-dedup-before-multirow-upsert.md`](citext-dedup-before-multirow-upsert.md).
+  discipline as [using `CardText.MatchKey` to deduplicate citext keys](citext-dedup-before-multirow-upsert.md#the-fix-case-fold-the-key).
 
 Both properties hold for the **only** current producer of these words
 (`textdic.Process`), so neither failure is reachable today — a fact confirmed by

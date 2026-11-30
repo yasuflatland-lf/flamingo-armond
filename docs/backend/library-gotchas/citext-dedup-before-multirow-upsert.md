@@ -48,13 +48,13 @@ is specific to the one column whose type diverges from the mirror.
 // backend/internal/usecase/master_card.go — ImportMasterCards dedup
 lastIndex := make(map[string]int, len(words))
 for i, w := range words {
-    lastIndex[strings.ToLower(w.Front)] = i   // case-folded key matches citext
+    lastIndex[domain.CardText(w.Front).MatchKey()] = i
 }
 deduped := make([]textdic.ParsedWord, 0, len(words))
 for i, w := range words {
-    lower := strings.ToLower(w.Front)
-    if lastIndex[lower] != i {
-        winningBack := words[lastIndex[lower]].Back  // SAME folded key — see corollary
+    key := domain.CardText(w.Front).MatchKey()
+    if lastIndex[key] != i {
+        winningBack := words[lastIndex[key]].Back
         // ... append a DUPLICATE diagnostic; last occurrence wins ...
         continue
     }
@@ -64,8 +64,8 @@ for i, w := range words {
 
 ## Corollary: case-fold *every* lookup into the same map, not just the build
 
-Once the map is keyed on `strings.ToLower(...)`, **every** read of that map must
-use the same folded key. A second lookup that uses the raw key
+When building the map with `CardText.MatchKey`, apply the same method for every
+lookup. A second lookup that uses the raw key
 (`lastIndex[w.Front]`) misses and returns Go's zero value `0`, silently selecting
 `words[0]` instead of the intended row. This shipped briefly: the dedup *decision*
 used the folded key but the `winningBack` lookup used the raw key, so the
