@@ -11,6 +11,8 @@ import { useAddCardSheet } from "./use-add-card-sheet";
 
 type UseCardSheetFormInput = {
   createCard: (values: CardFormValues) => Promise<CreateCardOutcome>;
+  overwriteBack: (id: string, back: string) => Promise<CardMutationOutcome>;
+  overwriteFailedMessage: string;
   updateCard: (id: string, values: CardFormValues) => Promise<CardMutationOutcome>;
   /** Resets the create mutation's Apollo error and loading state. */
   resetCreateCard: () => void;
@@ -33,6 +35,8 @@ type UseCardSheetFormInput = {
  */
 export function useCardSheetForm({
   createCard,
+  overwriteBack,
+  overwriteFailedMessage,
   updateCard,
   resetCreateCard,
   addFailedMessage,
@@ -40,6 +44,8 @@ export function useCardSheetForm({
 }: UseCardSheetFormInput) {
   const add = useAddCardSheet({
     createCard,
+    overwriteBack,
+    overwriteFailedMessage,
     resetCreateCard,
     addFailedMessage,
     mode: "continuous",
@@ -94,6 +100,11 @@ export function useCardSheetForm({
     onEditOpenChange,
     beginEdit,
     handleCreate: add.handleCreate,
+    duplicate: add.duplicate,
+    confirmOverwrite: add.confirmOverwrite,
+    cancelOverwrite: add.cancelOverwrite,
+    overwriting: add.overwriting,
+    overwriteError: add.overwriteError,
     handleUpdate,
   };
 }

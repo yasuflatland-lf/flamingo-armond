@@ -112,7 +112,7 @@ describe("useEntityCardAdd", () => {
     },
   );
 
-  it("returns a front validation error without inserting a card for a duplicate payload", async () => {
+  it("returns the existing card details without inserting a card for a duplicate payload", async () => {
     const { result, readDefault } = setup(undefined, {
       request,
       result: {
@@ -129,9 +129,9 @@ describe("useEntityCardAdd", () => {
 
     await act(async () => {
       await expect(result.current.createCard(ownerId, values)).resolves.toEqual({
-        status: "validation",
-        field: "front",
-        message: "Already exists",
+        status: "duplicate",
+        existingCardId: "existing-card",
+        existingBack: "Existing answer",
       });
     });
 
