@@ -47,7 +47,7 @@ The assertions are intentionally structural, not behavioral. Behavioral invarian
  * cursor, that overlapping observer fires are deduplicated, that the error
  * halt gate stops the IO loop) are NOT tested here. Those invariants live in
  * the per-file behavioral test companions:
- *   - src/app/cardgroups/[id]/cards/use-cards-connection.test.ts
+ *   - src/app/cardgroups/[id]/edit/cards/use-cards-connection.test.ts
  *   - src/app/cardgroups/cardgroups-client.test.tsx
  *   - src/app/admin/users/admin-users-client.test.tsx
  *
@@ -68,7 +68,7 @@ const productionSites = [
   },
   {
     name: "cardgroup cards connection hook",
-    sourcePath: "src/app/cardgroups/[id]/cards/use-cards-connection.ts",
+    sourcePath: "src/app/cardgroups/[id]/edit/cards/use-cards-connection.ts",
   },
   {
     name: "admin users listing",

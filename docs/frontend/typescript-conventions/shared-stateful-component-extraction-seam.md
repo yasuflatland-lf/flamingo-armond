@@ -86,7 +86,7 @@ unifies the formerly byte-identical `master-batch-import-form.tsx` and
 `targetId` (debug-log context) + `targetName` (confirm-heading). The wrappers
 (`MasterBatchImportForm`, `CardgroupBatchImportForm`) keep their export names and
 public props, so `master-cards-client.tsx` and
-`app/cardgroups/[id]/cards/cards-client.tsx` were not touched. The refetch stays
+`app/cardgroups/[id]/edit/cards/cards-client.tsx` were not touched. The refetch stays
 in the wizard parameterized by `refetchDocument`; an earlier "bundle refetch into
 `onImport`" design was rejected because it reordered `setImportResult` after the
 refetch. The i18n namespace (`"BatchImport"`), the `batch-import-*` testIds, and

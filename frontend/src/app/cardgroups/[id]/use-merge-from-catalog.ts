@@ -2,7 +2,7 @@
 
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useCallback, useMemo } from "react";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/cards/queries";
+import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
 import { MergeMasterCardgroupMutation } from "@/app/catalog/queries";
 import {
   CardsByCardgroupConnectionDocument,

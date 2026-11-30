@@ -80,7 +80,7 @@ everywhere else. A code-simplifier pass on tier C promotions removed this
 shape from `frontend/src/app/profile/profile-form.tsx`,
 `frontend/src/app/onboarding/onboarding-form.tsx`,
 `frontend/src/app/cards/new/cards-new-client.tsx`,
-`frontend/src/app/cardgroups/[id]/cards/cards-client.tsx`,
+`frontend/src/app/cardgroups/[id]/edit/cards/cards-client.tsx`,
 `frontend/src/app/learn/[cardgroupId]/learn-client.tsx`, and
 `frontend/src/components/cardgroups/rename-cardgroup-dialog.tsx` in favour
 of inline narrowing at each known variant and an explicit cast at the

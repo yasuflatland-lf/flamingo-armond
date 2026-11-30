@@ -9,11 +9,7 @@ import {
   type UseEntityCardsConnectionInput,
   useEntityCardsConnection,
 } from "@/lib/pagination/use-entity-cards-connection";
-import { cardsDefaultVars } from "./queries";
-
-type CardEdge = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"]["edges"][number];
-type CardConnectionPageInfo =
-  CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"]["pageInfo"];
+import { type CardConnectionPageInfo, type CardEdge, cardsDefaultVars } from "./queries";
 
 export interface UseCardsConnectionInput {
   cardgroupId: string;
