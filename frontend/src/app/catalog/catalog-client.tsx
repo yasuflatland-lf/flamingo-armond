@@ -29,8 +29,8 @@ interface CatalogClientProps {
  *    mismatch silently splits the cache.
  *  - Debounced search (300ms; search.input → searchQuery), passed as the `search`
  *    variable on MasterCatalogQuery.
- *  - Infinite scroll via useMasterCatalogConnection, which wraps useConnectionPagination.
- *    useConnectionPagination owns the IntersectionObserver and the in-flight
+ *  - Infinite scroll via useMasterCatalogConnection, which delegates to useSearchableConnection.
+ *    The underlying pagination hook owns the IntersectionObserver and the in-flight
  *    useRef<boolean> guard (per docs/pagination/intersection-observer-in-flight-guard.md).
  *  - fetchMoreError halt gate — the observer short-circuits while an error banner
  *    is showing; the user must click Retry to resume.

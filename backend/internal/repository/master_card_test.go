@@ -50,11 +50,13 @@ func newMasterCard(masterCardgroupID, front, back string, position int) *domain.
 	return &domain.MasterCard{
 		ID:                uuid.NewString(),
 		MasterCardgroupID: masterCardgroupID,
-		Front:             domain.CardText(front),
-		Back:              domain.CardText(back),
-		Position:          position,
-		CreatedAt:         now,
-		UpdatedAt:         now,
+		CardFace: domain.CardFace{
+			Front: domain.CardText(front),
+			Back:  domain.CardText(back),
+		},
+		Position:  position,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 }
 

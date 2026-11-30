@@ -50,9 +50,11 @@ func TestToCardModels_FiltersNil(t *testing.T) {
 	t.Parallel()
 
 	validCard := &domain.Card{
-		ID:          "c1",
-		Front:       "Q",
-		Back:        "A",
+		ID: "c1",
+		CardFace: domain.CardFace{
+			Front: "Q",
+			Back:  "A",
+		},
 		CardgroupID: domain.CardgroupID("cg1"),
 	}
 	cards := []*domain.Card{nil, validCard, nil}
@@ -79,8 +81,8 @@ func TestToCardModels_FiltersNil(t *testing.T) {
 func TestToCardConnectionModel_Cursors(t *testing.T) {
 	t.Parallel()
 
-	c1 := &domain.Card{ID: "c1", Front: "Q1", Back: "A1", CardgroupID: domain.CardgroupID("cg1")}
-	c2 := &domain.Card{ID: "c2", Front: "Q2", Back: "A2", CardgroupID: domain.CardgroupID("cg1")}
+	c1 := &domain.Card{ID: "c1", CardFace: domain.CardFace{Front: "Q1", Back: "A1"}, CardgroupID: domain.CardgroupID("cg1")}
+	c2 := &domain.Card{ID: "c2", CardFace: domain.CardFace{Front: "Q2", Back: "A2"}, CardgroupID: domain.CardgroupID("cg1")}
 	out := &usecase.CardConnectionOutput{
 		Cards:      []*domain.Card{c1, c2},
 		TotalCount: 2,

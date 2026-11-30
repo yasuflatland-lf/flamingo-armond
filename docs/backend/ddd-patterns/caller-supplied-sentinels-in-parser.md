@@ -37,21 +37,21 @@ func ParseCardText(s string, requiredErr, tooLongErr error) (CardText, error) {
 }
 ```
 
-The VO stays field-agnostic. The aggregate constructor (`NewCard`) picks the
-right sentinel for each field:
+`CardText` stays field-agnostic. `NewCard` and `NewMasterCard` call
+`NewCardFace`, which supplies the sentinels for each side.
 
 ```go
-// domain/card.go
-
-func NewCard(cardgroupID CardgroupID, front, back string, position int, now time.Time) (*Card, error) {
-    // ...
-    if _, err := ParseCardText(front, ErrCardFrontRequired, ErrCardFrontTooLong); err != nil {
-        return nil, err
+// backend/internal/domain/card_face.go
+func NewCardFace(front, back string) (CardFace, error) {
+    frontText, err := ParseCardText(front, ErrCardFrontRequired, ErrCardFrontTooLong)
+    if err != nil {
+        return CardFace{}, err
     }
-    if _, err := ParseCardText(back, ErrCardBackRequired, ErrCardBackTooLong); err != nil {
-        return nil, err
+    backText, err := ParseCardText(back, ErrCardBackRequired, ErrCardBackTooLong)
+    if err != nil {
+        return CardFace{}, err
     }
-    // ... generate ID, stamp CreatedAt/UpdatedAt with now, return &Card{...}, nil
+    return CardFace{Front: frontText, Back: backText}, nil
 }
 ```
 

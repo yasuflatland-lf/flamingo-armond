@@ -72,8 +72,7 @@ interface PaginatedAdminListScreenProps {
  * count pill, the query-error banner, the empty/skeleton gate, and the
  * infinite-scroll footer — so a fix to any of those lands in one place.
  *
- * Each screen keeps its own `useConnectionPagination` call, merge fn, row
- * component, and sheet(s); only the chrome moves here. The screen-specific list
+ * Each screen configures `useSearchableConnection` and supplies its rows and sheets. The screen-specific list
  * `<ul>` and sheet(s) arrive as `children`. Roles is intentionally not a consumer
  * (it has no pagination/search/connection).
  *

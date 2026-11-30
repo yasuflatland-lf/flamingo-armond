@@ -31,11 +31,6 @@ type CardgroupRepository interface {
 	Delete(ctx context.Context, id string) error
 }
 
-// AdminRoleTxReader reads role membership on the caller's transaction.
-type AdminRoleTxReader interface {
-	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
-}
-
 // cardgroupOrdering is the cardgroup connection's one fixed ordering,
 // (updated_at DESC, id DESC). The tokens match what earlier v2 cursors embedded
 // for the then-default ordering, so those cursors keep paging.
@@ -87,7 +82,7 @@ type cardgroupUsecase struct {
 }
 
 // NewCardgroupUsecase constructs a CardgroupUsecase backed by the given
-// repository. The transaction scopes the quota lock, count, role read, and
+// repository. The transaction scopes the quota lock, role read, count, and
 // insert. Tests that inject repository fakes may pass a nil db (see runInTx).
 func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, roles AdminRoleTxReader) CardgroupUsecase {
 	if roles == nil {
@@ -158,31 +153,6 @@ type CardgroupLimitInfo struct {
 	Current int
 }
 
-// cardgroupQuotaTxRepo is the narrow surface lockCardgroupQuotaTx needs.
-type cardgroupQuotaTxRepo interface {
-	AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID string) error
-	CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID string) (int64, error)
-}
-
-// lockCardgroupQuotaTx takes the per-owner cardgroup lock on tx, counts the
-// owner's cardgroups on the same tx, and returns a non-nil *CardgroupLimitInfo
-// when domain.GeneralUserCardgroupLimit is reached. Callers decide the admin
-// exemption under the same lock, after this call. Callers wrap returned errors
-// with their own prefix. Context errors pass through unwrapped.
-func lockCardgroupQuotaTx(ctx context.Context, repo cardgroupQuotaTxRepo, tx repository.Tx, ownerID string) (*CardgroupLimitInfo, error) {
-	if err := repo.AcquireUserCardgroupLockTx(ctx, tx, ownerID); err != nil {
-		return nil, wrapInfraErr(err, "acquire owner cardgroup lock")
-	}
-	count, err := repo.CountByOwnerTx(ctx, tx, ownerID)
-	if err != nil {
-		return nil, wrapInfraErr(err, "count owner cardgroups")
-	}
-	if domain.GeneralUserCardgroupQuotaReached(count) {
-		return &CardgroupLimitInfo{Limit: domain.GeneralUserCardgroupLimit, Current: int(count)}, nil
-	}
-	return nil, nil
-}
-
 // Create creates a new cardgroup owned by the authenticated caller.
 func (u *cardgroupUsecase) Create(ctx context.Context, in CreateCardgroupInput) (CreateCardgroupOutcome, error) {
 	user := auth.UserFrom(ctx)
@@ -205,25 +175,13 @@ func (u *cardgroupUsecase) Create(ctx context.Context, in CreateCardgroupInput) 
 		return CreateCardgroupOutcome{}, wrapInfraErr(err, "usecase: cardgroup: new cardgroup")
 	}
 
-	// Name validation runs first without a database call. One transaction then
-	// takes the per-owner cardgroup lock, counts cardgroups, and reads admin
-	// membership in that order. It inserts unless a non-admin owner is at
-	// domain.GeneralUserCardgroupLimit, so concurrent creates and demotions
-	// cannot push a general user past the cap.
 	var limit *CardgroupLimitInfo
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
-		reached, err := lockCardgroupQuotaTx(ctx, u.repo, tx, user.Sub)
+		quota, err := admitNewCardgroupTx(ctx, tx, u.repo, u.roles, cg.OwnerID)
 		if err != nil {
 			return err
 		}
-		// Under READ COMMITTED, this statement sees demotions committed
-		// while the transaction was waiting for the owner lock.
-		isAdmin, err := u.roles.HasRoleTx(ctx, tx, user.Sub, domain.AdminRoleName)
-		if err != nil {
-			return wrapInfraErr(err, "usecase: cardgroup: check admin")
-		}
-		if reached != nil && !isAdmin {
-			limit = reached
+		if limit = cardgroupLimitInfo(quota); limit != nil {
 			return nil
 		}
 		return u.repo.CreateTx(ctx, tx, cg)
@@ -391,20 +349,15 @@ func (u *cardgroupUsecase) ListCardgroupsByOwnerConnection(
 		HasPrev:    hasPrev,
 		Cardgroups: cgs,
 		Ordering:   cardgroupOrdering,
-		OrderKeys:  cardgroupOrderKeys(cgs),
+		OrderKeys: orderKeysOf(cgs, func(cg *domain.Cardgroup) (id, key string, ok bool) {
+			if cg == nil {
+				return "", "", false
+			}
+			return string(cg.ID), cardgroupOrderKey(cg), true
+		}),
 	}
 	out.StartCur, out.EndCur = firstLastCursor(cgs, func(cg *domain.Cardgroup) string { return string(cg.ID) })
 	return out, nil
-}
-
-// cardgroupOrderKeys serializes the updated_at ordering column of every row in
-// a served page, keyed by cardgroup id.
-func cardgroupOrderKeys(cgs []*domain.Cardgroup) map[string]string {
-	keys := make(map[string]string, len(cgs))
-	for _, cg := range cgs {
-		keys[string(cg.ID)] = cardgroupOrderKey(cg)
-	}
-	return keys
 }
 
 // cardgroupOrderKey serializes one cardgroup's updated_at for embedding in a v2
@@ -451,37 +404,20 @@ func (u *cardgroupUsecase) resolveCardgroupCursor(
 	ownerID string,
 	field string,
 ) (*repository.CardgroupCursor, error) {
-	p, present, err := decodeCursorOrBadInput(cursorStr, field)
-	if err != nil {
-		return nil, err
-	}
-	if !present {
-		return nil, nil
-	}
-	if err := requireCursorOrdering(p, cardgroupOrdering, field); err != nil {
-		return nil, err
-	}
-	cg, err := u.repo.FindByID(ctx, p.ID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ucerr.NewValidationError(field, "cursor not found")
-		}
-		return nil, wrapInfraErr(err, "usecase: cardgroup: hydrate cursor")
-	}
-	if !cg.IsOwnedBy(domain.UserID(ownerID)) {
-		return nil, ucerr.NewValidationError(field, "cursor not found")
-	}
-
-	c := &repository.CardgroupCursor{ID: p.ID}
-	if p.HasOrdering {
-		if err := applyCardgroupOrderKey(c, p.OrderKey); err != nil {
-			return nil, ucerr.NewValidationError(field, "invalid cursor")
-		}
-		return c, nil
-	}
-
-	// v1 / legacy bare-UUID fallback: re-hydrate from the current row.
-	ua := cg.UpdatedAt
-	c.UpdatedAt = &ua
-	return c, nil
+	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
+		ordering: cardgroupOrdering,
+		find:     u.repo.FindByID,
+		inScope: func(cg *domain.Cardgroup) bool {
+			return cg.IsOwnedBy(domain.UserID(ownerID))
+		},
+		newCursor: func(id string) *repository.CardgroupCursor {
+			return &repository.CardgroupCursor{ID: id}
+		},
+		applyKey: applyCardgroupOrderKey,
+		fromRow: func(c *repository.CardgroupCursor, cg *domain.Cardgroup) {
+			value := cg.UpdatedAt
+			c.UpdatedAt = &value
+		},
+		infraWrap: "usecase: cardgroup: hydrate cursor",
+	})
 }

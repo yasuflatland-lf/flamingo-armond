@@ -77,11 +77,11 @@ func TestStageCardFacePatch(t *testing.T) {
 				require.Equal(t, wantBack, backText.String())
 			}
 			t.Run("card", func(t *testing.T) {
-				c := &domain.Card{Front: "old front", Back: "old back"}
+				c := &domain.Card{CardFace: domain.CardFace{Front: "old front", Back: "old back"}}
 				check(t, c, &c.Front, &c.Back)
 			})
 			t.Run("master card", func(t *testing.T) {
-				c := &domain.MasterCard{Front: "old front", Back: "old back"}
+				c := &domain.MasterCard{CardFace: domain.CardFace{Front: "old front", Back: "old back"}}
 				check(t, c, &c.Front, &c.Back)
 			})
 		})

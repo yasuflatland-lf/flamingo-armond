@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 
 interface ConnectionListFooterProps {
-  /** IntersectionObserver sentinel ref owned by `useConnectionPagination`. */
+  /** IntersectionObserver sentinel ref owned by the pagination hook. */
   sentinelRef: RefObject<HTMLDivElement | null>;
   /** Banner string when a `fetchMore` failed; `null` while healthy. */
   fetchMoreError: string | null;
@@ -25,8 +25,7 @@ interface ConnectionListFooterProps {
 }
 
 /**
- * Shared pagination footer for every list screen that consumes
- * `useConnectionPagination`. Renders the three duplicated pieces — the
+ * Shared pagination footer for cursor-paginated lists. Renders the three duplicated pieces — the
  * IntersectionObserver sentinel, a `fetchMore`-error banner with a canonical
  * `<Button variant="outline">` Retry, and the "loading more" line — so the
  * chrome around the IO loop lives in one place.

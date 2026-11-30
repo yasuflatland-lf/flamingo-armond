@@ -173,12 +173,16 @@ type mockAdminRoleTxReader struct {
 	err     error
 	calls   int
 	gotTx   repository.Tx
+	gotUser string
+	gotRole domain.RoleName
 	onCall  func()
 }
 
-func (m *mockAdminRoleTxReader) HasRoleTx(_ context.Context, tx repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+func (m *mockAdminRoleTxReader) HasRoleTx(_ context.Context, tx repository.Tx, userID string, role domain.RoleName) (bool, error) {
 	m.calls++
 	m.gotTx = tx
+	m.gotUser = userID
+	m.gotRole = role
 	if m.onCall != nil {
 		m.onCall()
 	}
@@ -541,7 +545,7 @@ func TestCardgroupUsecase_Create_AdminRoleReadError_Wrapped(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error from HasRoleTx, got nil")
 	}
-	assertInternalChain(t, err, "usecase: cardgroup: check admin")
+	assertInternalChain(t, err, "read admin role")
 	if repo.capturedCreate != nil {
 		t.Fatal("repository.CreateTx must not be called when HasRoleTx fails")
 	}
@@ -599,8 +603,8 @@ func TestCardgroupUsecase_Create_GeneralUser_LocksCountsAndCreatesOnOneTx(t *tes
 	}
 }
 
-// TestCardgroupUsecase_Create_ReadsAdminRoleAfterOwnerLockOnSameTx checks that HasRoleTx runs after the owner lock and count,
-// on the same transaction as CreateTx, so it sees a demotion committed while waiting for the lock.
+// The admin role read follows the owner lock on the same transaction as the
+// write. It can see a demotion committed while waiting for the lock.
 func TestCardgroupUsecase_Create_ReadsAdminRoleAfterOwnerLockOnSameTx(t *testing.T) {
 	t.Parallel()
 
@@ -620,8 +624,8 @@ func TestCardgroupUsecase_Create_ReadsAdminRoleAfterOwnerLockOnSameTx(t *testing
 	if outcome.Cardgroup == nil {
 		t.Fatal("expected non-nil Cardgroup under the limit")
 	}
-	if !slices.Equal(eventsAtRoleRead, []string{"lock", "count"}) {
-		t.Fatalf("events at role read = %v, want [lock count]", eventsAtRoleRead)
+	if !slices.Equal(eventsAtRoleRead, []string{"lock"}) {
+		t.Fatalf("events at role read = %v, want [lock]", eventsAtRoleRead)
 	}
 	if roles.calls != 1 {
 		t.Fatalf("HasRoleTx calls = %d, want 1", roles.calls)
@@ -1482,117 +1486,8 @@ func TestResolveCardgroupCursor_V1EncodedID(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// lockCardgroupQuotaTx — direct unit tests for the shared quota helper.
-// ---------------------------------------------------------------------------
-
-// TestLockCardgroupQuotaTx_UnderLimit verifies that an owner below the limit
-// returns (nil, nil) after taking the lock and counting.
-func TestLockCardgroupQuotaTx_UnderLimit(t *testing.T) {
-	t.Parallel()
-	repo := &mockCardgroupRepository{countResult: domain.GeneralUserCardgroupLimit - 1}
-
-	info, err := lockCardgroupQuotaTx(context.Background(), repo, nil, "user-1")
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info != nil {
-		t.Fatalf("expected nil LimitInfo below the limit, got %+v", info)
-	}
-	if !slices.Equal(repo.events, []string{"lock", "count"}) {
-		t.Fatalf("events = %v, want [lock count]", repo.events)
-	}
-}
-
-// TestLockCardgroupQuotaTx_AtOrOverLimit verifies that an owner at or above the
-// limit returns a non-nil CardgroupLimitInfo with the cap and the real count.
-func TestLockCardgroupQuotaTx_AtOrOverLimit(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		count int64
-		want  CardgroupLimitInfo
-	}{
-		{name: "at limit", count: 5, want: CardgroupLimitInfo{Limit: 5, Current: 5}},
-		{name: "over limit", count: 6, want: CardgroupLimitInfo{Limit: 5, Current: 6}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			repo := &mockCardgroupRepository{countResult: tc.count}
-
-			info, err := lockCardgroupQuotaTx(context.Background(), repo, nil, "user-1")
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if info == nil || *info != tc.want {
-				t.Fatalf("info = %+v, want %+v", info, tc.want)
-			}
-		})
-	}
-}
-
-// TestLockCardgroupQuotaTx_LockError_Wrapped verifies that a non-context lock
-// error is wrapped with the helper's unprefixed message and that the count is
-// never reached.
-func TestLockCardgroupQuotaTx_LockError_Wrapped(t *testing.T) {
-	t.Parallel()
-	repo := &mockCardgroupRepository{lockErr: errors.New("db: lock failed")}
-
-	_, err := lockCardgroupQuotaTx(context.Background(), repo, nil, "user-1")
-
-	assertInternalChain(t, err, "acquire owner cardgroup lock")
-	if len(repo.countCalls) != 0 {
-		t.Fatalf("expected no count after a lock failure, got %d calls", len(repo.countCalls))
-	}
-}
-
-// TestLockCardgroupQuotaTx_CountError_Wrapped verifies that a non-context count
-// error is wrapped with the helper's unprefixed message.
-func TestLockCardgroupQuotaTx_CountError_Wrapped(t *testing.T) {
-	t.Parallel()
-	repo := &mockCardgroupRepository{countErr: errors.New("db: count failed")}
-
-	_, err := lockCardgroupQuotaTx(context.Background(), repo, nil, "user-1")
-
-	assertInternalChain(t, err, "count owner cardgroups")
-}
-
-// TestLockCardgroupQuotaTx_ContextErrors_IdentityPreserved verifies that a
-// context error from either the lock or the count passes through unwrapped:
-// the returned error IS the sentinel, not an eris wrap around it.
-func TestLockCardgroupQuotaTx_ContextErrors_IdentityPreserved(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		repo *mockCardgroupRepository
-		want error
-	}{
-		{name: "LockCancelled", repo: &mockCardgroupRepository{lockErr: context.Canceled}, want: context.Canceled},
-		{name: "CountCancelled", repo: &mockCardgroupRepository{countErr: context.Canceled}, want: context.Canceled},
-		{name: "CountDeadlineExceeded", repo: &mockCardgroupRepository{countErr: context.DeadlineExceeded}, want: context.DeadlineExceeded},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			info, err := lockCardgroupQuotaTx(context.Background(), tc.repo, nil, "user-1")
-
-			if err != tc.want {
-				t.Fatalf("expected the unwrapped %v, got %v (%T)", tc.want, err, err)
-			}
-			if info != nil {
-				t.Fatalf("expected nil LimitInfo on a context error, got %+v", info)
-			}
-		})
-	}
-}
-
-// TestCardgroupUsecase_Create_CountByOwnerCancelled_IdentityPreserved verifies
-// that a context.Canceled returned from CountByOwnerTx propagates with its
-// identity intact (errors.Is matches and err == context.Canceled, NOT an eris
-// wrap) and that repo.CreateTx is not reached. The admin stub reports isAdmin=false
-// so the count query is reached and injects the cancellation.
+// A cancellation during the count reaches the caller with its identity intact
+// and prevents the insert.
 func TestCardgroupUsecase_Create_CountByOwnerCancelled_IdentityPreserved(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{countErr: context.Canceled}

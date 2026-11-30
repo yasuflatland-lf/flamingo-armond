@@ -132,7 +132,7 @@ func handleSwipeMutation(cardID, cardgroupID string, rating int) string {
 func TestResolver_HandleSwipe_HappyPath(t *testing.T) {
 	t.Parallel()
 
-	card := &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), Front: "Q", Back: "A"}
+	card := &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "Q", Back: "A"}}
 
 	cardRepo := &swipeCardRepo{
 		findByIDForUpdateTxResult: card,

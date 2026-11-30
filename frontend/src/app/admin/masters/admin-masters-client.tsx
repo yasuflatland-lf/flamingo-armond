@@ -1,48 +1,35 @@
 "use client";
 
-import { NetworkStatus } from "@apollo/client";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { PaginatedAdminListScreen } from "@/components/admin/paginated-admin-list-screen";
 import { Button } from "@/components/ui/button";
 import { FormSheet } from "@/components/ui/form-sheet";
-import type {
-  AdminMastersQuery as AdminMastersQueryResult,
-  AdminMastersQueryVariables,
-} from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import { classifyQueryError, getBackendErrorBanner } from "@/lib/apollo/errors";
-import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
-import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
-import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
+import { classifyQueryError } from "@/lib/apollo/errors";
+import {
+  defineListConnectionConfig,
+  useSearchableConnection,
+} from "@/lib/pagination/use-searchable-connection";
 import { adminMasterEditPath } from "@/lib/routes";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
 import { AdminMasterForm, type MasterFormValues } from "./admin-master-form";
 import { AdminMasterRow } from "./admin-master-row";
 import { AdminMastersSkeleton } from "./admin-masters-skeleton";
-import { ADMIN_MASTERS_BASE_VARS, AdminMastersQuery } from "./queries";
+import { ADMIN_MASTERS_DEFAULT_VARS, AdminMastersQuery } from "./queries";
 import { useMasterMutations } from "./use-master-mutations";
 
-type Connection = AdminMastersQueryResult["adminMasters"];
-type Edge = Connection["edges"][number];
-type PageInfo = Connection["pageInfo"];
-
-// Render fallback for useConnectionPagination before the first query resolves.
-// Admin masters has no SSR seed, so this is the initial render value; it keeps
-// the empty-edges shape the inline implementation used (`?? []`).
-const MASTERS_INITIAL = {
-  edges: [] as Edge[],
-  pageInfo: EMPTY_PAGE_INFO,
-  totalCount: 0,
-};
-
-// Concatenate the next page's edges onto the cached adminMasters connection. A
-// module-level constant so the reducer identity useConnectionPagination
-// memoizes on stays stable across renders.
-const mergeMastersConnection = makeMergeConnection<AdminMastersQueryResult>("adminMasters");
+const ADMIN_MASTERS_CONNECTION_CONFIG = defineListConnectionConfig({
+  document: AdminMastersQuery,
+  connectionField: "adminMasters",
+  defaultVars: ADMIN_MASTERS_DEFAULT_VARS,
+  logScope: "[admin-masters]",
+  surfaceBackendFetchMoreError: true,
+  skeletonOnFirstLoadOnly: true,
+});
 
 export function AdminMastersClient() {
   const t = useTranslations("AdminMasters");
@@ -57,35 +44,20 @@ export function AdminMastersClient() {
   } | null>(null);
   const sheet = useSheetSearchParam();
 
-  // The cache key is ADMIN_MASTERS_BASE_VARS + the active search; the create handler reads and
-  // writes the search=null variant. Memoize on searchQuery so the hook's
-  // useQuery does not re-subscribe on unrelated re-renders.
-  const queryVariables = useMemo<AdminMastersQueryVariables>(
-    () => ({ ...ADMIN_MASTERS_BASE_VARS, search: searchQuery }),
-    [searchQuery],
-  );
-
   const {
     edges,
     pageInfo,
     totalCount,
-    networkStatus,
+    initialLoading,
     fetchingMore,
     fetchMoreError,
     retryFetchMore,
     sentinelRef,
     queryError,
     refetch,
-  } = useConnectionPagination<AdminMastersQueryResult, AdminMastersQueryVariables, Edge, PageInfo>({
-    document: AdminMastersQuery,
-    variables: queryVariables,
+  } = useSearchableConnection(ADMIN_MASTERS_CONNECTION_CONFIG, {
     searchQuery,
-    selectConnection: (data) => data?.adminMasters,
-    buildFetchMoreVariables: (after, search) => ({ ...ADMIN_MASTERS_BASE_VARS, after, search }),
-    mergeConnection: mergeMastersConnection,
-    initial: MASTERS_INITIAL,
-    resolveFetchMoreError: (err) => getBackendErrorBanner(err) ?? t("fetchMoreFailed"),
-    logScope: "[admin-masters]",
+    fetchMoreErrorMessage: t("fetchMoreFailed"),
   });
   const hasNextPage = pageInfo.hasNextPage;
 
@@ -115,8 +87,6 @@ export function AdminMastersClient() {
     },
     [createMaster, router, t],
   );
-
-  const initialLoading = networkStatus === NetworkStatus.loading && edges.length === 0;
 
   return (
     <PaginatedAdminListScreen

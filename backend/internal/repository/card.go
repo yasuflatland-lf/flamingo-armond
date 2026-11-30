@@ -326,10 +326,12 @@ func cardToDomain(row gormCard) *domain.Card {
 	return &domain.Card{
 		ID:          row.ID,
 		CardgroupID: domain.CardgroupID(row.CardgroupID),
-		Front:       domain.CardText(row.Front),
-		Back:        domain.CardText(row.Back),
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
-		Position:    row.Position,
+		CardFace: domain.CardFace{
+			Front: domain.CardText(row.Front),
+			Back:  domain.CardText(row.Back),
+		},
+		CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
+		Position:  row.Position,
 	}
 }
