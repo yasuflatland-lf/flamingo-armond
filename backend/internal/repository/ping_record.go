@@ -2,24 +2,20 @@ package repository
 
 import (
 	"context"
-	"time"
+	"database/sql"
 
 	"github.com/rotisserie/eris"
 	"gorm.io/gorm"
 )
 
-type gormPingRecord struct {
-	ID        string    `gorm:"column:id;primaryKey;type:uuid;default:gen_random_uuid()"`
-	CreatedAt time.Time `gorm:"column:created_at"`
-}
+const keepAlivePingRecordID = "00000000-0000-0000-0000-000000000001"
 
-func (gormPingRecord) TableName() string { return "ping_records" }
-
-// PingRecordRepository provides read/write access to public.ping_records.
+// PingRecordRepository maintains the keep-alive row in public.ping_records.
+// Its created_at column records the time of the last ping.
 type PingRecordRepository interface {
-	Count(ctx context.Context) (int64, error)
-	Create(ctx context.Context) error
-	DeleteAll(ctx context.Context) (int64, error)
+	// Touch upserts the single keep-alive row in one statement and reports
+	// whether it was inserted (true) or updated (false). Every call writes.
+	Touch(ctx context.Context) (inserted bool, err error)
 }
 
 type pingRecordRepo struct{ db *gorm.DB }
@@ -28,27 +24,24 @@ func NewPingRecordRepository(db *gorm.DB) PingRecordRepository {
 	return &pingRecordRepo{db: db}
 }
 
-func (r *pingRecordRepo) Count(ctx context.Context) (int64, error) {
-	var n int64
-	if err := r.db.WithContext(ctx).Model(&gormPingRecord{}).Count(&n).Error; err != nil {
-		return 0, eris.Wrap(err, "repository: ping_record count")
+func (r *pingRecordRepo) Touch(ctx context.Context) (bool, error) {
+	const query = `
+WITH purge AS (
+    DELETE FROM public.ping_records WHERE id <> $1
+)
+INSERT INTO public.ping_records (id, created_at) VALUES ($1, now())
+ON CONFLICT (id) DO UPDATE SET created_at = EXCLUDED.created_at
+RETURNING (xmax = 0) AS inserted`
+	var row struct {
+		Inserted bool `gorm:"column:inserted"`
 	}
-	return n, nil
-}
-
-// Create inserts a single ping record; the DB supplies id and GORM sets created_at from the app clock.
-func (r *pingRecordRepo) Create(ctx context.Context) error {
-	if err := r.db.WithContext(ctx).Create(&gormPingRecord{}).Error; err != nil {
-		return eris.Wrap(err, "repository: ping_record create")
+	result := r.db.WithContext(ctx).Raw(query, keepAlivePingRecordID).Scan(&row)
+	err := result.Error
+	if err == nil && result.RowsAffected == 0 {
+		err = sql.ErrNoRows
 	}
-	return nil
-}
-
-// DeleteAll removes all rows and returns the number of rows affected.
-func (r *pingRecordRepo) DeleteAll(ctx context.Context) (int64, error) {
-	result := r.db.WithContext(ctx).Where("1 = 1").Delete(&gormPingRecord{})
-	if result.Error != nil {
-		return 0, eris.Wrap(result.Error, "repository: ping_record delete")
+	if err != nil {
+		return false, eris.Wrap(err, "repository: ping_record touch")
 	}
-	return result.RowsAffected, nil
+	return row.Inserted, nil
 }

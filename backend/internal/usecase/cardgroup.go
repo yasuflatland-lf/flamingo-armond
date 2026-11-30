@@ -31,6 +31,11 @@ type CardgroupRepository interface {
 	Delete(ctx context.Context, id string) error
 }
 
+// AdminRoleTxReader reads role membership on the caller's transaction.
+type AdminRoleTxReader interface {
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
+}
+
 // cardgroupOrdering is the cardgroup connection's one fixed ordering,
 // (updated_at DESC, id DESC). The tokens match what earlier v2 cursors embedded
 // for the then-default ordering, so those cursors keep paging.
@@ -77,31 +82,31 @@ type CardgroupUsecase interface {
 
 type cardgroupUsecase struct {
 	repo  CardgroupRepository
-	admin AdminChecker
+	roles AdminRoleTxReader
 	tx    txRunner
 }
 
 // NewCardgroupUsecase constructs a CardgroupUsecase backed by the given
-// repository. db backs the transaction runner that scopes the quota lock, count
-// and insert; tests that inject repository fakes may pass nil (see runInTx).
-func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, admin AdminChecker) CardgroupUsecase {
-	if admin == nil {
-		panic("usecase: cardgroup: admin checker is required")
+// repository. The transaction scopes the quota lock, count, role read, and
+// insert. Tests that inject repository fakes may pass a nil db (see runInTx).
+func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, roles AdminRoleTxReader) CardgroupUsecase {
+	if roles == nil {
+		panic("usecase: cardgroup: admin role reader is required")
 	}
-	return &cardgroupUsecase{repo: repo, admin: admin, tx: newTxRunner(db)}
+	return &cardgroupUsecase{repo: repo, roles: roles, tx: newTxRunner(db)}
 }
 
 // newCardgroupUsecaseWithTx is the test-time constructor that injects an
 // explicit transaction runner. Production callers must use NewCardgroupUsecase.
-// Panics when the admin checker or the tx runner is nil.
-func newCardgroupUsecaseWithTx(tx txRunner, repo CardgroupRepository, admin AdminChecker) CardgroupUsecase {
+// Panics when the admin role reader or the tx runner is nil.
+func newCardgroupUsecaseWithTx(tx txRunner, repo CardgroupRepository, roles AdminRoleTxReader) CardgroupUsecase {
 	if tx == nil {
 		panic("usecase: cardgroup: tx runner is required")
 	}
-	if admin == nil {
-		panic("usecase: cardgroup: admin checker is required")
+	if roles == nil {
+		panic("usecase: cardgroup: admin role reader is required")
 	}
-	return &cardgroupUsecase{repo: repo, admin: admin, tx: tx}
+	return &cardgroupUsecase{repo: repo, roles: roles, tx: tx}
 }
 
 // Cardgroup returns the caller's cardgroup by id, or (nil, nil) when the row is
@@ -161,9 +166,9 @@ type cardgroupQuotaTxRepo interface {
 
 // lockCardgroupQuotaTx takes the per-owner cardgroup lock on tx, counts the
 // owner's cardgroups on the same tx, and returns a non-nil *CardgroupLimitInfo
-// when domain.GeneralUserCardgroupLimit is reached. Callers apply the admin
-// exemption first and wrap returned errors with their own prefix; context
-// errors pass through unwrapped.
+// when domain.GeneralUserCardgroupLimit is reached. Callers decide the admin
+// exemption under the same lock, after this call. Callers wrap returned errors
+// with their own prefix. Context errors pass through unwrapped.
 func lockCardgroupQuotaTx(ctx context.Context, repo cardgroupQuotaTxRepo, tx repository.Tx, ownerID string) (*CardgroupLimitInfo, error) {
 	if err := repo.AcquireUserCardgroupLockTx(ctx, tx, ownerID); err != nil {
 		return nil, wrapInfraErr(err, "acquire owner cardgroup lock")
@@ -194,32 +199,32 @@ func (u *cardgroupUsecase) Create(ctx context.Context, in CreateCardgroupInput) 
 		return CreateCardgroupOutcome{Validation: info}, nil
 	}
 
-	// Name validation (no DB) runs first. Non-admins take the per-owner
-	// cardgroup lock, count and insert on one transaction so two concurrent
-	// creates cannot both read a count below domain.GeneralUserCardgroupLimit;
-	// admins are exempt.
-	isAdmin, err := u.admin.IsAdmin(ctx, user.Sub)
-	if err != nil {
-		return CreateCardgroupOutcome{}, wrapInfraErr(err, "usecase: cardgroup: check admin")
-	}
-
 	now := time.Now().UTC()
 	cg, err := domain.NewCardgroup(domain.UserID(user.Sub), name, now)
 	if err != nil {
 		return CreateCardgroupOutcome{}, wrapInfraErr(err, "usecase: cardgroup: new cardgroup")
 	}
 
+	// Name validation runs first without a database call. One transaction then
+	// takes the per-owner cardgroup lock, counts cardgroups, and reads admin
+	// membership in that order. It inserts unless a non-admin owner is at
+	// domain.GeneralUserCardgroupLimit, so concurrent creates and demotions
+	// cannot push a general user past the cap.
 	var limit *CardgroupLimitInfo
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
-		if !isAdmin {
-			reached, qerr := lockCardgroupQuotaTx(ctx, u.repo, tx, user.Sub)
-			if qerr != nil {
-				return qerr
-			}
-			if reached != nil {
-				limit = reached
-				return nil
-			}
+		reached, err := lockCardgroupQuotaTx(ctx, u.repo, tx, user.Sub)
+		if err != nil {
+			return err
+		}
+		// Under READ COMMITTED, this statement sees demotions committed
+		// while the transaction was waiting for the owner lock.
+		isAdmin, err := u.roles.HasRoleTx(ctx, tx, user.Sub, domain.AdminRoleName)
+		if err != nil {
+			return wrapInfraErr(err, "usecase: cardgroup: check admin")
+		}
+		if reached != nil && !isAdmin {
+			limit = reached
+			return nil
 		}
 		return u.repo.CreateTx(ctx, tx, cg)
 	})
