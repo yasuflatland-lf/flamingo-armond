@@ -1,28 +1,21 @@
 "use client";
 
-import { NetworkStatus } from "@apollo/client";
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
 import { PaginatedPublicListScreen } from "@/components/layout/paginated-public-list-screen";
 import { SearchInput } from "@/components/search/search-input";
-import {
-  MasterCatalogDocument,
-  type MasterCatalogQuery,
-  type MasterCatalogQueryVariables,
-} from "@/generated/graphql";
+import { MasterCatalogDocument } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError } from "@/lib/apollo/errors";
-import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { CatalogListItem } from "./catalog-list-item";
-import { CATALOG_DEFAULT_VARS, CATALOG_INITIAL, mergeCatalogConnection } from "./queries";
-
-type Connection = MasterCatalogQuery["masterCatalog"];
-type CatalogEdge = Connection["edges"][number];
-type CatalogPageInfo = Connection["pageInfo"];
+import { CATALOG_DEFAULT_VARS } from "./queries";
+import {
+  type MasterCatalogConnection,
+  useMasterCatalogConnection,
+} from "./use-master-catalog-connection";
 
 interface CatalogClientProps {
-  initialConnection: Connection | null;
+  initialConnection: MasterCatalogConnection | null;
 }
 
 /**
@@ -36,8 +29,9 @@ interface CatalogClientProps {
  *    mismatch silently splits the cache.
  *  - Debounced search (300ms; search.input → searchQuery), passed as the `search`
  *    variable on MasterCatalogQuery.
- *  - Infinite scroll via useConnectionPagination, which owns the IntersectionObserver
- *    and the in-flight useRef<boolean> guard (per docs/pagination/intersection-observer-in-flight-guard.md).
+ *  - Infinite scroll via useMasterCatalogConnection, which wraps useConnectionPagination.
+ *    useConnectionPagination owns the IntersectionObserver and the in-flight
+ *    useRef<boolean> guard (per docs/pagination/intersection-observer-in-flight-guard.md).
  *  - fetchMoreError halt gate — the observer short-circuits while an error banner
  *    is showing; the user must click Retry to resume.
  */
@@ -58,56 +52,25 @@ export default function CatalogClient({ initialConnection }: CatalogClientProps)
     warnScope: "catalog-client",
   });
 
-  // When searchQuery is null we use CATALOG_DEFAULT_VARS verbatim so the cache key
-  // matches the SSR seed exactly. For non-null searches we spread and override
-  // `search`, keeping `first` in sync with the default. Memoized so the hook's
-  // useQuery does not re-subscribe on unrelated re-renders.
-  const queryVariables = useMemo(
-    () =>
-      searchQuery === null
-        ? CATALOG_DEFAULT_VARS
-        : { ...CATALOG_DEFAULT_VARS, search: searchQuery },
-    [searchQuery],
-  );
-
   const {
     edges,
     pageInfo,
     totalCount,
-    loading,
-    networkStatus,
+    initialLoading,
     fetchingMore,
     fetchMoreError,
     retryFetchMore,
     sentinelRef,
     queryError,
     refetch,
-  } = useConnectionPagination<
-    MasterCatalogQuery,
-    MasterCatalogQueryVariables,
-    CatalogEdge,
-    CatalogPageInfo
-  >({
-    document: MasterCatalogDocument,
-    variables: queryVariables,
-    searchQuery: searchQuery,
-    selectConnection: (data) => data?.masterCatalog,
-    buildFetchMoreVariables: (after, searchValue) => ({
-      ...CATALOG_DEFAULT_VARS,
-      after,
-      search: searchValue,
-    }),
-    mergeConnection: mergeCatalogConnection,
-    initial: CATALOG_INITIAL,
-    // Catalog deliberately shows a single generic banner for every fetchMore
-    // failure (no backend-message surfacing), matching the inline original.
-    resolveFetchMoreError: () => t("fetchMoreError"),
+  } = useMasterCatalogConnection({
+    searchQuery,
+    fetchMoreErrorMessage: t("fetchMoreError"),
     logScope: "[catalog]",
   });
   const hasNextPage = pageInfo.hasNextPage;
   const queryErrorKind = classifyQueryError(queryError);
 
-  const initialLoading = loading && edges.length === 0 && networkStatus !== NetworkStatus.fetchMore;
   const hasSearch = searchQuery !== null && searchQuery !== "";
 
   return (

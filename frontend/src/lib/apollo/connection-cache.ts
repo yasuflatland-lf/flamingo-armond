@@ -9,8 +9,7 @@ import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
  * totalCount at 0 + evict + gc" blocks were copy-pasted across every paginated
  * mutation hook. The cache invariants they enforce — resolve an edge by
  * `node.id` (never `edge.cursor`), clamp `totalCount` at `Math.max(0, …)`, use
- * `readQuery` + `writeQuery` (never `cache.modify`, which skips non-existent
- * fields) — are documented in `.claude/rules/pagination.md`. Centralizing the
+ * `readQuery` + `writeQuery` when targeting one variant — are documented in `.claude/rules/pagination.md`. Centralizing the
  * mechanics here means a fix to any invariant lands once instead of being
  * hand-propagated to N call sites.
  *
@@ -324,6 +323,73 @@ export function reinsertConnectionEdge<
   });
 }
 
+export interface RemovedVariantEdge {
+  storeFieldName: string;
+  index: number;
+  edge: unknown;
+}
+
+interface VariantEdgeInput {
+  connectionField: string;
+  id: string;
+}
+
+interface CachedVariant {
+  edges?: ReadonlyArray<{ node: Reference }>;
+  totalCount?: number;
+}
+
+/** Remove one edge from each cached variant and record its position for rollback. */
+export function takeConnectionEdgeAcrossVariants(
+  cache: ApolloCache,
+  { connectionField, id }: VariantEdgeInput,
+): RemovedVariantEdge[] {
+  const removed: RemovedVariantEdge[] = [];
+
+  cache.modify({
+    fields: {
+      [connectionField](existing, { readField, storeFieldName }) {
+        const conn = existing as CachedVariant;
+        if (!conn.edges) return existing;
+        const index = conn.edges.findIndex((edge) => readField<string>("id", edge.node) === id);
+        const edge = conn.edges[index];
+        if (!edge) return existing;
+
+        removed.push({ storeFieldName, index, edge });
+        const edges = conn.edges.slice();
+        edges.splice(index, 1);
+        return { ...conn, edges, totalCount: Math.max(0, (conn.totalCount ?? 0) - 1) };
+      },
+    },
+  });
+
+  return removed;
+}
+
+/** Restore only the missing edge in each variant recorded at removal time. */
+export function reinsertConnectionEdgeAcrossVariants(
+  cache: ApolloCache,
+  { connectionField, id, removed }: VariantEdgeInput & { removed: RemovedVariantEdge[] },
+): void {
+  if (removed.length === 0) return;
+  const byVariant = new Map(removed.map((entry) => [entry.storeFieldName, entry]));
+
+  cache.modify({
+    fields: {
+      [connectionField](existing, { readField, storeFieldName }) {
+        const entry = byVariant.get(storeFieldName);
+        const conn = existing as CachedVariant;
+        if (!entry || !conn.edges) return existing;
+        if (conn.edges.some((edge) => readField<string>("id", edge.node) === id)) return existing;
+
+        const edges = conn.edges.slice();
+        edges.splice(Math.min(entry.index, edges.length), 0, entry.edge as (typeof edges)[number]);
+        return { ...conn, edges, totalCount: (conn.totalCount ?? 0) + 1 };
+      },
+    },
+  });
+}
+
 /**
  * Remove edges whose `node.id` is in `ids` from the cached connection, decrement
  * `totalCount` (clamped at 0), then evict + gc the normalized entities.
@@ -393,10 +459,7 @@ export function removeConnectionEdgeAcrossVariants(
   cache.modify({
     fields: {
       [connectionField](existing, { readField }) {
-        const conn = existing as {
-          edges?: ReadonlyArray<{ node: Reference }>;
-          totalCount?: number;
-        };
+        const conn = existing as CachedVariant;
         if (!conn.edges) return existing;
         // Filter by the normalized node id, not by `cursor` (the edge cursor is
         // an opaque "v1:..." / "v2:..." envelope that never equals the raw id).

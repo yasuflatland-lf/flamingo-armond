@@ -379,11 +379,9 @@ func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMast
 	res, err := runCardImport(ctx, in.Payload, cardImportPipeline[*domain.MasterCard]{
 		wrap:    "usecase: master card: import",
 		process: u.processCardImport,
-		// master_cards.front is citext, so the conflict key is case-insensitive —
-		// frontMatchKey case-folds it (unlike the plain-text cards.front mirror)
-		// so "Apple" and "apple" collapse to one row rather than both reaching the
-		// ON CONFLICT INSERT (which would trip Postgres error 21000).
-		dedupeKey: frontMatchKey,
+		// CardText.MatchKey collapses case variants for the citext conflict key.
+		// Sending both "Apple" and "apple" in one upsert would raise Postgres error 21000.
+		dedupeKey: func(s string) string { return domain.CardText(s).MatchKey() },
 		newRow: func(front, back domain.CardText, now time.Time) (*domain.MasterCard, error) {
 			return domain.NewMasterCardFromValidated(in.MasterCardgroupID, front, back, 0, now)
 		},

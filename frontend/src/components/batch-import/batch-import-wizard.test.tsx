@@ -137,7 +137,12 @@ const INVALID_RESULT: MockedResponse["result"] = {
   },
 };
 
-const OK_IMPORT: ImportResult = { inserted: 2, updated: 0, errors: [] };
+const OK_IMPORT: ImportResult = {
+  __typename: "ImportCardsPayload",
+  inserted: 2,
+  updated: 0,
+  errors: [],
+};
 
 function renderWizard(
   opts: {
@@ -204,7 +209,12 @@ describe("resolveStep1Button", () => {
       resolveStep1Button({
         hasText: true,
         validating: false,
-        result: { valid: true, parsedCards: [], errors: [] },
+        result: {
+          __typename: "CardImportValidationResult",
+          valid: true,
+          parsedCards: [],
+          errors: [],
+        },
         isStale: false,
       }),
     ).toEqual({ labelKey: "import", action: "continue", disabled: false });
@@ -215,7 +225,12 @@ describe("resolveStep1Button", () => {
       resolveStep1Button({
         hasText: true,
         validating: false,
-        result: { valid: true, parsedCards: [], errors: [] },
+        result: {
+          __typename: "CardImportValidationResult",
+          valid: true,
+          parsedCards: [],
+          errors: [],
+        },
         isStale: true,
       }),
     ).toEqual({ labelKey: "validate", action: "validate", disabled: false });
@@ -227,9 +242,10 @@ describe("resolveStep1Button", () => {
         hasText: true,
         validating: false,
         result: {
+          __typename: "CardImportValidationResult",
           valid: false,
           parsedCards: [],
-          errors: [{ line: 1, message: "x", kind: "HARD" as const }],
+          errors: [{ __typename: "CardImportError", line: 1, message: "x", kind: "HARD" as const }],
         },
         isStale: false,
       }),
@@ -414,9 +430,17 @@ describe("<BatchImportWizard>", () => {
       .mockResolvedValue({} as any);
     const onImport = vi.fn(
       async (): Promise<ImportResult> => ({
+        __typename: "ImportCardsPayload" as const,
         inserted: 1,
         updated: 0,
-        errors: [{ line: 2, message: "boom", kind: "HARD" as const }],
+        errors: [
+          {
+            __typename: "CardImportError" as const,
+            line: 2,
+            message: "boom",
+            kind: "HARD" as const,
+          },
+        ],
       }),
     );
     const { onImported } = renderWizard({
@@ -436,9 +460,17 @@ describe("<BatchImportWizard>", () => {
       .mockResolvedValue([] as any);
     const onImport = vi.fn(
       async (): Promise<ImportResult> => ({
+        __typename: "ImportCardsPayload" as const,
         inserted: 1,
         updated: 0,
-        errors: [{ line: 2, message: "duplicate front", kind: "DUPLICATE" as const }],
+        errors: [
+          {
+            __typename: "CardImportError" as const,
+            line: 2,
+            message: "duplicate front",
+            kind: "DUPLICATE" as const,
+          },
+        ],
       }),
     );
     const { onImported } = renderWizard({
@@ -503,9 +535,17 @@ describe("<BatchImportWizard>", () => {
       .mockResolvedValue({} as any);
     const onImport = vi.fn(
       async (): Promise<ImportResult> => ({
+        __typename: "ImportCardsPayload" as const,
         inserted: 0,
         updated: 0,
-        errors: [{ line: 1, message: "nope", kind: "HARD" as const }],
+        errors: [
+          {
+            __typename: "CardImportError" as const,
+            line: 1,
+            message: "nope",
+            kind: "HARD" as const,
+          },
+        ],
       }),
     );
     const { onImported } = renderWizard({
@@ -549,9 +589,17 @@ describe("<BatchImportWizard>", () => {
     // Partial failure keeps the sheet open on the result panel.
     const onImport = vi.fn(
       async (): Promise<ImportResult> => ({
+        __typename: "ImportCardsPayload" as const,
         inserted: 1,
         updated: 0,
-        errors: [{ line: 2, message: "duplicate front", kind: "DUPLICATE" as const }],
+        errors: [
+          {
+            __typename: "CardImportError" as const,
+            line: 2,
+            message: "duplicate front",
+            kind: "DUPLICATE" as const,
+          },
+        ],
       }),
     );
     renderWizard({ mocks: [validateMock(TWO_LINE_TEXT, VALID_RESULT)], onImport });
@@ -622,9 +670,17 @@ describe("BatchImportWizard footer layout", () => {
     // Leave a non-empty error row so the result view stays open (no onImported close).
     const onImport = vi.fn(
       async (): Promise<ImportResult> => ({
+        __typename: "ImportCardsPayload" as const,
         inserted: 1,
         updated: 0,
-        errors: [{ line: 2, message: "boom", kind: "HARD" as const }],
+        errors: [
+          {
+            __typename: "CardImportError" as const,
+            line: 2,
+            message: "boom",
+            kind: "HARD" as const,
+          },
+        ],
       }),
     );
     renderWizard({ mocks: [validateMock(TWO_LINE_TEXT, VALID_RESULT)], onImport });
@@ -709,13 +765,19 @@ describe("BatchImportWizard result-table memoization", () => {
   it("does not re-render the preview when unrelated parent state changes", async () => {
     const user = userEvent.setup();
     const resultA = {
+      __typename: "CardImportValidationResult" as const,
       valid: true,
-      parsedCards: [{ front: "apple", back: "red fruit", line: 1 }],
+      parsedCards: [
+        { __typename: "ParsedCard" as const, front: "apple", back: "red fruit", line: 1 },
+      ],
       errors: [],
     };
     const resultB = {
+      __typename: "CardImportValidationResult" as const,
       valid: true,
-      parsedCards: [{ front: "banana", back: "yellow fruit", line: 1 }],
+      parsedCards: [
+        { __typename: "ParsedCard" as const, front: "banana", back: "yellow fruit", line: 1 },
+      ],
       errors: [],
     };
 

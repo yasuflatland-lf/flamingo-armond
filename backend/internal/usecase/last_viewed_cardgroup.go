@@ -42,17 +42,8 @@ type lastViewedCardgroupUsecase struct {
 	users lastViewedCardgroupUsersRepo
 }
 
-// NewLastViewedCardgroup is the production constructor. Tests should prefer
-// newLastViewedCardgroupWithDeps to inject narrow stubs.
+// NewLastViewedCardgroup accepts the repository operations needed for saving the last viewed cardgroup.
 func NewLastViewedCardgroup(
-	prefs repository.UserPreferenceRepository,
-	users repository.UserRepository,
-) LastViewedCardgroupUsecase {
-	return &lastViewedCardgroupUsecase{prefs: prefs, users: users}
-}
-
-// newLastViewedCardgroupWithDeps accepts narrow interfaces for tests.
-func newLastViewedCardgroupWithDeps(
 	prefs lastViewedCardgroupRepo,
 	users lastViewedCardgroupUsersRepo,
 ) LastViewedCardgroupUsecase {
