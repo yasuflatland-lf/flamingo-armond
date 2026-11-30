@@ -1,51 +1,24 @@
 "use client";
 
 import {
-  CreateCardMutation,
   DeleteCardMutation,
   DeleteCardsMutation,
   UpdateCardMutation,
 } from "@/app/cardgroups/queries";
-import {
-  CardsByCardgroupConnectionDocument,
-  type CardsByCardgroupConnectionQueryVariables,
-} from "@/generated/graphql";
+import type { CardsByCardgroupConnectionQueryVariables } from "@/generated/graphql";
 import {
   defineEntityCardMutationsConfig,
   useEntityCardMutations,
 } from "@/lib/cards/use-entity-card-mutations";
-import { cardsDefaultVars } from "./queries";
+import { CARD_ADD_CONFIG } from "./use-add-card-mutations";
 
 // Static config: documents, typenames, and the typed classifier/builder
 // callbacks. A module constant so the generic hook's useCallback memoization
 // stays stable across renders.
 const CARD_MUTATIONS_CONFIG = defineEntityCardMutationsConfig({
-  scope: "[useCardMutations]",
-  ownerLogKey: "cardgroupId",
-  createOpName: "createCard",
+  ...CARD_ADD_CONFIG,
   updateOpName: "updateCard",
-  connectionDocument: CardsByCardgroupConnectionDocument,
-  connectionField: "cardsByCardgroupConnection",
-  edgeTypename: "CardEdge",
   entityTypename: "Card",
-  defaultVars: cardsDefaultVars,
-  createDocument: CreateCardMutation,
-  buildCreateVariables: (cardgroupId, values) => ({
-    input: { cardgroupId, front: values.front, back: values.back },
-  }),
-  classifyCreate: (data) => {
-    const payload = data?.createCard;
-    if (payload?.__typename === "CreateCardSuccess") {
-      return { kind: "success", node: payload.card };
-    }
-    if (payload?.__typename === "CardDuplicateFrontError") {
-      return { kind: "duplicate", message: payload.message };
-    }
-    return {
-      kind: "unknown",
-      typename: (payload as { __typename?: string } | null | undefined)?.__typename ?? null,
-    };
-  },
   updateDocument: UpdateCardMutation,
   buildUpdateVariables: (id, values) => ({
     id,
