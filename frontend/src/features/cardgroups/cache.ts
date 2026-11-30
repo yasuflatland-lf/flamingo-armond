@@ -4,7 +4,7 @@ import {
   type MyCardgroupsConnectionQuery,
 } from "@/generated/graphql";
 import { prependConnectionEdge } from "@/lib/apollo/connection-cache";
-import { CARDGROUPS_DEFAULT_VARS } from "./queries";
+import { CARDGROUPS_DEFAULT_VARS } from "./documents";
 
 /**
  * The `node` projection carried by an edge of the `myCardgroupsConnection`

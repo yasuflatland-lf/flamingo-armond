@@ -3,7 +3,7 @@ import type { CatalogMasterCardsConnectionQueryVariables } from "@/generated/gra
 
 // Public catalog deck-detail queries (read-only). These mirror the two GraphQL
 // fetches behind the cardgroup edit screen — the cards connection
-// (`cardsByCardgroupConnection`, in app/cardgroups/[id]/edit/cards/queries.ts) and
+// (`cardsByCardgroupConnection`, in features/cards/documents.ts) and
 // the deck metadata (`cardgroup`, in app/cardgroups/queries.ts) — but read the
 // public, master-deck counterparts: `masterCardsConnection` (paginated cards in
 // a PUBLISHED master deck) and `masterCardgroup` (a single published deck).
@@ -65,7 +65,7 @@ export const CatalogMasterDeckQuery = graphql(`
  *
  * `masterCardgroupId` is dynamic per-route, so the export is a factory rather
  * than a static object (mirrors `cardsDefaultVars` in
- * `app/cardgroups/[id]/edit/cards/queries.ts`).
+ * `features/cards/documents.ts`).
  *
  * See: docs/pagination/variables-shape-must-match.md
  */

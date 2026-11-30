@@ -3,16 +3,16 @@
 import { useTranslations } from "next-intl";
 import { PaginatedPublicListScreen } from "@/components/layout/paginated-public-list-screen";
 import { SearchInput } from "@/components/search/search-input";
+import { CATALOG_DEFAULT_VARS } from "@/features/catalog/documents";
+import {
+  type MasterCatalogConnection,
+  useMasterCatalogConnection,
+} from "@/features/catalog/use-master-catalog-connection";
 import { MasterCatalogDocument } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError } from "@/lib/apollo/errors";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { CatalogListItem } from "./catalog-list-item";
-import { CATALOG_DEFAULT_VARS } from "./queries";
-import {
-  type MasterCatalogConnection,
-  useMasterCatalogConnection,
-} from "./use-master-catalog-connection";
 
 interface CatalogClientProps {
   initialConnection: MasterCatalogConnection | null;

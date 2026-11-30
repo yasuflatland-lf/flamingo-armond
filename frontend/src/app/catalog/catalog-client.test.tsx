@@ -5,6 +5,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CATALOG_DEFAULT_VARS } from "@/features/catalog/documents";
 import { MasterCatalogDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import {
@@ -12,7 +13,6 @@ import {
   installApolloMockLeakSpy,
 } from "../../../__tests__/utils/mock-apollo-paginated";
 import CatalogClient from "./catalog-client";
-import { CATALOG_DEFAULT_VARS } from "./queries";
 
 // ---------------------------------------------------------------------------
 // next/link stub — CatalogClient no longer imports Link directly; the stub is

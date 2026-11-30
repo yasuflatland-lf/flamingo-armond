@@ -68,8 +68,8 @@ vi.mock("@/lib/apollo/server", () => ({
 }));
 
 import { NextIntlClientProvider } from "next-intl";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
 import EditCardgroupPage from "@/app/cardgroups/[id]/edit/page";
+import { cardsDefaultVars } from "@/features/cards/documents";
 import { gqlFetch } from "@/lib/apollo/server";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import enMessages from "../messages/en.json";

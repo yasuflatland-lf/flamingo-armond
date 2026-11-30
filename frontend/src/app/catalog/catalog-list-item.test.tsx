@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { makeFragmentData } from "@/generated/fragment-masking";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { CatalogListItem } from "./catalog-list-item";

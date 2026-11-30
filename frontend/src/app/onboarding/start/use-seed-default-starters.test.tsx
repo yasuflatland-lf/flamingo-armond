@@ -6,7 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 import { GraphQLError } from "graphql";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CARDGROUPS_DEFAULT_VARS } from "@/app/cardgroups/queries";
+import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import {
   MyCardgroupsConnectionDocument,
   SeedDefaultStarterCardgroupsDocument,

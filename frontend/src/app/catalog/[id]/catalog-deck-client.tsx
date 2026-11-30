@@ -4,7 +4,6 @@ import { NetworkStatus } from "@apollo/client";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useImportMasterAction } from "@/app/catalog/use-import-master-action";
 import { CardSearchInput } from "@/components/cardgroups/card-search-input";
 import { ReadOnlyCardRow } from "@/components/cardgroups/read-only-card-row";
 import { ConnectionListFooter } from "@/components/layout/connection-list-footer";
@@ -13,6 +12,7 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { QueryErrorBanner } from "@/components/ui/query-error-banner";
+import { useImportMasterAction } from "@/features/catalog/use-import-master-action";
 import {
   CatalogMasterCardsConnectionDocument,
   type CatalogMasterCardsConnectionQuery,

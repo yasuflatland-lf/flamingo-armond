@@ -7,7 +7,7 @@ import { GraphQLError } from "graphql";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { MasterCatalogDocument, type MasterCatalogQueryVariables } from "@/generated/graphql";
-import { CATALOG_DEFAULT_VARS } from "./queries";
+import { CATALOG_DEFAULT_VARS } from "./documents";
 import {
   type UseMasterCatalogConnectionInput,
   useMasterCatalogConnection,

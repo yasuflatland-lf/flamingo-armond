@@ -7,11 +7,11 @@ import { useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Label } from "@/components/ui/label";
+import { useUpdateProfileSubmit } from "@/features/profile/use-update-profile-submit";
 import { DirtyStateBridge } from "@/lib/forms/dirty-state-bridge";
 import { FormField } from "@/lib/forms/form-field";
 import { submitFormHandler } from "@/lib/forms/submit-handler";
 import { updateProfileSchema } from "@/schemas/profile";
-import { useUpdateProfileSubmit } from "./use-update-profile-submit";
 
 type Props = {
   /** The user's email address. Required — callers must pass the value or explicit null; never collapse to "". */

@@ -5,12 +5,9 @@ import { MockedProvider } from "@apollo/client/testing/react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  MergeMasterCardgroupMutation,
-  MergeMasterCardgroupPreviewQuery,
-} from "@/app/catalog/queries";
 import { MasterCatalogDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import { MergeMasterCardgroupMutation, MergeMasterCardgroupPreviewQuery } from "../../queries";
 import { MergeFromCatalogSheet } from "./merge-from-catalog-sheet";
 
 vi.mock("@/hooks/use-mobile", () => ({

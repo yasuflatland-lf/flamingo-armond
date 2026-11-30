@@ -9,7 +9,7 @@ import { GraphQLError } from "graphql";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installApolloMockLeakSpy } from "../../../__tests__/utils/mock-apollo-paginated";
-import { LastViewedCardgroupFieldsFragment, SetLastViewedCardgroupMutation } from "./queries";
+import { LastViewedCardgroupFieldsFragment, SetLastViewedCardgroupMutation } from "./documents";
 import { useMarkLastViewedCardgroup } from "./use-mark-last-viewed-cardgroup";
 
 const CG_ID = "cg-1";
@@ -182,7 +182,7 @@ describe("useMarkLastViewedCardgroup", () => {
     // Typed error variants must leave the cache alone. The source guard checks
     // mutation options, and the behavioral cases above check writes and warnings.
     const source = readFileSync(
-      join(process.cwd(), "src/app/learn/use-mark-last-viewed-cardgroup.ts"),
+      join(process.cwd(), "src/features/learn/use-mark-last-viewed-cardgroup.ts"),
       "utf8",
     );
     const mutationStart = source.indexOf(".mutate({");

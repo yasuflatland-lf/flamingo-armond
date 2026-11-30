@@ -3,7 +3,6 @@
 import { useMutation } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
-import { UpdateNewCardRatioMutation } from "@/app/learn/queries";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Slider } from "@/components/ui/slider";
 import { mutationAuthBanner } from "@/lib/apollo/errors";
@@ -18,6 +17,7 @@ import {
   shareTenths,
   tenthsToPercent,
 } from "@/lib/learn/ratio";
+import { UpdateNewCardRatioMutation } from "./mutations";
 
 type Props = { initialRatio: Ratio };
 

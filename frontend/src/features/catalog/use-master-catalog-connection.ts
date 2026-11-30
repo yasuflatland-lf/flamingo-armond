@@ -11,7 +11,7 @@ import {
   type UseConnectionPaginationResult,
   useConnectionPagination,
 } from "@/lib/pagination/use-connection-pagination";
-import { CATALOG_DEFAULT_VARS, CATALOG_INITIAL, mergeCatalogConnection } from "./queries";
+import { CATALOG_DEFAULT_VARS, CATALOG_INITIAL, mergeCatalogConnection } from "./documents";
 
 export type MasterCatalogConnection = MasterCatalogQuery["masterCatalog"];
 type MasterCatalogEdge = MasterCatalogConnection["edges"][number];
