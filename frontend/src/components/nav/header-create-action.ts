@@ -1,3 +1,4 @@
+import { learnPath, newCardPath } from "@/lib/routes";
 import { safeDecodePathSegment } from "@/lib/safe-decode-path-segment";
 
 const CARDGROUP_EDIT_RE = /^\/cardgroups\/([^/]+)\/edit(\/|$)/;
@@ -39,17 +40,16 @@ export type DeckAddMenu = Extract<HeaderCreateAction, { kind: "deck-add-menu" }>
 
 /**
  * Build a `card-with-group` action for the /learn/:id route.
- * Includes a `&return=/learn/<enc>` query param so the new-card flow can
+ * Includes a `returnTo` query param so the new-card flow can
  * redirect back to the learn screen after creation.
  * `href` is URL-encoded, `cardgroupId` stays raw.
  */
 function cardWithGroupFromLearn(
   rawId: string,
 ): Extract<HeaderCreateAction, { kind: "card-with-group" }> {
-  const encodedId = encodeURIComponent(rawId);
   return {
     kind: "card-with-group",
-    href: `/cards/new?cardgroup=${encodedId}&return=/learn/${encodedId}`,
+    href: newCardPath({ cardgroupId: rawId, returnTo: learnPath(rawId) }),
     label: "Add new card",
     cardgroupId: rawId,
   };
@@ -64,7 +64,7 @@ function cardWithGroupFromLearn(
  * Routing rules (evaluated in order):
  * - `/cardgroups`          -> create new cardgroup
  * - `/cardgroups/:id/edit` -> deck-add-menu (cardgroup variant)
- * - `/learn/:id`           -> create card pre-filled with the cardgroup + return param
+ * - `/learn/:id`           -> create card pre-filled with the cardgroup + returnTo param
  * - `/admin/roles`            -> create new role
  * - `/admin/masters`          -> create new master
  * - `/admin/masters/:id/edit` -> deck-add-menu (master variant)
@@ -86,7 +86,7 @@ export function resolveHeaderCreateAction(pathname: string): HeaderCreateAction 
       deck: {
         kind: "cardgroup",
         cardgroupId: rawId,
-        addCardHref: `/cards/new?cardgroup=${encodeURIComponent(rawId)}`,
+        addCardHref: newCardPath({ cardgroupId: rawId }),
       },
     };
   }

@@ -33,7 +33,7 @@ describe("resolveHeaderCreateAction", () => {
         kind: "card-with-group",
         label: "Add new card",
         cardgroupId: "xyz",
-        href: "/cards/new?cardgroup=xyz&return=/learn/xyz",
+        href: "/cards/new?cardgroup=xyz&returnTo=%2Flearn%2Fxyz",
       });
     });
 
@@ -42,7 +42,7 @@ describe("resolveHeaderCreateAction", () => {
         kind: "card-with-group",
         label: "Add new card",
         cardgroupId: "xyz",
-        href: "/cards/new?cardgroup=xyz&return=/learn/xyz",
+        href: "/cards/new?cardgroup=xyz&returnTo=%2Flearn%2Fxyz",
       });
     });
 
@@ -51,7 +51,7 @@ describe("resolveHeaderCreateAction", () => {
         kind: "card-with-group",
         label: "Add new card",
         cardgroupId: "a/b",
-        href: "/cards/new?cardgroup=a%2Fb&return=/learn/a%2Fb",
+        href: "/cards/new?cardgroup=a%2Fb&returnTo=%2Flearn%2Fa%252Fb",
       });
     });
 

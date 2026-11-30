@@ -4,6 +4,7 @@ import type { MeWithLastViewedQuery as MeWithLastViewedQueryType } from "@/gener
 import { redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
 import { isUserOnboarded } from "@/lib/auth/onboarding";
+import { learnPath } from "@/lib/routes";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
 
 // Root redirect — see docs/frontend/routing-topology.md.
@@ -25,7 +26,7 @@ export default async function HomePage() {
 
   const lastViewedId = data.me?.lastViewedCardgroup?.id ?? null;
   if (lastViewedId) {
-    redirect(`/learn/${lastViewedId}`);
+    redirect(learnPath(lastViewedId));
   }
 
   if (!data.myCardgroupsConnection) {

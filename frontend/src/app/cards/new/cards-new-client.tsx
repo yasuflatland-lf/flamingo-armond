@@ -11,6 +11,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
 import { useSetLastViewedCardgroup } from "@/features/learn/use-mark-last-viewed-cardgroup";
 import { useDuplicateOverwrite } from "@/lib/cards/use-duplicate-overwrite";
+import { cardgroupEditPath, newCardPath, RETURN_TO_PARAM } from "@/lib/routes";
 import { sanitizeReturnTo } from "@/lib/sanitize-return-to";
 
 type Cardgroup = {
@@ -41,12 +42,12 @@ export default function CardsNewClient({
   const urlCardgroupId = searchParams.get("cardgroup");
   const currentId = urlCardgroupId ?? initialCardgroupId;
 
-  // Sanitize the ?return= param so an open-redirect cannot be introduced via
+  // Sanitize the returnTo param so an open-redirect cannot be introduced via
   // user-supplied input. sanitizeReturnTo rejects external URLs (protocol-
   // relative or scheme-bearing) and returns null for anything that is not a
   // safe internal path. The type is string | null (required, not optional) so
   // downstream branches must acknowledge the absence explicitly.
-  const returnTo: string | null = sanitizeReturnTo(searchParams.get("return") ?? undefined);
+  const returnTo: string | null = sanitizeReturnTo(searchParams.get(RETURN_TO_PARAM) ?? undefined);
 
   const currentName =
     currentId != null ? (myCardgroups.find((cg) => cg.id === currentId)?.name ?? null) : null;
@@ -70,13 +71,13 @@ export default function CardsNewClient({
   // Shared post-success tail for both the create and overwrite paths:
   // fire-and-forget the last-viewed hint (must not block the UI; setLastViewed
   // can fail typed when the cardgroup was deleted between page render and
-  // submit), then navigate away. When a ?return= param was supplied (and
+  // submit), then navigate away. When a returnTo param was supplied (and
   // passed the open-redirect guard above), push to that path; otherwise push
-  // to the cardgroup's cards list. See .claude/rules/pagination.md § "Frontend cache patterns".
+  // to the cardgroup's edit page. See .claude/rules/pagination.md § "Frontend cache patterns".
   function finishCreationAndNavigate() {
     if (!currentId) return;
     setLastViewed(currentId);
-    router.push(returnTo ?? `/cardgroups/${currentId}/cards`);
+    router.push(returnTo ?? cardgroupEditPath(currentId));
   }
 
   async function handleCreate(values: { front: string; back: string }) {
@@ -99,13 +100,8 @@ export default function CardsNewClient({
 
   function handlePickerSelect(newId: string) {
     setCreateUnexpected(false);
-    // Preserve the sanitized ?return= param so the post-create navigation
-    // intent survives a cardgroup switch. Only the already-sanitized returnTo
-    // value is re-encoded here — raw searchParams.get("return") is never used
-    // directly (see sanitizeReturnTo call above).
-    const params = new URLSearchParams({ cardgroup: newId });
-    if (returnTo !== null) params.set("return", returnTo);
-    router.replace(`/cards/new?${params.toString()}`, { scroll: false });
+    // Keep the sanitized return destination when the user switches cardgroups.
+    router.replace(newCardPath({ cardgroupId: newId, returnTo }), { scroll: false });
   }
 
   return (
@@ -120,7 +116,7 @@ export default function CardsNewClient({
         onOpenChange={setPickerOpen}
         selectedId={currentId}
         onSelect={handlePickerSelect}
-        createReturnTo="/cards/new"
+        createReturnTo={newCardPath()}
       />
 
       {currentId != null ? (
@@ -134,7 +130,7 @@ export default function CardsNewClient({
             submitLabel={t("addCard")}
             submitting={creating || confirmingOverwrite}
             error={createError}
-            onCancel={() => router.push(returnTo ?? `/cardgroups/${currentId}/cards`)}
+            onCancel={() => router.push(returnTo ?? cardgroupEditPath(currentId))}
           />
         </>
       ) : (

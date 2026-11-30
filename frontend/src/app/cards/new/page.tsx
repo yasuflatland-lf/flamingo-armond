@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import type { CardsNewBootstrapQuery as CardsNewBootstrapQueryType } from "@/generated/graphql";
 import { redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
+import { newCardgroupPath } from "@/lib/routes";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
 import { CardsNewSkeleton } from "./_components/cards-new-skeleton";
 import CardsNewClient from "./cards-new-client";
@@ -86,7 +87,7 @@ export async function CardsNewContent({ cardgroupParam }: { cardgroupParam: stri
     forcePickerOpen = true;
   } else {
     // Priority 4: no cardgroups at all — redirect to onboarding.
-    redirect("/cardgroups/new?welcome=1");
+    redirect(newCardgroupPath({ welcome: true }));
   }
 
   return (
