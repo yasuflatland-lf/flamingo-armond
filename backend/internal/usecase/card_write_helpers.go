@@ -1,11 +1,13 @@
 package usecase
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 
 	"backend/internal/domain"
+	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -40,20 +42,60 @@ func recoverDuplicateFront(
 	}, nil
 }
 
-// stageCardText validates one front/back field for the card / master-card update paths
-// and stages the parsed value into the caller's repository patch. It collapses the four
-// near-identical staging blocks (user-card front/back, master-card front/back) into a
-// single validate-then-apply pipeline.
-//
-// in is the caller's optional input pointer; nil means "leave unchanged" and the helper
-// returns (nil, nil, nil). requiredErr / tooLongErr are the field-specific domain
-// sentinels passed to ParseCardText. apply runs the aggregate mutation
-// (existing.UpdateFront / staged.UpdateBack) and returns the resulting persisted string;
-// the caller wraps any aggregate error with its own two-segment prefix inside the closure
-// (error-wrapping rule: shared helpers take the caller prefix, never hardcode it). The
-// aggregate mutations reject only the zero CardText (defense-in-depth); ParseCardText has
-// already enforced the length/non-empty invariants, so an apply error is a programmer-error
-// INTERNAL, not bad user input — hence the closure wraps with eris rather than translating.
+// cardFaceMutator is satisfied by *domain.Card and *domain.MasterCard.
+type cardFaceMutator interface {
+	UpdateFront(domain.CardText) error
+	UpdateBack(domain.CardText) error
+}
+
+// stageCardFacePatch applies each supplied face and stages its trimmed text.
+// It stops on front validation failure or error before evaluating or applying back.
+// The target is a loaded user card or a transient *domain.MasterCard that avoids
+// a FindByID round-trip. In stageCardText, ParseCardText reports empty or overlong
+// input through validation. If UpdateFront or UpdateBack rejects a parsed CardText,
+// the aggregate has violated an invariant. Using translateCardErr would wrongly
+// blame the client with BAD_USER_INPUT. wrapInfraErr reports the failure as INTERNAL
+// and uses the caller's prefix with the suffix ": update front" or ": update back".
+func stageCardFacePatch(target cardFaceMutator, front, back *string, wrapPrefix string) (frontPatch, backPatch *string, info *InputValidationInfo, err error) {
+	frontPatch, info, err = stageCardText(front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
+		func(text domain.CardText) (string, error) {
+			if err := target.UpdateFront(text); err != nil {
+				return "", wrapInfraErr(err, wrapPrefix+": update front")
+			}
+			return text.String(), nil
+		})
+	if err != nil || info != nil {
+		return nil, nil, info, err
+	}
+	backPatch, info, err = stageCardText(back, domain.ErrCardBackRequired, domain.ErrCardBackTooLong,
+		func(text domain.CardText) (string, error) {
+			if err := target.UpdateBack(text); err != nil {
+				return "", wrapInfraErr(err, wrapPrefix+": update back")
+			}
+			return text.String(), nil
+		})
+	return frontPatch, backPatch, info, err
+}
+
+// mapCardFaceUpdateErr treats a rename to an existing front as a mistake the user
+// can correct. UpdateCardResult and UpdateMasterCardResult lack a duplicate variant,
+// so the error channel carries BAD_USER_INPUT on "front". For other errors it tries
+// translateTextLengthViolation, then calls wrapInfraErr(err, wrap), which passes
+// context errors through unchanged. Callers handle their own mappings first,
+// including ErrNotFound as an "id" validation error for master cards.
+func mapCardFaceUpdateErr(err error, wrap string) error {
+	if errors.Is(err, repository.ErrCardDuplicateFront) {
+		return ucerr.NewValidationError("front", "A card with this front already exists in this cardgroup")
+	}
+	if translated := translateTextLengthViolation(err); translated != nil {
+		return translated
+	}
+	return wrapInfraErr(err, wrap)
+}
+
+// stageCardText validates one optional face. An omitted face leaves the target
+// unchanged and returns (nil, nil, nil). For parsed text, stageCardFacePatch's
+// apply closure mutates the aggregate and wraps mutation errors with its caller's prefix.
 //
 // Exactly one of the three return values is non-nil on any non-nil-input call:
 //   - (staged, nil, nil)  success: caller assigns patch.Front/Back = staged.
