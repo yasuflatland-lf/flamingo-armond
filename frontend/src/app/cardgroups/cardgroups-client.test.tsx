@@ -1023,7 +1023,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     expect(lastUndoAction).toBeInstanceOf(Function);
     lastUndoAction?.();
 
-    // The optimistic rollback restores the snapshot in the cache.
+    // The optimistic rollback restores the removed edge in the cache.
     await waitFor(() => {
       const afterUndo = cache.readQuery({
         query: MyCardgroupsConnectionDocument,
@@ -1034,6 +1034,72 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     });
 
     vi.useRealTimers();
+  });
+
+  function renderOverlappingDeletes(mocks: unknown[] = []) {
+    const cache = new InMemoryCache();
+    cache.writeQuery({
+      query: MyCardgroupsConnectionDocument,
+      variables: CARDGROUPS_DEFAULT_VARS,
+      data: { myCardgroupsConnection: makeConnection([CG_1, CG_2, CG_3]) },
+    });
+    renderClient(mocks, null, cache);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const rowButton = (row: typeof CG_1) =>
+      screen.getByRole("button", { name: `Delete cardgroup ${row.name}` });
+    return {
+      deleteRow: (row: typeof CG_1) => user.click(rowButton(row)),
+      expectRows: (...rows: (typeof CG_1)[]) =>
+        expect(screen.getAllByRole("button", { name: /^delete cardgroup /i })).toEqual(
+          rows.map(rowButton),
+        ),
+    };
+  }
+
+  it("undoing two overlapping deletes restores both rows", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { deleteRow, expectRows } = renderOverlappingDeletes();
+
+    await deleteRow(CG_1);
+    const undoFirst = lastUndoAction;
+    await deleteRow(CG_3);
+    const undoThird = lastUndoAction;
+    await waitFor(() => expectRows(CG_2));
+    expect(undoFirst).toBeTypeOf("function");
+    expect(undoThird).toBeTypeOf("function");
+
+    act(() => undoFirst?.());
+    await waitFor(() => expectRows(CG_1, CG_2));
+    act(() => undoThird?.());
+    await waitFor(() => expectRows(CG_1, CG_2, CG_3));
+  });
+
+  it("a failed commit restores only its own row", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const successfulDelete = vi.fn(() => ({ data: { deleteCardgroup: true } }));
+    const { deleteRow, expectRows } = renderOverlappingDeletes([
+      {
+        request: { query: DeleteCardgroupDocument, variables: { id: CG_2.id } },
+        delay: 6000,
+        result: { errors: [new GraphQLError("Forbidden", { extensions: { code: "FORBIDDEN" } })] },
+      },
+      {
+        request: { query: DeleteCardgroupDocument, variables: { id: CG_1.id } },
+        delay: 0,
+        result: successfulDelete,
+      },
+    ]);
+
+    await deleteRow(CG_2);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await deleteRow(CG_1);
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    expect(successfulDelete).toHaveBeenCalledOnce();
+    expectRows(CG_3);
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByTestId("cardgroups-delete-error")).toBeInTheDocument();
+    expectRows(CG_2, CG_3);
   });
 
   // S-delete-search: handleDelete uses active search variables, not default vars.
