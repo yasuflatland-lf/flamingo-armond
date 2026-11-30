@@ -3,7 +3,6 @@ package usecase
 import (
 	"errors"
 	"testing"
-	"time"
 
 	"backend/internal/cursor"
 	"backend/internal/usecase/ucerr"
@@ -87,203 +86,53 @@ func TestResolveRelayPage_InvalidComboSkipsClamp(t *testing.T) {
 	}
 }
 
-// TestDecodeCursorOrBadInput covers the shared decode+guard prefix extracted
-// from the five resolve*Cursor methods: a nil/empty cursor yields present=false
-// with no error, a malformed envelope is a field-level BAD_USER_INPUT
-// validation error, a well-formed v1 cursor decodes to the raw id with no
-// ordering metadata, and a v2 cursor additionally carries the ordering it was
-// served under plus the captured ordering-key value.
-func TestDecodeCursorOrBadInput(t *testing.T) {
+// TestPageCursor_MalformedInputPins pins the malformed and absent input contracts
+// outside the scope of the property tests in page_property_test.go.
+// Unparseable time and integer order keys return errCursorKeyMalformed so callers
+// map them to BAD_USER_INPUT instead of INTERNAL. Malformed v1/v2 envelopes return
+// a ValidationError on "after" with a zero payload and present=false. A nil or
+// empty cursor means "not specified" and returns present=false with no error.
+func TestPageCursor_MalformedInputPins(t *testing.T) {
 	t.Parallel()
 
-	empty := ""
-	valid := cursor.Encode("abc123")
-	ordered := cursor.EncodeV2(cursor.Payload{ID: "abc123", OrderBy: "updated_at", Direction: "DESC", OrderKey: "2026-07-20T00:00:00Z"})
-	// A v1 envelope with a base64 payload that cannot be decoded.
-	bad := "v1:!!!not-base64!!!"
-	badV2 := "v2:!!!not-base64!!!"
+	t.Run("malformed time key", func(t *testing.T) {
+		if _, err := decodeTimeOrderKey("not-a-timestamp"); !errors.Is(err, errCursorKeyMalformed) {
+			t.Fatalf("want errCursorKeyMalformed, got %v", err)
+		}
+	})
+	t.Run("malformed integer key", func(t *testing.T) {
+		if _, err := decodeIntOrderKey("not-an-int"); !errors.Is(err, errCursorKeyMalformed) {
+			t.Fatalf("want errCursorKeyMalformed, got %v", err)
+		}
+	})
 
-	tests := []struct {
-		name        string
-		cursorStr   *string
-		want        cursor.Payload
-		wantPresent bool
-		wantErr     bool
-	}{
-		{name: "nil -> not present, no error", cursorStr: nil, wantPresent: false},
-		{name: "empty -> not present, no error", cursorStr: &empty, wantPresent: false},
-		{name: "v1 -> decoded id, no ordering", cursorStr: &valid, want: cursor.Payload{ID: "abc123"}, wantPresent: true},
-		{
-			name:        "v2 -> decoded id plus ordering",
-			cursorStr:   &ordered,
-			want:        cursor.Payload{ID: "abc123", HasOrdering: true, OrderBy: "updated_at", Direction: "DESC", OrderKey: "2026-07-20T00:00:00Z"},
-			wantPresent: true,
-		},
-		{name: "malformed v1 -> validation error", cursorStr: &bad, wantErr: true},
-		{name: "malformed v2 -> validation error", cursorStr: &badV2, wantErr: true},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got, present, err := decodeCursorOrBadInput(tc.cursorStr, "after")
-			if tc.wantErr {
-				var ve *ucerr.ValidationError
-				if !errors.As(err, &ve) {
-					t.Fatalf("want ValidationError, got %v", err)
-				}
-				if ve.Field != "after" {
-					t.Fatalf("want field after, got %q", ve.Field)
-				}
-				if present || got != (cursor.Payload{}) {
-					t.Fatalf("want zero/not-present on error, got payload=%+v present=%v", got, present)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if present != tc.wantPresent {
-				t.Fatalf("present: got %v, want %v", present, tc.wantPresent)
-			}
-			if got != tc.want {
-				t.Fatalf("payload: got %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestRequireCursorOrdering covers the shared v2 ordering guard: a cursor that
-// carries no ordering (v1 / legacy bare id) always passes so it can fall back
-// to the re-hydration path, a v2 cursor whose ordering matches the request
-// passes, and a v2 cursor taken under a different column or direction is a
-// field-level BAD_USER_INPUT rather than a silent mis-page.
-func TestRequireCursorOrdering(t *testing.T) {
-	t.Parallel()
-
-	req := PageOrdering{OrderBy: "updated_at", Direction: "DESC"}
-
-	tests := []struct {
-		name    string
-		payload cursor.Payload
-		wantErr bool
-	}{
-		{name: "no ordering passes through", payload: cursor.Payload{ID: "a"}},
-		{
-			name:    "matching ordering accepted",
-			payload: cursor.Payload{ID: "a", HasOrdering: true, OrderBy: "updated_at", Direction: "DESC"},
-		},
-		{
-			name:    "different column rejected",
-			payload: cursor.Payload{ID: "a", HasOrdering: true, OrderBy: "name", Direction: "DESC"},
-			wantErr: true,
-		},
-		{
-			name:    "different direction rejected",
-			payload: cursor.Payload{ID: "a", HasOrdering: true, OrderBy: "updated_at", Direction: "ASC"},
-			wantErr: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			err := requireCursorOrdering(tc.payload, req, "after")
-			if !tc.wantErr {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				return
-			}
+	for _, version := range []string{"v1", "v2"} {
+		t.Run("malformed "+version, func(t *testing.T) {
+			raw := version + ":!!!not-base64!!!"
+			got, present, err := decodeCursorOrBadInput(&raw, "after")
 			var ve *ucerr.ValidationError
-			if !errors.As(err, &ve) {
-				t.Fatalf("want ValidationError, got %v", err)
+			if !errors.As(err, &ve) || ve.Field != "after" {
+				t.Fatalf("want ValidationError for after, got %+v", err)
 			}
-			if ve.Field != "after" {
-				t.Fatalf("want field after, got %q", ve.Field)
+			if present || got != (cursor.Payload{}) {
+				t.Fatalf("want absent cursor with zero payload, got present=%v payload=%+v", present, got)
 			}
 		})
 	}
-}
 
-// TestRejectOrderedCursor covers the guard the connections that still emit v1
-// use in place of requireCursorOrdering. A v1 / legacy bare id passes so those
-// connections keep working, while any v2 cursor is a field-level
-// BAD_USER_INPUT — it cannot have been issued by a connection that never emits
-// the v2 envelope, and accepting it would page by the raw id under an ordering
-// nothing validated against the request.
-func TestRejectOrderedCursor(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		payload cursor.Payload
-		wantErr bool
+	for _, tc := range []struct {
+		name string
+		raw  *string
 	}{
-		{name: "legacy bare id passes through", payload: cursor.Payload{ID: "a"}},
-		{
-			name:    "v2 cursor rejected",
-			payload: cursor.Payload{ID: "a", HasOrdering: true, OrderBy: "updated_at", Direction: "DESC", OrderKey: "k"},
-			wantErr: true,
-		},
-		{
-			name:    "v2 cursor rejected even with empty ordering fields",
-			payload: cursor.Payload{ID: "a", HasOrdering: true},
-			wantErr: true,
-		},
-	}
-
-	for _, tc := range tests {
+		{"nil", nil},
+		{"empty", strPtr("")},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			err := rejectOrderedCursor(tc.payload, "after")
-			if !tc.wantErr {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				return
-			}
-			var ve *ucerr.ValidationError
-			if !errors.As(err, &ve) {
-				t.Fatalf("want ValidationError, got %v", err)
-			}
-			if ve.Field != "after" {
-				t.Fatalf("want field after, got %q", ve.Field)
+			got, present, err := decodeCursorOrBadInput(tc.raw, "after")
+			if err != nil || present || got != (cursor.Payload{}) {
+				t.Fatalf("want absent cursor with zero payload and no error, got present=%v payload=%+v err=%v", present, got, err)
 			}
 		})
-	}
-}
-
-// TestOrderKeyCodecs covers the ordering-key serializers shared by the
-// mutable-key aggregates: a timestamp round-trips at the microsecond
-// resolution Postgres stores, and both the timestamp and integer parsers
-// classify an unparseable client-supplied value as errCursorKeyMalformed so
-// the caller maps it to BAD_USER_INPUT rather than INTERNAL.
-func TestOrderKeyCodecs(t *testing.T) {
-	t.Parallel()
-
-	want := time.Date(2026, 7, 20, 4, 5, 6, 789012000, time.UTC)
-	got, err := decodeTimeOrderKey(encodeTimeOrderKey(want))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !got.Equal(want) {
-		t.Fatalf("timestamp round-trip mismatch: got %v, want %v", got, want)
-	}
-
-	if _, err := decodeTimeOrderKey("not-a-timestamp"); !errors.Is(err, errCursorKeyMalformed) {
-		t.Fatalf("want errCursorKeyMalformed, got %v", err)
-	}
-
-	n, err := decodeIntOrderKey("-42")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if n != -42 {
-		t.Fatalf("int round-trip mismatch: got %d, want -42", n)
-	}
-	if _, err := decodeIntOrderKey("not-an-int"); !errors.Is(err, errCursorKeyMalformed) {
-		t.Fatalf("want errCursorKeyMalformed, got %v", err)
 	}
 }
 
