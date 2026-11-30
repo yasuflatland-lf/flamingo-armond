@@ -3,9 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
-	"strings"
 
-	"github.com/google/uuid"
 	"github.com/rotisserie/eris"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -51,16 +49,12 @@ type RoleRepository interface {
 	// An empty ids slice returns an empty map with no SQL and no lock acquired.
 	FindByIDsTx(ctx context.Context, tx *gorm.DB, ids []string) (map[string]*domain.Role, error)
 
-	// Create inserts a new role with the given name. The name is normalised
-	// (lower-cased, trimmed) before insertion. Returns ErrRoleDuplicate when a
-	// role with the same normalised name already exists.
-	Create(ctx context.Context, name string) (*domain.Role, error)
+	// Create inserts the supplied role. Returns ErrRoleDuplicate if its name already exists.
+	Create(ctx context.Context, role *domain.Role) error
 
-	// Update replaces the name of the role identified by id. The new name is
-	// normalised before being stored. Returns ErrRoleNotFound when the id does
-	// not exist, and ErrRoleDuplicate when the normalised new name collides with
-	// an existing role.
-	Update(ctx context.Context, id, name string) (*domain.Role, error)
+	// Update replaces the role's name. Returns ErrRoleNotFound if the id does
+	// not exist and ErrRoleDuplicate if another role already has the name.
+	Update(ctx context.Context, id string, name domain.RoleName) (*domain.Role, error)
 
 	// Delete removes the role with the given id. Because user_roles carries an
 	// ON DELETE CASCADE FK on roles.id, all user-role assignments for this role
@@ -139,27 +133,21 @@ func findRolesByIDs(ctx context.Context, db *gorm.DB, ids []string) (map[string]
 	return out, nil
 }
 
-func (r *roleRepo) Create(ctx context.Context, name string) (*domain.Role, error) {
-	name = strings.ToLower(strings.TrimSpace(name))
-
-	id, err := uuid.NewV7()
-	if err != nil {
-		return nil, eris.Wrap(err, "repository: role: create: uuid")
+func (r *roleRepo) Create(ctx context.Context, role *domain.Role) error {
+	if role == nil || role.ID == "" {
+		return eris.New("repository: role: create: role id is required")
 	}
-
-	row := gormRole{ID: id.String(), Name: name}
+	row := gormRole{ID: role.ID, Name: string(role.Name)}
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		if classified := classifyRoleNameDuplicate(err); classified != nil {
-			return nil, classified
+			return classified
 		}
-		return nil, eris.Wrap(err, "repository: role: create")
+		return eris.Wrap(err, "repository: role: create")
 	}
-	return roleToDomain(row), nil
+	return nil
 }
 
-func (r *roleRepo) Update(ctx context.Context, id, name string) (*domain.Role, error) {
-	name = strings.ToLower(strings.TrimSpace(name))
-
+func (r *roleRepo) Update(ctx context.Context, id string, name domain.RoleName) (*domain.Role, error) {
 	res := r.db.WithContext(ctx).
 		Model(&gormRole{}).
 		Where("id = ?", id).

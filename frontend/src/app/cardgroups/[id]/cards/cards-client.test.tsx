@@ -120,6 +120,13 @@ const CARD_2 = {
   cardgroupId: CG_ID,
 };
 
+const CARD_3 = {
+  ...CARD_1,
+  id: "c-3",
+  front: "Thanks",
+  back: "Gracias",
+};
+
 function edge(card: typeof CARD_1) {
   return {
     __typename: "CardEdge" as const,
@@ -800,6 +807,63 @@ describe("<CardsClient>", () => {
     // Note: deleteMock is intentionally unconsumed here. MockedProvider does
     // not warn about unused mocks, only about unmatched requests, so the leak
     // spy stays clean and the unused entry is harmless.
+  });
+
+  function renderOverlappingDeletes(mocks: unknown[] = []) {
+    renderClient(mocks, [CARD_1, CARD_2, CARD_3]);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const rowButton = (row: typeof CARD_1) => screen.getByTestId(`card-delete-${row.id}`);
+    return {
+      deleteRow: (row: typeof CARD_1) => user.click(rowButton(row)),
+      expectRows: (...rows: (typeof CARD_1)[]) =>
+        expect(screen.getAllByTestId(/^card-delete-/)).toEqual(rows.map(rowButton)),
+    };
+  }
+
+  it("undoing two overlapping deletes restores both rows", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { deleteRow, expectRows } = renderOverlappingDeletes();
+
+    await deleteRow(CARD_1);
+    const undoFirst = lastUndoAction;
+    await deleteRow(CARD_3);
+    const undoThird = lastUndoAction;
+    await waitFor(() => expectRows(CARD_2));
+    expect(undoFirst).toBeTypeOf("function");
+    expect(undoThird).toBeTypeOf("function");
+
+    act(() => undoFirst?.());
+    await waitFor(() => expectRows(CARD_1, CARD_2));
+    act(() => undoThird?.());
+    await waitFor(() => expectRows(CARD_1, CARD_2, CARD_3));
+  });
+
+  it("a failed commit restores only its own row", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const successfulDelete = vi.fn(() => ({ data: { deleteCard: true } }));
+    const { deleteRow, expectRows } = renderOverlappingDeletes([
+      {
+        request: { query: DeleteCardDocument, variables: { id: CARD_2.id } },
+        delay: 6000,
+        result: { errors: [new GraphQLError("Forbidden", { extensions: { code: "FORBIDDEN" } })] },
+      },
+      {
+        request: { query: DeleteCardDocument, variables: { id: CARD_1.id } },
+        delay: 0,
+        result: successfulDelete,
+      },
+    ]);
+
+    await deleteRow(CARD_2);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await deleteRow(CARD_1);
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    expect(successfulDelete).toHaveBeenCalledOnce();
+    expectRows(CARD_3);
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByTestId("cards-delete-error")).toBeInTheDocument();
+    expectRows(CARD_2, CARD_3);
   });
 
   // Pathname change triggers flushPendingDeletes — DELETE fires

@@ -56,12 +56,14 @@ ties. A reviewed card leaves the never-seen window.
   on its due day is never reported late. The swipe instant decides: a card
   fetched before JST midnight and swiped after it is late.
   `domain.DueBeforeEndOfLearnDay(due, now)` is the Go form of the
-  `ucs.due < DueBefore` comparison; the swipe path ignores a rating for an
-  existing FSRS row that fails it.
+  `ucs.due < DueBefore` comparison. For an existing FSRS row that passes the
+  replay checks but fails the due check, `UserCardFSRS.AdmitReview` returns
+  `ReviewIgnoredNotDue`.
 - `ReviewedBefore` is `StartOfLearnDay`. The strict bound excludes cards already
-  reviewed in today's JST learn day. Together with `CreditReviewedBefore`, its
-  complement is the swipe replay guard (`ReviewedWithinLearnDay || !EarnsSchedulingCredit`)
-  and the practice pool (`last_review >= PracticeReviewedAfter()`).
+  reviewed in today's JST learn day. For a nonzero last review, the complement
+  of both last-review bounds is the repeat check in `UserCardFSRS.AdmitReview`
+  (`ReviewedWithinLearnDay || !EarnsSchedulingCredit`) and the practice pool
+  (`last_review >= PracticeReviewedAfter()`).
 - `CreditReviewedBefore` is UTC midnight of now's UTC date. The strict bound
   prevents a repeat earning zero scheduling credit under `EarnsSchedulingCredit`.
   Before 09:00 JST this is the tighter bound; afterward the JST cutoff is tighter.

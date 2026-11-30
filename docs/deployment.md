@@ -330,7 +330,7 @@ To prevent role-confusion incidents and maintain a clear blast radius:
 
 The readiness-ping workflow keeps Render and Vercel warm and ensures Supabase detects continuous activity (required for free-tier retention). A scheduled cron job runs every 15 minutes to ping the backend, which issues a write to Supabase to trigger activity detection — reads alone do not prevent free-tier inactivity timeouts.
 
-**Why writes, not reads:** Supabase's activity tracking counts only write operations (INSERT/UPDATE/DELETE) toward the free-tier "last active" timestamp. A read-only `SELECT` is invisible to this metric. The 0↔1 row oscillation design guarantees that every ping call performs either an INSERT or a DELETE, keeping the "last active" timestamp current without unbounded table growth.
+**Why writes, not reads:** Supabase's activity tracking counts only write operations (INSERT/UPDATE/DELETE) toward the free-tier "last active" timestamp. A read-only `SELECT` is invisible to this metric. Each authenticated ping upserts a fixed UUID in `public.ping_records` and purges legacy rows in the same SQL statement. Every successful call performs an INSERT or UPDATE and leaves exactly one row, even when calls overlap.
 
 ### Endpoint
 
@@ -339,7 +339,7 @@ POST /internal/ping
 Authorization: Bearer $PING_TOKEN
 ```
 
-Response: `{"action":"created"|"deleted","count":N}` (200 OK). The endpoint oscillates a single row in `public.ping_records`: creates it when absent, deletes it when present. Each call guarantees a write, keeping Supabase active.
+A successful call returns HTTP 200 with `{"action":"created"|"updated","count":1}`. The action is `created` when the row is inserted and `updated` when its `created_at` timestamp is refreshed. The count is the number of rows after the call.
 
 Authentication is bearer-token based. Rate limiting is 1 request per second per IP, with a burst allowance of 5. The server **requires** the `PING_TOKEN` env var at startup and refuses to boot if it is empty.
 

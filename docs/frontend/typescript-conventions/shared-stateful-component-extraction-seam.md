@@ -80,7 +80,7 @@ avoids both.
 
 `BatchImportWizard` (`frontend/src/components/batch-import/batch-import-wizard.tsx`)
 unifies the formerly byte-identical `master-batch-import-form.tsx` and
-`cardgroups/cardgroup-batch-import-form.tsx`. Its seam is
+`app/cardgroups/[id]/edit/_components/cardgroup-batch-import-form.tsx`. Its seam is
 `onImport(payload) => Promise<ImportResult | null>` + `importing: boolean`
 (the wrapper's `useMutation` loading) + `refetchDocument: DocumentNode` +
 `targetId` (debug-log context) + `targetName` (confirm-heading). The wrappers

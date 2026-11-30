@@ -130,7 +130,8 @@ callers to bypass the aggregate's publication state machine, so the field was
 removed. Status and version transitions now remain exclusively behind
 `MasterCardgroupRepository.Publish` and `MasterCardgroupRepository.Unpublish`,
 which delegate the transition rules to `MasterCardgroup.Publish` and
-`MasterCardgroup.Unpublish`.
+`MasterCardgroup.Unpublish`. `MasterCardgroup.Publish(cardCount)` rejects
+empty decks, including decks that are already published.
 
 For a future string-enum patch field, first establish that patching is part of
 the aggregate's contract. Validate the proposed value at the usecase boundary,

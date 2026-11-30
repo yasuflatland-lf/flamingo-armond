@@ -1,8 +1,8 @@
 "use client";
 
 import type { CardConnectionPageInfo, CardEdge } from "@/app/cardgroups/[id]/cards/cards-client";
-import { CardgroupCardsSection } from "@/components/cardgroups/cardgroup-cards-section";
-import { CardgroupHeader } from "@/components/cardgroups/cardgroup-header";
+import { CardgroupCardsSection } from "@/app/cardgroups/[id]/edit/_components/cardgroup-cards-section";
+import { CardgroupHeader } from "@/app/cardgroups/[id]/edit/_components/cardgroup-header";
 
 type Props = {
   cardgroup: { id: string; name: string };

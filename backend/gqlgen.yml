@@ -27,6 +27,10 @@ models:
     model:
       - github.com/99designs/gqlgen/graphql.Time
   Card:
+    extraFields:
+      CreatedAt:
+        type: time.Time
+        description: Card creation instant; Go-only, seeds the synthesized new-card state in UserCardState.
     fields:
       cardgroup:
         resolver: true

@@ -33,6 +33,8 @@ type UserRolesRepository interface {
 	// AcquireAdminRoleLockTx serializes admin-count-changing mutations; see
 	// repository.UserRoleRepository for the race it closes.
 	AcquireAdminRoleLockTx(ctx context.Context, tx repository.Tx) error
+	// HasRoleTx reads the user's role membership in the transaction.
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
 	// CountAdminsTx returns the number of users holding the admin role, read
 	// inside the caller's transaction under the lock above. Used by
 	// DeleteMyAccount's last-admin guard.
@@ -199,10 +201,10 @@ func buildUserProfilePatch(displayName *string, bio *string) (repository.UserUpd
 //  1. Authentication: no caller on the context returns ucerr.ErrUnauthenticated.
 //  2. Last-admin guard: if the caller holds the admin role and is the only admin,
 //     return a forbidden error so the system is never left without an admin.
-//     The admin-role advisory lock is taken at the front of the transaction,
-//     before the caller's admin membership is read, so neither a concurrent
-//     admin removal nor a concurrent promotion of the caller can race past the
-//     count; the guard and the delete then commit under the same lock.
+//     The guard takes the admin-role advisory lock before reading the caller's
+//     membership in the same transaction. The membership read, count, and
+//     delete run under that lock, serializing them with concurrent promotions
+//     and removals.
 //
 // A missing auth.users row at delete time is treated as idempotent success — the
 // account is already gone from the system's perspective.
@@ -216,22 +218,12 @@ func (u *userUsecase) DeleteMyAccount(ctx context.Context) error {
 		return eris.New("usecase: user: delete my account: admin guard deps not configured")
 	}
 	return runInTx(ctx, u.tx, func(tx repository.Tx) error {
-		if lerr := acquireAdminRoleLock(ctx, tx, u.roles, "usecase: user: delete my account: count admins"); lerr != nil {
-			return lerr
-		}
-		// Read the caller's admin membership only once the lock is held: a
-		// caller promoted to admin between an unlocked read and the delete
-		// would skip the guard and could empty the admin set.
-		isAdmin, aerr := u.auth.IsAdmin(ctx, caller.Sub)
-		if aerr != nil {
-			return wrapInfraErr(aerr, "usecase: user: delete my account: check admin")
-		}
-		if gerr := guardNotLastAdmin(
+		if gerr := guardAdminRemovalTx(
 			ctx,
 			tx,
-			isAdmin,
 			u.roles,
-			"usecase: user: delete my account: count admins",
+			caller.Sub,
+			"usecase: user: delete my account",
 			"cannot delete the last admin account; promote another admin first",
 		); gerr != nil {
 			return gerr

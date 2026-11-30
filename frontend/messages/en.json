@@ -83,6 +83,9 @@
     "refreshCards": "Refresh cards",
     "swipeSaveFailed": "Could not save that swipe. Please try again."
   },
+  "LearnSwipeRetry": {
+    "expired": "The day changed before that swipe was saved, so the retry was cancelled. Please swipe the card again."
+  },
   "Catalog": {
     "title": "Catalog",
     "searchPlaceholder": "Search catalog decks...",

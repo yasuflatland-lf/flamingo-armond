@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -26,17 +28,16 @@ type mockAdminRoleRepoForCRUD struct {
 	lastFindID string
 
 	// Create
-	createResult   *domain.Role
 	createErr      error
 	createCalls    int
-	lastCreateName string
+	lastCreateRole *domain.Role
 
 	// Update
 	updateResult   *domain.Role
 	updateErr      error
 	updateCalls    int
 	lastUpdateID   string
-	lastUpdateName string
+	lastUpdateName domain.RoleName
 
 	// Delete
 	deleteErr    error
@@ -58,20 +59,13 @@ func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, id string) (*doma
 	return m.findResult, nil
 }
 
-func (m *mockAdminRoleRepoForCRUD) Create(_ context.Context, name string) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) Create(_ context.Context, role *domain.Role) error {
 	m.createCalls++
-	m.lastCreateName = name
-	if m.createErr != nil {
-		return nil, m.createErr
-	}
-	if m.createResult != nil {
-		return m.createResult, nil
-	}
-	// Echo the normalised name so callers see what reached the repo.
-	return &domain.Role{ID: "r-new", Name: domain.RoleName(name)}, nil
+	m.lastCreateRole = role
+	return m.createErr
 }
 
-func (m *mockAdminRoleRepoForCRUD) Update(_ context.Context, id, name string) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) Update(_ context.Context, id string, name domain.RoleName) (*domain.Role, error) {
 	m.updateCalls++
 	m.lastUpdateID = id
 	m.lastUpdateName = name
@@ -81,7 +75,7 @@ func (m *mockAdminRoleRepoForCRUD) Update(_ context.Context, id, name string) (*
 	if m.updateResult != nil {
 		return m.updateResult, nil
 	}
-	return &domain.Role{ID: id, Name: domain.RoleName(name)}, nil
+	return &domain.Role{ID: id, Name: name}, nil
 }
 
 func (m *mockAdminRoleRepoForCRUD) Delete(_ context.Context, id string) error {
@@ -265,9 +259,7 @@ func TestAdminRole_Unauthenticated(t *testing.T) {
 func TestAdminRole_Create_Success(t *testing.T) {
 	t.Parallel()
 
-	roles := &mockAdminRoleRepoForCRUD{
-		createResult: &domain.Role{ID: "r-new", Name: "moderator"},
-	}
+	roles := &mockAdminRoleRepoForCRUD{}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
@@ -279,9 +271,19 @@ func TestAdminRole_Create_Success(t *testing.T) {
 	if outcome.Role == nil || outcome.Role.Name != "moderator" {
 		t.Fatalf("outcome.Role = %+v, want role with name=moderator", outcome.Role)
 	}
-	if roles.lastCreateName != "moderator" {
-		t.Fatalf("repo create arg = %q, want %q (normalised)", roles.lastCreateName, "moderator")
+	if roles.lastCreateRole.Name != "moderator" {
+		t.Fatalf("repo create arg = %q, want %q (normalised)", roles.lastCreateRole.Name, "moderator")
 	}
+}
+
+func TestAdminRole_Create_PassesDomainMintedID(t *testing.T) {
+	t.Parallel()
+	uc, roles := buildAdminRoleUC(nil, &adminAuthChecker{admins: map[string]bool{"admin-1": true}})
+	outcome, err := uc.Create(authedCtx("admin-1"), "editor")
+	require.NoError(t, err)
+	require.NotNil(t, roles.lastCreateRole)
+	require.NotEmpty(t, roles.lastCreateRole.ID)
+	require.Same(t, roles.lastCreateRole, outcome.Role)
 }
 
 // TestAdminRole_Create_Validation_DuplicateName maps ErrRoleDuplicate from
@@ -460,9 +462,7 @@ func TestAdminRole_Create_NormalizesBeforeUniqueCheck(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			roles := &mockAdminRoleRepoForCRUD{
-				createResult: &domain.Role{ID: "r-new", Name: domain.RoleName(tc.wantRepo)},
-			}
+			roles := &mockAdminRoleRepoForCRUD{}
 			authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 			uc, _ := buildAdminRoleUC(roles, authChk)
 
@@ -474,8 +474,8 @@ func TestAdminRole_Create_NormalizesBeforeUniqueCheck(t *testing.T) {
 			if outcome.Role == nil || outcome.Role.Name != domain.RoleName(tc.wantRepo) {
 				t.Fatalf("outcome.Role = %+v, want role with name=%s", outcome.Role, tc.wantRepo)
 			}
-			if roles.lastCreateName != tc.wantRepo {
-				t.Fatalf("repo create arg = %q, want %q (normalised)", roles.lastCreateName, tc.wantRepo)
+			if roles.lastCreateRole.Name != domain.RoleName(tc.wantRepo) {
+				t.Fatalf("repo create arg = %q, want %q (normalised)", roles.lastCreateRole.Name, tc.wantRepo)
 			}
 			if roles.createCalls != 1 {
 				t.Fatalf("expected 1 repo create call, got %d", roles.createCalls)
@@ -504,9 +504,9 @@ func TestAdminRole_Create_Validation_DuplicateMatchesAfterNormalization(t *testi
 	if outcome.Validation == nil || outcome.Validation.Field != "name" {
 		t.Fatalf("outcome.Validation = %+v, want field=name", outcome.Validation)
 	}
-	if roles.lastCreateName != "admin" {
+	if roles.lastCreateRole.Name != "admin" {
 		t.Fatalf("repo create arg = %q, want %q (normalised before duplicate check)",
-			roles.lastCreateName, "admin")
+			roles.lastCreateRole.Name, "admin")
 	}
 	if roles.createCalls != 1 {
 		t.Fatalf("expected 1 repo create call, got %d", roles.createCalls)

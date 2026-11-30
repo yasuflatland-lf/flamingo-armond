@@ -1,10 +1,14 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/rotisserie/eris"
 )
+
+// ErrMasterCardgroupEmpty is returned by Publish when the deck holds no cards.
+var ErrMasterCardgroupEmpty = errors.New("master cardgroup: cannot publish a deck with no cards")
 
 // MasterCardgroupStatus is the publication lifecycle state of a master cardgroup.
 // The zero value (MasterCardgroupStatus("")) is invalid; use MasterStatusDraft or
@@ -76,25 +80,29 @@ func NewMasterCardgroup(
 	}, nil
 }
 
-// IsPublished reports whether the master cardgroup is in the published state
-// and therefore visible to end users.
+// IsPublished reports whether the master cardgroup is in the published state.
 func (m *MasterCardgroup) IsPublished() bool {
 	return m.Status == MasterStatusPublished
 }
 
-// Publish transitions the master cardgroup to the published state. It is
-// idempotent: publishing an already-published group is a no-op and leaves the
-// version untouched, so two concurrent publishes (serialized by the
-// repository's row lock) increment the version exactly once. The version is
-// bumped ONLY on the draft -> published transition; this asymmetry with
-// Unpublish (which never touches the version) is the core publication rule and
-// is encoded here, in the aggregate, rather than in repository SQL.
-func (m *MasterCardgroup) Publish() {
+// IsCatalogVisible reports whether the master cardgroup is published and holds
+// at least one card.
+func (m *MasterCardgroup) IsCatalogVisible(cardCount int) bool {
+	return m.IsPublished() && cardCount > 0
+}
+
+// Publish rejects decks with no cards, even if already published. For a deck
+// with cards, it is idempotent and increments the version on publication.
+func (m *MasterCardgroup) Publish(cardCount int) error {
+	if cardCount <= 0 {
+		return ErrMasterCardgroupEmpty
+	}
 	if m.IsPublished() {
-		return
+		return nil
 	}
 	m.Status = MasterStatusPublished
 	m.Version++
+	return nil
 }
 
 // Unpublish transitions the master cardgroup back to the draft state. The
