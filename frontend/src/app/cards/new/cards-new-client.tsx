@@ -1,27 +1,16 @@
 "use client";
 
-import { useMutation } from "@apollo/client/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { CreateCardMutation, UpdateCardMutation } from "@/app/cardgroups/queries";
+import { useAddCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-add-card-mutations";
 import { useSetLastViewedCardgroup } from "@/app/learn/use-mark-last-viewed-cardgroup";
 import { CardForm } from "@/components/cardgroups/card-form";
 import { CardgroupChip } from "@/components/cardgroups/cardgroup-chip";
 import CardgroupPickerSheet from "@/components/cardgroups/cardgroup-picker-sheet";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
+import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { getBackendErrorBanner, getBackendFieldErrors } from "@/lib/apollo/errors";
+import { useDuplicateOverwrite } from "@/lib/cards/use-duplicate-overwrite";
 import { sanitizeReturnTo } from "@/lib/sanitize-return-to";
 
 type Cardgroup = {
@@ -37,93 +26,6 @@ type Props = {
   /** Cardgroups owned by the current user, seeded server-side. */
   myCardgroups: Cardgroup[];
 };
-
-/**
- * Holds the duplicate-card payload returned by the backend plus the user's
- * attempted submission, so the overwrite-confirm dialog can render a
- * side-by-side comparison without re-reading from form state.
- */
-type DuplicateState = {
-  existingCardId: string;
-  existingBack: string;
-  attemptedFront: string;
-  attemptedBack: string;
-} | null;
-
-function DuplicateOverwriteDialog({
-  duplicate,
-  onConfirm,
-  onCancel,
-  loading,
-  error,
-}: {
-  duplicate: NonNullable<DuplicateState>;
-  onConfirm: () => void;
-  onCancel: () => void;
-  loading: boolean;
-  error: string | null;
-}) {
-  const t = useTranslations("Cards");
-  const tCommon = useTranslations("Common");
-
-  return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        // Radix calls onOpenChange(false) for Escape, outside-click and (by
-        // default) for Action/Cancel button clicks. We suppress the Action
-        // auto-close via event.preventDefault() in onConfirm so the dialog
-        // can stay open if the overwrite mutation fails; everything else
-        // (Escape, outside-click, the Cancel button) routes to onCancel.
-        if (!open) onCancel();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("duplicateTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("duplicateDesc", { front: duplicate.attemptedFront })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-muted-foreground">{t("existingBack")}</div>
-            <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-2 text-sm">
-              {duplicate.existingBack}
-            </pre>
-          </div>
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-muted-foreground">{t("newBack")}</div>
-            <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-2 text-sm">
-              {duplicate.attemptedBack}
-            </pre>
-          </div>
-        </div>
-
-        {error ? <ErrorBanner>{error}</ErrorBanner> : null}
-
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>{tCommon("cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            className={buttonVariants({ variant: "destructive" })}
-            onClick={(e) => {
-              // Suppress Radix's default close-on-action behaviour. Closing is
-              // driven by the parent clearing `duplicate` after a successful
-              // overwrite; on failure the dialog must stay mounted so the user
-              // can retry or cancel.
-              e.preventDefault();
-              onConfirm();
-            }}
-            disabled={loading}
-          >
-            {loading ? t("overwriting") : t("overwrite")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
 
 export default function CardsNewClient({
   initialCardgroupId,
@@ -149,21 +51,21 @@ export default function CardsNewClient({
   const currentName =
     currentId != null ? (myCardgroups.find((cg) => cg.id === currentId)?.name ?? null) : null;
 
-  // createCard can fail with typed errors such as BAD_USER_INPUT, so omit optimisticResponse.
-  // Apollo v3.x does not roll back optimistic writes on typed errors.
-  // See .claude/rules/pagination.md § "Frontend cache patterns".
-  const [createCard, { loading: creating, error: createError }] = useMutation(CreateCardMutation);
+  const { createCard, creating, createError, overwriteBack, overwriting } = useAddCardMutations();
   const [createUnexpected, setCreateUnexpected] = useState(false);
   const setLastViewed = useSetLastViewedCardgroup("[cards-new]");
-  // Same Apollo v3.x rollback caveat as createCard above (UNAUTHENTICATED on
-  // session expiry, BAD_USER_INPUT from validators).
-  const [updateCard, { loading: overwriting }] = useMutation(UpdateCardMutation);
-
-  const [duplicate, setDuplicate] = useState<DuplicateState>(null);
-  // Inline error rendered inside DuplicateOverwriteDialog when updateCard fails.
-  // Sibling state (rather than reusing createError) so the dialog stays open
-  // and the message survives even after the create-mutation hook resets.
-  const [overwriteError, setOverwriteError] = useState<string | null>(null);
+  const {
+    duplicate,
+    offer,
+    confirm,
+    cancel,
+    overwriting: confirmingOverwrite,
+    overwriteError,
+  } = useDuplicateOverwrite({
+    overwriteBack,
+    onOverwritten: finishCreationAndNavigate,
+    overwriteFailedMessage: t("overwriteFailed"),
+  });
 
   // Shared post-success tail for both the create and overwrite paths:
   // fire-and-forget the last-viewed hint (must not block the UI; setLastViewed
@@ -180,99 +82,19 @@ export default function CardsNewClient({
   async function handleCreate(values: { front: string; back: string }) {
     setCreateUnexpected(false);
     if (!currentId) return;
-    try {
-      const result = await createCard({
-        variables: {
-          input: { cardgroupId: currentId, front: values.front, back: values.back },
-        },
-      });
-      // createCard returns a union: branch on __typename for routine validation
-      // (CardDuplicateFrontError) rather than catching a thrown gqlerror — thrown
-      // errors are reserved for real failures (auth, network, internal).
-      const payload = result.data?.createCard;
-      const typename = payload?.__typename ?? null;
-      if (payload?.__typename === "CreateCardSuccess") {
-        finishCreationAndNavigate();
-        return;
-      }
-      if (payload?.__typename === "CardDuplicateFrontError") {
-        setDuplicate({
-          existingCardId: payload.existingCardId,
-          existingBack: payload.existingBack,
-          attemptedFront: values.front,
-          attemptedBack: values.back,
-        });
-        return;
-      }
-      console.warn("[cards-new-client] unexpected createCard payload", {
-        typename,
-        cardgroupId: currentId,
-      });
-      setCreateUnexpected(true);
-    } catch (err) {
-      console.error("[cards-new-client] create card rejection", {
-        name: err instanceof Error ? err.name : "unknown",
-        cardgroupId: currentId,
-      });
-    }
-  }
-
-  async function handleOverwrite() {
-    if (!duplicate || !currentId) return;
-    setOverwriteError(null);
-
-    const result = await updateCard({
-      variables: {
-        id: duplicate.existingCardId,
-        input: { back: duplicate.attemptedBack },
-      },
-    }).catch((err) => {
-      // Network, auth, or field-level validation rejection (GraphQL error channel).
-      // Field-level error on `back` is the only validation-failure shape updateCard
-      // can return on this path (the input only carries `back`); surface it directly
-      // since getBackendErrorBanner skips field-level BAD_USER_INPUT.
-      const fieldErrors = getBackendFieldErrors(err);
-      const banner = getBackendErrorBanner(err);
-      const message = fieldErrors.back ?? banner ?? t("overwriteFailed");
-      setOverwriteError(message);
-      console.error("[cards-new-client] overwrite card rejection", {
-        name: err instanceof Error ? err.name : "unknown",
-        cardgroupId: currentId,
-        cardId: duplicate.existingCardId,
-      });
-      return null;
-    });
-
-    if (!result) return;
-
-    const payload = result.data?.updateCard;
-
-    if (payload?.__typename === "InputValidationError") {
-      // Field-level error on `back` is the only validation-failure shape updateCard
-      // can return on this path (the input only carries `back`); surface the
-      // backend message directly so the user can correct the value.
-      setOverwriteError(payload.message);
-      return;
-    }
-
-    if (payload?.__typename === "UpdateCardSuccess") {
-      setDuplicate(null);
+    const outcome = await createCard(currentId, values);
+    if (outcome.status === "success") {
       finishCreationAndNavigate();
-      return;
+    } else if (outcome.status === "duplicate") {
+      offer({
+        existingCardId: outcome.existingCardId,
+        existingBack: outcome.existingBack,
+        attemptedFront: values.front,
+        attemptedBack: values.back,
+      });
+    } else if (outcome.status === "unexpected") {
+      setCreateUnexpected(true);
     }
-
-    // Unknown variant: null payload or a future union variant the client was not
-    // regenerated against.
-    const unknownPayload = payload as unknown as { __typename?: string } | null | undefined;
-    console.warn("[cards-new-client] unexpected updateCard payload", {
-      typename: unknownPayload?.__typename ?? null,
-    });
-    setOverwriteError(t("overwriteFailed"));
-  }
-
-  function handleCancelOverwrite() {
-    setDuplicate(null);
-    setOverwriteError(null);
   }
 
   function handlePickerSelect(newId: string) {
@@ -310,7 +132,7 @@ export default function CardsNewClient({
             defaultValues={{ front: "", back: "" }}
             submit={handleCreate}
             submitLabel={t("addCard")}
-            submitting={creating}
+            submitting={creating || confirmingOverwrite}
             error={createError}
             onCancel={() => router.push(returnTo ?? `/cardgroups/${currentId}/cards`)}
           />
@@ -322,8 +144,8 @@ export default function CardsNewClient({
       {duplicate !== null && (
         <DuplicateOverwriteDialog
           duplicate={duplicate}
-          onConfirm={handleOverwrite}
-          onCancel={handleCancelOverwrite}
+          onConfirm={confirm}
+          onCancel={cancel}
           loading={overwriting}
           error={overwriteError}
         />

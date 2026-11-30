@@ -19,6 +19,8 @@ function setup(overrides?: {
     useCardSheetForm({
       createCard,
       updateCard,
+      overwriteBack: async () => ({ status: "success" }),
+      overwriteFailedMessage: "Could not overwrite",
       resetCreateCard,
       addFailedMessage: "Could not add",
       saveFailedMessage: "Could not save",
@@ -174,6 +176,8 @@ function setupContinuous(createResult: { status: string } = { status: "success" 
     useCardSheetForm({
       createCard: vi.fn().mockResolvedValue(createResult),
       updateCard: vi.fn().mockResolvedValue({ status: "success" }),
+      overwriteBack: async () => ({ status: "success" }),
+      overwriteFailedMessage: "Could not overwrite",
       resetCreateCard: vi.fn(),
       addFailedMessage: "add failed",
       saveFailedMessage: "save failed",

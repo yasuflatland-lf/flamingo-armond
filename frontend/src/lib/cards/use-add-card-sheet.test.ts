@@ -9,6 +9,8 @@ function openSheet(mode: "continuous" | "close-on-success", outcome: CreateCardO
   const { result } = renderHook(() =>
     useAddCardSheet({
       createCard: async () => outcome,
+      overwriteBack: async () => ({ status: "success" }),
+      overwriteFailedMessage: "Could not overwrite",
       resetCreateCard,
       addFailedMessage: "Could not add",
       mode,
@@ -34,6 +36,40 @@ describe("useAddCardSheet", () => {
       addedCount: count,
       createNonce: count,
       validationError: null,
+    });
+  });
+
+  it.each([
+    ["continuous", true, 1],
+    ["close-on-success", false, 0],
+  ] as const)("handles duplicate overwrite in %s mode", async (mode, open, nonce) => {
+    const { result } = openSheet(mode, {
+      status: "duplicate",
+      existingCardId: "existing",
+      existingBack: "old",
+    });
+
+    await act(() => result.current.handleCreate({ front: "a", back: "b" }));
+
+    expect(result.current).toMatchObject({
+      addedCount: 0,
+      createNonce: 0,
+      duplicate: {
+        existingCardId: "existing",
+        existingBack: "old",
+        attemptedFront: "a",
+        attemptedBack: "b",
+      },
+    });
+
+    await act(() => result.current.confirmOverwrite());
+
+    expect(result.current).toMatchObject({
+      open,
+      dirty: false,
+      duplicate: null,
+      addedCount: 0,
+      createNonce: nonce,
     });
   });
 
