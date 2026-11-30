@@ -8,12 +8,12 @@ interface EdgesSlice {
 }
 
 /**
- * Builds the `mergeConnection` reducer `useConnectionPagination` takes: it
+ * Builds the shared pagination reducer that
  * concatenates the next page's edges onto the cached connection stored under
  * `connectionField`, keeping the incoming page's `pageInfo` / `totalCount`.
  *
- * This is the single implementation of that reducer in the tree. Every
- * cursor-paginated screen builds its instance from here rather than hand-rolling
+ * This is the single implementation of that reducer in the tree. Both
+ * connection hooks build their instances here rather than hand-rolling
  * the three-line concat, so a future change to the merge (deduplication, cursor
  * handling, a page-info fix) lands in one place.
  *
@@ -22,7 +22,7 @@ interface EdgesSlice {
  * concatenated slice.
  *
  * The returned function is a fresh identity per call, and
- * `useConnectionPagination` feeds `mergeConnection` into a `useCallback`
+ * the shared pagination hook feeds `mergeConnection` into a `useCallback`
  * dependency array — so callers MUST keep the instance referentially stable:
  * build it once at module scope, or memoize it on `connectionField`.
  */

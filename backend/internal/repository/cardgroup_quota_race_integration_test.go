@@ -236,3 +236,80 @@ func TestCardgroupQuota_Integration_ConcurrentImportsRespectQuota(t *testing.T) 
 	require.Equal(t, workers-1, limited)
 	require.Equal(t, domain.GeneralUserCardgroupLimit, countCardgroupsForOwner(t, ctx, ownerID))
 }
+func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testing.T) {
+	t.Parallel()
+	const limit = domain.GeneralUserCardgroupLimit
+	ownerID, authedCtx := seedOwnerWithCardgroups(t, limit)
+	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
+	defer cancel()
+	db := testDB.GORM.WithContext(ctx)
+	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
+	roles := repository.NewUserRoleRepository(testDB.GORM)
+	uc := newMasterCatalogUsecaseForParityTest(t)
+	masterID := seedMasterDeck(t, ctx, "Demotion Race Master "+uuid.NewString(), []*domain.MasterCard{
+		masterCardFixture("front", "back", 0),
+	})
+
+	admin, err := repository.NewRoleRepository(testDB.GORM).FindByName(ctx, domain.AdminRoleName)
+	require.NoError(t, err)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		return roles.SetUserRolesTx(ctx, tx, ownerID, []string{admin.ID})
+	}))
+
+	holder := db.Begin()
+	require.NoError(t, holder.Error)
+	defer holder.Rollback()
+	require.NoError(t, cgRepo.AcquireUserCardgroupLockTx(ctx, holder, ownerID))
+	var holderPID int
+	require.NoError(t, holder.Raw("SELECT pg_backend_pid()").Scan(&holderPID).Error)
+
+	type importResult struct {
+		outcome usecase.ImportMasterOutcome
+		err     error
+	}
+	results := make(chan importResult, 1)
+	go func() {
+		outcome, err := uc.ImportMaster(ctx, masterID)
+		results <- importResult{outcome: outcome, err: err}
+	}()
+
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		// Match this holder so advisory waits from parallel tests cannot
+		// trigger the demotion before ImportMaster reaches the owner lock.
+		var waiting bool
+		require.NoError(t, db.Raw(`
+			SELECT EXISTS (
+				SELECT 1 FROM pg_locks
+				WHERE locktype = 'advisory' AND NOT granted
+					AND ? = ANY(pg_blocking_pids(pid))
+			)`, holderPID).Scan(&waiting).Error)
+		if waiting {
+			break
+		}
+		select {
+		case result := <-results:
+			t.Fatalf("import completed before acquiring the owner lock: %+v, error: %v", result.outcome, result.err)
+		case <-ctx.Done():
+			t.Fatalf("waiting for import to block on the owner lock: %v", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		return roles.SetUserRolesTx(ctx, tx, ownerID, nil)
+	}))
+	require.NoError(t, holder.Rollback().Error)
+
+	select {
+	case result := <-results:
+		require.NoError(t, result.err)
+		require.Nil(t, result.outcome.Cardgroup)
+		require.False(t, result.outcome.NotFound)
+		require.Equal(t, &usecase.CardgroupLimitInfo{Limit: limit, Current: limit}, result.outcome.LimitReached)
+	case <-ctx.Done():
+		t.Fatalf("waiting for import after releasing the owner lock: %v", ctx.Err())
+	}
+	require.Equal(t, limit, countCardgroupsForOwner(t, ctx, ownerID))
+}
