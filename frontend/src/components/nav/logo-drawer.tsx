@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { dispatchFlamingo, FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
+import { newCardgroupPath } from "@/lib/routes";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
 import { type DeckAddMenu, resolveHeaderCreateAction } from "./header-create-action";
 import { shouldShowHeaderSearch } from "./header-search-action";
@@ -78,7 +79,7 @@ export function LogoDrawer({ user, isAdmin }: LogoDrawerProps) {
     switch (createAction.kind) {
       case "cardgroup": {
         if (dispatchFlamingo(FLAMINGO_EVENT.addCardgroup, { cancelable: true })) {
-          router.push("/cardgroups/new");
+          router.push(newCardgroupPath());
         }
         return;
       }
@@ -90,7 +91,7 @@ export function LogoDrawer({ user, isAdmin }: LogoDrawerProps) {
           })
         ) {
           // `href` is already single-encoded by the resolver, including the
-          // &return=/learn/... param on learn routes — push it as-is.
+          // returnTo param on learn routes — push it as-is.
           router.push(createAction.href);
         }
         return;

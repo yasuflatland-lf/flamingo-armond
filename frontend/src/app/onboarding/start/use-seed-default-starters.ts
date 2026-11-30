@@ -2,7 +2,7 @@
 
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
-import { prependMyCardgroupEdge } from "@/app/cardgroups/cache";
+import { prependMyCardgroupEdge } from "@/features/cardgroups/cache";
 import { classifyMutationAuthError } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { SeedDefaultStartersMutation } from "./queries";

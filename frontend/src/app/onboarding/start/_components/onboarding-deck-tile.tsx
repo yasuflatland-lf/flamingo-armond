@@ -3,8 +3,8 @@
 import { Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { CSSProperties } from "react";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
 import { Button } from "@/components/ui/button";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { type FragmentType, useFragment } from "@/generated/fragment-masking";
 import { cn } from "@/lib/utils";
 

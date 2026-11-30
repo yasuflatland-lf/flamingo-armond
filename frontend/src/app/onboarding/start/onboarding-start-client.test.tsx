@@ -2,8 +2,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
-import type { ImportMasterOutcome } from "@/app/catalog/use-import-master";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
+import type { ImportMasterOutcome } from "@/features/catalog/use-import-master";
 import { makeFragmentData } from "@/generated/fragment-masking";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { OnboardingStartClient } from "./onboarding-start-client";
@@ -29,7 +29,7 @@ vi.mock("next/link", () => ({
 }));
 
 const mockImport = vi.fn<(id: string) => Promise<ImportMasterOutcome>>();
-vi.mock("@/app/catalog/use-import-master", () => ({
+vi.mock("@/features/catalog/use-import-master", () => ({
   useImportMaster: () => ({ importMasterCardgroup: mockImport, loading: false }),
 }));
 

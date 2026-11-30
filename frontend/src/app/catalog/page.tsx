@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { CATALOG_DEFAULT_VARS, MasterCatalogQuery } from "@/features/catalog/documents";
 import type { MasterCatalogQuery as MasterCatalogQueryType } from "@/generated/graphql";
 import { redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
 import { CatalogSkeleton } from "./_components/catalog-skeleton";
 import CatalogClient from "./catalog-client";
-import { CATALOG_DEFAULT_VARS, MasterCatalogQuery } from "./queries";
 
 export const metadata: Metadata = { title: "Catalog" };
 

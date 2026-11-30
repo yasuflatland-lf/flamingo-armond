@@ -186,9 +186,8 @@ test.describe
     // ── Scenario 4 ──────────────────────────────────────────────────────────────
     // Open-redirect rejection: a protocol-relative ("//evil.com") or absolute
     // ("https://evil.com") returnTo is silently stripped by sanitizeReturnTo.
-    // After creation the router falls back to /cardgroups/<newId> — NOT to an
-    // external origin and NOT to /cards/new.
-    test("open-redirect: external returnTo is rejected and falls back to /cardgroups/<id>", async ({
+    // After creation the router falls back to /cardgroups/<newId>/edit.
+    test("open-redirect: external returnTo is rejected and falls back to /cardgroups/<id>/edit", async ({
       context,
       page,
     }) => {
@@ -204,12 +203,12 @@ test.describe
       // Use data-testid to avoid locale-dependent button text (Playwright runs ja-JP).
       await page.getByTestId("cardgroup-form-submit").click();
 
-      // Must land on /cardgroups/<uuid>, never on evil.com or /cards/new.
-      await page.waitForURL(/\/cardgroups\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+      // Must land on /cardgroups/<uuid>/edit, never on evil.com or /cards/new.
+      await page.waitForURL(/\/cardgroups\/[0-9a-f-]{36}\/edit$/, { timeout: 15_000 });
       const finalUrl4a = page.url();
       expect(finalUrl4a).not.toContain("evil.com");
       expect(finalUrl4a).not.toMatch(/\/cards\/new/);
-      const createdId4a = finalUrl4a.split("/").pop() ?? "";
+      const createdId4a = finalUrl4a.split("/").at(-2) ?? "";
       expect(createdId4a).toMatch(UUID_RE);
 
       // ── 4b: absolute https URL ─────────────────────────────────────────────────
@@ -222,11 +221,11 @@ test.describe
       // Use data-testid to avoid locale-dependent button text (Playwright runs ja-JP).
       await page.getByTestId("cardgroup-form-submit").click();
 
-      await page.waitForURL(/\/cardgroups\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+      await page.waitForURL(/\/cardgroups\/[0-9a-f-]{36}\/edit$/, { timeout: 15_000 });
       const finalUrl4b = page.url();
       expect(finalUrl4b).not.toContain("evil.com");
       expect(finalUrl4b).not.toMatch(/\/cards\/new/);
-      const createdId4b = finalUrl4b.split("/").pop() ?? "";
+      const createdId4b = finalUrl4b.split("/").at(-2) ?? "";
       expect(createdId4b).toMatch(UUID_RE);
     });
   });

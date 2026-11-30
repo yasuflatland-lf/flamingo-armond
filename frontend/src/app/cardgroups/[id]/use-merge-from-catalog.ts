@@ -2,13 +2,13 @@
 
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useCallback, useMemo } from "react";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
-import { MergeMasterCardgroupMutation } from "@/app/catalog/queries";
+import { cardsDefaultVars } from "@/features/cards/documents";
 import {
   CardsByCardgroupConnectionDocument,
   type CardsByCardgroupConnectionQueryVariables,
 } from "@/generated/graphql";
 import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
+import { MergeMasterCardgroupMutation } from "./queries";
 
 export type MergeFromCatalogOutcome =
   | { status: "success"; addedCount: number; updatedCount: number }

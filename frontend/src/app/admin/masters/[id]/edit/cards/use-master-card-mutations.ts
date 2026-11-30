@@ -36,7 +36,11 @@ const MASTER_CARD_MUTATIONS_CONFIG = defineEntityCardMutationsConfig({
       return { kind: "success", node: payload.masterCard };
     }
     if (payload?.__typename === "MasterCardDuplicateFrontError") {
-      return { kind: "duplicate", message: payload.message };
+      return {
+        kind: "duplicate",
+        existingCardId: payload.existingCardId,
+        existingBack: payload.existingBack,
+      };
     }
     return {
       kind: "unknown",
@@ -44,6 +48,7 @@ const MASTER_CARD_MUTATIONS_CONFIG = defineEntityCardMutationsConfig({
     };
   },
   updateDocument: AdminUpdateMasterCard,
+  buildOverwriteBackVariables: (id, back) => ({ id, input: { back } }),
   buildUpdateVariables: (id, values) => ({
     id,
     input: { front: values.front, back: values.back },

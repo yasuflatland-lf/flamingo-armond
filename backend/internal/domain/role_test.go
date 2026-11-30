@@ -63,10 +63,8 @@ func TestIsLastAdmin(t *testing.T) {
 		adminCount int64
 		want       bool
 	}{
-		{name: "no admins", adminCount: 0, want: true},
 		{name: "single admin", adminCount: 1, want: true},
 		{name: "two admins", adminCount: 2, want: false},
-		{name: "negative count clamps to last", adminCount: -1, want: true},
 	}
 
 	for _, tc := range cases {

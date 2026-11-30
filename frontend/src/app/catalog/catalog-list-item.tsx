@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { type FragmentType, useFragment } from "@/generated/fragment-masking";
+import { catalogDeckPath } from "@/lib/routes";
 
 /**
  * Props for {@link CatalogListItem}. The component is intentionally stateless and
@@ -33,7 +34,7 @@ export function CatalogListItem({ node }: CatalogListItemProps) {
   return (
     <li>
       <Link
-        href={`/catalog/${deck.id}`}
+        href={catalogDeckPath(deck.id)}
         data-testid={`catalog-row-${deck.id}`}
         aria-label={t("viewDeckAriaLabel", { name: deck.name })}
         className="group block rounded-md border border-border p-4 transition-[box-shadow,transform,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:bg-accent hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:py-3"

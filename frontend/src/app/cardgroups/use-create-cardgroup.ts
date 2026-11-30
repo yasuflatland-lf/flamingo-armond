@@ -2,9 +2,9 @@
 
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
+import { prependMyCardgroupEdge } from "@/features/cardgroups/cache";
 import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/lib/cardgroups/quota";
-import { prependMyCardgroupEdge } from "./cache";
 import { CreateCardgroupMutation } from "./queries";
 
 /**

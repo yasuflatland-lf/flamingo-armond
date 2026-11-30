@@ -9,6 +9,7 @@ import { CardRow } from "@/components/cardgroups/card-row";
 import { CardSearchInput } from "@/components/cardgroups/card-search-input";
 import type { SwipeableRowHandle } from "@/components/cardgroups/swipeable-row";
 import { AddCardSheetContent } from "@/components/cards/add-card-sheet-content";
+import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { ConnectionListFooter } from "@/components/layout/connection-list-footer";
 import { SearchTakeoverBar } from "@/components/search/search-takeover-bar";
 import { Button } from "@/components/ui/button";
@@ -20,15 +21,15 @@ import type { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import type {
   CardFormValues,
+  CardMutationOutcome,
   CreateCardOutcome,
-  UpdateCardOutcome,
 } from "@/lib/cards/card-mutation-outcomes";
+import { useCardSheetForm } from "@/lib/cards/use-card-sheet-form";
 import {
   FLAMINGO_EVENT,
   type FlamingoEventName,
   subscribeFlamingo,
 } from "@/lib/events/flamingo-events";
-import { useCardSheetForm } from "@/lib/forms/use-sheet-form";
 
 function EditCardSheetContent({
   card,
@@ -109,7 +110,9 @@ interface CardListConnection {
 /** The card mutations the screen drives (the shape of useEntityCardMutations' return). */
 interface CardListMutations {
   createCard: (values: CardFormValues) => Promise<CreateCardOutcome>;
-  updateCard: (id: string, values: CardFormValues) => Promise<UpdateCardOutcome>;
+  overwriteBack: (id: string, back: string) => Promise<CardMutationOutcome>;
+  overwriting: boolean;
+  updateCard: (id: string, values: CardFormValues) => Promise<CardMutationOutcome>;
   deleteRow: (cardId: string, label: string) => void;
   deleteCards: (ids: string[]) => Promise<unknown>;
   creating: boolean;
@@ -187,6 +190,8 @@ export function CardListScreen({
   } = connection;
   const {
     createCard,
+    overwriteBack,
+    overwriting,
     updateCard,
     deleteRow,
     deleteCards,
@@ -207,6 +212,8 @@ export function CardListScreen({
 
   const sheet = useCardSheetForm({
     createCard,
+    overwriteBack,
+    overwriteFailedMessage: t("overwriteFailed"),
     updateCard,
     resetCreateCard,
     addFailedMessage: t("addFailed"),
@@ -364,7 +371,7 @@ export function CardListScreen({
             title={t("addCard")}
             open={sheet.addOpen}
             onOpenChange={sheet.onAddOpenChange}
-            submitting={creating}
+            submitting={creating || sheet.overwriting}
             dirty={sheet.addDirty}
             confirmOnDismiss
           >
@@ -372,13 +379,23 @@ export function CardListScreen({
               key={`add-card-${sheet.createNonce}`}
               idPrefix="add-card-"
               submit={sheet.handleCreate}
-              submitting={creating}
+              submitting={creating || sheet.overwriting}
               error={createError}
               validationError={sheet.createValidationError}
               onDirtyChange={sheet.onAddDirtyChange}
               addedCount={sheet.addedCount}
             />
           </FormSheet>
+
+          {sheet.duplicate !== null && (
+            <DuplicateOverwriteDialog
+              duplicate={sheet.duplicate}
+              onConfirm={sheet.confirmOverwrite}
+              onCancel={sheet.cancelOverwrite}
+              loading={overwriting}
+              error={sheet.overwriteError}
+            />
+          )}
 
           <FormSheet
             title={importSheetTitle}

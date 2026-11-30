@@ -1,26 +1,36 @@
 /**
- * Shared outcome types and search predicate for the card mutation hooks.
+ * Shared mutation outcome types and search predicate for the card mutation
+ * hooks behind the cards and master-cards screens and the add-card hooks.
  *
- * The cards (`/cardgroups/[id]/edit`) and master-cards
- * (`/admin/masters/[id]/edit/cards`) screens both drive their create/update
- * mutations through `useEntityCardMutations`. Their typed outcome unions and
- * the front/back search predicate were byte-identical; centralizing them here
- * means a change lands once instead of being kept in sync by hand.
+ * @module
  */
 
-/** Outcome of a create attempt; the client maps it to validation / sheet / banner state. */
-export type CreateCardOutcome =
+/**
+ * Outcome of a card mutation attempt.
+ *
+ * - `success` means the mutation completed successfully.
+ * - `validation` carries a field and message for inline display.
+ * - `unexpected` means the mutation returned an unrecognized payload.
+ * - `rejected` carries the rejection reason so callers can surface backend
+ *   field errors or error banners.
+ */
+export type CardMutationOutcome =
   | { status: "success" }
   | { status: "validation"; field: string; message: string }
   | { status: "unexpected" }
-  | { status: "rejected" };
+  | { status: "rejected"; error: unknown };
 
-/** Outcome of an update attempt; the client maps it to the inline row validation error. */
-export type UpdateCardOutcome =
-  | { status: "success" }
-  | { status: "validation"; field: string; message: string }
-  | { status: "unexpected" }
-  | { status: "rejected" };
+/** Outcome of a create attempt, including an existing card that can be overwritten. */
+export type CreateCardOutcome =
+  | CardMutationOutcome
+  | { status: "duplicate"; existingCardId: string; existingBack: string };
+
+export type DuplicateCardFront = {
+  existingCardId: string;
+  existingBack: string;
+  attemptedFront: string;
+  attemptedBack: string;
+};
 
 /** Form values shared by create and update. */
 export interface CardFormValues {

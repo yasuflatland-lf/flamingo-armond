@@ -2,37 +2,45 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InMemoryCache } from "@apollo/client";
+import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
-import { useCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-card-mutations";
-import { DeleteCardDocument } from "@/generated/graphql";
+import { cardsDefaultVars } from "@/features/cards/documents";
+import { useCardMutations } from "@/features/cards/use-card-mutations";
+import { CreateCardDocument, DeleteCardDocument, UpdateCardDocument } from "@/generated/graphql";
 import { UndoDeleteProvider, useUndoDelete } from "@/lib/undo-delete";
 import enMessages from "../../../messages/en.json";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/test" }));
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 
-describe("useEntityCardMutations", () => {
-  // The generic hook is the single owner of the four card mutations' calls, so
-  // it is the canonical location of the optimisticResponse-absence guard (the
-  // wrapper guards now sit over thin config files with no mutation calls).
-  // Typed GraphQL errors (…DuplicateFrontError, InputValidationError, FORBIDDEN)
-  // can fail these mutations and Apollo does not reliably roll back optimistic
-  // writes for typed errors. See .claude/rules/pagination.md
-  // § "Drop `optimisticResponse` for mutations that can fail with typed GraphQL errors".
-  it("does not pass optimisticResponse as a mutation option (static-source guard)", () => {
-    const src = readFileSync(
-      join(process.cwd(), "src/lib/cards/use-entity-card-mutations.ts"),
-      "utf8",
-    );
-    // Matches the option key `optimisticResponse:`; tolerates the documenting
-    // comment word `optimisticResponse` (no colon).
-    expect(src).not.toMatch(/optimisticResponse\s*:/);
+function setupMutation(mock: MockedResponse) {
+  const cardgroupId = "cardgroup-1";
+  const queryVariables = cardsDefaultVars(cardgroupId);
+  return renderHook(() => useCardMutations({ cardgroupId, queryVariables }), {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
+        <MockedProvider mocks={[mock]}>
+          <UndoDeleteProvider>{children}</UndoDeleteProvider>
+        </MockedProvider>
+      </NextIntlClientProvider>
+    ),
   });
+}
+
+describe("useEntityCardMutations", () => {
+  // Typed GraphQL errors can fail these mutations. See the optimistic response
+  // guidance in .claude/rules/pagination.md.
+  it.each(["use-entity-card-mutations.ts", "use-entity-card-add.ts"])(
+    "does not pass optimisticResponse as a mutation option in %s (static-source guard)",
+    (file) => {
+      const src = readFileSync(join(process.cwd(), "src/lib/cards", file), "utf8");
+      expect(src).not.toMatch(/optimisticResponse\s*:/);
+    },
+  );
 
   it("uses per-row cache helpers in deleteRow (static-source guard)", () => {
     const src = readFileSync(
@@ -44,6 +52,64 @@ describe("useEntityCardMutations", () => {
     expect(deleteRow).toMatch(/\btakeConnectionEdge\s*\(/);
     expect(deleteRow).toMatch(/\breinsertConnectionEdge\s*\(/);
     expect(deleteRow).not.toMatch(/\bsnapshot\b|\bwriteQuery\s*\(/);
+  });
+
+  it("createCard returns a duplicate outcome with existingCardId and existingBack", async () => {
+    const values = { front: "Hello", back: "New answer" };
+    const { result } = setupMutation({
+      request: {
+        query: CreateCardDocument,
+        variables: { input: { cardgroupId: "cardgroup-1", ...values } },
+      },
+      result: {
+        data: {
+          createCard: {
+            __typename: "CardDuplicateFrontError",
+            message: "Already exists",
+            existingCardId: "card-1",
+            existingBack: "Old answer",
+          },
+        },
+      },
+    });
+
+    await act(async () => {
+      await expect(result.current.createCard(values)).resolves.toEqual({
+        status: "duplicate",
+        existingCardId: "card-1",
+        existingBack: "Old answer",
+      });
+    });
+  });
+
+  it("overwriteBack sends only back in the update input", async () => {
+    const { result } = setupMutation({
+      request: {
+        query: UpdateCardDocument,
+        variables: { id: "card-1", input: { back: "New answer" } },
+      },
+      result: {
+        data: {
+          updateCard: {
+            __typename: "UpdateCardSuccess",
+            card: {
+              __typename: "Card",
+              id: "card-1",
+              cardgroupId: "cardgroup-1",
+              front: "Hello",
+              back: "New answer",
+              userCardState: { __typename: "UserCardState", due: "2026-05-23T00:00:00Z", state: 0 },
+            },
+          },
+        },
+      },
+    });
+
+    await act(async () => {
+      await expect(result.current.overwriteBack("card-1", "New answer")).resolves.toEqual({
+        status: "success",
+      });
+    });
   });
 
   it("schedules a delete from a cold connection without changing the cache", async () => {

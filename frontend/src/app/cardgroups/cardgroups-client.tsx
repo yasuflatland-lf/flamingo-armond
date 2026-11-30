@@ -1,9 +1,8 @@
 "use client";
 
-import { NetworkStatus } from "@apollo/client";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { CardgroupListItem } from "@/components/cardgroups/cardgroup-list-item";
 import { CardgroupsToolbar } from "@/components/cardgroups/cardgroups-toolbar";
@@ -12,46 +11,38 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
+import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import {
   MyCardgroupsConnectionDocument,
   type MyCardgroupsConnectionQuery,
-  type MyCardgroupsConnectionQueryVariables,
 } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import { classifyQueryError, getBackendErrorBanner } from "@/lib/apollo/errors";
+import { classifyQueryError } from "@/lib/apollo/errors";
 import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
-import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
-import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
-import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
+import {
+  defineListConnectionConfig,
+  useSearchableConnection,
+} from "@/lib/pagination/use-searchable-connection";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { useUndoDelete } from "@/lib/undo-delete";
-import { CARDGROUPS_DEFAULT_VARS } from "./queries";
 import { useCreateCardgroupForm } from "./use-create-cardgroup-form";
 import { useDeleteCardgroup } from "./use-delete-cardgroup";
 
 type Connection = MyCardgroupsConnectionQuery["myCardgroupsConnection"];
-type CardgroupEdge = Connection["edges"][number];
-type CardgroupPageInfo = Connection["pageInfo"];
 
 interface CardgroupsClientProps {
   initialConnection: Connection | null;
 }
 
-// Render fallback for useConnectionPagination. The client seeds the cache
-// synchronously before useQuery runs, so this is never read on the happy path;
-// it keeps the empty-edges shape the inline implementation used (`?? []`).
-const CARDGROUPS_INITIAL = {
-  edges: [] as CardgroupEdge[],
-  pageInfo: EMPTY_PAGE_INFO,
-  totalCount: 0,
-};
-
-// Concatenate the next page's edges onto the cached cardgroups connection. A
-// module-level constant so the reducer identity useConnectionPagination
-// memoizes on stays stable across renders.
-const mergeCardgroupsConnection =
-  makeMergeConnection<MyCardgroupsConnectionQuery>("myCardgroupsConnection");
+const CARDGROUPS_CONNECTION_CONFIG = defineListConnectionConfig({
+  document: MyCardgroupsConnectionDocument,
+  connectionField: "myCardgroupsConnection",
+  defaultVars: CARDGROUPS_DEFAULT_VARS,
+  logScope: "[cardgroups]",
+  surfaceBackendFetchMoreError: true,
+  skeletonOnFirstLoadOnly: false,
+});
 
 function CreateCardgroupSheetContent({
   submit,
@@ -203,54 +194,24 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
     warnScope: "cardgroups-client",
   });
 
-  // When searchQuery is null we use CARDGROUPS_DEFAULT_VARS verbatim so the
-  // cache key matches the SSR seed exactly. For non-null searches we spread and
-  // override `search`, keeping `first` in sync with the default. Memoized so the
-  // hook's useQuery does not re-subscribe on unrelated re-renders.
-  const queryVariables = useMemo(
-    () =>
-      searchQuery === null
-        ? CARDGROUPS_DEFAULT_VARS
-        : { ...CARDGROUPS_DEFAULT_VARS, search: searchQuery },
-    [searchQuery],
-  );
-
   const {
     edges,
     pageInfo,
     totalCount,
-    loading,
-    networkStatus,
+    initialLoading,
     fetchingMore,
     fetchMoreError,
     retryFetchMore,
     sentinelRef,
     queryError,
     refetch,
-  } = useConnectionPagination<
-    MyCardgroupsConnectionQuery,
-    MyCardgroupsConnectionQueryVariables,
-    CardgroupEdge,
-    CardgroupPageInfo
-  >({
-    document: MyCardgroupsConnectionDocument,
-    variables: queryVariables,
-    searchQuery: searchQuery,
-    selectConnection: (data) => data?.myCardgroupsConnection,
-    buildFetchMoreVariables: (after, searchValue) => ({
-      ...CARDGROUPS_DEFAULT_VARS,
-      after,
-      search: searchValue,
-    }),
-    mergeConnection: mergeCardgroupsConnection,
-    initial: CARDGROUPS_INITIAL,
-    resolveFetchMoreError: (err) => getBackendErrorBanner(err) ?? t("fetchMoreError"),
-    logScope: "[cardgroups]",
+  } = useSearchableConnection(CARDGROUPS_CONNECTION_CONFIG, {
+    searchQuery,
+    fetchMoreErrorMessage: t("fetchMoreError"),
   });
   const hasNextPage = pageInfo.hasNextPage;
   const queryErrorKind = classifyQueryError(queryError);
 
-  const initialLoading = loading && edges.length === 0 && networkStatus !== NetworkStatus.fetchMore;
   const hasSearch = searchQuery !== null && searchQuery !== "";
 
   return (

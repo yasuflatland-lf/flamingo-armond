@@ -4,6 +4,7 @@ import type { OperationVariables, TypedDocumentNode } from "@apollo/client";
 import { useCallback, useMemo } from "react";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
+import type { EdgeOf, PageInfoOf } from "@/lib/pagination/types";
 import {
   type UseConnectionPaginationResult,
   useConnectionPagination,
@@ -32,11 +33,6 @@ interface ConnectionShape<TEdge, TPageInfo> {
   pageInfo: TPageInfo;
   totalCount: number;
 }
-
-/** Infers the edge type from a connection slice. */
-type EdgeOf<TConn> = TConn extends { edges: readonly (infer TEdge)[] } ? TEdge : never;
-/** Infers the pageInfo type from a connection slice. */
-type PageInfoOf<TConn> = TConn extends { pageInfo: infer TPageInfo } ? TPageInfo : never;
 
 /**
  * Static, per-entity binding for {@link useEntityCardsConnection}: the connection

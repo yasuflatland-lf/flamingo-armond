@@ -3,16 +3,16 @@
 import { useTranslations } from "next-intl";
 import { PaginatedPublicListScreen } from "@/components/layout/paginated-public-list-screen";
 import { SearchInput } from "@/components/search/search-input";
+import { CATALOG_DEFAULT_VARS } from "@/features/catalog/documents";
+import {
+  type MasterCatalogConnection,
+  useMasterCatalogConnection,
+} from "@/features/catalog/use-master-catalog-connection";
 import { MasterCatalogDocument } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError } from "@/lib/apollo/errors";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { CatalogListItem } from "./catalog-list-item";
-import { CATALOG_DEFAULT_VARS } from "./queries";
-import {
-  type MasterCatalogConnection,
-  useMasterCatalogConnection,
-} from "./use-master-catalog-connection";
 
 interface CatalogClientProps {
   initialConnection: MasterCatalogConnection | null;
@@ -29,8 +29,8 @@ interface CatalogClientProps {
  *    mismatch silently splits the cache.
  *  - Debounced search (300ms; search.input → searchQuery), passed as the `search`
  *    variable on MasterCatalogQuery.
- *  - Infinite scroll via useMasterCatalogConnection, which wraps useConnectionPagination.
- *    useConnectionPagination owns the IntersectionObserver and the in-flight
+ *  - Infinite scroll via useMasterCatalogConnection, which delegates to useSearchableConnection.
+ *    The underlying pagination hook owns the IntersectionObserver and the in-flight
  *    useRef<boolean> guard (per docs/pagination/intersection-observer-in-flight-guard.md).
  *  - fetchMoreError halt gate — the observer short-circuits while an error banner
  *    is showing; the user must click Retry to resume.

@@ -61,7 +61,7 @@ on the right axes:
 `CatalogListItem` (`frontend/src/app/catalog/catalog-list-item.tsx`) and
 `OnboardingDeckTile` (`frontend/src/app/onboarding/start/_components/onboarding-deck-tile.tsx`)
 are siblings: both unmask the `CatalogDeckFields` fragment
-(`frontend/src/app/catalog/queries.ts`) and read the same `name` / `description` /
+(`frontend/src/features/catalog/documents.ts`) and read the same `name` / `description` /
 `cardCount`. `CatalogListItem` is the navigation-only `/catalog` list row (one
 `Link`, no nested control — Import lives on the deck-detail page).
 `OnboardingDeckTile` keeps the fixed-width tile layout with a full-width Start CTA

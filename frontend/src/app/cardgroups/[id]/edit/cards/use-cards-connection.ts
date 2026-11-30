@@ -1,4 +1,9 @@
 import {
+  type CardConnectionPageInfo,
+  type CardEdge,
+  cardsDefaultVars,
+} from "@/features/cards/documents";
+import {
   CardsByCardgroupConnectionDocument,
   type CardsByCardgroupConnectionQuery,
   type CardsByCardgroupConnectionQueryVariables,
@@ -9,7 +14,6 @@ import {
   type UseEntityCardsConnectionInput,
   useEntityCardsConnection,
 } from "@/lib/pagination/use-entity-cards-connection";
-import { type CardConnectionPageInfo, type CardEdge, cardsDefaultVars } from "./queries";
 
 export interface UseCardsConnectionInput {
   cardgroupId: string;

@@ -322,7 +322,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("<CardsNewClient> — navigate-on-success", () => {
-  it("calls router.push with default cardgroup cards path after a successful submit (no ?return=)", async () => {
+  it("calls router.push with default cardgroup edit path after a successful submit (no ?returnTo=)", async () => {
     renderClient({
       mocks: [makeCreateMock({ front: "Hello", back: "Hola" }), makePersistMock()],
     });
@@ -330,7 +330,7 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     await fillAndSubmit("Hello", "Hola");
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
     });
   });
 
@@ -345,7 +345,7 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Add failed. Please try again.");
     expect(mockPush).not.toHaveBeenCalled();
     expect(consoleWarnSpy).toHaveBeenCalledWith(
-      "[cards-new-client] unexpected createCard payload",
+      "[useCardMutations] unexpected createCard payload",
       {
         typename: payload?.__typename ?? null,
         cardgroupId: CG_ID,
@@ -430,7 +430,7 @@ describe("<CardsNewClient> — navigate-on-success", () => {
 
     // Navigation still happens even if setLastViewed rejects (fire-and-forget).
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
     });
     // No alert banner from createCard (which succeeded).
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -490,7 +490,7 @@ describe("<CardsNewClient> — navigate-on-success", () => {
 
     await waitFor(() => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        "[cards-new-client] create card rejection",
+        "[useCardMutations] create rejection",
         expect.objectContaining({
           name: expect.any(String),
           cardgroupId: CG_ID,
@@ -505,17 +505,17 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
   });
 
-  it("Cancel button navigates to /cardgroups/<currentId>/cards when no ?return= is present", async () => {
+  it("Cancel button navigates to /cardgroups/<currentId>/edit when no ?returnTo= is present", async () => {
     const user = userEvent.setup();
     renderClient({ initialCardgroupId: CG_ID });
 
     await user.click(screen.getByRole("button", { name: /cancel/i }));
 
-    expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+    expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
   });
 
-  it("Cancel button navigates to the sanitized ?return= path when present", async () => {
-    mockSearchParamsValue = "return=/cardgroups/cg-9/cards";
+  it("Cancel button navigates to the sanitized ?returnTo= path when present", async () => {
+    mockSearchParamsValue = "returnTo=/cardgroups/cg-9/cards";
     const user = userEvent.setup();
     renderClient({ initialCardgroupId: CG_ID });
 
@@ -524,15 +524,15 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     expect(mockPush).toHaveBeenCalledWith("/cardgroups/cg-9/cards");
   });
 
-  it("Cancel button ignores a ?return= that resolves off-origin once the URL parser strips tab/LF/CR", async () => {
-    mockSearchParamsValue = "return=%2F%09%2Fevil.com";
+  it("Cancel button ignores a ?returnTo= that resolves off-origin once the URL parser strips tab/LF/CR", async () => {
+    mockSearchParamsValue = "returnTo=%2F%09%2Fevil.com";
     const user = userEvent.setup();
     renderClient({ initialCardgroupId: CG_ID });
 
     await user.click(screen.getByRole("button", { name: /cancel/i }));
 
     expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+    expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
   });
 
   it("does NOT render a Cancel button when currentId is null", () => {
@@ -571,9 +571,9 @@ describe("<CardsNewClient> — navigate-on-success", () => {
       expect(persistCalled).toHaveBeenCalledTimes(1);
     });
 
-    // router.push must navigate to cg-2's cards list, not cg-1's.
+    // The selected cardgroup determines which edit page opens.
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/cardgroups/cg-2/cards");
+      expect(mockPush).toHaveBeenCalledWith("/cardgroups/cg-2/edit");
     });
   });
 });
@@ -605,7 +605,7 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     // Duplicate-front is routine validation: the create-rejection log path must
     // be skipped so operators are not paged for a normal collision.
     expect(consoleErrorSpy).not.toHaveBeenCalledWith(
-      "[cards-new-client] create card rejection",
+      "[useCardMutations] create rejection",
       expect.anything(),
     );
     // Dialog itself does not surface an inline error banner unless updateCard
@@ -613,7 +613,27 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("confirm overwrite calls updateCard and navigates to the cardgroup cards list", async () => {
+  it("disables confirmation while an overwrite is pending", async () => {
+    renderClient({
+      mocks: [
+        makeCreateMock({
+          front: "apple",
+          back: "new back text",
+          duplicate: { existingCardId: "existing-id", existingBack: "old back text" },
+        }),
+        { ...makeUpdateMock({ id: "existing-id", back: "new back text" }), delay: Infinity },
+      ],
+    });
+
+    await fillAndSubmit("apple", "new back text");
+    await userEvent.click(await screen.findByRole("button", { name: "Overwrite" }));
+
+    expect(await screen.findByRole("button", { name: "Overwriting…" })).toBeDisabled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("confirm overwrite calls updateCard and navigates to the cardgroup edit page", async () => {
     const updateCalled = vi.fn();
     renderClient({
       mocks: [
@@ -652,7 +672,7 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     });
     // Navigation happens after successful overwrite.
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
     });
   });
 
@@ -729,10 +749,9 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     // The inline error log carries the structured shape.
     await waitFor(() => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        "[cards-new-client] overwrite card rejection",
+        "[useCardMutations] overwrite rejection",
         expect.objectContaining({
           name: expect.any(String),
-          cardgroupId: CG_ID,
           cardId: "existing-id",
         }),
       );
@@ -854,7 +873,7 @@ describe("<CardsNewClient> — CardgroupPickerSheet prop wiring", () => {
     expect(capturedPickerProps?.createReturnTo).toBe("/cards/new");
   });
 
-  it("onSelect calls router.replace with the new cardgroup path and scroll:false (no ?return=)", () => {
+  it("onSelect calls router.replace with the new cardgroup path and scroll:false (no ?returnTo=)", () => {
     // mockSearchParamsValue is "" (reset in beforeEach) — no return param present.
     renderClient({ initialCardgroupId: CG_ID, forcePickerOpen: false });
 
@@ -862,16 +881,16 @@ describe("<CardsNewClient> — CardgroupPickerSheet prop wiring", () => {
     capturedPickerProps?.onSelect("cg-2");
 
     expect(mockReplace).toHaveBeenCalledWith("/cards/new?cardgroup=cg-2", { scroll: false });
-    // Confirm the URL does not include a stray &return= when none was present.
+    // Confirm the URL does not include a stray &returnTo= when none was present.
     expect(mockReplace).not.toHaveBeenCalledWith(
-      expect.stringContaining("return="),
+      expect.stringContaining("returnTo="),
       expect.anything(),
     );
   });
 
-  it("onSelect preserves the existing ?return= query param when switching cardgroups", () => {
-    // Simulate arriving via /cards/new?cardgroup=cg-1&return=/learn/cg-1
-    mockSearchParamsValue = "cardgroup=cg-1&return=/learn/cg-1";
+  it("onSelect preserves the existing ?returnTo= query param when switching cardgroups", () => {
+    // Simulate arriving via /cards/new?cardgroup=cg-1&returnTo=/learn/cg-1
+    mockSearchParamsValue = "cardgroup=cg-1&returnTo=/learn/cg-1";
     renderClient({ initialCardgroupId: CG_ID, forcePickerOpen: false });
 
     expect(capturedPickerProps).not.toBeNull();
@@ -879,15 +898,15 @@ describe("<CardsNewClient> — CardgroupPickerSheet prop wiring", () => {
 
     // The rebuilt URL must carry both the new cardgroup id and the sanitized
     // return path. encodeURIComponent("/learn/cg-1") === "%2Flearn%2Fcg-1".
-    expect(mockReplace).toHaveBeenCalledWith("/cards/new?cardgroup=cg-2&return=%2Flearn%2Fcg-1", {
+    expect(mockReplace).toHaveBeenCalledWith("/cards/new?cardgroup=cg-2&returnTo=%2Flearn%2Fcg-1", {
       scroll: false,
     });
   });
 
-  it("onSelect does NOT include ?return= when the return param is an external URL (blocked by sanitizeReturnTo)", () => {
+  it("onSelect does NOT include ?returnTo= when the returnTo param is an external URL (blocked by sanitizeReturnTo)", () => {
     // sanitizeReturnTo rejects external URLs; the rebuilt URL must not carry
-    // a poisoned return= value.
-    mockSearchParamsValue = "cardgroup=cg-1&return=https://evil.example.com";
+    // a poisoned returnTo= value.
+    mockSearchParamsValue = "cardgroup=cg-1&returnTo=https://evil.example.com";
     renderClient({ initialCardgroupId: CG_ID, forcePickerOpen: false });
 
     expect(capturedPickerProps).not.toBeNull();
@@ -900,13 +919,13 @@ describe("<CardsNewClient> — CardgroupPickerSheet prop wiring", () => {
     );
   });
 
-  it("onSelect re-encodes the canonical sanitized return path, not the raw ?return= value", () => {
-    mockSearchParamsValue = "cardgroup=cg-1&return=/a/../learn/abc";
+  it("onSelect re-encodes the canonical sanitized return path, not the raw ?returnTo= value", () => {
+    mockSearchParamsValue = "cardgroup=cg-1&returnTo=/a/../learn/abc";
     renderClient({ initialCardgroupId: CG_ID, forcePickerOpen: false });
 
     capturedPickerProps?.onSelect("cg-2");
 
-    expect(mockReplace).toHaveBeenCalledWith("/cards/new?cardgroup=cg-2&return=%2Flearn%2Fabc", {
+    expect(mockReplace).toHaveBeenCalledWith("/cards/new?cardgroup=cg-2&returnTo=%2Flearn%2Fabc", {
       scroll: false,
     });
   });
@@ -925,13 +944,13 @@ describe("<CardsNewClient> — CardgroupPickerSheet prop wiring", () => {
 });
 
 // ---------------------------------------------------------------------------
-// ?return= query parameter — open-redirect guard and post-create navigation
+// ?returnTo= query parameter — open-redirect guard and post-create navigation
 // ---------------------------------------------------------------------------
 
-describe("<CardsNewClient> — ?return= navigation", () => {
-  it("pushes to the sanitized ?return= path after a successful create", async () => {
+describe("<CardsNewClient> — ?returnTo= navigation", () => {
+  it("pushes to the sanitized ?returnTo= path after a successful create", async () => {
     // A valid internal path is allowed through; router.push should use it.
-    mockSearchParamsValue = `cardgroup=${CG_ID}&return=/learn/abc`;
+    mockSearchParamsValue = `cardgroup=${CG_ID}&returnTo=/learn/abc`;
 
     renderClient({
       mocks: [makeCreateMock({ front: "Hello", back: "Hola" }), makePersistMock()],
@@ -944,8 +963,8 @@ describe("<CardsNewClient> — ?return= navigation", () => {
     });
   });
 
-  it("pushes the canonical sanitized form, not the raw ?return= value", async () => {
-    mockSearchParamsValue = `cardgroup=${CG_ID}&return=/a/../learn/abc`;
+  it("pushes the canonical sanitized form, not the raw ?returnTo= value", async () => {
+    mockSearchParamsValue = `cardgroup=${CG_ID}&returnTo=/a/../learn/abc`;
 
     renderClient({
       mocks: [makeCreateMock({ front: "Hello", back: "Hola" }), makePersistMock()],
@@ -959,7 +978,7 @@ describe("<CardsNewClient> — ?return= navigation", () => {
     expect(mockPush).not.toHaveBeenCalledWith("/a/../learn/abc");
   });
 
-  it("falls back to /cardgroups/<id>/cards when no ?return= param is present", async () => {
+  it("falls back to /cardgroups/<id>/edit when no ?returnTo= param is present", async () => {
     // No return param — mockSearchParamsValue is reset to "" in beforeEach.
     renderClient({
       mocks: [makeCreateMock({ front: "Hello", back: "Hola" }), makePersistMock()],
@@ -968,13 +987,13 @@ describe("<CardsNewClient> — ?return= navigation", () => {
     await fillAndSubmit("Hello", "Hola");
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
     });
   });
 
-  it("falls back to /cardgroups/<id>/cards when ?return= is an external URL (open-redirect blocked)", async () => {
+  it("falls back to /cardgroups/<id>/edit when ?returnTo= is an external URL (open-redirect blocked)", async () => {
     // sanitizeReturnTo returns null for external URLs; the fallback path is used.
-    mockSearchParamsValue = `cardgroup=${CG_ID}&return=https://evil.example.com`;
+    mockSearchParamsValue = `cardgroup=${CG_ID}&returnTo=https://evil.example.com`;
 
     renderClient({
       mocks: [makeCreateMock({ front: "Hello", back: "Hola" }), makePersistMock()],
@@ -983,7 +1002,7 @@ describe("<CardsNewClient> — ?return= navigation", () => {
     await fillAndSubmit("Hello", "Hola");
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
     });
     // The evil URL must never be passed to router.push.
     expect(mockPush).not.toHaveBeenCalledWith("https://evil.example.com");

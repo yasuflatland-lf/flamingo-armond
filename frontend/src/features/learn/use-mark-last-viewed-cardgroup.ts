@@ -1,7 +1,7 @@
 import { useApolloClient } from "@apollo/client/react";
 import { useCallback, useEffect, useRef } from "react";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
-import { LastViewedCardgroupFieldsFragment, SetLastViewedCardgroupMutation } from "./queries";
+import { LastViewedCardgroupFieldsFragment, SetLastViewedCardgroupMutation } from "./documents";
 
 /** Fire-and-forget mutation with a typed cache write and redacted warnings. */
 export function useSetLastViewedCardgroup(logScope: string): (cardgroupId: string) => void {

@@ -3,12 +3,12 @@
 import { useMutation } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { UpdateLearnDisplayModeMutation } from "@/app/learn/queries";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { LearnDisplayMode } from "@/generated/graphql";
 import { mutationAuthBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { cn } from "@/lib/utils";
+import { UpdateLearnDisplayModeMutation } from "./mutations";
 
 const MODES: readonly LearnDisplayMode[] = ["FLIP_TO_REVEAL", "ALWAYS_VISIBLE"];
 

@@ -1,10 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import {
-  CardsByCardgroupConnectionQuery,
-  cardsDefaultVars,
-} from "@/app/cardgroups/[id]/edit/cards/queries";
-import { CardgroupQuery } from "@/app/cardgroups/queries";
+import { CardsByCardgroupConnectionQuery, cardsDefaultVars } from "@/features/cards/documents";
 import type {
   CardgroupQuery as CardgroupQueryType,
   CardsByCardgroupConnectionQuery as CardsByCardgroupConnectionQueryType,
@@ -12,6 +8,7 @@ import type {
 import { isBadUserInputGraphQLError, redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
+import { CardgroupQuery } from "../../queries";
 import { CardgroupManagementClient } from "./cardgroup-management-client";
 
 // Per-user private route — must not be indexed.

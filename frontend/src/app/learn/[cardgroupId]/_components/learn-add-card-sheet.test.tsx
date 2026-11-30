@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
+import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CreateCardDocument } from "@/generated/graphql";
-import { UndoDeleteProvider } from "@/lib/undo-delete";
+import { CreateCardDocument, UpdateCardDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { LearnAddCardSheet } from "./learn-add-card-sheet";
 
@@ -33,9 +33,7 @@ describe("<LearnAddCardSheet>", () => {
   it("opens the add-card drawer when the event targets this cardgroup", async () => {
     renderWithIntl(
       <MockedProvider mocks={[]}>
-        <UndoDeleteProvider>
-          <LearnAddCardSheet cardgroupId="cg-1" />
-        </UndoDeleteProvider>
+        <LearnAddCardSheet cardgroupId="cg-1" />
       </MockedProvider>,
     );
 
@@ -49,9 +47,7 @@ describe("<LearnAddCardSheet>", () => {
   it("ignores an add-card event for a different cardgroup", () => {
     renderWithIntl(
       <MockedProvider mocks={[]}>
-        <UndoDeleteProvider>
-          <LearnAddCardSheet cardgroupId="cg-1" />
-        </UndoDeleteProvider>
+        <LearnAddCardSheet cardgroupId="cg-1" />
       </MockedProvider>,
     );
 
@@ -87,9 +83,7 @@ describe("<LearnAddCardSheet>", () => {
 
     renderWithIntl(
       <MockedProvider mocks={[createMock]}>
-        <UndoDeleteProvider>
-          <LearnAddCardSheet cardgroupId="cg-1" />
-        </UndoDeleteProvider>
+        <LearnAddCardSheet cardgroupId="cg-1" />
       </MockedProvider>,
     );
 
@@ -102,5 +96,97 @@ describe("<LearnAddCardSheet>", () => {
     await waitFor(() => {
       expect(screen.queryByRole("textbox", { name: /front/i })).toBeNull();
     });
+  });
+});
+
+async function submitDuplicate(delay?: number) {
+  const mocks: MockedResponse[] = [
+    {
+      request: {
+        query: CreateCardDocument,
+        variables: { input: { cardgroupId: "cg-1", front: "Hello", back: "New answer" } },
+      },
+      result: {
+        data: {
+          createCard: {
+            __typename: "CardDuplicateFrontError",
+            message: "Already exists",
+            existingCardId: "card-existing",
+            existingBack: "Old answer",
+          },
+        },
+      },
+    },
+  ];
+  if (delay !== undefined) {
+    mocks.push({
+      delay,
+      request: {
+        query: UpdateCardDocument,
+        variables: { id: "card-existing", input: { back: "New answer" } },
+      },
+      result: {
+        data: {
+          updateCard: {
+            __typename: "UpdateCardSuccess",
+            card: {
+              __typename: "Card",
+              id: "card-existing",
+              front: "Hello",
+              back: "New answer",
+              userCardState: userCardState("2026-05-23T00:00:00Z", 0),
+              cardgroupId: "cg-1",
+            },
+          },
+        },
+      },
+    });
+  }
+
+  renderWithIntl(
+    <MockedProvider mocks={mocks}>
+      <LearnAddCardSheet cardgroupId="cg-1" />
+    </MockedProvider>,
+  );
+  dispatchAddCard("cg-1");
+
+  const user = userEvent.setup();
+  await user.type(await screen.findByRole("textbox", { name: /front/i }), "Hello");
+  await user.type(screen.getByRole("textbox", { name: /back/i }), "New answer");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("Old answer");
+  return user;
+}
+
+describe("<LearnAddCardSheet> duplicate overwrite", () => {
+  it("closes the drawer after a successful overwrite", async () => {
+    const user = await submitDuplicate(0);
+    const front = screen.getByLabelText(/front/i);
+
+    await user.click(screen.getByRole("button", { name: "Overwrite" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(front).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps the drawer and its inputs on cancel", async () => {
+    const user = await submitDuplicate();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /front/i })).toHaveValue("Hello");
+    expect(screen.getByRole("textbox", { name: /back/i })).toHaveValue("New answer");
+  });
+
+  it("disables confirmation while the update is pending", async () => {
+    const user = await submitDuplicate(Infinity);
+
+    await user.click(screen.getByRole("button", { name: "Overwrite" }));
+
+    expect(await screen.findByRole("button", { name: "Overwriting…" })).toBeDisabled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

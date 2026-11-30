@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { MyCardgroupsConnectionDocument } from "@/generated/graphql";
+import { newCardgroupPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -145,7 +146,7 @@ export default function CardgroupPickerSheet({
             {/* Inline create link — always visible when data is loaded */}
             <div className="mt-3 border-t pt-3">
               <Link
-                href={`/cardgroups/new?returnTo=${encodeURIComponent(createReturnTo)}`}
+                href={newCardgroupPath({ returnTo: createReturnTo })}
                 onClick={() => onOpenChange(false)}
                 className="flex w-full items-center gap-2 rounded-md px-3 py-3 text-sm text-brand-primary hover:bg-accent active:bg-accent transition-colors"
               >

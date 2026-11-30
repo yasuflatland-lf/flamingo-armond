@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { HoverRevealDeleteButton } from "@/components/cardgroups/hover-reveal-delete-button";
 import { SwipeableRow } from "@/components/cardgroups/swipeable-row";
 import { formatMediumDate } from "@/lib/format";
+import { cardgroupEditPath } from "@/lib/routes";
 
 export type CardgroupListItemProps = {
   id: string;
@@ -28,7 +29,7 @@ export function CardgroupListItem({
   return (
     <SwipeableRow onDelete={requestDelete} disabled={busy}>
       <li className="group flex items-center gap-2 rounded-lg border border-border pr-2 hover:bg-accent active:bg-accent transition-colors bg-background">
-        <Link href={`/cardgroups/${id}/edit`} className="flex min-w-0 flex-1 flex-col gap-1 p-4">
+        <Link href={cardgroupEditPath(id)} className="flex min-w-0 flex-1 flex-col gap-1 p-4">
           <span className="truncate font-medium text-foreground">{name}</span>
           <span className="text-sm text-muted-foreground">
             {t("updatedAt", { date: formatMediumDate(updatedAt, locale) })}
