@@ -1,13 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
-import { useCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-card-mutations";
+import { useEffect } from "react";
+import { useAddCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-add-card-mutations";
 import { AddCardSheetContent } from "@/components/cards/add-card-sheet-content";
 import { FormSheet } from "@/components/ui/form-sheet";
+import { useAddCardSheet } from "@/lib/cards/use-add-card-sheet";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
-import { useSheetForm } from "@/lib/forms/use-sheet-form";
 
 /**
  * In-context "add card" drawer for the Learn screen. Mounted independently of
@@ -20,31 +19,14 @@ import { useSheetForm } from "@/lib/forms/use-sheet-form";
  */
 export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
   const t = useTranslations("Cards");
-  const [open, setOpen] = useState(false);
-  const [dirty, setDirty] = useState(false);
-
-  const onSuccessClose = useCallback(() => {
-    setDirty(false);
-    setOpen(false);
-  }, []);
-  const { validationError, run, setValidationError, clearValidationError } =
-    useSheetForm(onSuccessClose);
-
-  // The Learn screen has no cards-connection subscription of its own, so the
-  // shared hook's create path seeds the cardgroup's default-vars connection
-  // (search: null) — the same create slice the cards screen uses.
-  const queryVariables = useMemo(() => cardsDefaultVars(cardgroupId), [cardgroupId]);
-  const { createCard, creating, createError, resetCreateCard } = useCardMutations({
-    cardgroupId,
-    queryVariables,
-  });
-
-  const openSheet = useCallback(() => {
-    resetCreateCard();
-    clearValidationError();
-    setDirty(false);
-    setOpen(true);
-  }, [resetCreateCard, clearValidationError]);
+  const { createCard, creating, createError, resetCreateCard } = useAddCardMutations();
+  const { open, dirty, validationError, openSheet, onOpenChange, onDirtyChange, handleCreate } =
+    useAddCardSheet({
+      createCard: (values) => createCard(cardgroupId, values),
+      resetCreateCard,
+      addFailedMessage: t("addFailed"),
+      mode: "close-on-success",
+    });
 
   useEffect(() => {
     return subscribeFlamingo(FLAMINGO_EVENT.addCard, (detail, event) => {
@@ -54,28 +36,11 @@ export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
     });
   }, [cardgroupId, openSheet]);
 
-  async function handleCreate(values: { front: string; back: string }) {
-    resetCreateCard();
-    const outcome = await run(() => createCard(values));
-    if (outcome.status === "unexpected") {
-      setValidationError({ field: "front", message: t("addFailed") });
-    }
-    // outcome.status === "rejected": the hook already logged the rejection;
-    // leave the sheet open so the user can retry.
-  }
-
   return (
     <FormSheet
       title={t("addCardSheetTitle")}
       open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) {
-          resetCreateCard();
-          setDirty(false);
-          clearValidationError();
-        }
-      }}
+      onOpenChange={onOpenChange}
       submitting={creating}
       dirty={dirty}
       confirmOnDismiss
@@ -86,7 +51,7 @@ export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
         submitting={creating}
         error={createError}
         validationError={validationError}
-        onDirtyChange={setDirty}
+        onDirtyChange={onDirtyChange}
       />
     </FormSheet>
   );
