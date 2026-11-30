@@ -3,7 +3,7 @@ import type { PageInfo } from "@/generated/base-types";
 /**
  * Empty `PageInfo` render-fallback shared by the cursor-paginated list clients.
  *
- * Each `useConnectionPagination` consumer needs an `initial` connection slice to
+ * Each paginated list needs an `initial` connection slice to
  * render before the first query resolves; this object is its empty `pageInfo`.
  * It is typed against the canonical generated `PageInfo` (the base schema object
  * type), so it is structurally assignable to every operation's nominally-distinct
