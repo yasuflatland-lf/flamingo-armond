@@ -2,8 +2,8 @@ package repository_test
 
 // Concurrency integration tests for the per-owner cardgroup quota. They run
 // against the testcontainer Postgres; TestMain, testDB, insertAuthUser,
-// seedMasterDeck, countCardgroupsForOwner and stubParityAdminChecker are defined
-// in sibling files and shared across this package.
+// seedMasterDeck and countCardgroupsForOwner are defined in sibling files and
+// shared across this package.
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"backend/internal/auth"
 	"backend/internal/domain"
@@ -21,15 +22,14 @@ import (
 	"backend/internal/usecase"
 )
 
-// seedOwnerAtOneBelowQuota creates an owner holding GeneralUserCardgroupLimit-1
-// cardgroups and returns the owner id plus an authenticated context for them.
-func seedOwnerAtOneBelowQuota(t *testing.T) (string, context.Context) {
+// seedOwnerWithCardgroups returns a new owner's ID and authenticated context.
+func seedOwnerWithCardgroups(t *testing.T, count int) (string, context.Context) {
 	t.Helper()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	now := time.Now().UTC()
-	for i := 0; i < domain.GeneralUserCardgroupLimit-1; i++ {
+	for i := range count {
 		cg, err := domain.NewCardgroup(domain.UserID(ownerID), domain.CardgroupName(fmt.Sprintf("Existing %d", i)), now)
 		require.NoError(t, err)
 		require.NoError(t, cgRepo.Create(ctx, cg))
@@ -39,11 +39,11 @@ func seedOwnerAtOneBelowQuota(t *testing.T) (string, context.Context) {
 
 func TestCardgroupCreate_Integration_ConcurrentCreatesRespectQuota(t *testing.T) {
 	t.Parallel()
-	ownerID, authedCtx := seedOwnerAtOneBelowQuota(t)
+	ownerID, authedCtx := seedOwnerWithCardgroups(t, domain.GeneralUserCardgroupLimit-1)
 	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
 	defer cancel()
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
-	uc := usecase.NewCardgroupUsecase(testDB.GORM, cgRepo, stubParityAdminChecker{})
+	uc := usecase.NewCardgroupUsecase(testDB.GORM, cgRepo, repository.NewUserRoleRepository(testDB.GORM))
 
 	const workers = 8
 	outcomes := make([]usecase.CreateCardgroupOutcome, workers)
@@ -76,13 +76,87 @@ func TestCardgroupCreate_Integration_ConcurrentCreatesRespectQuota(t *testing.T)
 	require.Equal(t, domain.GeneralUserCardgroupLimit, countCardgroupsForOwner(t, ctx, ownerID))
 }
 
+func TestCardgroupCreate_Integration_DemotionWhileWaitingOnOwnerLockEnforcesQuota(t *testing.T) {
+	t.Parallel()
+	const limit = domain.GeneralUserCardgroupLimit
+	ownerID, authedCtx := seedOwnerWithCardgroups(t, limit)
+	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
+	defer cancel()
+	db := testDB.GORM.WithContext(ctx)
+	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
+	roles := repository.NewUserRoleRepository(testDB.GORM)
+	uc := usecase.NewCardgroupUsecase(testDB.GORM, cgRepo, roles)
+
+	admin, err := repository.NewRoleRepository(testDB.GORM).FindByName(ctx, domain.AdminRoleName)
+	require.NoError(t, err)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		return roles.SetUserRolesTx(ctx, tx, ownerID, []string{admin.ID})
+	}))
+
+	holder := db.Begin()
+	require.NoError(t, holder.Error)
+	defer holder.Rollback()
+	require.NoError(t, cgRepo.AcquireUserCardgroupLockTx(ctx, holder, ownerID))
+	var holderPID int
+	require.NoError(t, holder.Raw("SELECT pg_backend_pid()").Scan(&holderPID).Error)
+
+	type createResult struct {
+		outcome usecase.CreateCardgroupOutcome
+		err     error
+	}
+	results := make(chan createResult, 1)
+	go func() {
+		outcome, err := uc.Create(ctx, usecase.CreateCardgroupInput{Name: "After demotion"})
+		results <- createResult{outcome: outcome, err: err}
+	}()
+
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		// Match this holder so advisory waits from parallel tests cannot
+		// trigger the demotion before Create reaches the owner lock.
+		var waiting bool
+		require.NoError(t, db.Raw(`
+			SELECT EXISTS (
+				SELECT 1 FROM pg_locks
+				WHERE locktype = 'advisory' AND NOT granted
+					AND ? = ANY(pg_blocking_pids(pid))
+			)`, holderPID).Scan(&waiting).Error)
+		if waiting {
+			break
+		}
+		select {
+		case result := <-results:
+			t.Fatalf("create completed before acquiring the owner lock: %+v, error: %v", result.outcome, result.err)
+		case <-ctx.Done():
+			t.Fatalf("waiting for create to block on the owner lock: %v", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		return roles.SetUserRolesTx(ctx, tx, ownerID, nil)
+	}))
+	require.NoError(t, holder.Rollback().Error)
+
+	select {
+	case result := <-results:
+		require.NoError(t, result.err)
+		require.Nil(t, result.outcome.Cardgroup)
+		require.Equal(t, &usecase.CardgroupLimitInfo{Limit: limit, Current: limit}, result.outcome.LimitReached)
+	case <-ctx.Done():
+		t.Fatalf("waiting for create after releasing the owner lock: %v", ctx.Err())
+	}
+	require.Equal(t, limit, countCardgroupsForOwner(t, ctx, ownerID))
+}
+
 func TestCardgroupQuota_Integration_ConcurrentCreateAndImportRespectQuota(t *testing.T) {
 	t.Parallel()
-	ownerID, authedCtx := seedOwnerAtOneBelowQuota(t)
+	ownerID, authedCtx := seedOwnerWithCardgroups(t, domain.GeneralUserCardgroupLimit-1)
 	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
 	defer cancel()
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
-	cgUC := usecase.NewCardgroupUsecase(testDB.GORM, cgRepo, stubParityAdminChecker{})
+	cgUC := usecase.NewCardgroupUsecase(testDB.GORM, cgRepo, repository.NewUserRoleRepository(testDB.GORM))
 	catalogUC := newMasterCatalogUsecaseForParityTest(t)
 	masterID := seedMasterDeck(t, context.Background(), "Quota Race Master "+uuid.NewString(), []*domain.MasterCard{
 		masterCardFixture("front", "back", 0),
@@ -124,7 +198,7 @@ func TestCardgroupQuota_Integration_ConcurrentCreateAndImportRespectQuota(t *tes
 
 func TestCardgroupQuota_Integration_ConcurrentImportsRespectQuota(t *testing.T) {
 	t.Parallel()
-	ownerID, authedCtx := seedOwnerAtOneBelowQuota(t)
+	ownerID, authedCtx := seedOwnerWithCardgroups(t, domain.GeneralUserCardgroupLimit-1)
 	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
 	defer cancel()
 	catalogUC := newMasterCatalogUsecaseForParityTest(t)
