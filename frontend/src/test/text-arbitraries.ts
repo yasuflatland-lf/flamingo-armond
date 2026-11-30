@@ -14,6 +14,8 @@ export const GO_SPACES = Array.from(
 /** Go spaces allowed inside the core; CR and LF are excluded because CR LF is one grapheme. */
 const INNER_SPACES = GO_SPACES.filter((c) => c !== "\r" && c !== "\n");
 
+const ZWJ_FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+
 /**
  * Each entry is exactly one UAX #29 grapheme and never merges with a neighbour
  * drawn from this list, INNER_SPACES or GO_SPACES, so a joined core has a known
@@ -26,7 +28,7 @@ const GRAPHEMES = [
   "-",
   "\u00E9",
   "e\u0301",
-  "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}",
+  ZWJ_FAMILY,
   "\u{1F1EF}\u{1F1F5}",
 ] as const;
 
@@ -59,6 +61,18 @@ export function paddedText(max: number): fc.Arbitrary<PaddedText> {
   });
 }
 
+/**
+ * Pins the 0 (padding only), max, and max+1 grapheme boundaries on every run;
+ * paddedText hits them only probabilistically. Each core uses ZWJ family emoji,
+ * which each count as one grapheme while spanning many code units.
+ */
+export function boundedTextExamples(max: number): [PaddedText][] {
+  return [0, max, max + 1].map((graphemes) => {
+    const trimmed = ZWJ_FAMILY.repeat(graphemes);
+    return [{ raw: ` ${trimmed} `, trimmed, graphemes }];
+  });
+}
+
 type SafeParse =
   | { success: true; data: unknown }
   | { success: false; error: { issues: { message: string }[] } };
@@ -81,5 +95,6 @@ export function assertBoundedTextLaw(
       if (graphemes > max) return messages.includes(tooLong);
       return r.success && pick(r.data as never) === trimmed;
     }),
+    { examples: boundedTextExamples(max) },
   );
 }

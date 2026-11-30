@@ -1,16 +1,7 @@
 // @vitest-environment node
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { sanitizeReturnTo } from "./sanitize-return-to";
-
-function mulberry32(seed: number): () => number {
-  let s = seed | 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const ALPHABET = [
   "/",
@@ -47,36 +38,12 @@ const ALPHABET = [
 const APP_ORIGIN = "https://app.example";
 
 describe("sanitizeReturnTo", () => {
-  it("allows internal paths starting with /", () => {
-    expect(sanitizeReturnTo("/cards/new")).toBe("/cards/new");
-  });
-
-  it("allows internal paths with query string", () => {
-    expect(sanitizeReturnTo("/cards/new?foo=1")).toBe("/cards/new?foo=1");
-  });
-
-  it("rejects protocol-relative URLs starting with //", () => {
-    expect(sanitizeReturnTo("//evil.com")).toBeNull();
-  });
-
-  it("rejects https:// URLs", () => {
-    expect(sanitizeReturnTo("https://evil.com")).toBeNull();
-  });
-
-  it("rejects bare hostnames without leading slash", () => {
-    expect(sanitizeReturnTo("evil.com")).toBeNull();
-  });
-
   it("rejects undefined", () => {
     expect(sanitizeReturnTo(undefined)).toBeNull();
   });
 
   it("rejects empty string", () => {
     expect(sanitizeReturnTo("")).toBeNull();
-  });
-
-  it("rejects backslash-bypass /\\evil.com", () => {
-    expect(sanitizeReturnTo("/\\evil.com")).toBeNull();
   });
 
   it("rejects backslash-bypass /\\\\evil.com", () => {
@@ -102,6 +69,7 @@ describe("sanitizeReturnTo", () => {
   });
 
   it.each([
+    ["evil.com"],
     ["?x=1"],
     ["#h"],
     ["a/b"],
@@ -139,25 +107,16 @@ describe("sanitizeReturnTo", () => {
   });
 
   it("accepted values resolve to the app origin and are idempotent", () => {
-    const rand = mulberry32(0x5eed);
-    for (let i = 0; i < 5000; i++) {
-      const length = Math.floor(rand() * 12);
-      let v = "/";
-      for (let j = 0; j < length; j++) {
-        v += ALPHABET[Math.floor(rand() * ALPHABET.length)];
-      }
-      const r = sanitizeReturnTo(v);
-      if (r === null) continue;
-      const label = JSON.stringify(v);
-      let origin: string;
-      try {
-        origin = new URL(r, APP_ORIGIN).origin;
-      } catch (e) {
-        throw new Error(`${label}: accepted value ${JSON.stringify(r)} failed to resolve: ${e}`);
-      }
-      expect(origin, label).toBe(APP_ORIGIN);
-      expect(r.startsWith("/"), label).toBe(true);
-      expect(sanitizeReturnTo(r), label).toBe(r);
-    }
+    fc.assert(
+      fc.property(fc.string({ unit: fc.constantFrom(...ALPHABET), maxLength: 12 }), (suffix) => {
+        const input = `/${suffix}`;
+        const result = sanitizeReturnTo(input);
+        if (result === null) return;
+        expect(new URL(result, APP_ORIGIN).origin).toBe(APP_ORIGIN);
+        expect(result.startsWith("/")).toBe(true);
+        expect(sanitizeReturnTo(result)).toBe(result);
+      }),
+      { numRuns: 5000 },
+    );
   });
 });
