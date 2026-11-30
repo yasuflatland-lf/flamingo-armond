@@ -45,10 +45,15 @@ type Props = {
 export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
   const t = useTranslations("Learn");
   const tCommon = useTranslations("Common");
+  const tRetry = useTranslations("LearnSwipeRetry");
   const [queue, setQueue] = useState<LearnCard[]>(initialCards);
   const [completedCount, setCompletedCount] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [failedSwipe, setFailedSwipe] = useState<{ card: LearnCard; rating: Rating } | null>(null);
+  const [failedSwipe, setFailedSwipe] = useState<{
+    card: LearnCard;
+    rating: Rating;
+    learnDay: string;
+  } | null>(null);
   // Top-level phase switch. "practice" hands the whole screen to PracticeClient
   // (FSRS-safe re-study of today's cards). It is only entered from the
   // AllCaughtUp "Study again" action when the daily learn queue is exhausted.
@@ -285,6 +290,7 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
       // swipe that crosses JST midnight records its id into the freshly-cleared
       // set, instead of having it erased by the effect this very swipe re-fires.
       syncLearnDay();
+      const learnDay = learnDayRef.current;
       swipedThisSessionRef.current.add(card.id);
       setQueue((current) => current.filter((candidate) => candidate.id !== card.id));
       setCompletedCount((current) => current + 1);
@@ -307,7 +313,7 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
         setQueue((current) => [card, ...current.filter((candidate) => candidate.id !== card.id)]);
         setCompletedCount((current) => Math.max(0, current - 1));
         setLocalError(t("swipeSaveFailed"));
-        setFailedSwipe({ card, rating });
+        setFailedSwipe({ card, rating, learnDay });
         return null;
       });
 
@@ -353,6 +359,16 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
     [cardgroupId, handleSwipe, syncLearnDay, t],
   );
 
+  const retryFailedSwipe = useCallback(() => {
+    if (!failedSwipe) return;
+    if (learnDayKey() === failedSwipe.learnDay) {
+      void applySwipe(failedSwipe.card, failedSwipe.rating);
+      return;
+    }
+    setFailedSwipe(null);
+    setLocalError(tRetry("expired"));
+  }, [applySwipe, failedSwipe, tRetry]);
+
   const onSwipe = useCallback(
     (card: LearnCard, direction: SwipeDirection) =>
       applySwipe(card, ratingFromDirection(direction)),
@@ -380,11 +396,7 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
           <ErrorBanner className="mx-auto flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             {visibleError}
             {failedSwipe ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void applySwipe(failedSwipe.card, failedSwipe.rating)}
-              >
+              <Button variant="outline" size="sm" onClick={retryFailedSwipe}>
                 {tCommon("retry")}
               </Button>
             ) : null}

@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rotisserie/eris"
-
 	"backend/internal/auth"
 	"backend/internal/domain"
 	"backend/internal/repository"
@@ -298,71 +296,21 @@ func (u *masterCardUsecase) UpdateMasterCard(ctx context.Context, id string, in 
 		return UpdateMasterCardOutcome{}, err
 	}
 
-	// Validate and stage each requested field through the shared stageCardText helper
-	// rather than writing the patch DTO inline (mirrors cardUsecase.Update). The
-	// patch-build path is preserved — no FindByID read round-trip: a transient
-	// MasterCard carries the parsed value into UpdateFront/UpdateBack and the resulting
-	// field is copied into the repository patch. UpdateFront/UpdateBack errors are
-	// routed through eris.Wrap inside each apply closure, not translateCardErr:
-	// ParseCardText (run inside stageCardText) already returns the sentinel for
-	// empty/zero input on the validation channel. If UpdateFront/UpdateBack still
-	// rejects the parsed VO, the invariant has been violated by a programmer error,
-	// not bad user input — INTERNAL is the honest classification.
-	patch := repository.MasterCardUpdate{}
-	staged := &domain.MasterCard{}
-	frontStaged, frontInfo, err := stageCardText(in.Front,
-		domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
-		func(text domain.CardText) (string, error) {
-			if err := staged.UpdateFront(text); err != nil {
-				return "", eris.Wrap(err, "usecase: master card: update front")
-			}
-			return staged.Front.String(), nil
-		})
+	// Stage edits on a transient master card to avoid a repository read.
+	frontPatch, backPatch, info, err := stageCardFacePatch(&domain.MasterCard{}, in.Front, in.Back, "usecase: master card")
 	if err != nil {
 		return UpdateMasterCardOutcome{}, err
 	}
-	if frontInfo != nil {
-		return UpdateMasterCardOutcome{Validation: frontInfo}, nil
+	if info != nil {
+		return UpdateMasterCardOutcome{Validation: info}, nil
 	}
-	if frontStaged != nil {
-		patch.Front = frontStaged
-	}
-	backStaged, backInfo, err := stageCardText(in.Back,
-		domain.ErrCardBackRequired, domain.ErrCardBackTooLong,
-		func(text domain.CardText) (string, error) {
-			if err := staged.UpdateBack(text); err != nil {
-				return "", eris.Wrap(err, "usecase: master card: update back")
-			}
-			return staged.Back.String(), nil
-		})
-	if err != nil {
-		return UpdateMasterCardOutcome{}, err
-	}
-	if backInfo != nil {
-		return UpdateMasterCardOutcome{Validation: backInfo}, nil
-	}
-	if backStaged != nil {
-		patch.Back = backStaged
-	}
-
+	patch := repository.MasterCardUpdate{Front: frontPatch, Back: backPatch}
 	updated, err := u.masterCardRepo.Update(ctx, id, patch)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return UpdateMasterCardOutcome{}, ucerr.NewValidationError("id", "master card not found")
 		}
-		// Renaming a front onto one that already exists in the same master deck is
-		// an ordinary, recoverable user mistake, not an infrastructure failure.
-		// UpdateMasterCardResult has no duplicate variant, so it travels the error
-		// channel as a field-level validation error (BAD_USER_INPUT on "front")
-		// rather than defaulting to INTERNAL.
-		if errors.Is(err, repository.ErrCardDuplicateFront) {
-			return UpdateMasterCardOutcome{}, ucerr.NewValidationError("front",
-				"A card with this front already exists in this cardgroup")
-		}
-		if translated := translateTextLengthViolation(err); translated != nil {
-			return UpdateMasterCardOutcome{}, translated
-		}
-		return UpdateMasterCardOutcome{}, wrapInfraErr(err, "usecase: master card: update: repo update")
+		return UpdateMasterCardOutcome{}, mapCardFaceUpdateErr(err, "usecase: master card: update: repo update")
 	}
 	return UpdateMasterCardOutcome{Card: updated}, nil
 }

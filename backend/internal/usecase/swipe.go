@@ -169,55 +169,29 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 		if err != nil {
 			return wrapInfraErr(err, "usecase: swipe: find user-card fsrs")
 		}
-		// Repeat-review guard. The learn queue never serves a card twice within
-		// one JST learn day or without FSRS scheduling credit, so a swipe that
-		// violates either rule is a replay: a retried request on a flaky
-		// connection, a second browser tab, or a reload after a false failure.
-		// Accept it and ignore it — re-applying the rating would distort the
-		// schedule and double-count the review in the learner's statistics.
-		//
-		// The check reads the row returned by the repository, never `current`
-		// after the new-card synthesis below: NewUserCardFSRSForNewCard stamps
-		// LastReview with now, so gating on the synthesized state would skip
-		// the very first swipe of every brand-new card.
-		//
-		// Both disjuncts are required. ReviewedWithinLearnDay alone leaves a gap
-		// of up to 23 hours: JST midnight is 15:00 UTC, so a review at 00:30 UTC
-		// (09:30 JST) and a swipe at 23:30 UTC sit in different JST learn days
-		// but the same UTC date and earn no credit. EarnsSchedulingCredit alone
-		// drops the product's spacing rule: a review at 16:00 UTC (01:00 JST)
-		// and a swipe at 01:00 UTC the next day are only nine hours apart and
-		// remain inside one JST learn day even though FSRS grants credit.
-		//
-		// The disjunction as a whole is the exact complement of the serving-side
-		// last_review predicates in repository/card_due.go (last_review <
-		// StartOfLearnDay AND last_review < CreditReviewedBefore); each disjunct
-		// and its serving comparator must move together.
+		// AdmitReview applies the learn queue's review window to existing rows.
+		// Cards without a row enter through the new-card window.
 		existing := byCardID[card.ID]
-		if existing != nil &&
-			(domain.ReviewedWithinLearnDay(existing.State.LastReview, now) ||
-				!domain.EarnsSchedulingCredit(existing.State.LastReview, now)) {
-			u.logger.InfoContext(ctx, "swipe: repeat review ignored",
-				"card_id", card.ID,
-				"learn_day_start", domain.StartOfLearnDay(now),
-				"last_review", existing.State.LastReview,
-			)
-			return nil
-		}
-		// Not-due guard. An existing row is served only by the learn queue's
-		// review window (ucs.due < EndOfLearnDay(now)); a card without a row is
-		// served by the new-card window and never reaches this check. A rating
-		// for a card the queue would not serve now (a tab left open overnight, a
-		// delayed retry, a direct call) is ignored rather than recorded as an
-		// early review that reschedules the card. Comparing due with now instead
-		// would drop morning ratings of cards the queue serves as due later today.
-		if existing != nil && !domain.DueBeforeEndOfLearnDay(existing.State.Due, now) {
-			u.logger.InfoContext(ctx, "swipe: not-due review ignored",
-				"card_id", card.ID,
-				"learn_day_end", domain.EndOfLearnDay(now),
-				"due", existing.State.Due,
-			)
-			return nil
+		if existing != nil {
+			switch adm := existing.AdmitReview(now); adm {
+			case domain.ReviewIgnoredRepeat:
+				u.logger.InfoContext(ctx, "swipe: repeat review ignored",
+					"card_id", card.ID,
+					"learn_day_start", domain.StartOfLearnDay(now),
+					"last_review", existing.State.LastReview,
+				)
+				return nil
+			case domain.ReviewIgnoredNotDue:
+				u.logger.InfoContext(ctx, "swipe: not-due review ignored",
+					"card_id", card.ID,
+					"learn_day_end", domain.EndOfLearnDay(now),
+					"due", existing.State.Due,
+				)
+				return nil
+			case domain.ReviewAccepted:
+			default:
+				return eris.Errorf("usecase: swipe: unknown review admission %d", adm)
+			}
 		}
 		current := domain.UserCardFSRSOrNew(existing, domain.UserID(user.Sub), card.ID, now)
 		// Snapshot the pre-swipe state before applyRating mutates current.State

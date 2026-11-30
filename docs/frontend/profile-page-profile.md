@@ -114,7 +114,7 @@ When a mutation can plausibly return `FORBIDDEN` or `BAD_USER_INPUT` (admin role
 
 Validation schemas live in `frontend/src/schemas/*.ts` and mirror their corresponding GraphQL `Input` types. Example: `frontend/src/schemas/profile.ts` mirrors `UpdateProfileInput`.
 
-The mirror uses `Intl.Segmenter` (UAX #29) for `displayName` and `bio` length checks so that emoji ZWJ sequences count as one character, matching the backend's `rivo/uniseg` with the same UAX #29 standard. Always surface backend `BAD_USER_INPUT` errors (e.g. `extensions.field === "displayName"`) as form-level errors rather than discarding them — see the Form library section for the mapping pattern.
+The mirror uses `Intl.Segmenter` (UAX #29) for `displayName` and `bio` length checks so that emoji ZWJ sequences count as one character, matching the backend's `domain.GraphemeCount` (`clipperhouse/uax29/v2`) for those sequences. Always surface backend `BAD_USER_INPUT` errors (e.g. `extensions.field === "displayName"`) as form-level errors rather than discarding them — see the Form library section for the mapping pattern.
 
 ### Form library
 
@@ -172,8 +172,10 @@ const form = useForm({
 #### Grapheme cluster validation
 
 `displayName` and `bio` length checks use `Intl.Segmenter` (UAX #29) so that
-emoji ZWJ sequences count as one character. The backend uses `rivo/uniseg`
-with the same UAX #29 standard, so FE and BE limits agree.
+emoji ZWJ sequences count as one character. The backend uses
+`domain.GraphemeCount` (`clipperhouse/uax29/v2`) with Unicode 17.0.0 rules.
+Older browser ICU versions can count some Indic conjuncts as two clusters,
+making the browser's length check stricter for those inputs.
 
 #### Surfacing backend errors in form fields
 

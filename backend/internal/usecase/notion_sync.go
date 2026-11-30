@@ -141,7 +141,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncFetch, err), "fetch pages")
 	}
 
-	rows, parseErrs, skippedPages, err := parseNotionPages(ctx, u.logger, pages)
+	rows, parseErrs, skippedPages, zeroCardPageIDs, err := parseNotionPages(ctx, u.logger, pages)
 	if err != nil {
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncParse, err), "parse pages")
 	}
@@ -217,8 +217,8 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		}
 		out.Inserted = upserted.Inserted
 		out.Updated = upserted.Updated
-		// A skipped page leaves its cards out of the keep-set, so pruning here
-		// would delete them from the published deck; the upsert alone is safe.
+		// An oversize or zero-card page leaves its cards out of the keep-set.
+		// Pruning would delete them from the published deck.
 		if !plan.PruneSafe() {
 			return nil
 		}
@@ -241,6 +241,13 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 	// parseErrs slice that allCardImportErrorsSkipped classifies — so the
 	// classifier-check-ordering invariant holds.
 	if !plan.PruneSafe() {
+		for _, id := range zeroCardPageIDs {
+			out.ParseErrors = append(out.ParseErrors, zeroCardPageDiagnostic(id))
+			u.logger.WarnContext(ctx, "notion sync: zero-card page kept",
+				"cardgroup_id", cardgroup.ID,
+				"page_id", id,
+			)
+		}
 		out.ParseErrors = append(out.ParseErrors, CardImportError{
 			Line:    0,
 			Message: fmt.Sprintf("stale-card pruning deferred: %d page(s) skipped; deletion resumes on the next fully-parsed sync", plan.SkippedPages),
@@ -296,10 +303,11 @@ func normalizePageIDs(ids []string) []string {
 	return out
 }
 
-func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.Page) ([]ParsedRow, []CardImportError, int, error) {
-	rows := make([]ParsedRow, 0, len(pages))
-	errs := make([]CardImportError, 0, len(pages))
-	skippedPages := 0
+func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.Page) (
+	rows []ParsedRow, errs []CardImportError, skippedPages int, zeroCardPageIDs []string, err error,
+) {
+	rows = make([]ParsedRow, 0, len(pages))
+	errs = make([]CardImportError, 0, len(pages))
 	for i, page := range pages {
 		// The byte cap lives in the usecase layer alongside the other import caps,
 		// so every textdic.Process caller applies it explicitly. An over-size page
@@ -322,7 +330,11 @@ func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.P
 				"error_name", reflect.TypeOf(err).String(),
 				"error", err.Error(),
 			)
-			return nil, nil, 0, err
+			return nil, nil, 0, nil, err
+		}
+		if len(words) == 0 {
+			skippedPages++
+			zeroCardPageIDs = append(zeroCardPageIDs, page.ID)
 		}
 		for _, word := range words {
 			rows = append(rows, ParsedRow{
@@ -335,7 +347,7 @@ func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.P
 		for _, e := range parseErrs {
 			kind, err := cardImportErrorKindFromSkipKind(e.Kind)
 			if err != nil {
-				return nil, nil, 0, err
+				return nil, nil, 0, nil, err
 			}
 			errs = append(errs, CardImportError{
 				Line:    e.Line,
@@ -345,7 +357,17 @@ func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.P
 			})
 		}
 	}
-	return rows, errs, skippedPages, nil
+	return rows, errs, skippedPages, zeroCardPageIDs, nil
+}
+
+// zeroCardPageDiagnostic reports a page that parsed to zero cards and whose
+// existing cards were kept by deferring the prune.
+func zeroCardPageDiagnostic(pageID string) CardImportError {
+	return CardImportError{
+		Line:    0,
+		Kind:    CardImportErrKindHard,
+		Message: fmt.Sprintf("page %s produced no cards; its existing cards are kept until it parses again", pageID),
+	}
 }
 
 // frontMatchKey is the case-insensitive key used to match Notion fronts against
