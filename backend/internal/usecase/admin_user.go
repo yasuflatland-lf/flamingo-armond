@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -296,11 +298,7 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 				earlyOutcome = &AdminEditUserOutcome{Validation: NewInputValidationInfo("roleIds", "role not found")}
 				return nil
 			}
-			set := make(domain.RoleSet, 0, len(roles))
-			for _, r := range roles {
-				set = append(set, *r)
-			}
-			keepsAdmin = set.ContainsAdmin()
+			keepsAdmin = domain.NewRoleSet(slices.Collect(maps.Values(roles))...).ContainsAdmin()
 		}
 		if !keepsAdmin {
 			if sameUserID(callerID, id) {
