@@ -260,11 +260,11 @@ func TestMasterCatalog_UpdateMaster_NotFound(t *testing.T) {
 func TestMasterCatalog_PublishMaster_EmptyMasterRejected(t *testing.T) {
 	t.Parallel()
 	mcg := masterCardgroup("id-1")
-	var publishCalled bool
 	repo := &mockMasterCatalogRepository{
-		findByIDFn:    func(_ string) (*domain.MasterCardgroup, error) { return mcg, nil },
-		countCardsRes: 0,
-		publishFn:     func(_ string) (*domain.MasterCardgroup, error) { publishCalled = true; return mcg, nil },
+		findByIDFn: func(_ string) (*domain.MasterCardgroup, error) { return mcg, nil },
+		// The last card can be deleted after CountCards and before Publish.
+		countCardsRes: 1,
+		publishFn:     func(_ string) (*domain.MasterCardgroup, error) { return nil, domain.ErrMasterCardgroupEmpty },
 	}
 	uc := NewMasterCatalogUsecase(repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
@@ -272,7 +272,6 @@ func TestMasterCatalog_PublishMaster_EmptyMasterRejected(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, out.EmptyMaster)
 	require.Nil(t, out.Master)
-	require.False(t, publishCalled, "publishFn must NOT be called for empty decks")
 }
 
 func TestMasterCatalog_PublishMaster_Success(t *testing.T) {

@@ -4,6 +4,7 @@ import { graphql } from "@/generated";
 import type { AdminLayoutMeQuery as AdminLayoutMeQueryType } from "@/generated/graphql";
 import { redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
+import { ADMIN_ROLE_NAME } from "@/lib/auth/roles";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
 
 /**
@@ -15,7 +16,7 @@ import { requireAuthenticated } from "@/lib/supabase/auth-status";
  *      status is not "authenticated" (anonymous, stale, or error).
  *   2. GraphQL `me` — `redirect("/")` when the resolver returns
  *      UNAUTHENTICATED / FORBIDDEN, or when the returned roles do not include
- *      "admin".
+ *      ADMIN_ROLE_NAME.
  *
  * Both unauthenticated and non-admin paths redirect to `/` (not `/login`):
  * sending a logged-in non-admin to `/login` is awkward UX, and the home page
@@ -55,7 +56,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     throw err;
   }
 
-  const isAdmin = meData.me?.roles.some((r) => r.name === "admin") ?? false;
+  const isAdmin = meData.me?.roles.some((r) => r.name === ADMIN_ROLE_NAME) ?? false;
   if (!isAdmin) redirect("/");
 
   // Sub-pages own their <main>; this layout stays a pass-through.

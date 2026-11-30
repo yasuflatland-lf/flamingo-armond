@@ -5,7 +5,7 @@ import {
   type MyCardgroupsConnectionQuery,
   type MyCardgroupsConnectionQueryVariables,
 } from "@/generated/graphql";
-import { prependMyCardgroupEdge, removeMyCardgroupEdge, restoreMyCardgroupSnapshot } from "./cache";
+import { prependMyCardgroupEdge, reinsertMyCardgroupEdge, removeMyCardgroupEdge } from "./cache";
 
 const VARS: MyCardgroupsConnectionQueryVariables = {
   first: 20,
@@ -84,15 +84,12 @@ describe("prependMyCardgroupEdge", () => {
 });
 
 describe("removeMyCardgroupEdge", () => {
-  it("filters the edge, decrements totalCount, and returns the snapshot", () => {
+  it("filters the edge, decrements totalCount, and returns the edge and its index", () => {
     const cache = new InMemoryCache();
     seed(cache, makeConnection(["a", "b", "c"], 3));
 
-    const snapshot = removeMyCardgroupEdge(cache, "b", VARS);
-
-    // Snapshot reflects the pre-removal state.
-    expect(snapshot?.myCardgroupsConnection.edges.map((e) => e.node.id)).toEqual(["a", "b", "c"]);
-    expect(snapshot?.myCardgroupsConnection.totalCount).toBe(3);
+    const removed = removeMyCardgroupEdge(cache, "b", VARS);
+    expect(removed).toEqual({ edge: makeEdge("b"), index: 1 });
 
     // The live cache has the edge removed and totalCount decremented.
     const conn = read(cache)?.myCardgroupsConnection;
@@ -122,26 +119,34 @@ describe("removeMyCardgroupEdge", () => {
   it("returns null on a cold-cache miss and writes nothing", () => {
     const cache = new InMemoryCache();
 
-    const snapshot = removeMyCardgroupEdge(cache, "a", VARS);
+    const removed = removeMyCardgroupEdge(cache, "a", VARS);
 
-    expect(snapshot).toBeNull();
+    expect(removed).toBeNull();
     expect(read(cache)).toBeNull();
   });
 });
 
-describe("restoreMyCardgroupSnapshot", () => {
-  it("re-inserts the removed edge from a captured snapshot", () => {
+describe("reinsertMyCardgroupEdge", () => {
+  it("restores only the removed edge in the active search connection", () => {
     const cache = new InMemoryCache();
-    seed(cache, makeConnection(["a", "b", "c"], 3));
+    seed(cache, makeConnection(["a", "b", "c", "d"]));
+    const variables = { ...VARS, search: "name" };
+    cache.writeQuery({
+      query: MyCardgroupsConnectionDocument,
+      variables,
+      data: { myCardgroupsConnection: makeConnection(["a", "b", "c"]) },
+    });
 
-    const snapshot = removeMyCardgroupEdge(cache, "b", VARS);
-    expect(read(cache)?.myCardgroupsConnection.edges.map((e) => e.node.id)).toEqual(["a", "c"]);
+    const removed = removeMyCardgroupEdge(cache, "b", variables);
+    removeMyCardgroupEdge(cache, "a", variables);
+    if (!removed) throw new Error("Expected the B edge");
+    reinsertMyCardgroupEdge(cache, removed, variables);
 
-    // biome-ignore lint/style/noNonNullAssertion: snapshot is non-null on a warm cache.
-    restoreMyCardgroupSnapshot(cache, snapshot!, VARS);
-
-    const conn = read(cache)?.myCardgroupsConnection;
-    expect(conn?.edges.map((e) => e.node.id)).toEqual(["a", "b", "c"]);
-    expect(conn?.totalCount).toBe(3);
+    const active = cache.readQuery({ query: MyCardgroupsConnectionDocument, variables });
+    expect(active?.myCardgroupsConnection).toMatchObject({
+      edges: [makeEdge("b"), makeEdge("c")],
+      totalCount: 2,
+    });
+    expect(read(cache)?.myCardgroupsConnection).toEqual(makeConnection(["a", "b", "c", "d"]));
   });
 });
