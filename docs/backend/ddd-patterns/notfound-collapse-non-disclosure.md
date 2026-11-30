@@ -32,7 +32,7 @@ read, not reconstructed in the usecase from a richer result:
 - **Usecase:** maps `ErrNotFound` to a not-found *data* outcome (errors-as-data),
   not an error. `ImportMaster` returns `ImportMasterOutcome{NotFound: true}, nil`
   (`backend/internal/usecase/master_catalog_import.go`, via the shared
-  `verifyPublishedMaster` gate in `master_catalog.go`). It never branches on
+  `withPublishedMaster` helper in `published_master_gate.go`). It never branches on
   draft-vs-unknown because the repository already erased the distinction.
 - **Resolver:** returns a generic, state-free message. `ImportMasterCardgroup`
   returns `MasterNotFoundError{Message: "Master cardgroup not found"}` — no field

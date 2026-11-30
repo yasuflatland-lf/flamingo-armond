@@ -5,17 +5,8 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { mutationAuthBanner } from "@/lib/apollo/errors";
@@ -400,8 +391,16 @@ function AdminUserProfileSheetBody({
                 <ErrorBanner data-testid="admin-delete-user-error">{deleteError}</ErrorBanner>
               )}
 
-              <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-                <AlertDialogTrigger asChild>
+              <ConfirmDestructiveDialog
+                open={deleteDialogOpen}
+                onOpenChange={setDeleteDialogOpen}
+                title={t("deleteUserDialogTitle")}
+                description={t("deleteUserDialogDescription")}
+                confirmLabel={deleting ? t("deleteUserDeleting") : t("deleteUserConfirmButton")}
+                pending={deleting}
+                onConfirm={handleConfirmDelete}
+                testIds={{ confirm: "admin-delete-user-confirm" }}
+                trigger={
                   <Button
                     type="button"
                     variant="destructiveGhost"
@@ -410,34 +409,8 @@ function AdminUserProfileSheetBody({
                     <Trash2 aria-hidden="true" className="h-4 w-4" />
                     {t("deleteUserButton")}
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{t("deleteUserDialogTitle")}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {t("deleteUserDialogDescription")}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel disabled={deleting}>{tCommon("cancel")}</AlertDialogCancel>
-                    {/*
-                      A plain destructive Button (not AlertDialogAction) drives the
-                      confirm so the dialog stays open during the async mutation and
-                      while a FORBIDDEN error is shown. AlertDialogAction auto-closes
-                      the dialog on click, which would hide the in-progress / error UI.
-                    */}
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      onClick={handleConfirmDelete}
-                      disabled={deleting}
-                      data-testid="admin-delete-user-confirm"
-                    >
-                      {deleting ? t("deleteUserDeleting") : t("deleteUserConfirmButton")}
-                    </Button>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+                }
+              />
             </div>
           )}
         </>

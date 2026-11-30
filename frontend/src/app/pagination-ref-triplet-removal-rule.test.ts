@@ -16,10 +16,8 @@
  *        stale-value capture refs, replaced by useEffectEvent latest-value
  *        reads, and must not re-appear.
  *
- *   Migrated sites (the screens/hooks that consume the shared
- *   `useConnectionPagination` hook instead of inlining the loop):
- *     3. `useConnectionPagination` is present — the screen routes its IO through
- *        the single shared implementation.
+ *   Migrated sites and searchable list consumers:
+ *     3. Each site calls its designated pagination hook.
  *     4. No inline IO loop remains — `new IntersectionObserver` and
  *        `useEffectEvent` are absent (they live in the shared hook now), and the
  *        ref-triplet is still absent.
@@ -64,16 +62,22 @@ const ioOwningSites = [
 
 const migratedSites = [
   {
+    name: "entity cards connection factory",
+    sourcePath: "src/lib/pagination/use-entity-cards-connection.ts",
+  },
+  {
+    name: "searchable connection hook",
+    sourcePath: "src/lib/pagination/use-searchable-connection.ts",
+  },
+];
+const searchableConnectionSites = [
+  {
     name: "cardgroups listing",
     sourcePath: "src/app/cardgroups/cardgroups-client.tsx",
   },
   {
     name: "master catalog connection hook",
     sourcePath: "src/features/catalog/use-master-catalog-connection.ts",
-  },
-  {
-    name: "entity cards connection factory",
-    sourcePath: "src/lib/pagination/use-entity-cards-connection.ts",
   },
   {
     name: "admin masters listing",
@@ -108,13 +112,16 @@ describe("pagination ref-triplet removal regression rule", () => {
 });
 
 describe("pagination shared-hook extraction regression rule", () => {
-  it.each(migratedSites)(
-    "$name: consumes useConnectionPagination and carries no inline IntersectionObserver IO loop",
-    ({ sourcePath }) => {
+  it.each([
+    ...migratedSites.map((site) => ({ ...site, hook: "useConnectionPagination" })),
+    ...searchableConnectionSites.map((site) => ({ ...site, hook: "useSearchableConnection" })),
+  ])(
+    "$name: consumes $hook and carries no inline IntersectionObserver IO loop",
+    ({ sourcePath, hook }) => {
       const source = readSource(sourcePath);
 
       // Rule 3: the screen routes its pagination through the shared hook.
-      expect(source).toContain("useConnectionPagination");
+      expect(source).toContain(hook);
 
       // Rule 4: no inline IO loop remains — the observer construction and the
       // Effect Event live in the shared hook now, and the ref-triplet stays out.

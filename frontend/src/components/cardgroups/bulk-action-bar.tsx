@@ -2,18 +2,9 @@
 
 import { Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 
 export type BulkActionBarProps = {
   count: number;
@@ -23,6 +14,7 @@ export type BulkActionBarProps = {
 };
 
 export function BulkActionBar({ count, busy, onConfirm, onClear }: BulkActionBarProps) {
+  const [open, setOpen] = useState(false);
   const t = useTranslations("Cards");
   const tCommon = useTranslations("Common");
 
@@ -34,8 +26,18 @@ export function BulkActionBar({ count, busy, onConfirm, onClear }: BulkActionBar
       <span className="text-center text-sm font-medium sm:flex-1 sm:text-left">
         {t("selectedCount", { count })}
       </span>
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
+      <ConfirmDestructiveDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("deleteCardsTitle", { count })}
+        description={tCommon("cannotBeUndone")}
+        confirmLabel={t("deleteConfirmCount", { count })}
+        onConfirm={() => {
+          onConfirm();
+          setOpen(false);
+        }}
+        testIds={{ confirm: "cards-bulk-confirm" }}
+        trigger={
           <Button
             variant="destructiveOutline"
             size="sm"
@@ -46,24 +48,8 @@ export function BulkActionBar({ count, busy, onConfirm, onClear }: BulkActionBar
             {tCommon("deleteSelected")}
             <Trash2 aria-hidden="true" className="ml-1.5 h-4 w-4" />
           </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteCardsTitle", { count })}</AlertDialogTitle>
-            <AlertDialogDescription>{tCommon("cannotBeUndone")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              data-testid="cards-bulk-confirm"
-              onClick={onConfirm}
-            >
-              {t("deleteConfirmCount", { count })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        }
+      />
       <Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={onClear}>
         {tCommon("cancel")}
         <X aria-hidden="true" className="ml-1.5 h-4 w-4" />
