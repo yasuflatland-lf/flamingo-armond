@@ -44,6 +44,10 @@ func TestProcess_Property_Terminates(t *testing.T) {
 	})
 }
 
+// processTerminationTimeout guards only against an infinite loop in the lexer or parser.
+// Allow time for parallel tests to wait on parserExecMutex under -race and coverage in CI.
+const processTerminationTimeout = 30 * time.Second
+
 func processWithinTimeout(t interface {
 	Helper()
 	Fatalf(string, ...any)
@@ -59,11 +63,13 @@ func processWithinTimeout(t interface {
 		words, diagnostics, err := Process(input)
 		done <- result{words, diagnostics, err}
 	}()
+	timer := time.NewTimer(processTerminationTimeout)
+	defer timer.Stop()
 	select {
 	case got := <-done:
 		return got.words, got.diagnostics, got.err
-	case <-time.After(2 * time.Second):
-		t.Fatalf("Process(%q) exceeded two seconds", input)
+	case <-timer.C:
+		t.Fatalf("Process(%q) exceeded %s", input, processTerminationTimeout)
 		return nil, nil, nil
 	}
 }
