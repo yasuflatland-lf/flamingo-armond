@@ -17,7 +17,7 @@
  * `matchesSheet` is `true` once the lazy query's own `variables.id` equals the
  * currently-open sheet id, i.e. the settled result belongs to the open sheet.
  *
- * Shared by `admin-users-client.tsx` and `admin-roles-client.tsx`. See
+ * Used by `useSheetEditTarget` for the users and roles sheets. See
  * `docs/frontend/url-backed-sheet-state.md` for the full rationale.
  */
 export type SheetTargetQueryState = {
