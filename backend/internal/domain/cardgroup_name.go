@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"strings"
-
-	"github.com/rivo/uniseg"
-)
+import "strings"
 
 // CardgroupName is the user-supplied display name for a cardgroup, trimmed,
 // 1..CardgroupNameMax grapheme clusters.
@@ -17,7 +13,7 @@ type CardgroupName string
 // ErrCardgroupNameTooLong when it exceeds CardgroupNameMax grapheme clusters.
 func ParseCardgroupName(s string) (CardgroupName, error) {
 	trimmed := strings.TrimSpace(s)
-	n := uniseg.GraphemeClusterCount(trimmed)
+	n := GraphemeCount(trimmed)
 	if n < 1 {
 		return "", ErrCardgroupNameRequired
 	}

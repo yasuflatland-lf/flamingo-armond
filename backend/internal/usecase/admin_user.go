@@ -92,8 +92,8 @@ type adminRoleRepository interface {
 // adminUserRoleRepository is the subset of repository.UserRoleRepository used
 // by the AdminUser usecase: atomic membership replacement (EditUser) and the
 // last-admin / target-is-admin checks (EditUser's demote-other branch and
-// DeleteUser). The lock + count pair is the AdminCounter port consumed by
-// guardNotLastAdmin.
+// DeleteUser). It supplies the lock, membership read, and count used by
+// guardAdminRemovalTx.
 type adminUserRoleRepository interface {
 	SetUserRolesTx(ctx context.Context, tx repository.Tx, userID string, roleIDs []string) error
 	// HasRoleTx reports whether the user holds the named role, read inside the
@@ -254,10 +254,9 @@ func (u *adminUserUsecase) Get(ctx context.Context, id string) (*domain.User, er
 // could rename or delete the admin role between the guard read and the role-set
 // replacement. Two guards branch off the same "the submitted set drops admin"
 // condition: editing your own row yields outcome.CannotRevokeOwnAdmin, while
-// demoting somebody else takes the admin-role advisory lock, reads the target's
-// admin membership under it, and only then runs guardNotLastAdmin — so neither
-// two administrators demoting each other concurrently nor a target promoted
-// after the membership read can leave the workspace with zero admins.
+// demoting somebody else calls guardAdminRemovalTx to lock before reading
+// membership and counting admins. This serializes the edit with concurrent
+// promotions and demotions that could otherwise leave the system without an admin.
 //
 // When a guard blocks (self-demotion or an unknown submitted role) it returns
 // nil from the tx closure after capturing the outcome in earlyOutcome — there
@@ -326,27 +325,17 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 				earlyOutcome = &AdminEditUserOutcome{CannotRevokeOwnAdmin: true}
 				return nil
 			}
-			// Demoting somebody else: the guard applies only when the target
-			// currently holds the role the submitted set drops. The advisory
-			// lock is taken before that membership read, not inside the guard,
-			// so a target promoted concurrently cannot be read as a non-admin
-			// and skip the guard altogether.
-			if lerr := acquireAdminRoleLock(ctx, tx, u.userRoles, "usecase: admin user edit: count admins"); lerr != nil {
-				guardErr = lerr
-				return nil
-			}
-			isAdmin, herr := u.userRoles.HasRoleTx(ctx, tx, id, domain.AdminRoleName)
-			if herr != nil {
-				return wrapInfraErr(herr, "usecase: admin user edit: check admin role")
-			}
-			if gerr := guardNotLastAdmin(
+			if gerr := guardAdminRemovalTx(
 				ctx,
 				tx,
-				isAdmin,
 				u.userRoles,
-				"usecase: admin user edit: count admins",
+				id,
+				"usecase: admin user edit",
 				"cannot remove the admin role from the last admin account",
 			); gerr != nil {
+				if errors.Is(gerr, repository.ErrNotFound) {
+					return gerr
+				}
 				guardErr = gerr
 				return nil
 			}
@@ -416,28 +405,17 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 	}
 
 	return runInTx(ctx, u.tx, func(tx repository.Tx) error {
-		// The admin-role lock is taken before the membership read so a target
-		// promoted concurrently cannot be read as a non-admin and bypass the
-		// count entirely; only then is the global admin count consulted, and
-		// only when the target is itself an admin.
-		if lerr := acquireAdminRoleLock(ctx, tx, u.userRoles, "usecase: admin user: delete: count admins"); lerr != nil {
-			return lerr
-		}
-		isAdmin, herr := u.userRoles.HasRoleTx(ctx, tx, id, domain.AdminRoleName)
-		if herr != nil {
-			if errors.Is(herr, repository.ErrNotFound) {
-				return ucerr.NewValidationError("id", "user not found")
-			}
-			return wrapInfraErr(herr, "usecase: admin user: delete: check admin role")
-		}
-		if gerr := guardNotLastAdmin(
+		if gerr := guardAdminRemovalTx(
 			ctx,
 			tx,
-			isAdmin,
 			u.userRoles,
-			"usecase: admin user: delete: count admins",
+			id,
+			"usecase: admin user: delete",
 			"cannot delete the last admin account",
 		); gerr != nil {
+			if errors.Is(gerr, repository.ErrNotFound) {
+				return ucerr.NewValidationError("id", "user not found")
+			}
 			return gerr
 		}
 

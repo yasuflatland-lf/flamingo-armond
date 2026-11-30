@@ -1,119 +1,85 @@
 package repository_test
 
 import (
-	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/repository"
 )
 
-func TestPingRecord_CreateOnEmpty(t *testing.T) {
-	ctx := context.Background()
-	repo := repository.NewPingRecordRepository(testDB.GORM)
-
-	t.Cleanup(func() {
-		testDB.GORM.Exec("DELETE FROM ping_records")
-	})
-
-	n, err := repo.Count(ctx)
-	if err != nil {
-		t.Fatalf("Count (before create): %v", err)
+func newEmptyPingRepo(t *testing.T) repository.PingRecordRepository {
+	t.Helper()
+	clearRows := func() {
+		require.NoError(t, testDB.GORM.Exec("DELETE FROM ping_records").Error)
 	}
-	if n != 0 {
-		t.Fatalf("Count: got %d, want 0", n)
-	}
-
-	if err := repo.Create(ctx); err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-
-	n, err = repo.Count(ctx)
-	if err != nil {
-		t.Fatalf("Count (after create): %v", err)
-	}
-	if n != 1 {
-		t.Fatalf("Count: got %d, want 1", n)
-	}
+	clearRows()
+	t.Cleanup(clearRows)
+	return repository.NewPingRecordRepository(testDB.GORM)
 }
 
-func TestPingRecord_DeleteAllOnPopulated(t *testing.T) {
-	ctx := context.Background()
-	repo := repository.NewPingRecordRepository(testDB.GORM)
-
-	t.Cleanup(func() {
-		testDB.GORM.Exec("DELETE FROM ping_records")
-	})
-
-	if err := repo.Create(ctx); err != nil {
-		t.Fatalf("Create (seed): %v", err)
+func requireSinglePingRecord(t *testing.T) time.Time {
+	t.Helper()
+	var count int64
+	require.NoError(t, testDB.GORM.Raw("SELECT count(*) FROM public.ping_records").Scan(&count).Error)
+	require.EqualValues(t, 1, count)
+	var row struct {
+		ID        string
+		CreatedAt time.Time
 	}
-
-	affected, err := repo.DeleteAll(ctx)
-	if err != nil {
-		t.Fatalf("DeleteAll: %v", err)
-	}
-	if affected != 1 {
-		t.Fatalf("DeleteAll rows affected: got %d, want 1", affected)
-	}
-
-	n, err := repo.Count(ctx)
-	if err != nil {
-		t.Fatalf("Count (after delete): %v", err)
-	}
-	if n != 0 {
-		t.Fatalf("Count: got %d, want 0", n)
-	}
+	require.NoError(t, testDB.GORM.Raw("SELECT id, created_at FROM public.ping_records").Scan(&row).Error)
+	require.Equal(t, "00000000-0000-0000-0000-000000000001", row.ID)
+	return row.CreatedAt
 }
 
-// TestPingRecord_OscillationFourCycles verifies the create/delete cycle four
-// times producing the sequence 0 -> 1 -> 0 -> 1 -> 0.
-func TestPingRecord_OscillationFourCycles(t *testing.T) {
-	ctx := context.Background()
-	repo := repository.NewPingRecordRepository(testDB.GORM)
+func TestPingRecord_Touch_InsertsThenUpdates(t *testing.T) {
+	repo := newEmptyPingRepo(t)
+	inserted, err := repo.Touch(t.Context())
+	require.NoError(t, err)
+	require.True(t, inserted)
+	first := requireSinglePingRecord(t)
 
-	t.Cleanup(func() {
-		testDB.GORM.Exec("DELETE FROM ping_records")
-	})
+	inserted, err = repo.Touch(t.Context())
+	require.NoError(t, err)
+	require.False(t, inserted)
+	require.False(t, requireSinglePingRecord(t).Before(first))
+}
 
-	// Ensure starting from empty.
-	if _, err := repo.DeleteAll(ctx); err != nil {
-		t.Fatalf("initial DeleteAll: %v", err)
+func TestPingRecord_Touch_PurgesLegacyRows(t *testing.T) {
+	repo := newEmptyPingRepo(t)
+	for range 2 {
+		require.NoError(t, testDB.GORM.Exec("INSERT INTO public.ping_records DEFAULT VALUES").Error)
 	}
+	inserted, err := repo.Touch(t.Context())
+	require.NoError(t, err)
+	require.True(t, inserted)
+	requireSinglePingRecord(t)
+}
 
-	assertCount := func(want int64) {
-		t.Helper()
-		got, err := repo.Count(ctx)
-		if err != nil {
-			t.Fatalf("Count: %v", err)
-		}
-		if got != want {
-			t.Fatalf("Count: got %d, want %d", got, want)
-		}
+func TestPingRecord_Touch_ConcurrentCallsLeaveOneRow(t *testing.T) {
+	repo := newEmptyPingRepo(t)
+	ctx := t.Context()
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var inserts atomic.Int32
+	for range 8 {
+		wg.Go(func() {
+			<-start
+			inserted, err := repo.Touch(ctx)
+			if err != nil {
+				t.Errorf("Touch: %v", err)
+				return
+			}
+			if inserted {
+				inserts.Add(1)
+			}
+		})
 	}
-
-	assertCount(0)
-
-	// cycle 1: create -> 1
-	if err := repo.Create(ctx); err != nil {
-		t.Fatalf("cycle1 Create: %v", err)
-	}
-	assertCount(1)
-
-	// cycle 2: delete -> 0
-	if affected, err := repo.DeleteAll(ctx); err != nil || affected == 0 {
-		t.Fatalf("cycle2 DeleteAll: err=%v affected=%d", err, affected)
-	}
-	assertCount(0)
-
-	// cycle 3: create -> 1
-	if err := repo.Create(ctx); err != nil {
-		t.Fatalf("cycle3 Create: %v", err)
-	}
-	assertCount(1)
-
-	// cycle 4: delete -> 0
-	if affected, err := repo.DeleteAll(ctx); err != nil || affected == 0 {
-		t.Fatalf("cycle4 DeleteAll: err=%v affected=%d", err, affected)
-	}
-	assertCount(0)
+	close(start)
+	wg.Wait()
+	require.EqualValues(t, 1, inserts.Load())
+	requireSinglePingRecord(t)
 }

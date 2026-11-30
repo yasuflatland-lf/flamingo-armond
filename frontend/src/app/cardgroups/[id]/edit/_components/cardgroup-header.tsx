@@ -4,8 +4,8 @@ import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { CardgroupRenameForm } from "@/components/cardgroups/cardgroup-rename-form";
-import { useDeleteCardgroup } from "@/components/cardgroups/use-delete-cardgroup";
+import { CardgroupRenameForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-rename-form";
+import { useDeleteCardgroup } from "@/app/cardgroups/[id]/edit/_components/use-delete-cardgroup";
 import { DetailPageHeader } from "@/components/nav/detail-page-header";
 import {
   AlertDialog,
