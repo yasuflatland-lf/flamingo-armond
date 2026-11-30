@@ -163,10 +163,11 @@ the authoritative argument lists:
 userRepo      := repository.NewUserRepository(db.GORM)
 cardgroupRepo := repository.NewCardgroupRepository(db.GORM)
 cardRepo      := repository.NewCardRepository(db.GORM)
+userRoleRepo  := repository.NewUserRoleRepository(db.GORM)
 // ... additional repositories, authSvc, adminGate, etc.
 
 userUC      := usecase.NewUserUsecase(db.GORM, userRepo, userRoleRepo, authSvc, logger)
-cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, authSvc)
+cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, userRoleRepo)
 cardUC      := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
 // ... swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, learnUC
 

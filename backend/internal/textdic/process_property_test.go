@@ -18,6 +18,7 @@ import (
 var lineAtoms = []string{
 	"cat", "Dog", "a(b", " ", "\t", "\u3000", "\u732b", "\u3044\u306c", "\u30ab", "(x)", "[v]",
 	"(", "[", ")", "-", ";", "1", "\u00e9", "!", "@", "\U0001F600", "\uff71", "\xff",
+	"\uff11", "\u3007", "\u3021", "\u3038",
 }
 
 func genLine() *rapid.Generator[string] {
@@ -115,7 +116,7 @@ func TestProcess_Property_LineLocality(t *testing.T) {
 // FuzzProcess: arbitrary bytes never produce a fatal error or an Unknown-kind
 // diagnostic, and every word carries both sides.
 func FuzzProcess(f *testing.F) {
-	for _, s := range []string{"", "apple \u308a\u3093\u3054", "a \u732b\r\n\r\nb \u72ac", "@broken\n", "orphan", "\r\n[", "\xff\xfe"} {
+	for _, s := range []string{"", "apple \u308a\u3093\u3054", "a \u732b\r\n\r\nb \u72ac", "@broken\n", "orphan", "\r\n[", "\xff\xfe", "one \uff11\u3064\n", "\u3007"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

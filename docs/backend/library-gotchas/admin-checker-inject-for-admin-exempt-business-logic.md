@@ -29,11 +29,10 @@ for the wrap convention.
 
 ### Admin-exempt rule: inject `AdminChecker` directly
 
-Use this when **everyone may call the operation, but admins bypass a restriction**.
-Inject the `AdminChecker` interface as a usecase struct field and branch on `IsAdmin`
-inside the business-logic path. `*auth.Service` satisfies `AdminChecker` in production;
-tests substitute a stub. The constructor panics when the injected checker is nil —
-required dependencies are enforced at construction time, not per-call.
+When admins may bypass a restriction and the decision can be made outside a
+transaction, inject `AdminChecker` and branch on `IsAdmin` inside the usecase.
+`*auth.Service` satisfies `AdminChecker` in production, and tests substitute a
+stub. The constructor panics when the injected checker is nil.
 
 ```go
 // AdminChecker is the surface both AdminGate and direct admin-exempt callers use.
@@ -43,90 +42,49 @@ type AdminChecker interface {
 }
 ```
 
-`userUsecase` already follows this pattern: it holds an `auth AdminChecker` field
-and calls `IsAdmin` to conditionally skip operations that only apply to non-admins.
-`cardgroupUsecase` uses the same pattern for the per-user cardgroup creation cap.
+`userUsecase` holds an `auth AdminChecker` field and calls `IsAdmin` to
+conditionally skip operations that apply only to non-admins.
 
 ## Worked example: per-user cardgroup creation cap
 
-`domain.GeneralUserCardgroupLimit = 5` (`backend/internal/domain/cardgroup_quota.go`)
-caps the number of cardgroups a non-admin owner may hold. Admins are exempt.
-
-`cardgroupUsecase` holds an `admin AdminChecker` field. Its constructor panics when
-the checker is nil:
+`domain.GeneralUserCardgroupLimit` caps non-admin owners at five cardgroups.
+`cardgroupUsecase` injects a role reader that can check the admin exemption on
+the transaction that holds the per-owner cardgroup lock. The composition root
+supplies `repository.UserRoleRepository`, which implements `HasRoleTx`.
 
 ```go
-type cardgroupUsecase struct {
-    repo  CardgroupRepository
-    admin AdminChecker
-    tx    txRunner
+type AdminRoleTxReader interface {
+    HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
 }
 
-func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, admin AdminChecker) CardgroupUsecase {
-    if admin == nil {
-        panic("usecase: cardgroup: admin checker is required")
+func NewCardgroupUsecase(db repository.Tx, repo CardgroupRepository, roles AdminRoleTxReader) CardgroupUsecase {
+    if roles == nil {
+        panic("usecase: cardgroup: admin role reader is required")
     }
-    // ...
-    return &cardgroupUsecase{repo: repo, admin: admin, tx: newTxRunner(db)}
+    return &cardgroupUsecase{repo: repo, roles: roles, tx: newTxRunner(db)}
 }
 ```
 
-The admin exemption is decided by the caller: `Create` calls `IsAdmin` itself and
-admins skip the quota entirely (no lock, no count). For non-admins the quota lives in
-the free function `lockCardgroupQuotaTx`, which runs inside the caller's transaction:
-it takes the per-owner advisory lock (`AcquireUserCardgroupLockTx`), counts on the same
-transaction via the narrow `cardgroupQuotaTxRepo` interface (`CountByOwnerTx`), and
-returns a non-nil `*CardgroupLimitInfo` when `domain.GeneralUserCardgroupQuotaReached`
-reports the cap. The insert then runs on that same transaction, so two concurrent
-creates for one owner cannot both read a count below the limit:
+`Create` authenticates the caller and validates the name before opening a
+transaction. Inside that transaction, it runs these steps for every owner.
 
-```go
-// cardgroupQuotaTxRepo is the narrow surface lockCardgroupQuotaTx needs.
-type cardgroupQuotaTxRepo interface {
-    AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID string) error
-    CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID string) (int64, error)
-}
+1. Call `lockCardgroupQuotaTx` to take the per-owner advisory lock with
+   `AcquireUserCardgroupLockTx` and count the owner's cardgroups with `CountByOwnerTx`.
+2. Read membership in `domain.AdminRoleName` with `HasRoleTx` on the same transaction.
+3. If the owner is a non-admin at or above the cap, return `LimitReached`. Otherwise,
+   insert with `CreateTx` while still holding the lock.
 
-func lockCardgroupQuotaTx(ctx context.Context, repo cardgroupQuotaTxRepo, tx repository.Tx, ownerID string) (*CardgroupLimitInfo, error) {
-    if err := repo.AcquireUserCardgroupLockTx(ctx, tx, ownerID); err != nil {
-        return nil, wrapInfraErr(err, "acquire owner cardgroup lock")
-    }
-    count, err := repo.CountByOwnerTx(ctx, tx, ownerID)
-    if err != nil {
-        return nil, wrapInfraErr(err, "count owner cardgroups")
-    }
-    if domain.GeneralUserCardgroupQuotaReached(count) {
-        return &CardgroupLimitInfo{Limit: domain.GeneralUserCardgroupLimit, Current: int(count)}, nil
-    }
-    return nil, nil
-}
-```
+An `IsAdmin` read outside the transaction can observe admin membership that is
+revoked before the owner lock is acquired. Under PostgreSQL's READ COMMITTED
+isolation, the separate membership query after acquiring the lock sees
+demotions committed before that query began. A demotion that commits after the
+query can be ordered after that create because demotion does not read the
+cardgroup count. The next create for the same owner waits for the owner lock
+and reads membership in a new statement.
 
-The helper's wrap messages carry no layer prefix because it is shared between
-`cardgroup.go` and `master_deck.go`; each caller adds its own prefix.
-
-When `lockCardgroupQuotaTx` returns a non-nil `*CardgroupLimitInfo`, `Create` surfaces
-the rejection via the `CardgroupLimitReachedError` GraphQL union variant (errors-as-data),
-carrying `limit` and `current`. Existing users already over the cap are rejected for
-new creates only — `domain.GeneralUserCardgroupQuotaReached` (`count >= limit`) rejects
-at-or-above the limit without deleting existing cardgroups.
-
-## Call ordering in `Create`
-
-The `Create` method runs its checks in this order:
-
-1. Auth guard (`user == nil` → UNAUTHENTICATED) — no DB.
-2. Name validation (`domain.ParseCardgroupName`) — no DB.
-3. `IsAdmin`.
-4. Inside one transaction: non-admins run `AcquireUserCardgroupLockTx` → `CountByOwnerTx` → `CreateTx`; admins run `CreateTx` only.
-
-`ImportMaster` (via `CopyMasterToUser` with `enforceQuota`) and `SeedForNewUser` take the
-same per-owner advisory lock first in their own transactions, so every quota-bound
-(non-admin) write that adds cardgroups to an owner serializes on one key.
-
-Name validation runs before the limit check because it requires no DB round-trips.
-An invalid name fails immediately, avoiding the `IsAdmin`, lock and count queries
-on the common invalid-input path.
+The resolver maps `LimitReached` to the `CardgroupLimitReachedError` GraphQL
+union variant with `limit` and `current`. Demoted owners keep their existing
+cardgroups, and the cap applies to subsequent creates.
 
 ## References
 
