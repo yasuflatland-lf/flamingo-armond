@@ -14,7 +14,7 @@ it("fires a prefetch when queue length drops to 5 or below", async () => {
 
 // CORRECT — test contract tracks the production boundary automatically.
 import { LEARN_PAGE_LIMIT } from "@/app/learn/queries";
-import { PREFETCH_THRESHOLD } from "./learn-client";
+import { PREFETCH_THRESHOLD } from "./use-learn-queue";
 
 it("fires a prefetch when queue length drops to PREFETCH_THRESHOLD or below", async () => {
   const initial = makeQueue(PREFETCH_THRESHOLD);

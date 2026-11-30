@@ -50,7 +50,7 @@ import type { SwipeDirection } from "./types";
 // frontend/src/components/learn/animated-card.tsx
 import type { SwipeDirection } from "./types";
 
-// frontend/src/app/learn/[cardgroupId]/learn-client.tsx — imports the same module
+// frontend/src/app/learn/[cardgroupId]/use-learn-queue.ts — imports the same module
 import type { SwipeDirection } from "@/components/learn/types";
 ```
 
@@ -85,4 +85,4 @@ connection hook (`app/cardgroups/[id]/cards/use-cards-connection.ts`) and the ad
 (`app/admin/users/admin-users-client.tsx`). Before extraction, the interface was declared identically in
 three call sites — three places to maintain, three places for the shape to silently drift.
 
-Reference: `frontend/src/components/learn/types.ts` (`SwipeDirection`), imported by `swipe-card.tsx`, `animated-card.tsx`, `swipe-progress-overlay.tsx`, `learn-action-bar.tsx`, `swipe-card-stack.tsx`, and the route-level `learn-client.tsx`.
+Reference: `frontend/src/components/learn/types.ts` (`SwipeDirection`), imported by `swipe-card.tsx`, `animated-card.tsx`, `swipe-progress-overlay.tsx`, `learn-action-bar.tsx`, `swipe-card-stack.tsx`, and the route-level `use-learn-queue.ts`.

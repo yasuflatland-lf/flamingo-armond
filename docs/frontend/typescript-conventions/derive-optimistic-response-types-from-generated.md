@@ -107,12 +107,6 @@ Avoid:
   the cast hides every field-shape regression the type-checker would
   otherwise catch.
 
-Reference:
-`frontend/src/app/learn/[cardgroupId]/learn-client.tsx` —
-the `PerformanceMetrics` type derived from `HandleSwipeMutationType`
-and the `DEFAULT_METRICS` constant feeding the `handleSwipe`
-optimistic write inside `onSwipe`.
-
 ## Why not skip `optimisticResponse` entirely
 
 For mutations that can return typed `UserError` variants (e.g.
@@ -125,5 +119,7 @@ live: the safer default is to drop the optimistic write and pay one
 round-trip of latency. When latency is measurable (the swipe queue is
 the canonical case — the user expects the next card to appear without
 waiting), the derived-type pattern above is the correct shape for the
-optimistic payload; otherwise prefer the no-`optimisticResponse` form
-and avoid the derivation entirely.
+optimistic payload; otherwise prefer the no-`optimisticResponse` form and
+avoid the derivation entirely. To advance the UI locally, see `applySwipe` in
+`frontend/src/app/learn/[cardgroupId]/use-learn-queue.ts`, which updates the
+React queue before calling the mutation without an `optimisticResponse`.
