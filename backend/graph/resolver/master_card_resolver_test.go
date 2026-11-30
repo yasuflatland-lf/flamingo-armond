@@ -141,8 +141,8 @@ func TestAdminMasterCardsConnection_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{listOut: &usecase.MasterCardConnectionOutput{
 		Cards: []*domain.MasterCard{
-			{ID: "c1", MasterCardgroupID: "m1", Front: domain.CardText("front"), Back: domain.CardText("back"), Position: 1},
-			{ID: "c2", MasterCardgroupID: "m1", Front: domain.CardText("f2"), Back: domain.CardText("b2"), Position: 2},
+			{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}, Position: 1},
+			{ID: "c2", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("f2"), Back: domain.CardText("b2")}, Position: 2},
 		},
 		TotalCount: 2,
 		HasNext:    true,
@@ -296,8 +296,8 @@ func TestAdminMasterCardsConnection_CursorRoundTrip(t *testing.T) {
 
 	stub := &stubMasterCardUC{listOut: &usecase.MasterCardConnectionOutput{
 		Cards: []*domain.MasterCard{
-			{ID: "first-id", MasterCardgroupID: "m1", Front: domain.CardText("F"), Back: domain.CardText("B"), Position: 1},
-			{ID: "last-id", MasterCardgroupID: "m1", Front: domain.CardText("F2"), Back: domain.CardText("B2"), Position: 2},
+			{ID: "first-id", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("F"), Back: domain.CardText("B")}, Position: 1},
+			{ID: "last-id", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("F2"), Back: domain.CardText("B2")}, Position: 2},
 		},
 		TotalCount: 2,
 		HasNext:    false,
@@ -360,7 +360,7 @@ func TestMasterCardsConnection_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{publicListOut: &usecase.MasterCardConnectionOutput{
 		Cards: []*domain.MasterCard{
-			{ID: "c1", MasterCardgroupID: "m1", Front: domain.CardText("front"), Back: domain.CardText("back"), Position: 1},
+			{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}, Position: 1},
 		},
 		TotalCount: 1,
 		StartCur:   "c1",

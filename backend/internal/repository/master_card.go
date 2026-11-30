@@ -469,10 +469,12 @@ func masterCardToDomain(row gormMasterCard) *domain.MasterCard {
 	return &domain.MasterCard{
 		ID:                row.ID,
 		MasterCardgroupID: row.MasterCardgroupID,
-		Front:             domain.CardText(row.Front),
-		Back:              domain.CardText(row.Back),
-		CreatedAt:         row.CreatedAt,
-		UpdatedAt:         row.UpdatedAt,
-		Position:          row.Position,
+		CardFace: domain.CardFace{
+			Front: domain.CardText(row.Front),
+			Back:  domain.CardText(row.Back),
+		},
+		CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
+		Position:  row.Position,
 	}
 }

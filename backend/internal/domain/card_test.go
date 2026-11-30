@@ -31,6 +31,11 @@ func TestCardShape(t *testing.T) {
 	}
 	_, ok := cardType.FieldByName("FSRS")
 	require.False(t, ok, "Card must not embed per-user FSRS state")
+
+	face, ok := cardType.FieldByName("CardFace")
+	require.True(t, ok, "Card missing CardFace field")
+	require.Equal(t, reflect.TypeFor[CardFace](), face.Type)
+	require.True(t, face.Anonymous, "CardFace must be embedded")
 }
 
 func TestNewCard(t *testing.T) {
@@ -45,11 +50,18 @@ func TestNewCard(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEmpty(t, c.ID, "constructor must generate an ID")
 		require.Equal(t, CardgroupID("cg-1"), c.CardgroupID)
-		require.Equal(t, CardText("front"), c.Front, "front must be trimmed via ParseCardText")
-		require.Equal(t, CardText("back"), c.Back)
+		require.Equal(t, CardFace{Front: "front", Back: "back"}, c.CardFace)
 		require.Equal(t, 7, c.Position)
 		require.Equal(t, now, c.CreatedAt)
 		require.Equal(t, now, c.UpdatedAt)
+	})
+
+	t.Run("missing front propagates the face error", func(t *testing.T) {
+		t.Parallel()
+
+		c, err := NewCard("cg-1", "", "back", 7, now)
+		require.ErrorIs(t, err, ErrCardFrontRequired)
+		require.Nil(t, c)
 	})
 }
 
@@ -82,49 +94,27 @@ func TestNewCardFromValidated(t *testing.T) {
 
 	now := time.Date(2026, 4, 26, 0, 0, 0, 0, time.UTC)
 
-	t.Run("valid VOs construct a fully-formed card without re-validation", func(t *testing.T) {
+	t.Run("valid text constructs a fully-formed card", func(t *testing.T) {
 		t.Parallel()
 
-		c, err := NewCardFromValidated(CardgroupID("cg-1"), CardText("front"), CardText("back"), 7, now)
+		c, err := NewCardFromValidated(CardgroupID("cg-1"), CardText("  raw  "), CardText("back"), 7, now)
 		require.NoError(t, err)
 		require.NotEmpty(t, c.ID, "constructor must generate an ID")
 		require.Equal(t, CardgroupID("cg-1"), c.CardgroupID)
-		require.Equal(t, CardText("front"), c.Front)
-		require.Equal(t, CardText("back"), c.Back)
+		require.Equal(t, CardFace{Front: "  raw  ", Back: "back"}, c.CardFace)
 		require.Equal(t, 7, c.Position)
-		require.False(t, c.CreatedAt.IsZero(), "constructor must stamp CreatedAt")
-		require.Equal(t, c.CreatedAt, c.UpdatedAt, "CreatedAt and UpdatedAt must match at construction")
+		require.Equal(t, now, c.CreatedAt)
+		require.Equal(t, now, c.UpdatedAt)
 	})
 
-	t.Run("VOs are stored verbatim, not re-parsed", func(t *testing.T) {
+	t.Run("zero front propagates the face error", func(t *testing.T) {
 		t.Parallel()
 
-		// A CardText VO with surrounding whitespace can only exist if a caller
-		// bypasses ParseCardText; NewCardFromValidated must not trim it, proving
-		// it skips ParseCardText.
-		c, err := NewCardFromValidated(CardgroupID("cg"), CardText("  raw  "), CardText("back"), 0, now)
-		require.NoError(t, err)
-		require.Equal(t, CardText("  raw  "), c.Front, "front must be stored verbatim, not re-trimmed")
+		var front CardText
+		c, err := NewCardFromValidated(CardgroupID("cg-1"), front, CardText("back"), 7, now)
+		require.ErrorIs(t, err, ErrCardFrontRequired)
+		require.Nil(t, c)
 	})
-
-	cases := []struct {
-		name        string
-		front       CardText
-		back        CardText
-		sentinelErr error
-	}{
-		{"zero front VO rejected", CardText(""), CardText("back"), ErrCardFrontRequired},
-		{"zero back VO rejected", CardText("front"), CardText(""), ErrCardBackRequired},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			c, err := NewCardFromValidated(CardgroupID("cg"), tc.front, tc.back, 0, now)
-			require.Nil(t, c, "no aggregate may be constructed from a zero-value CardText")
-			require.ErrorIs(t, err, tc.sentinelErr, "got %v", err)
-		})
-	}
 }
 
 // TestNewCardFromValidated_IDFailure pins the id-generation failure path through

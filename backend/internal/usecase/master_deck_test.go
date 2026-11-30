@@ -326,9 +326,11 @@ func masterCard(id, masterID, front, back string, pos int) *domain.MasterCard {
 	return &domain.MasterCard{
 		ID:                id,
 		MasterCardgroupID: masterID,
-		Front:             domain.CardText(front),
-		Back:              domain.CardText(back),
-		Position:          pos,
+		CardFace: domain.CardFace{
+			Front: domain.CardText(front),
+			Back:  domain.CardText(back),
+		},
+		Position: pos,
 	}
 }
 

@@ -67,9 +67,11 @@ func insertMasterCards(t *testing.T, ctx context.Context, masterCardgroupID stri
 	for i := 0; i < n; i++ {
 		c := &domain.MasterCard{
 			MasterCardgroupID: masterCardgroupID,
-			Front:             domain.CardText("front-" + uuid.NewString()),
-			Back:              domain.CardText("back"),
-			Position:          i,
+			CardFace: domain.CardFace{
+				Front: domain.CardText("front-" + uuid.NewString()),
+				Back:  domain.CardText("back"),
+			},
+			Position: i,
 		}
 		require.NoError(t, cardRepo.Create(ctx, c))
 	}
