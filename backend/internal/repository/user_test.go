@@ -80,6 +80,10 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 
+	// This pool is shared by every test in the package. Tests holding connections while waiting
+	// for another, such as lock-race tests polling pg_locks or pg_blocking_pids, must not run
+	// in parallel and must need at most MaxConns connections in total; otherwise parallel peers
+	// can exhaust the pool and deadlock.
 	db, err := database.Open(ctx, database.Config{URL: dsn, MaxConns: 4})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "open db: %v\n", err)
