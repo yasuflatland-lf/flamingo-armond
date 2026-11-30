@@ -8,7 +8,6 @@ package repository_test
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -152,52 +151,35 @@ func TestRoleRepository_FindByIDsTx_LocksRowsForUpdate(t *testing.T) {
 // Create
 // ---------------------------------------------------------------------------
 
+func newTestRole(t *testing.T, name string) *domain.Role {
+	t.Helper()
+	role, err := domain.NewRole(domain.RoleName(name))
+	require.NoError(t, err)
+	return role
+}
+
 func TestRoleRepository_Create_Success(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
+	role := newTestRole(t, "test-create-"+uuid.NewString())
 
-	name := "test-create-" + uuid.NewString()
-	role, err := repo.Create(ctx, name)
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	if role == nil {
-		t.Fatal("Create returned nil role")
-	}
-	if role.ID == "" {
-		t.Error("Create returned role with empty ID")
-	}
-	if role.Name != domain.RoleName(name) {
-		t.Errorf("Create.Name = %q, want %q", role.Name, name)
-	}
-
-	// Verify the row is actually in the DB via FindByID.
+	require.NoError(t, repo.Create(ctx, role))
 	fetched, err := repo.FindByID(ctx, role.ID)
-	if err != nil {
-		t.Fatalf("FindByID after Create: %v", err)
-	}
-	if fetched.Name != domain.RoleName(name) {
-		t.Errorf("FindByID.Name = %q, want %q", fetched.Name, name)
-	}
+	require.NoError(t, err)
+	require.Equal(t, role, fetched)
 }
 
-func TestRoleRepository_Create_NormalizesName(t *testing.T) {
+func TestRoleRepository_Create_RejectsMissingID(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
+	role := &domain.Role{Name: domain.RoleName("missing-id-" + uuid.NewString())}
 
-	// Provide a name with mixed case and surrounding whitespace.
-	raw := "  MixedCase-" + uuid.NewString() + "  "
-	role, err := repo.Create(ctx, raw)
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-
-	want := strings.ToLower(strings.TrimSpace(raw))
-	if role.Name != domain.RoleName(want) {
-		t.Errorf("Create.Name = %q, want %q (normalised)", role.Name, want)
-	}
+	require.EqualError(t, repo.Create(ctx, nil), "repository: role: create: role id is required")
+	require.EqualError(t, repo.Create(ctx, role), "repository: role: create: role id is required")
+	_, err := repo.FindByName(ctx, role.Name)
+	require.ErrorIs(t, err, repository.ErrRoleNotFound)
 }
 
 func TestRoleRepository_Create_Duplicate(t *testing.T) {
@@ -206,11 +188,11 @@ func TestRoleRepository_Create_Duplicate(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	name := "dup-role-" + uuid.NewString()
-	if _, err := repo.Create(ctx, name); err != nil {
+	if err := repo.Create(ctx, newTestRole(t, name)); err != nil {
 		t.Fatalf("Create (first): %v", err)
 	}
 
-	_, err := repo.Create(ctx, name)
+	err := repo.Create(ctx, newTestRole(t, name))
 	if !errors.Is(err, repository.ErrRoleDuplicate) {
 		t.Fatalf("Create (duplicate): want ErrRoleDuplicate, got %v", err)
 	}
@@ -230,13 +212,13 @@ func TestRoleRepository_Update_Success(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	original := "update-before-" + uuid.NewString()
-	created, err := repo.Create(ctx, original)
-	if err != nil {
+	created := newTestRole(t, original)
+	if err := repo.Create(ctx, created); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
 	newName := "update-after-" + uuid.NewString()
-	updated, err := repo.Update(ctx, created.ID, newName)
+	updated, err := repo.Update(ctx, created.ID, domain.RoleName(newName))
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -254,29 +236,6 @@ func TestRoleRepository_Update_Success(t *testing.T) {
 	}
 	if fetched.Name != domain.RoleName(newName) {
 		t.Errorf("FindByID.Name = %q after Update, want %q", fetched.Name, newName)
-	}
-}
-
-func TestRoleRepository_Update_NormalizesName(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewRoleRepository(testDB.GORM)
-
-	base := "upd-norm-" + uuid.NewString()
-	created, err := repo.Create(ctx, base)
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-
-	raw := "  UpperCase-" + uuid.NewString() + "  "
-	updated, err := repo.Update(ctx, created.ID, raw)
-	if err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-
-	want := strings.ToLower(strings.TrimSpace(raw))
-	if updated.Name != domain.RoleName(want) {
-		t.Errorf("Update.Name = %q, want %q (normalised)", updated.Name, want)
 	}
 }
 
@@ -302,16 +261,16 @@ func TestRoleRepository_Update_Duplicate(t *testing.T) {
 	// Create two distinct roles.
 	nameA := "upd-dup-a-" + uuid.NewString()
 	nameB := "upd-dup-b-" + uuid.NewString()
-	roleA, err := repo.Create(ctx, nameA)
-	if err != nil {
+	roleA := newTestRole(t, nameA)
+	if err := repo.Create(ctx, roleA); err != nil {
 		t.Fatalf("Create A: %v", err)
 	}
-	if _, err := repo.Create(ctx, nameB); err != nil {
+	if err := repo.Create(ctx, newTestRole(t, nameB)); err != nil {
 		t.Fatalf("Create B: %v", err)
 	}
 
 	// Attempt to rename A to B's name — must return ErrRoleDuplicate.
-	_, err = repo.Update(ctx, roleA.ID, nameB)
+	_, err := repo.Update(ctx, roleA.ID, domain.RoleName(nameB))
 	if !errors.Is(err, repository.ErrRoleDuplicate) {
 		t.Fatalf("Update to duplicate name: want ErrRoleDuplicate, got %v", err)
 	}
@@ -327,8 +286,8 @@ func TestRoleRepository_Delete_Success(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	name := "delete-me-" + uuid.NewString()
-	role, err := repo.Create(ctx, name)
-	if err != nil {
+	role := newTestRole(t, name)
+	if err := repo.Create(ctx, role); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
@@ -337,7 +296,7 @@ func TestRoleRepository_Delete_Success(t *testing.T) {
 	}
 
 	// The row must no longer exist.
-	_, err = repo.FindByID(ctx, role.ID)
+	_, err := repo.FindByID(ctx, role.ID)
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("FindByID after Delete: want ErrRoleNotFound, got %v", err)
 	}
@@ -367,8 +326,8 @@ func TestRoleRepository_Delete_CascadesUserRoles(t *testing.T) {
 
 	// Create a role and a user, assign the role.
 	name := "cascade-role-" + uuid.NewString()
-	role, err := repo.Create(ctx, name)
-	if err != nil {
+	role := newTestRole(t, name)
+	if err := repo.Create(ctx, role); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	userID := insertAuthUser(t, ctx)

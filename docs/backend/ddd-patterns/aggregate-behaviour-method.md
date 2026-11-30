@@ -28,7 +28,7 @@ check comparing the string against hardcoded `"admin"` and `"general"` literals.
 After: `domain/role.go` owns the set and the method:
 
 ```go
-var systemRoleNames = map[string]struct{}{
+var systemRoleNames = map[RoleName]struct{}{
     AdminRoleName:   {},
     GeneralRoleName: {},
 }
@@ -39,8 +39,10 @@ func (r Role) IsSystem() bool {
 }
 ```
 
-Any usecase that receives a `*domain.Role` calls `role.IsSystem()` — the check is
-not repeated per-caller.
+`Role.Rename` checks `IsSystem()` before assigning the parsed name. For a system
+role it returns `ErrSystemRoleImmutable` and preserves the current name.
+`Role.CanDelete` returns `!r.IsSystem()`. The admin role usecase calls these
+methods to decide whether to persist the rename or delete the role.
 
 ### `Rating.IsValid()` (issue #182 item #16)
 
