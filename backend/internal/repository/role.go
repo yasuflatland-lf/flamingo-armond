@@ -39,8 +39,6 @@ type RoleRepository interface {
 	// (which also satisfies ErrNotFound) when no matching row exists.
 	FindByID(ctx context.Context, id string) (*domain.Role, error)
 
-	FindByName(ctx context.Context, name domain.RoleName) (*domain.Role, error)
-
 	// FindByIDsTx returns the roles for ids inside the supplied transaction,
 	// locking the matched rows FOR UPDATE so a concurrent rename/delete of any
 	// returned role blocks until the caller's transaction commits. Used by the
@@ -79,18 +77,6 @@ func (r *roleRepo) FindByID(ctx context.Context, id string) (*domain.Role, error
 			return nil, ErrRoleNotFound
 		}
 		return nil, eris.Wrap(err, "repository: find role by id")
-	}
-	return roleToDomain(row), nil
-}
-
-func (r *roleRepo) FindByName(ctx context.Context, name domain.RoleName) (*domain.Role, error) {
-	var row gormRole
-	err := r.db.WithContext(ctx).Where("name = ?", name).Take(&row).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrRoleNotFound
-		}
-		return nil, eris.Wrap(err, "repository: find role by name")
 	}
 	return roleToDomain(row), nil
 }
