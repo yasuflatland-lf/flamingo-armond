@@ -84,7 +84,7 @@ const migratedSites = [
   },
   {
     name: "merge from catalog sheet",
-    sourcePath: "src/components/cardgroups/merge-from-catalog-sheet.tsx",
+    sourcePath: "src/app/cardgroups/[id]/edit/_components/merge-from-catalog-sheet.tsx",
   },
 ];
 
