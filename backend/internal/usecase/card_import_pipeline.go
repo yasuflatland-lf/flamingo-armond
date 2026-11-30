@@ -61,6 +61,35 @@ type cardImportPipeline[R any] struct {
 	translateTxErr func(error) error
 }
 
+// decodeAndParseImportPayload is the shared front half of the import preview and
+// commit paths. A non-nil sizeViolation means the decoded payload exceeds the byte
+// cap. In that case the parser is skipped and words and parseErrs are nil.
+func decodeAndParseImportPayload(
+	payload string,
+	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error),
+	wrap string,
+) (words []textdic.ParsedWord, parseErrs []textdic.ValidationError, sizeViolation *capViolation, err error) {
+	if payload == "" {
+		return nil, nil, nil, ucerr.NewValidationError("payload", "payload must not be empty")
+	}
+	decoded, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return nil, nil, nil, ucerr.NewValidationError("payload", "payload must be standard base64-encoded text")
+	}
+	// The byte cap is the only cap that can be enforced before parsing.
+	if v := validateImportPayloadSize(len(decoded)); v != nil {
+		return nil, nil, v, nil
+	}
+	if process == nil {
+		process = textdic.Process
+	}
+	words, parseErrs, perr := process(string(decoded))
+	if perr != nil {
+		return nil, nil, nil, eris.Wrap(perr, wrap+": parse")
+	}
+	return words, parseErrs, nil, nil
+}
+
 // runCardImport is the single implementation of the card-import recipe shared by
 // the user-deck and master-deck paths: decode and size-check the payload, parse
 // it, enforce the row and per-side caps, dedupe by the target column's conflict
@@ -71,27 +100,12 @@ type cardImportPipeline[R any] struct {
 // An empty (but well-formed) parse persists nothing and returns the parser
 // diagnostics; every whole-payload cap violation is a top-level validation error.
 func runCardImport[R any](ctx context.Context, payload string, p cardImportPipeline[R]) (cardImportResult, error) {
-	if payload == "" {
-		return cardImportResult{}, ucerr.NewValidationError("payload", "payload must not be empty")
-	}
-	decoded, err := base64.StdEncoding.DecodeString(payload)
+	words, parseErrs, v, err := decodeAndParseImportPayload(payload, p.process, p.wrap)
 	if err != nil {
-		return cardImportResult{}, ucerr.NewValidationError("payload", "payload must be standard base64-encoded text")
+		return cardImportResult{}, err
 	}
-	// Byte cap first: it is the only cap that can be enforced without parsing,
-	// and it shares the row cap's channel so both whole-payload rejects fail the
-	// same way.
-	if v := validateImportPayloadSize(len(decoded)); v != nil {
+	if v != nil {
 		return cardImportResult{}, ucerr.NewValidationError(v.Field, v.Message)
-	}
-
-	process := p.process
-	if process == nil {
-		process = textdic.Process
-	}
-	words, parseErrs, perr := process(string(decoded))
-	if perr != nil {
-		return cardImportResult{}, eris.Wrap(perr, p.wrap+": parse")
 	}
 
 	// Enforce the caps the Validate preview reports, via the shared checker, so

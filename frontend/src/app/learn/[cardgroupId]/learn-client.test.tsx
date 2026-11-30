@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { gql, InMemoryCache } from "@apollo/client";
 import { MockedProvider } from "@apollo/client/testing/react";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
@@ -518,8 +518,11 @@ describe("<LearnClient>", () => {
       consoleErrorSpy.mockRestore();
     });
 
-    it("retries with the originally chosen rating", async () => {
+    it("retries with the original rating when Retry is pressed on the same learn day", async () => {
       const user = userEvent.setup();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2026-07-20T14:58:00.000Z"));
+
       const capturedVariables: HandleSwipeMutationVariables[] = [];
       const captureVariables = (variables: HandleSwipeMutationVariables) => {
         capturedVariables.push(variables);
@@ -546,13 +549,74 @@ describe("<LearnClient>", () => {
       renderLearnClient([failedMock, successMock], [CARD_1, CARD_2]);
 
       await user.click(screen.getByRole("button", { name: "Rate as Hard" }));
-      await user.click(await screen.findByRole("button", { name: enMessages.Common.retry }));
+      const retryButton = await screen.findByRole("button", { name: enMessages.Common.retry });
+      vi.setSystemTime(new Date("2026-07-20T14:59:59.999Z"));
+      fireEvent.click(retryButton);
 
       await waitFor(() => {
         expect(capturedVariables).toHaveLength(2);
       });
       expect(capturedVariables[0]?.input.rating).toBe(2);
       expect(capturedVariables[1]?.input.rating).toBe(capturedVariables[0]?.input.rating);
+    });
+
+    const failedAgainMock = {
+      request: {
+        query: HandleSwipeDocument,
+        variables: { input: { cardId: CARD_1.id, cardgroupId: CG_ID, rating: 1 } },
+      },
+      error: new Error("network failure"),
+    };
+
+    async function clickRetryAfterRollover(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole("button", { name: "Rate as Again" }));
+      const retryButton = await screen.findByRole("button", { name: enMessages.Common.retry });
+      vi.setSystemTime(new Date("2026-07-20T15:00:00.001Z"));
+      fireEvent.click(retryButton);
+    }
+
+    it("discards the failed swipe when Retry is pressed after the 15:00Z rollover", async () => {
+      const user = userEvent.setup();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2026-07-20T14:59:00.000Z"));
+      renderLearnClient([failedAgainMock], [CARD_1, CARD_2]);
+
+      await clickRetryAfterRollover(user);
+
+      expect(screen.getByRole("alert")).toHaveTextContent(enMessages.LearnSwipeRetry.expired);
+      expect(
+        screen.queryByRole("button", { name: enMessages.Common.retry }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("Hello")).toBeInTheDocument();
+    });
+
+    it("a new swipe after the rollover clears the expired retry state", async () => {
+      const user = userEvent.setup();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2026-07-20T14:59:00.000Z"));
+      const recordSwipe = vi.fn(() => ({
+        data: { handleSwipe: { __typename: "HandleSwipeSuccess" as const } },
+      }));
+      const successMock = {
+        request: {
+          query: HandleSwipeDocument,
+          variables: { input: { cardId: CARD_1.id, cardgroupId: CG_ID, rating: 4 } },
+        },
+        result: recordSwipe,
+      };
+      renderLearnClient([failedAgainMock, successMock], [CARD_1, CARD_2]);
+
+      await clickRetryAfterRollover(user);
+      expect(screen.getByRole("alert")).toHaveTextContent(enMessages.LearnSwipeRetry.expired);
+
+      await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
+
+      await waitFor(() => expect(recordSwipe).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: enMessages.Common.retry }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("Bye")).toBeInTheDocument();
     });
 
     it("shows Retry only after a failure and removes it after a successful retry", async () => {

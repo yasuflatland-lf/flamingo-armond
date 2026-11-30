@@ -93,7 +93,7 @@ with how `Rating.IsValid()` and `CEFRLevel.IsValid()` are pinned in this
 codebase. A unit test is a caller: it keeps the method greppably reachable from a
 tested code path and prevents dead-surface rot. (A spec'd method can later
 graduate to a production caller — `MasterCardgroup.IsPublished()` is now also
-wired into `Publish()` — or, if a constructor subsumes it, be deleted outright,
+wired into `Publish(cardCount)` — or, if a constructor subsumes it, be deleted outright,
 as `Card.Validate()` / `MasterCard.Validate()` were once `NewCard` /
 `NewMasterCard` took over construction.)
 

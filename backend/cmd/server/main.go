@@ -160,7 +160,7 @@ func buildResolver(
 ) (*resolver.Resolver, *ping.Handler, *notionsync.Handler, error) {
 	masterDeckUC := usecase.NewMasterDeckUsecase(repos.masterCardgroup, repos.masterCard, repos.card, repos.cardgroup, repos.gorm, logger)
 	userUC := usecase.NewUserUsecase(repos.gorm, repos.user, repos.userRole, authSvc, logger)
-	cardgroupUC := usecase.NewCardgroupUsecase(repos.gorm, repos.cardgroup, authSvc)
+	cardgroupUC := usecase.NewCardgroupUsecase(repos.gorm, repos.cardgroup, repos.userRole)
 	learnUC := usecase.NewLearnUsecase(repos.card, repos.cardgroup, repos.userPreference, service.NewOrderingPolicy(), 0, 0, nil)
 	swipeUC := usecase.NewSwipeUsecase(repos.gorm, repos.card, repos.cardgroup, repos.swipeRecord, service.NewFSRSScheduler(), repos.userCardFSRS, logger)
 	cardImportUC := usecase.NewCardImportUsecase(repos.cardgroup, repos.card, repos.gorm)

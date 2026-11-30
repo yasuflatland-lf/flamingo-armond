@@ -1,8 +1,10 @@
 package usecase
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +37,89 @@ func oneWordProcess(t *testing.T, wantCalled bool) func(string) ([]textdic.Parse
 			t.Fatal("an over-size payload must be rejected before the parser runs")
 		}
 		return []textdic.ParsedWord{{Front: "apple", Back: "fruit", Line: 1}}, nil, nil
+	}
+}
+
+type importPayloadCase struct {
+	name       string
+	payload    string
+	validation string
+	overCap    bool
+	parseErr   error
+	process    func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
+}
+
+func importPayloadCases(t *testing.T) []importPayloadCase {
+	t.Helper()
+	line := b64("apple " + jpRunes(3))
+	parserFailure := errors.New("parser failed")
+	return []importPayloadCase{
+		{name: "empty", validation: "payload must not be empty"},
+		{name: "invalid base64", payload: "!", validation: "payload must be standard base64-encoded text"},
+		{name: "at byte cap", payload: b64(atCapPayload()), process: oneWordProcess(t, true)},
+		{name: "over byte cap", payload: b64(overCapPayload()), overCap: true},
+		{name: "parser failure", payload: line, parseErr: parserFailure, process: func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+			return nil, nil, parserFailure
+		}},
+		{name: "default parser", payload: line},
+	}
+}
+
+func TestDecodeAndParseImportPayload(t *testing.T) {
+	t.Parallel()
+	const wrap = "usecase: test import"
+	for _, tc := range importPayloadCases(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			process := tc.process
+			if tc.validation != "" || tc.overCap {
+				process = func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+					t.Fatalf("unexpected parser call for %s", tc.name)
+					return nil, nil, nil
+				}
+			}
+			words, parseErrs, v, err := decodeAndParseImportPayload(tc.payload, process, wrap)
+			if tc.overCap {
+				require.NoError(t, err)
+				require.Equal(t, &capViolation{Line: 0, Field: "payload", Message: oversizeMessage()}, v)
+				require.Nil(t, words)
+				require.Nil(t, parseErrs)
+				return
+			}
+			require.Nil(t, v)
+			switch {
+			case tc.validation != "":
+				assertValidationError(t, err, "payload", tc.validation)
+			case tc.parseErr != nil:
+				assertInternalChain(t, err, wrap+": parse")
+				require.ErrorIs(t, err, tc.parseErr)
+			default:
+				require.NoError(t, err)
+				require.Empty(t, parseErrs)
+				require.Len(t, words, 1)
+				require.Equal(t, "apple", words[0].Front)
+			}
+		})
+	}
+}
+
+func TestCardImport_PreviewAndCommitAgreeOnPayloadRejects(t *testing.T) {
+	t.Parallel()
+	for _, tc := range importPayloadCases(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tx, _ := dictTxRunner()
+			uc := NewCardImportUsecaseWithTx(ownedCardImportCardgroupRepo("user-1"), &mockDictCardRepo{inserted: 1}, tx)
+			uc.processCardImport = tc.process
+			ctx := authedCtx("user-1")
+			preview, previewErr := uc.Validate(ctx, tc.payload)
+			_, commitErr := uc.Import(ctx, ImportCardsInput{CardgroupID: "cg-target", Payload: tc.payload})
+			previewReject := previewErr != nil || (!preview.Valid && slices.ContainsFunc(preview.Errors, func(e CardImportError) bool {
+				return e.Line == 0 && e.Kind == CardImportErrKindHard
+			}))
+			require.Equal(t, tc.validation != "" || tc.overCap || tc.parseErr != nil, previewReject)
+			require.Equal(t, previewReject, commitErr != nil, "commit error: %v", commitErr)
+		})
 	}
 }
 

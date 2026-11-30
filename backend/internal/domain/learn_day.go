@@ -101,7 +101,7 @@ func (w LearnWindow) PracticeReviewedAfter() time.Time {
 // It complements only the serving-side `ucs.last_review < StartOfLearnDay(now)` guard;
 // the complement of the whole serving last_review predicate (repository/card_due.go)
 // is ReviewedWithinLearnDay(lr, now) || !EarnsSchedulingCredit(lr, now), which is how
-// HandleSwipe's replay guard decides.
+// UserCardFSRS.AdmitReview decides whether a swipe is a repeat.
 func ReviewedWithinLearnDay(lastReview, now time.Time) bool {
 	return !lastReview.Before(StartOfLearnDay(now))
 }

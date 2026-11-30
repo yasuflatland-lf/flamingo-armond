@@ -125,7 +125,7 @@ Library-quirk rules (Echo v5 signatures, GORM empty-`IN` behaviour, JWT algorith
 - `ErrRoleNotFound` — joined with `ErrNotFound` for the same reason.
 - `ErrRoleDuplicate` — **standalone**, not joined with `ErrNotFound`. A duplicate is a "found" condition; joining it would make a generic 404 mapper fire for a duplicate insert. See [`docs/backend/error-wrapping/sentinel-layering.md`](backend/error-wrapping/sentinel-layering.md).
 
-`Create` and `Update` normalise the name with `strings.ToLower(strings.TrimSpace(name))` before insertion, and route Postgres `23505` unique violations through `classifyUniqueError` to `ErrRoleDuplicate`. The classifier anchors on the constraint-name fragment `"name"` rather than `"roles"` to avoid mis-routing `user_roles_pkey` into the role-name sentinel — see [`docs/backend/error-wrapping/postgres-unique-violation-23505.md`](backend/error-wrapping/postgres-unique-violation-23505.md).
+The usecase normalises the name once with `domain.ParseRoleName`. `domain.NewRole` assigns the ID. `Create` rejects a nil role or empty ID and inserts the supplied ID and name. `Update` stores the supplied `domain.RoleName`. Both methods use `classifyRoleNameDuplicate` to map Postgres `23505` violations to `ErrRoleDuplicate` only when the constraint name contains `"name"`, which excludes `user_roles_pkey`. See [Postgres unique violations](backend/error-wrapping/postgres-unique-violation-23505.md).
 
 `Delete` uses `RowsAffected == 0` to detect "id did not exist" rather than a separate existence check, because the `WHERE id = ?` predicate eliminates the empty-`IN` hazard that requires the `1=1` opt-out.
 

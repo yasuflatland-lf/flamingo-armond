@@ -193,7 +193,7 @@ func TestClassifyMalformedClientIDAtRepositoryLookups(t *testing.T) {
 		{
 			name: "role Update",
 			run: func(ctx context.Context, db *gorm.DB) error {
-				_, err := NewRoleRepository(db).Update(ctx, "malformed", "x")
+				_, err := NewRoleRepository(db).Update(ctx, "malformed", domain.RoleName("x"))
 				return err
 			},
 			want: ErrRoleNotFound,

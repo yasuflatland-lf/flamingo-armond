@@ -70,9 +70,6 @@ type countingCardRepo struct {
 func (r *countingCardgroupRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
 	panic("countingCardgroupRepo.FindByID not configured")
 }
-func (r *countingCardgroupRepo) FindByName(_ context.Context, _, _ string) (*domain.Cardgroup, error) {
-	panic("countingCardgroupRepo.FindByName not configured")
-}
 func (r *countingCardgroupRepo) FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Cardgroup, error) {
 	if r.findByIDs == nil {
 		panic("countingCardgroupRepo.FindByIDs not configured")

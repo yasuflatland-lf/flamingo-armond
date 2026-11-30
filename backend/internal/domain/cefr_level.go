@@ -33,26 +33,6 @@ func (l CEFRLevel) Rank() int { return int(l) }
 // IsValid reports whether l is one of the recognised A1..C2 levels.
 func (l CEFRLevel) IsValid() bool { return l >= CEFRA1 && l <= CEFRC2 }
 
-// String returns the canonical CEFR token ("A1".."C2"), or "" for CEFRUnknown.
-func (l CEFRLevel) String() string {
-	switch l {
-	case CEFRA1:
-		return "A1"
-	case CEFRA2:
-		return "A2"
-	case CEFRB1:
-		return "B1"
-	case CEFRB2:
-		return "B2"
-	case CEFRC1:
-		return "C1"
-	case CEFRC2:
-		return "C2"
-	default:
-		return ""
-	}
-}
-
 // Harder returns the harder (higher-ranked) of l and other. It is the tie-break
 // used when several candidate levels apply to one front string. Behaviour on a
 // CEFRLevel constructed by raw int cast outside the A1..C2 range is unspecified.
