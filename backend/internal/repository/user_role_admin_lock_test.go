@@ -45,9 +45,7 @@ func TestUserRoleRepository_AdminLockAndCountTx(t *testing.T) {
 	}
 
 	userID := insertAuthUser(t, ctx)
-	if err := repo.AssignRoleToUser(ctx, userID, role.ID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
+	seedUserRole(t, ctx, userID, role.ID)
 
 	// Re-taking the lock in a second transaction proves it was released at the
 	// first transaction's commit rather than leaked for the session's lifetime.

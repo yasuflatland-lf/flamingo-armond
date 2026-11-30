@@ -37,9 +37,7 @@ func TestUserRoleRepository_CountAdmins(t *testing.T) {
 		t.Fatalf("FindByName(admin): %v", err)
 	}
 	userID := insertAuthUser(t, ctx)
-	if err := repo.AssignRoleToUser(ctx, userID, role.ID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
+	seedUserRole(t, ctx, userID, role.ID)
 
 	n2, err := repo.CountAdmins(ctx)
 	if err != nil {
