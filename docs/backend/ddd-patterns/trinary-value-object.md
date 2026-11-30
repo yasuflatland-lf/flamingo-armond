@@ -38,7 +38,7 @@ func parseTrinaryText(s *string, max int, tooLongErr error) (trinaryText, error)
         return trinaryText{}, nil        // no change
     }
     trimmed := strings.TrimSpace(*s)
-    if uniseg.GraphemeClusterCount(trimmed) > max {
+    if GraphemeCount(trimmed) > max {
         return trinaryText{}, tooLongErr
     }
     return trinaryText{value: &trimmed}, nil
