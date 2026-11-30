@@ -1,3 +1,8 @@
+// master_catalog_import.go holds the learner catalog operations and their outcomes.
+// Import, merge, and preview merge use withPublishedMaster in published_master_gate.go.
+// Seeding default starters takes no caller-supplied ID. SeedForNewUser selects
+// the starters within the published catalog.
+
 package usecase
 
 import (
@@ -24,9 +29,7 @@ type MergeMasterOutcome struct {
 	Added int64
 	// Updated is the number of existing cards (same front) overwritten.
 	Updated int64
-	// NotFound is true when the master id is unknown, not published, or published
-	// with zero cards; draft existence and emptiness are subsumed so those ids are
-	// indistinguishable from absent ids. True iff Cardgroup is nil. The XOR is a
+	// NotFound reports a missing master and is true iff Cardgroup is nil. The XOR is a
 	// producer contract, not a compile-time guarantee: a degenerate
 	// {Cardgroup:nil, NotFound:false} result is treated as INTERNAL by the resolver's
 	// defensive guard (newNoVariantSetError).
@@ -45,7 +48,7 @@ type PreviewMergeOutcome struct {
 
 // ImportMasterOutcome is the usecase result of ImportMaster. On the valid paths
 // exactly one signal is set: Cardgroup on the happy path, NotFound=true when the
-// master id is unknown, not published, or published with zero cards, or
+// master is missing from the catalog, or
 // LimitReached when a non-admin caller already owns the maximum number of
 // cardgroups. Both failure cases are surfaced
 // as data (the MasterNotFoundError / CardgroupLimitReachedError union variants)
@@ -57,9 +60,7 @@ type ImportMasterOutcome struct {
 	// Cardgroup is the newly created user-owned cardgroup snapshot on the happy
 	// path. Non-nil iff neither NotFound nor LimitReached is set.
 	Cardgroup *domain.Cardgroup
-	// NotFound is true when the master id is unknown, not published, or published
-	// with zero cards; it subsumes draft existence and emptiness so those ids are
-	// indistinguishable from absent ids.
+	// NotFound reports a missing master as determined by withPublishedMaster.
 	NotFound bool
 	// LimitReached is non-nil when the caller is a non-admin who already holds
 	// domain.GeneralUserCardgroupLimit cardgroups. It carries the same cap/count
@@ -68,7 +69,11 @@ type ImportMasterOutcome struct {
 	LimitReached *CardgroupLimitInfo
 }
 
-// ImportMaster copies a published deck into a new cardgroup subject to the caller's quota.
+// ImportMaster creates a one-time snapshot with empty FSRS and swipe state.
+// The copy transaction enforces the same cardgroup quota as Create. It locks
+// the owner, checks the admin exemption, and counts owned cardgroups before
+// the FOR SHARE re-read. A capped owner receives LimitReached.
+// See withPublishedMaster for visibility, not-found, and authentication handling.
 func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: import", "copy master to user",
 		ImportMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (ImportMasterOutcome, error) {
@@ -80,7 +85,10 @@ func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string
 		})
 }
 
-// MergeMaster merges a published deck into the caller-owned cardgroup.
+// MergeMaster merges a one-time snapshot into the destination. The delegate
+// enforces ownership and returns an error for an unknown destination
+// (BAD_USER_INPUT) or another owner's destination (UNAUTHENTICATED).
+// See withPublishedMaster for visibility, not-found, and authentication handling.
 func (u *masterCatalogUsecase) MergeMaster(ctx context.Context, masterID, cardgroupID string) (MergeMasterOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: merge", "merge master into cardgroup",
 		MergeMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (MergeMasterOutcome, error) {
@@ -92,7 +100,9 @@ func (u *masterCatalogUsecase) MergeMaster(ctx context.Context, masterID, cardgr
 		})
 }
 
-// PreviewMergeMaster returns the projected card counts for a merge into the caller-owned cardgroup.
+// PreviewMergeMaster projects the merge counts without writing. The delegate
+// returns the same destination ownership errors as MergeMaster.
+// See withPublishedMaster for visibility, not-found, and authentication handling.
 func (u *masterCatalogUsecase) PreviewMergeMaster(ctx context.Context, masterID, cardgroupID string) (PreviewMergeOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: preview merge", "preview merge into cardgroup",
 		PreviewMergeOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (PreviewMergeOutcome, error) {

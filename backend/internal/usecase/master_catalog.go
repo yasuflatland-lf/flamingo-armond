@@ -111,9 +111,8 @@ type masterDeckUsecaseFacade interface {
 type MasterCatalogUsecase interface {
 	ListPublishedConnection(ctx context.Context, in MasterCatalogConnectionInput) (*MasterCatalogConnectionOutput, error)
 	// FindPublishedMaster returns a single PUBLISHED, non-empty master deck by id
-	// for any authenticated caller, bundled with its live card count. Returns
-	// (nil, nil) for an unknown id, a DRAFT id, or a published deck holding zero
-	// cards (non-disclosure gate). Anonymous callers receive UNAUTHENTICATED.
+	// with its live card count, or (nil, nil) if it is missing from the catalog.
+	// Unauthenticated callers receive ucerr.ErrUnauthenticated.
 	FindPublishedMaster(ctx context.Context, id string) (*MasterWithCount, error)
 	ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error)
 	MergeMaster(ctx context.Context, masterID, cardgroupID string) (MergeMasterOutcome, error)
@@ -142,13 +141,10 @@ type masterCatalogUsecase struct {
 }
 
 // NewMasterCatalogUsecase constructs a MasterCatalogUsecase backed by the given
-// repository. deckUC is the combined deck facade (CopyMasterToUserUsecase +
-// SeedForNewUserUsecase + MergeMasterIntoCardgroupUsecase) used by ImportMaster,
-// SeedDefaultStarters, and MergeMaster; adminGate gates every admin-management
-// method. The import quota, including its admin exemption,
-// is enforced inside the copy transaction. The public ListPublishedConnection is
-// gated by authentication only. Panics when repo, deckUC, or adminGate is
-// nil — a nil required dependency is a wiring bug that must fail at startup.
+// repository. deckUC handles imports, merges, merge previews, and starter seeding.
+// The copy transaction enforces the import quota and its admin exemption.
+// adminGate authorizes every admin method. ListPublishedConnection requires
+// only authentication. A nil repo, deckUC, or adminGate causes a startup panic.
 //
 // Production supplies db for publish and unpublish transactions. Tests using
 // repository fakes can pass a nil db, in which case runInTx calls the closure
@@ -367,7 +363,10 @@ func (u *masterCatalogUsecase) resolveMasterCatalogCursor(
 	return c, nil
 }
 
-// FindPublishedMaster returns the visible deck with its live card count, or nil if it is missing.
+// FindPublishedMaster uses the shared publishedMasterGate to look up the deck
+// and returns it with its live card count. A missing deck yields (nil, nil),
+// which the resolver renders as GraphQL null. Unauthenticated callers receive
+// ucerr.ErrUnauthenticated.
 func (u *masterCatalogUsecase) FindPublishedMaster(ctx context.Context, id string) (*MasterWithCount, error) {
 	if err := requireCallerSub(auth.UserFrom(ctx)); err != nil {
 		return nil, err

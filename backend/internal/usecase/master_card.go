@@ -107,6 +107,7 @@ type masterCardRepoForMasterCard interface {
 	FindByID(ctx context.Context, id string) (*domain.MasterCard, error)
 }
 
+// masterCardgroupRepoForMasterCard supplies the catalog lookup for public card lists.
 type masterCardgroupRepoForMasterCard = publishedMasterFinder
 
 type masterCardUsecase struct {
@@ -423,6 +424,7 @@ func (u *masterCardUsecase) ListPublicMasterCards(
 			return err
 		}
 		_, missing, err := u.gate.verify(ctx, in.MasterCardgroupID, "usecase: master card: public list: find published by id")
+		// The published-master gate maps unknown, draft, and empty decks to the same ValidationError here.
 		if missing {
 			return ucerr.NewValidationError("masterCardgroupId", "master deck not found")
 		}
@@ -431,7 +433,7 @@ func (u *masterCardUsecase) ListPublicMasterCards(
 }
 
 // listMasterCardsCore holds the shared page-assembly body for ListMasterCards
-// and ListPublicMasterCards. The gate closure runs first and supplies the
+// and ListPublicMasterCards. The authorize callback runs first and supplies the
 // per-caller authorization / visibility check (admin gate vs. authentication +
 // catalog-visibility gate); everything from cursor resolution onward is identical.
 // opPrefix is the caller's two-segment module prefix, supplied so the shared
