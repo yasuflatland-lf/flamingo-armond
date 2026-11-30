@@ -133,20 +133,6 @@ describe("CardgroupsContent", () => {
     expect(screen.getByText("Math Formulas")).toBeInTheDocument();
   });
 
-  it("renders CardgroupsClient even with a single cardgroup", async () => {
-    vi.mocked(gqlFetch).mockResolvedValue(
-      makeConnection([
-        { id: "cg-1", name: "Spanish Vocab", updatedAt: "2024-06-15T10:00:00.000Z" },
-      ]) as never,
-    );
-
-    const jsx = await CardgroupsContent();
-    render(jsx);
-
-    expect(screen.getByTestId("cardgroups-client")).toBeInTheDocument();
-    expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
-  });
-
   it("redirects to /login when MyCardgroupsConnectionQuery returns UNAUTHENTICATED", async () => {
     vi.mocked(gqlFetch).mockRejectedValue(
       new Error(

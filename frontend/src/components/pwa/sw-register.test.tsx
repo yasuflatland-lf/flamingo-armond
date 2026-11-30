@@ -8,6 +8,7 @@ import { SwRegister } from "./sw-register";
 const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
 
 afterEach(() => {
+  Reflect.deleteProperty(navigator, "serviceWorker");
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -193,38 +194,27 @@ describe("<SwRegister>", () => {
   // Unsupported browser — "serviceWorker" not in navigator              //
   // ------------------------------------------------------------------ //
   describe("when serviceWorker is NOT in navigator", () => {
-    let originalDescriptor: PropertyDescriptor | undefined;
-    let registerMock: ReturnType<typeof vi.fn>;
-
     beforeEach(() => {
-      registerMock = vi.fn();
-
+      // happy-dom has no serviceWorker; remove the own property installed by other tests.
+      Reflect.deleteProperty(navigator, "serviceWorker");
       Object.defineProperty(window, "isSecureContext", {
         value: true,
         writable: true,
         configurable: true,
       });
-
-      // jsdom adds serviceWorker on Navigator.prototype; remove the getter so
-      // that "serviceWorker" in navigator evaluates to false.
-      originalDescriptor = Object.getOwnPropertyDescriptor(Navigator.prototype, "serviceWorker");
-
-      Object.defineProperty(Navigator.prototype, "serviceWorker", {
-        get: undefined,
-        configurable: true,
-      });
     });
 
-    afterEach(() => {
-      if (originalDescriptor) {
-        Object.defineProperty(Navigator.prototype, "serviceWorker", originalDescriptor);
-      }
-    });
+    it.each(["production", "development"] as const)(
+      "does not throw or warn in %s when serviceWorker is absent",
+      async (mode) => {
+        vi.stubEnv("NODE_ENV", mode);
+        expect("serviceWorker" in navigator).toBe(false);
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    it("does not throw and does not attempt registration or cleanup", async () => {
-      expect(() => render(<SwRegister />)).not.toThrow();
-      await flushMicrotasks();
-      expect(registerMock).not.toHaveBeenCalled();
-    });
+        expect(() => render(<SwRegister />)).not.toThrow();
+        await flushMicrotasks();
+        expect(warnSpy).not.toHaveBeenCalled();
+      },
+    );
   });
 });
