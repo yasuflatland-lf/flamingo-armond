@@ -163,10 +163,11 @@ the authoritative argument lists:
 userRepo      := repository.NewUserRepository(db.GORM)
 cardgroupRepo := repository.NewCardgroupRepository(db.GORM)
 cardRepo      := repository.NewCardRepository(db.GORM)
+userRoleRepo  := repository.NewUserRoleRepository(db.GORM)
 // ... additional repositories, authSvc, adminGate, etc.
 
 userUC      := usecase.NewUserUsecase(db.GORM, userRepo, userRoleRepo, authSvc, logger)
-cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, authSvc)
+cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, userRoleRepo)
 cardUC      := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
 // ... swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, learnUC
 
@@ -257,7 +258,7 @@ Reading the input name instead would force the guard to also know that admin exi
 
 ### Validation rules in `usecase.UpdateUser`
 
-- `displayName` is `strings.TrimSpace`-ed, then validated as 1–50 grapheme clusters via `rivo/uniseg`.
+- `displayName` is `strings.TrimSpace`-ed, then validated as 1–50 grapheme clusters via `domain.GraphemeCount` (`clipperhouse/uax29/v2`).
 - `bio` accepts up to 500 grapheme clusters (trimmed; whitespace-only collapses to explicit clear).
 - Out-of-bounds returns `gqlerr.BadUserInput("displayName", ...)` (extensions.code = "BAD_USER_INPUT", field = "displayName"). See [Validation (grapheme clusters)](#validation-grapheme-clusters) for the WHY.
 
@@ -562,9 +563,8 @@ what users perceive as "characters". A 👨‍👩‍👧‍👦 ZWJ sequence is
 visible character. Backend and frontend must agree on the same counting rule to
 avoid inconsistent rejections.
 
-`backend/internal/usecase/user.go` uses
-`github.com/rivo/uniseg` (UAX #29 compliant) via
-`uniseg.GraphemeClusterCount(s)`:
+The domain parsers count UAX #29 grapheme clusters via
+`domain.GraphemeCount` (`clipperhouse/uax29/v2`):
 
 | Field | Rule | Trim before check? |
 |---|---|---|
