@@ -212,7 +212,7 @@ data**:
 |---|---|---|
 | Permanent delete | `admin-master-form.tsx` (Delete master), `cardgroup-header.tsx` (Delete group) | `destructive` |
 | Bulk delete | `bulk-action-bar.tsx` (delete selected cards) | `destructive` |
-| Overwrite existing data | `cards-new-client.tsx` (Overwrite duplicate) | `destructive` |
+| Overwrite existing data | `duplicate-overwrite-dialog.tsx` (Overwrite duplicate) | `destructive` |
 | Discard unsaved edits | `form-sheet.tsx` (Discard changes — shared by every form sheet) | `destructive` |
 
 Constructive confirms in the same dialogs stay non-red: `AlertDialogCancel` is `outline`,

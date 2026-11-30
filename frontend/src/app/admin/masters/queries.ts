@@ -1,16 +1,13 @@
 import { graphql } from "@/generated";
+import type { AdminMastersQueryVariables } from "@/generated/graphql";
 
 /** Default page size for the admin masters connection. Keep in sync with cache reads. */
 export const ADMIN_MASTERS_PAGE_SIZE = 20;
 
-/**
- * Base variables for the admin masters connection (everything except `search`).
- * Single source of truth shared by the client's useConnectionPagination query and
- * the create-cache write in useMasterMutations — they MUST match exactly or the
- * prepended edge is written under a different cache key and never appears.
- */
-export const ADMIN_MASTERS_BASE_VARS = {
+/** Shared cache key for the unfiltered list and the create mutation. */
+export const ADMIN_MASTERS_DEFAULT_VARS: AdminMastersQueryVariables = {
   first: ADMIN_MASTERS_PAGE_SIZE,
+  search: null,
 };
 
 export const AdminMastersQuery = graphql(`

@@ -475,16 +475,10 @@ describe("<CardsClient>", () => {
     expect(screen.getByText("Cards (3)")).toBeInTheDocument();
   });
 
-  it("CardDuplicateFrontError keeps Add card open and surfaces the front validation error", async () => {
+  it("shows the duplicate confirmation from the card list", async () => {
     const user = userEvent.setup();
     renderClient(
-      [
-        makeCreateMock({
-          front: "Hello",
-          back: "Hola",
-          duplicateMessage: "A card with this front already exists in this cardgroup",
-        }),
-      ],
+      [makeCreateMock({ front: "Hello", back: "Hola", duplicateMessage: "Already exists" })],
       [],
       { sectionHeader: addButtonHeader },
     );
@@ -494,11 +488,7 @@ describe("<CardsClient>", () => {
     await user.type(screen.getByLabelText(/back/i), "Hola");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
-    expect(
-      await screen.findByText("A card with this front already exists in this cardgroup"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /add card/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/front/i)).toHaveValue("Hello");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Existing back");
   });
 
   it("create mutation thrown errors keep Add card open and show the CardForm error banner", async () => {
