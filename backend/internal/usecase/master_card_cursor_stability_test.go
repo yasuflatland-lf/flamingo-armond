@@ -133,11 +133,13 @@ func newMasterCardWalkFixture() *masterCardWalkRepo {
 		return &domain.MasterCard{
 			ID:                id,
 			MasterCardgroupID: mcWalkDeckID,
-			Front:             domain.CardText("front-" + id),
-			Back:              domain.CardText("back-" + id),
-			Position:          pos,
-			CreatedAt:         mcWalkBase,
-			UpdatedAt:         mcWalkBase,
+			CardFace: domain.CardFace{
+				Front: domain.CardText("front-" + id),
+				Back:  domain.CardText("back-" + id),
+			},
+			Position:  pos,
+			CreatedAt: mcWalkBase,
+			UpdatedAt: mcWalkBase,
 		}
 	}
 	foreign := mk("mc-foreign", 3)
@@ -160,11 +162,13 @@ func newTiedMasterCardWalkFixture() *masterCardWalkRepo {
 		return &domain.MasterCard{
 			ID:                id,
 			MasterCardgroupID: mcWalkDeckID,
-			Front:             domain.CardText("front-" + id),
-			Back:              domain.CardText("back-" + id),
-			Position:          pos,
-			CreatedAt:         mcWalkBase,
-			UpdatedAt:         mcWalkBase,
+			CardFace: domain.CardFace{
+				Front: domain.CardText("front-" + id),
+				Back:  domain.CardText("back-" + id),
+			},
+			Position:  pos,
+			CreatedAt: mcWalkBase,
+			UpdatedAt: mcWalkBase,
 		}
 	}
 	return &masterCardWalkRepo{rows: []*domain.MasterCard{
@@ -625,9 +629,9 @@ func TestApplyMasterCardOrderKey_Position(t *testing.T) {
 	}
 }
 
-// TestMasterCardOrderKeys_Position covers the encode half: the position
-// serializes to the value the decode half above consumes.
-func TestMasterCardOrderKeys_Position(t *testing.T) {
+// TestMasterCardConnectionOrderKeys_Position checks the serialized position
+// in the connection output.
+func TestMasterCardConnectionOrderKeys_Position(t *testing.T) {
 	t.Parallel()
 
 	card := &domain.MasterCard{
@@ -637,8 +641,9 @@ func TestMasterCardOrderKeys_Position(t *testing.T) {
 		CreatedAt:         mcWalkBase,
 		UpdatedAt:         mcWalkBase.Add(time.Hour),
 	}
-	keys := masterCardOrderKeys([]*domain.MasterCard{card})
-	if got := keys["mc-a"]; got != "7" {
+	repo := &masterCardWalkRepo{rows: []*domain.MasterCard{card}}
+	out := mcFetchWalkPage(t, newMasterCardWalkUsecase(repo), nil)
+	if got := out.OrderKeys["mc-a"]; got != "7" {
 		t.Fatalf("OrderKeys[mc-a] = %q, want %q", got, "7")
 	}
 }

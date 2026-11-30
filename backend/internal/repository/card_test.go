@@ -43,10 +43,12 @@ func newCard(cardgroupID domain.CardgroupID, front, back string) *domain.Card {
 	return &domain.Card{
 		ID:          uuid.NewString(),
 		CardgroupID: cardgroupID,
-		Front:       domain.CardText(front),
-		Back:        domain.CardText(back),
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		CardFace: domain.CardFace{
+			Front: domain.CardText(front),
+			Back:  domain.CardText(back),
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 }
 

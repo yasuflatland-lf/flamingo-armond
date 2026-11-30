@@ -9,7 +9,7 @@ import {
 import { classifyAndLogAuthOutcome, type MutationAuthKind } from "@/lib/apollo/errors";
 import type { MasterFormValues } from "./admin-master-form";
 import {
-  ADMIN_MASTERS_BASE_VARS,
+  ADMIN_MASTERS_DEFAULT_VARS,
   AdminCreateMasterMutation,
   AdminDeleteMasterMutation,
   AdminMastersQuery,
@@ -74,13 +74,13 @@ export function useMasterMutations() {
         // mutate the cache.
         if (data?.adminCreateMasterCardgroup?.__typename !== "CreateMasterCardgroupSuccess") return;
         const created = data.adminCreateMasterCardgroup.master;
-        // Write the search=null variant only; ADMIN_MASTERS_BASE_VARS keeps the key
-        // in sync with the client useConnectionPagination query. The shared helper
+        // Write the search=null variant only; ADMIN_MASTERS_DEFAULT_VARS keeps the key
+        // in sync with the unfiltered list query. The shared helper
         // handles the warm-prepend / cold-seed branches and adds a node.id dedup
         // guard. See .claude/rules/pagination.md.
         prependConnectionEdge(cache, {
           document: AdminMastersQuery,
-          variables: { ...ADMIN_MASTERS_BASE_VARS, search: null },
+          variables: ADMIN_MASTERS_DEFAULT_VARS,
           connectionField: "adminMasters",
           edgeTypename: "MasterCatalogEdge",
           node: created,

@@ -44,9 +44,11 @@ The VO conversion happens at the boundary in the `*ToDomain` helper:
 // backend/internal/repository/card.go — cardToDomain
 return &domain.Card{
     ID:          row.ID,
-    CardgroupID: row.CardgroupID,
-    Front:       domain.CardText(row.Front),   // <- straight cast at boundary
-    Back:        domain.CardText(row.Back),
+    CardgroupID: domain.CardgroupID(row.CardgroupID),
+    CardFace: domain.CardFace{
+        Front: domain.CardText(row.Front),
+        Back:  domain.CardText(row.Back),
+    },
     // ...
 }
 ```

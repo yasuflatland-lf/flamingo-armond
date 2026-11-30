@@ -34,40 +34,30 @@ failure mode, not the sentinel identity.
 
 ## What
 
-The usecase wraps a defense-in-depth aggregate-method return with `eris.Wrap`,
-not with the validation classifier:
+`stageCardText` parses the supplied text with `ParseCardText` and routes parser
+errors through `translateCardErr`. For valid text it runs the callback supplied
+by `stageCardFacePatch`. Both card aggregates expose the update methods
+promoted from `CardFace`.
+
+If `UpdateFront` or `UpdateBack` still rejects the parsed VO, a programmer
+error has violated the invariant. `INTERNAL` is the honest classification
+because surfacing the failure as `BAD_USER_INPUT` would mislead the client.
 
 ```go
-// backend/internal/usecase/card.go — CardUsecase.Update (excerpt)
-
-// UpdateFront/UpdateBack errors below are routed through eris.Wrap, not
-// translateCardErr: ParseCardText (called immediately inside each guard)
-// already returns the sentinel for empty/zero input on the validation
-// channel. If UpdateFront/UpdateBack still rejects the parsed VO, the
-// invariant has been violated by a programmer error, not bad user input.
-// INTERNAL is the honest classification — surfacing as BAD_USER_INPUT
-// would mislead the client.
-if in.Front != nil {
-    front, err := domain.ParseCardText(*in.Front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong)
-    if err != nil {
-        // Validation channel: surfaces as BAD_USER_INPUT.
-        info, perr := liftValidationErr(translateCardErr(err))
-        if perr != nil {
-            return UpdateCardOutcome{}, perr
+// backend/internal/usecase/card_write_helpers.go, stageCardFacePatch excerpt
+frontPatch, info, err = stageCardText(front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
+    func(text domain.CardText) (string, error) {
+        if err := target.UpdateFront(text); err != nil {
+            return "", wrapInfraErr(err, wrapPrefix+": update front")
         }
-        return UpdateCardOutcome{Validation: info}, nil
-    }
-    // Defense-in-depth: surfaces as INTERNAL.
-    if err := existing.UpdateFront(front); err != nil {
-        return UpdateCardOutcome{}, eris.Wrap(err, "usecase: card: update front")
-    }
-    s := existing.Front.String()
-    patch.Front = &s
-}
+        return text.String(), nil
+    })
 ```
 
-The two-segment wrap prefix `usecase: card: update front` follows the canonical
-layer prefix convention (see [`.claude/rules/error-wrapping.md`](../../../.claude/rules/error-wrapping.md#canonical-layer-prefix)).
+`wrapInfraErr` passes the zero-value sentinel to `eris.Wrap` with the
+caller-supplied prefix. For `CardUsecase.Update`, the front update error is
+wrapped as `usecase: card: update front`, following the canonical layer
+prefix convention in [`.claude/rules/error-wrapping.md`](../../../.claude/rules/error-wrapping.md#error-wrapping-convention).
 
 ## How to recognise the pattern at review time
 
@@ -112,11 +102,10 @@ shapes.
 
 ## Reference
 
-- `backend/internal/domain/card.go` — `UpdateFront`/`UpdateBack` with
-  defense-in-depth zero-value guard.
-- `backend/internal/usecase/card.go` — `CardUsecase.Update` wraps the
-  defense-in-depth path with `eris.Wrap` and the validation channel with
-  `translateCardErr`.
+- `backend/internal/domain/card_face.go` defines the zero-value guards in
+  `CardFace.UpdateFront` and `CardFace.UpdateBack`.
+- `backend/internal/usecase/card_write_helpers.go` routes mutation errors
+  through `wrapInfraErr` and parser errors through `translateCardErr`.
 - Issue #213 — introduced this pattern for `Card.Front` / `Card.Back`.
 - [`docs/backend/ddd-patterns/boundary-gate-replaces-domain-recheck.md`](../ddd-patterns/boundary-gate-replaces-domain-recheck.md) —
   the complementary pattern that drops the re-check.

@@ -224,8 +224,10 @@ func TestResolver_LearnNextDueCards_ReturnsDueCards(t *testing.T) {
 	c1 := &domain.Card{
 		ID:          "c1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       "front",
-		Back:        "back",
+		CardFace: domain.CardFace{
+			Front: "front",
+			Back:  "back",
+		},
 	}
 	cardRepo := &cardMockRepo{
 		findDueRows: []domain.DueCard{
@@ -308,8 +310,10 @@ func TestResolver_CreateCard_DuplicateFront_ReturnsCardDuplicateFrontError(t *te
 		existingCard: &domain.Card{
 			ID:          "ex-1",
 			CardgroupID: domain.CardgroupID("cg1"),
-			Front:       "Question",
-			Back:        "existing back",
+			CardFace: domain.CardFace{
+				Front: "Question",
+				Back:  "existing back",
+			},
 		},
 	}
 	srv := newCardSrv(cardRepo, cgRepo)
@@ -405,9 +409,9 @@ func updateCardMutation(id, front, back string) string {
 func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	t.Parallel()
 
-	updatedCard := &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), Front: "NewFront", Back: "NewBack"}
+	updatedCard := &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "NewFront", Back: "NewBack"}}
 	cardRepo := &cardMockRepo{
-		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), Front: "OldFront", Back: "OldBack"},
+		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
 		updateResult:   updatedCard,
 	}
 	cgRepo := &cardMockCGRepo{
@@ -447,7 +451,7 @@ func TestResolver_UpdateCard_InputValidation(t *testing.T) {
 	t.Parallel()
 
 	cardRepo := &cardMockRepo{
-		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), Front: "OldFront", Back: "OldBack"},
+		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
 	}
 	cgRepo := &cardMockCGRepo{
 		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
@@ -480,7 +484,7 @@ func TestResolver_UpdateCard_DuplicateFront_BadUserInput(t *testing.T) {
 	t.Parallel()
 
 	cardRepo := &cardMockRepo{
-		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), Front: "colour", Back: "OldBack"},
+		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "colour", Back: "OldBack"}},
 		updateErr:      repository.ErrCardDuplicateFront,
 	}
 	cgRepo := &cardMockCGRepo{
@@ -525,7 +529,7 @@ func TestResolver_UpdateCard_NilVariant_ReturnsInternal(t *testing.T) {
 	t.Parallel()
 
 	cardRepo := &cardMockRepo{
-		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), Front: "OldFront", Back: "OldBack"},
+		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
 		updateResult:   nil, // triggers nil-variant path
 	}
 	cgRepo := &cardMockCGRepo{
@@ -555,8 +559,8 @@ func TestResolver_UpdateCard_NilVariant_ReturnsInternal(t *testing.T) {
 func TestResolver_PracticeTodaysCards_ReturnsCards(t *testing.T) {
 	t.Parallel()
 
-	c1 := &domain.Card{ID: "p1", CardgroupID: domain.CardgroupID("cg1"), Front: "practice front 1", Back: "back 1"}
-	c2 := &domain.Card{ID: "p2", CardgroupID: domain.CardgroupID("cg1"), Front: "practice front 2", Back: "back 2"}
+	c1 := &domain.Card{ID: "p1", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: "practice front 1", Back: "back 1"}}
+	c2 := &domain.Card{ID: "p2", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: "practice front 2", Back: "back 2"}}
 	cardRepo := &cardMockRepo{
 		findPracticeRows: []domain.DueCard{
 			{Card: c1, Phase: domain.FSRSPhaseReview, Due: c1.CreatedAt},

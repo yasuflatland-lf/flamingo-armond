@@ -1,10 +1,5 @@
 import { graphql } from "@/generated";
-import type {
-  MasterCatalogQuery as MasterCatalogQueryData,
-  MasterCatalogQueryVariables,
-} from "@/generated/graphql";
-import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
-import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
+import type { MasterCatalogQueryVariables } from "@/generated/graphql";
 
 // Master catalog queries
 
@@ -24,33 +19,6 @@ export const CATALOG_DEFAULT_VARS: MasterCatalogQueryVariables = {
   first: CATALOG_PAGE_SIZE,
   search: null,
 };
-
-type CatalogConnection = MasterCatalogQueryData["masterCatalog"];
-type CatalogEdge = CatalogConnection["edges"][number];
-
-/**
- * Render fallback for the catalog list's {@link useConnectionPagination}. Both
- * the /catalog page ({@link CatalogClient}) and the merge-from-catalog sheet
- * ({@link MergeFromCatalogSheet}) use this fallback through {@link useMasterCatalogConnection},
- * its only direct user. Sharing this empty-edges shape keeps the two consumers
- * from diverging on the same cache key ({@link CATALOG_DEFAULT_VARS}). The client seeds
- * the cache synchronously before `useQuery` runs, so this is never read on the happy path.
- */
-export const CATALOG_INITIAL = {
-  edges: [] as CatalogEdge[],
-  pageInfo: EMPTY_PAGE_INFO,
-  totalCount: 0,
-};
-
-/**
- * Concatenate the next page's edges onto the cached catalog connection.
- * {@link CatalogClient} and {@link MergeFromCatalogSheet} reach this reducer
- * through {@link useMasterCatalogConnection}, its only direct user. A single
- * module-level instance keeps the two consumers from diverging on the shared
- * {@link CATALOG_DEFAULT_VARS} cache entry and keeps the reducer identity
- * `useConnectionPagination` memoizes on stable across renders.
- */
-export const mergeCatalogConnection = makeMergeConnection<MasterCatalogQueryData>("masterCatalog");
 
 /**
  * The `MasterCardgroup` field set shared by the catalog list row

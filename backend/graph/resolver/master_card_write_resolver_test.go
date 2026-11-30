@@ -23,7 +23,7 @@ import (
 func TestAdminCreateMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{createOut: usecase.CreateMasterCardOutcome{
-		Card: &domain.MasterCard{ID: "c1", MasterCardgroupID: "m1", Front: domain.CardText("front"), Back: domain.CardText("back")},
+		Card: &domain.MasterCard{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}},
 	}}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
@@ -97,7 +97,7 @@ func TestAdminCreateMasterCard_NoVariantIsInternal(t *testing.T) {
 func TestAdminUpdateMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{updateOut: usecase.UpdateMasterCardOutcome{
-		Card: &domain.MasterCard{ID: "c1", MasterCardgroupID: "m1", Front: domain.CardText("new-front"), Back: domain.CardText("new-back")},
+		Card: &domain.MasterCard{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}},
 	}}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 

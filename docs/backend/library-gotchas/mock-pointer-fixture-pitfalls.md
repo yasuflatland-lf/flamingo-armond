@@ -13,27 +13,28 @@ silently dead; the parallel race turns it into undefined behaviour.
 
 When a test mock's `findResult` field holds the same `*domain.Card` pointer
 that the outer scope uses as its fixture, and the production code mutates
-that struct in place (e.g. via `card.UpdateFront(newValue)`), an assertion
-of the form
+that struct in place (e.g. via the promoted `CardFace.UpdateFront` method
+called by `stageCardFacePatch`), an assertion of the form
 
 ```go
 if *cardRepo.capturedPatch.Front != existingCard.Front.String() { /* fail */ }
 ```
 
-is tautologically true. The execution sequence is:
+asserts an equality that is tautologically true on this path. The execution
+sequence is:
 
 1. The mock returns the outer-scope pointer.
-2. The production code calls `existingCard.UpdateFront(newValue)`, writing
-   `newValue` into `existingCard.Front` through that pointer.
-3. The repository captures `existingCard.Front.String()` as `capturedPatch.Front`.
+2. `stageCardFacePatch` calls the promoted `CardFace.UpdateFront` method,
+   writing the parsed text into `existingCard.Front` through that pointer.
+3. The repository captures the same parsed text as `capturedPatch.Front`.
 4. The assertion compares `*capturedPatch.Front` against `existingCard.Front.String()`.
 
-Both sides were written by the same mutation in step 2. The assertion passes
-whether or not the route-through actually ran. A regression that bypassed
-`UpdateFront` and derived the patch value by some other path would leave
-`existingCard.Front` at its initial value — but then `capturedPatch.Front`
+Both sides reflect the same value passed to the mutation in step 2. The
+assertion can pass even when the route-through did not run. A regression that
+bypassed `UpdateFront` and derived the patch from the unchanged aggregate would
+leave `existingCard.Front` at its initial value, and `capturedPatch.Front`
 would also reflect that unchanged value, so the comparison still holds. The
-test cannot distinguish the regression it claims to catch.
+test cannot distinguish that regression from a successful mutation.
 
 ### The fix — mutation guard against the initial known value
 
@@ -46,8 +47,10 @@ initial value, and the guard trips.
 existingFront := &domain.Card{
     ID:          "card1",
     CardgroupID: "cg1",
-    Front:       domain.CardText("old front"),
-    Back:        domain.CardText("old back"),
+    CardFace: domain.CardFace{
+        Front: "old front",
+        Back:  "old back",
+    },
 }
 cardRepo := &mockCardRepository{findResult: existingFront, updateResult: existingFront}
 uc := NewCardUsecase(cardRepo, nil, newTestLogger())
@@ -68,9 +71,9 @@ if existingFront.Front != domain.CardText("new front") {
 ```
 
 The initial value `"old front"` is the anchor. If the production code ever
-stops calling `card.UpdateFront` and drives the patch a different way, the
-aggregate field stays at `"old front"` and the assertion fails — which is
-exactly the regression the test exists to catch.
+stops calling the promoted `CardFace.UpdateFront` and drives the patch a
+different way, the aggregate field stays at `"old front"` and the assertion
+fails — which is exactly the regression the test exists to catch.
 
 The shape generalises: any test that uses a mutable pointer as both mock
 state and assertion subject must compare against the *initial known value*
@@ -111,8 +114,10 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
     existing := &domain.Card{
         ID:          "card1",
         CardgroupID: "cg1",
-        Front:       domain.CardText("front"),
-        Back:        domain.CardText("back"),
+        CardFace: domain.CardFace{
+            Front: "front",
+            Back:  "back",
+        },
     }
 
     t.Run("non owner", func(t *testing.T) {
@@ -132,8 +137,10 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
         existingFront := &domain.Card{
             ID:          "card1",
             CardgroupID: "cg1",
-            Front:       domain.CardText("old front"),
-            Back:        domain.CardText("old back"),
+            CardFace: domain.CardFace{
+                Front: "old front",
+                Back:  "old back",
+            },
         }
         cardRepo := &mockCardRepository{
             findResult:   existingFront,
@@ -176,5 +183,5 @@ The fix is usually both corrections together:
   Both `"valid partial update"` and `"valid partial update back"` sub-tests use
   isolated fixtures; each mutation guard reads
   `existingFront.Front != domain.CardText(newFront)`.
-- Issue #213 — `Card.UpdateFront` / `Card.UpdateBack` route-through that
-  introduced the in-place mutation and surfaced both pitfalls.
+- Issue #213 — introduced the in-place route-through now implemented by
+  `CardFace.UpdateFront` / `CardFace.UpdateBack` and surfaced both pitfalls.

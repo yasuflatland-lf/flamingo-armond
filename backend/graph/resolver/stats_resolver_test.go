@@ -303,8 +303,8 @@ func TestMyLearningStats_PerformanceAndStrugglingCards(t *testing.T) {
 	srv := newStatsSrv(mock)
 
 	cards := map[string]*domain.Card{
-		"card-1": {ID: "card-1", Front: "alpha", CardgroupID: domain.CardgroupID("cg-1")},
-		"card-2": {ID: "card-2", Front: "beta", CardgroupID: domain.CardgroupID("cg-1")},
+		"card-1": {ID: "card-1", CardFace: domain.CardFace{Front: "alpha"}, CardgroupID: domain.CardgroupID("cg-1")},
+		"card-2": {ID: "card-2", CardFace: domain.CardFace{Front: "beta"}, CardgroupID: domain.CardgroupID("cg-1")},
 	}
 	ctx := ctxWithCardLoader(authedCtx("u-1"), cards)
 	resp := gqlRequest(t, srv, ctx, myLearningStatsDiagnosticQuery)

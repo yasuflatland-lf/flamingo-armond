@@ -139,11 +139,13 @@ func dueCardsFromRows(rows []dueCardRow) ([]domain.DueCard, error) {
 		c := &domain.Card{
 			ID:          r.ID,
 			CardgroupID: domain.CardgroupID(r.CardgroupID),
-			Front:       domain.CardText(r.Front),
-			Back:        domain.CardText(r.Back),
-			CreatedAt:   r.CreatedAt,
-			UpdatedAt:   r.UpdatedAt,
-			Position:    r.Position,
+			CardFace: domain.CardFace{
+				Front: domain.CardText(r.Front),
+				Back:  domain.CardText(r.Back),
+			},
+			CreatedAt: r.CreatedAt,
+			UpdatedAt: r.UpdatedAt,
+			Position:  r.Position,
 		}
 		dc := domain.DueCard{Card: c, Phase: domain.FSRSPhaseNew, Due: r.CreatedAt}
 		if r.State != nil {

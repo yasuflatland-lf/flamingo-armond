@@ -123,7 +123,7 @@ func TestCopyMasterToUser_TextLengthViolation_BecomesValidationError(t *testing.
 		}}
 		uc, _, _ := newSeedUsecase(t, cg, card, &fakeUserCardRepo{}, userCG)
 
-		copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-textlen", false)
+		copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-textlen")
 		got := copyRes.Cardgroup
 		assert.Nil(t, got)
 		assertValidationError(t, err, "name", "name is too long")
@@ -138,7 +138,7 @@ func TestCopyMasterToUser_TextLengthViolation_BecomesValidationError(t *testing.
 		}}
 		uc, _, _ := newSeedUsecase(t, cg, card, user, &fakeUserCG{})
 
-		copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-textlen-2", false)
+		copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-textlen-2")
 		got := copyRes.Cardgroup
 		assert.Nil(t, got)
 		assertValidationError(t, err, "back", "back is too long")

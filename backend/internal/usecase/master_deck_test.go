@@ -199,6 +199,7 @@ type fakeUserCG struct {
 	findByIDErrOnCall int // 1-based; 0 = never inject
 	lockCalls         int
 	lockErr           error
+	onLock            func()
 	lockUser          string
 	lockCountAtCall   int // snapshot of CountByOwnerTx calls when the lock was taken (0 ⇒ lock before count)
 	lockTx            *gorm.DB
@@ -232,6 +233,9 @@ func (f *fakeUserCG) AcquireUserCardgroupLockTx(_ context.Context, tx *gorm.DB, 
 	f.lockUser = userID
 	f.lockCountAtCall = f.calls
 	f.lockTx = tx
+	if f.onLock != nil {
+		f.onLock()
+	}
 	return f.lockErr
 }
 
@@ -322,9 +326,11 @@ func masterCard(id, masterID, front, back string, pos int) *domain.MasterCard {
 	return &domain.MasterCard{
 		ID:                id,
 		MasterCardgroupID: masterID,
-		Front:             domain.CardText(front),
-		Back:              domain.CardText(back),
-		Position:          pos,
+		CardFace: domain.CardFace{
+			Front: domain.CardText(front),
+			Back:  domain.CardText(back),
+		},
+		Position: pos,
 	}
 }
 
@@ -337,7 +343,7 @@ func newSeedUsecase(
 ) (*masterDeckUsecase, *recordPool, *int) {
 	t.Helper()
 	runner, pool, calls := recordingTxRunner(t)
-	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, runner, newTestLogger())
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, runner, newTestLogger())
 	return uc, pool, calls
 }
 
@@ -357,12 +363,13 @@ func TestNewMasterDeckUsecase_PanicsOnNilDeps(t *testing.T) {
 		name string
 		fn   func()
 	}{
-		{"nil masterCG", func() { NewMasterDeckUsecase(nil, card, user, userCG, db, logger) }},
-		{"nil masterCard", func() { NewMasterDeckUsecase(cg, nil, user, userCG, db, logger) }},
-		{"nil userCard", func() { NewMasterDeckUsecase(cg, card, nil, userCG, db, logger) }},
-		{"nil userCG", func() { NewMasterDeckUsecase(cg, card, user, nil, db, logger) }},
-		{"nil db", func() { NewMasterDeckUsecase(cg, card, user, userCG, nil, logger) }},
-		{"nil logger", func() { NewMasterDeckUsecase(cg, card, user, userCG, db, nil) }},
+		{"nil masterCG", func() { NewMasterDeckUsecase(nil, card, user, userCG, &mockAdminRoleTxReader{}, db, logger) }},
+		{"nil masterCard", func() { NewMasterDeckUsecase(cg, nil, user, userCG, &mockAdminRoleTxReader{}, db, logger) }},
+		{"nil userCard", func() { NewMasterDeckUsecase(cg, card, nil, userCG, &mockAdminRoleTxReader{}, db, logger) }},
+		{"nil userCG", func() { NewMasterDeckUsecase(cg, card, user, nil, &mockAdminRoleTxReader{}, db, logger) }},
+		{"nil roles", func() { NewMasterDeckUsecase(cg, card, user, userCG, nil, db, logger) }},
+		{"nil db", func() { NewMasterDeckUsecase(cg, card, user, userCG, &mockAdminRoleTxReader{}, nil, logger) }},
+		{"nil logger", func() { NewMasterDeckUsecase(cg, card, user, userCG, &mockAdminRoleTxReader{}, db, nil) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -386,12 +393,13 @@ func Test_newMasterDeckUsecaseWithTx_PanicsOnNilDeps(t *testing.T) {
 		name string
 		fn   func()
 	}{
-		{"nil masterCG", func() { newMasterDeckUsecaseWithTx(nil, card, user, userCG, runner, logger) }},
-		{"nil masterCard", func() { newMasterDeckUsecaseWithTx(cg, nil, user, userCG, runner, logger) }},
-		{"nil userCard", func() { newMasterDeckUsecaseWithTx(cg, card, nil, userCG, runner, logger) }},
-		{"nil userCG", func() { newMasterDeckUsecaseWithTx(cg, card, user, nil, runner, logger) }},
-		{"nil tx", func() { newMasterDeckUsecaseWithTx(cg, card, user, userCG, nil, logger) }},
-		{"nil logger", func() { newMasterDeckUsecaseWithTx(cg, card, user, userCG, runner, nil) }},
+		{"nil masterCG", func() { newMasterDeckUsecaseWithTx(nil, card, user, userCG, &mockAdminRoleTxReader{}, runner, logger) }},
+		{"nil masterCard", func() { newMasterDeckUsecaseWithTx(cg, nil, user, userCG, &mockAdminRoleTxReader{}, runner, logger) }},
+		{"nil userCard", func() { newMasterDeckUsecaseWithTx(cg, card, nil, userCG, &mockAdminRoleTxReader{}, runner, logger) }},
+		{"nil userCG", func() { newMasterDeckUsecaseWithTx(cg, card, user, nil, &mockAdminRoleTxReader{}, runner, logger) }},
+		{"nil roles", func() { newMasterDeckUsecaseWithTx(cg, card, user, userCG, nil, runner, logger) }},
+		{"nil tx", func() { newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, nil, logger) }},
+		{"nil logger", func() { newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, runner, nil) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -420,7 +428,7 @@ func TestCopyMasterToUser_CopiesContentWithFreshIDsAndPositions(t *testing.T) {
 
 	uc, _, calls := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-1", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-1")
 	got := copyRes.Cardgroup
 	require.NoError(t, err)
 	require.Equal(t, 1, *calls, "should run in exactly one transaction")
@@ -472,7 +480,7 @@ func TestCopyMasterToUser_EmptyDeck_ReturnsNotFoundWithoutWriting(t *testing.T) 
 
 	uc, _, calls := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-2", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-2")
 	got := copyRes.Cardgroup
 	require.Error(t, err)
 	require.ErrorIs(t, err, repository.ErrNotFound,
@@ -496,7 +504,7 @@ func TestCopyMasterToUser_MasterNotFound_ReturnsInternalChain(t *testing.T) {
 
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), "missing", "owner-3", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), "missing", "owner-3")
 	got := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, got)
@@ -505,7 +513,7 @@ func TestCopyMasterToUser_MasterNotFound_ReturnsInternalChain(t *testing.T) {
 	assert.Empty(t, user.captured, "no cards persisted when the master lookup fails")
 }
 
-func TestCopyMasterToUser_EnforceQuota_AtLimit_NoWrite(t *testing.T) {
+func TestMasterDeckUsecase_CopyMasterToUser_DemotedOwnerAtLimit_ReturnsLimitReached(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -514,19 +522,23 @@ func TestCopyMasterToUser_EnforceQuota_AtLimit_NoWrite(t *testing.T) {
 	user := &fakeUserCardRepo{}
 	userCG := &fakeUserCG{count: 5}
 
-	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
+	roles := &mockAdminRoleTxReader{isAdmin: true}
+	runner, _, _ := recordingTxRunner(t)
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, roles, runner, newTestLogger())
+	userCG.onLock = func() { roles.isAdmin = false }
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-capped", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-capped")
 	require.NoError(t, err)
 	assert.Equal(t, &CardgroupLimitInfo{Limit: 5, Current: 5}, res.LimitReached)
 	assert.Nil(t, res.Cardgroup)
+	assert.Equal(t, 1, roles.calls)
 	assert.Equal(t, 0, userCG.createCalls, "no cardgroup is inserted at the limit")
 	assert.Equal(t, 0, userCG.lockCountAtCall, "the lock is taken before the count")
 	assert.Equal(t, 0, cg.findCalls, "the master row is not read (or FOR SHARE locked) at the limit")
 	assert.Empty(t, user.captured)
 }
 
-func TestCopyMasterToUser_EnforceQuota_UnderLimit_CopiesOnSameTx(t *testing.T) {
+func TestMasterDeckUsecase_CopyMasterToUser_AdminReadInsideTx(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -535,19 +547,29 @@ func TestCopyMasterToUser_EnforceQuota_UnderLimit_CopiesOnSameTx(t *testing.T) {
 	user := &fakeUserCardRepo{}
 	userCG := &fakeUserCG{count: 4}
 
-	uc, _, calls := newSeedUsecase(t, cg, card, user, userCG)
+	roles := &mockAdminRoleTxReader{onCall: func() {
+		require.Equal(t, 1, userCG.lockCalls)
+		require.Zero(t, userCG.calls)
+		require.Zero(t, cg.findCalls)
+	}}
+	runner, _, calls := recordingTxRunner(t)
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, roles, runner, newTestLogger())
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-under", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-under")
 	require.NoError(t, err)
 	require.NotNil(t, res.Cardgroup)
 	assert.Nil(t, res.LimitReached)
 	assert.Equal(t, 1, *calls, "lock, count and copy share one transaction")
 	require.NotNil(t, userCG.lockTx)
 	assert.Same(t, userCG.lockTx, userCG.countTx, "the count runs on the locked transaction")
+	assert.Equal(t, 1, roles.calls)
+	assert.Same(t, userCG.lockTx, roles.gotTx)
+	assert.Equal(t, "owner-under", roles.gotUser)
+	assert.Equal(t, domain.AdminRoleName, roles.gotRole)
 	assert.Equal(t, 1, userCG.createCalls)
 }
 
-func TestCopyMasterToUser_EnforceQuota_ReadsRunOnLockTx(t *testing.T) {
+func TestCopyMasterToUser_ReadsRunOnLockTx(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -557,7 +579,7 @@ func TestCopyMasterToUser_EnforceQuota_ReadsRunOnLockTx(t *testing.T) {
 	userCG := &fakeUserCG{count: 4}
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-under", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-under")
 	require.NoError(t, err)
 	require.NotNil(t, res.Cardgroup)
 	require.NotNil(t, userCG.lockTx)
@@ -569,7 +591,7 @@ func TestCopyMasterToUser_EnforceQuota_ReadsRunOnLockTx(t *testing.T) {
 	assert.Same(t, userCG.lockTx, cg.txHandles[0])
 }
 
-func TestCopyMasterToUser_EnforceQuota_LockError_Wrapped(t *testing.T) {
+func TestCopyMasterToUser_LockError_Wrapped(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -579,7 +601,7 @@ func TestCopyMasterToUser_EnforceQuota_LockError_Wrapped(t *testing.T) {
 	userCG := &fakeUserCG{lockErr: errors.New("db: lock failed")}
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error")
 	assertInternalChain(t, err, "usecase: master deck: copy master to user")
 	assertInternalChain(t, err, "acquire owner cardgroup lock")
 	assert.Equal(t, CopyMasterToUserResult{}, res)
@@ -589,7 +611,7 @@ func TestCopyMasterToUser_EnforceQuota_LockError_Wrapped(t *testing.T) {
 	assert.Zero(t, user.upsertCall)
 }
 
-func TestCopyMasterToUser_EnforceQuota_CountError_Wrapped(t *testing.T) {
+func TestCopyMasterToUser_CountError_Wrapped(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -599,7 +621,7 @@ func TestCopyMasterToUser_EnforceQuota_CountError_Wrapped(t *testing.T) {
 	userCG := &fakeUserCG{countErr: errors.New("db down")}
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error")
 	assertInternalChain(t, err, "usecase: master deck: copy master to user")
 	assertInternalChain(t, err, "count owner cardgroups")
 	assert.Equal(t, CopyMasterToUserResult{}, res)
@@ -609,7 +631,7 @@ func TestCopyMasterToUser_EnforceQuota_CountError_Wrapped(t *testing.T) {
 	assert.Zero(t, user.upsertCall)
 }
 
-func TestCopyMasterToUser_EnforceQuota_CountCancelled_IdentityPreserved(t *testing.T) {
+func TestCopyMasterToUser_CountCancelled_IdentityPreserved(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -619,7 +641,7 @@ func TestCopyMasterToUser_EnforceQuota_CountCancelled_IdentityPreserved(t *testi
 	userCG := &fakeUserCG{countErr: context.Canceled}
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error")
 	require.Equal(t, context.Canceled, err)
 	assert.Equal(t, CopyMasterToUserResult{}, res)
 	assert.Equal(t, 1, userCG.calls)
@@ -628,7 +650,7 @@ func TestCopyMasterToUser_EnforceQuota_CountCancelled_IdentityPreserved(t *testi
 	assert.Zero(t, user.upsertCall)
 }
 
-func TestCopyMasterToUser_EnforceQuota_LockCancelled_IdentityPreserved(t *testing.T) {
+func TestCopyMasterToUser_LockCancelled_IdentityPreserved(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -638,7 +660,7 @@ func TestCopyMasterToUser_EnforceQuota_LockCancelled_IdentityPreserved(t *testin
 	userCG := &fakeUserCG{lockErr: context.Canceled}
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error", true)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-error")
 	require.Equal(t, context.Canceled, err)
 	assert.Equal(t, CopyMasterToUserResult{}, res)
 	assert.Equal(t, 0, userCG.calls)
@@ -647,7 +669,7 @@ func TestCopyMasterToUser_EnforceQuota_LockCancelled_IdentityPreserved(t *testin
 	assert.Zero(t, user.upsertCall)
 }
 
-func TestCopyMasterToUser_NoQuota_SkipsLockAndCount(t *testing.T) {
+func TestCopyMasterToUser_AdminAtLimit_StillLocksAndCounts(t *testing.T) {
 	t.Parallel()
 
 	const masterID = "m1"
@@ -656,14 +678,15 @@ func TestCopyMasterToUser_NoQuota_SkipsLockAndCount(t *testing.T) {
 	user := &fakeUserCardRepo{}
 	userCG := &fakeUserCG{count: 5}
 
-	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
+	runner, _, _ := recordingTxRunner(t)
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{isAdmin: true}, runner, newTestLogger())
 
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-admin", false)
+	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-admin")
 	require.NoError(t, err)
 	require.NotNil(t, res.Cardgroup)
 	assert.Nil(t, res.LimitReached)
-	assert.Equal(t, 0, userCG.lockCalls)
-	assert.Equal(t, 0, userCG.calls)
+	assert.Equal(t, 1, userCG.lockCalls)
+	assert.Equal(t, 1, userCG.calls)
 }
 
 // --- SeedForNewUser tests --------------------------------------------------
@@ -819,7 +842,7 @@ func TestSeedForNewUser_StopsAtGeneralUserLimit(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	runner, _, _ := recordingTxRunner(t)
-	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, runner, logger)
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, runner, logger)
 
 	seeded, err := uc.SeedForNewUser(context.Background(), "six-starters-user")
 	require.NoError(t, err)
@@ -858,7 +881,7 @@ func TestSeedForNewUser_ExactlyLimitStarters_NoWarning(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	runner, _, _ := recordingTxRunner(t)
-	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, runner, logger)
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, runner, logger)
 
 	seeded, err := uc.SeedForNewUser(context.Background(), "five-starters-user")
 	require.NoError(t, err)
@@ -1034,7 +1057,7 @@ func TestCopyMasterToUser_ContextCancelled_PassesThrough(t *testing.T) {
 
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), "any-master", "owner-cancel", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), "any-master", "owner-cancel")
 	got := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, got)
@@ -1052,7 +1075,7 @@ func TestCopyMasterToUser_ListCardsError_ReturnsInternalChain(t *testing.T) {
 
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-listerr", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-listerr")
 	got := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, got)
@@ -1074,7 +1097,7 @@ func TestCopyMasterToUser_CreateCGError_PropagatesChain(t *testing.T) {
 
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-createerr", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-createerr")
 	got := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, got)
@@ -1098,7 +1121,7 @@ func TestCopyMasterToUser_UpsertCardsError_PropagatesChain(t *testing.T) {
 
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-upserterr", false)
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-upserterr")
 	got := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, got)
@@ -1147,6 +1170,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_AddsAndUpdates(t *testing.T)
 		&fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{masterID: masterCards}},
 		user,
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1172,6 +1196,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_NotOwned_Unauthenticated(t *
 	uc := newMasterDeckUsecaseWithTx(
 		&fakeMasterCGRepo{}, &fakeMasterCardRepo{}, &fakeUserCardRepo{},
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner, newTestLogger(),
 	)
 
@@ -1200,7 +1225,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_PublishedProbeRunsOnTxHandle
 	userCG := &fakeUserCG{byID: map[string]*domain.Cardgroup{destID: mustCardgroup(t, destID, ownerID, "My Deck")}}
 	runner, _, _ := recordingTxRunner(t)
 
-	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, runner, newTestLogger())
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, runner, newTestLogger())
 
 	_, err := uc.MergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), domain.UserID(ownerID))
 	require.NoError(t, err)
@@ -1234,7 +1259,7 @@ func TestMasterDeckUsecase_CopyMasterToUser_PublishedProbeRunsOnTxHandle(t *test
 
 	uc, _, _ := newSeedUsecase(t, cg, card, user, userCG)
 
-	_, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-txhandle", false)
+	_, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-txhandle")
 	require.NoError(t, err)
 
 	assert.Zero(t, cg.pooledCalls, "the copy must not probe the master on a pooled connection")
@@ -1253,6 +1278,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_DestNotFound_Validation(t *t
 	uc := newMasterDeckUsecaseWithTx(
 		&fakeMasterCGRepo{}, &fakeMasterCardRepo{}, &fakeUserCardRepo{},
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{}}, // FindByID → ErrNotFound
+		&mockAdminRoleTxReader{},
 		stubTxRunner, newTestLogger(),
 	)
 	_, err := uc.MergeMasterIntoCardgroup(context.Background(), "master-id", domain.CardgroupID("33333333-3333-7333-8333-333333333333"), domain.UserID("u"))
@@ -1289,6 +1315,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_MasterUnpublishedMidFlight_N
 		card,
 		user,
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1320,6 +1347,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_EmptyDeck_ReturnsNotFound(t 
 		&fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{masterID: {}}},                        // ...but the enumeration is empty
 		userCard,
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1349,6 +1377,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_FoldError_PropagatesChain(t 
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{
 			destID: mustCardgroup(t, destID, ownerID, "My Deck"),
 		}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1375,6 +1404,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_FoldDuplicateFront_ReturnsVa
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{
 			destID: mustCardgroup(t, destID, ownerID, "My Deck"),
 		}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1402,6 +1432,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_FoldCancellation_PassesThrou
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{
 			destID: mustCardgroup(t, destID, ownerID, "My Deck"),
 		}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1423,6 +1454,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_ListCardsError_PropagatesCha
 		&fakeMasterCardRepo{listErr: errors.New("list cards failed")},
 		&fakeUserCardRepo{},
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1448,6 +1480,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_UpsertCardsError_PropagatesC
 		&fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{masterID: masterCards}},
 		&fakeUserCardRepo{upsertErr: errors.New("upsert failed")},
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1470,6 +1503,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_ContextCancelled_PassesThrou
 		&fakeMasterCardRepo{listErr: context.Canceled},
 		&fakeUserCardRepo{},
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1500,6 +1534,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_PostTxFindByID_ContextCancel
 			findByIDErr:       context.Canceled,
 			findByIDErrOnCall: 2, // call 1 = ownership gate (succeeds), call 2 = post-tx read (fails)
 		},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1534,6 +1569,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_PostTxFindByIDError_Propagat
 			findByIDErr:       errors.New("db down"),
 			findByIDErrOnCall: 2, // call 1 = ownership gate (succeeds), call 2 = post-tx read (fails)
 		},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1571,6 +1607,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_PostTxDestVanished_NotErrNot
 			findByIDErr:       repository.ErrNotFound,
 			findByIDErrOnCall: 2, // call 1 = ownership gate (succeeds), call 2 = post-tx read (destination deleted)
 		},
+		&mockAdminRoleTxReader{},
 		stubTxRunner,
 		newTestLogger(),
 	)
@@ -1605,7 +1642,7 @@ func TestPreviewMergeMasterIntoCardgroup_CountsAddedAndUpdated(t *testing.T) {
 	}}
 	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Starter")}}
 
-	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, stubTxRunner, newTestLogger())
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
 
 	got, err := uc.PreviewMergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), domain.UserID("owner-1"))
 	require.NoError(t, err)
@@ -1636,10 +1673,40 @@ func TestPreviewMergeMasterIntoCardgroup_MasterUnpublished_ReturnsNotFound(t *te
 	// Empty published set: the deck was unpublished after the catalog gate passed.
 	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{}}
 
-	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, stubTxRunner, newTestLogger())
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, &mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
 
 	_, err := uc.PreviewMergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), domain.UserID("owner-1"))
 	require.ErrorIs(t, err, repository.ErrNotFound,
 		"the dry run must surface ErrNotFound so PreviewMergeMaster collapses it into the not-found outcome")
 	assert.Zero(t, user.countFrontsCalls, "no tally is computed for a deck that has left the catalog")
+}
+
+func TestMasterDeckUsecase_SeedForNewUser_DoesNotReadAdminRole(t *testing.T) {
+	t.Parallel()
+
+	ids := []string{"s1", "s2", "s3", "s4", "s5", "s6"}
+	byID := map[string]*domain.MasterCardgroup{}
+	byMaster := map[string][]*domain.MasterCard{}
+	starters := make([]*domain.MasterCardgroup, 0, len(ids))
+	for _, id := range ids {
+		m := masterCG(id, "Deck "+id)
+		byID[id] = m
+		starters = append(starters, m)
+		byMaster[id] = []*domain.MasterCard{masterCard("c-"+id, id, "f-"+id, "b-"+id, 0)}
+	}
+	cg := &fakeMasterCGRepo{byID: byID, starters: starters}
+	card := &fakeMasterCardRepo{byMaster: byMaster}
+	user := &fakeUserCardRepo{}
+	userCG := &fakeUserCG{count: 0}
+
+	roles := &mockAdminRoleTxReader{isAdmin: true}
+	runner, _, _ := recordingTxRunner(t)
+	uc := newMasterDeckUsecaseWithTx(cg, card, user, userCG, roles, runner, newTestLogger())
+
+	seeded, err := uc.SeedForNewUser(context.Background(), "admin-starter-user")
+
+	require.NoError(t, err)
+	require.Len(t, seeded, domain.GeneralUserCardgroupLimit)
+	require.Equal(t, domain.GeneralUserCardgroupLimit, userCG.createCalls)
+	require.Zero(t, roles.calls)
 }
