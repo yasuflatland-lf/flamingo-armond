@@ -56,7 +56,7 @@ const DisplayNameMax = 50
 
 func ParseDisplayName(s string) (DisplayName, error) {
     trimmed := strings.TrimSpace(s)
-    n := uniseg.GraphemeClusterCount(trimmed)
+    n := GraphemeCount(trimmed)
     if n < 1 {
         return "", ErrDisplayNameRequired
     }
@@ -67,9 +67,9 @@ func ParseDisplayName(s string) (DisplayName, error) {
 }
 ```
 
-Multi-script display names use `uniseg.GraphemeClusterCount` because a single
-visible character can be multiple UTF-8 bytes. Byte-counting would impose a
-different effective cap depending on the script.
+Multi-script display names use `domain.GraphemeCount` (`clipperhouse/uax29/v2`)
+because a single visible character can be multiple UTF-8 bytes. Byte-counting
+would impose a different effective cap depending on the script.
 
 ## Caller responsibility
 

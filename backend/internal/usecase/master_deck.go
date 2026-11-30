@@ -424,7 +424,7 @@ func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repositor
 	// would otherwise pass the catalog gate and then write a cardgroup with no
 	// cards. Deriving the verdict from `cards` makes an empty import unreachable
 	// regardless of how the two reads interleave, without locking master_cards.
-	if len(cards) == 0 {
+	if !master.IsCatalogVisible(len(cards)) {
 		return nil, eris.Wrap(repository.ErrNotFound, "master cardgroup holds no cards")
 	}
 
@@ -489,7 +489,8 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 		// ErrNotFound (unknown, unpublished or empty) travels up the eris chain;
 		// MergeMaster collapses it into the same non-disclosure not-found outcome
 		// as a pre-gate unknown/draft/empty master.
-		if _, err := u.masterCG.FindPublishedByIDTx(ctx, tx, masterID); err != nil {
+		master, err := u.masterCG.FindPublishedByIDTx(ctx, tx, masterID)
+		if err != nil {
 			return eris.Wrap(err, "usecase: master deck: merge master into cardgroup: verify published master")
 		}
 		cards, err := u.masterCard.ListByMasterCardgroupTx(ctx, tx, masterID)
@@ -500,7 +501,7 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 		// enumeration this merge consumes, so a deck emptied between the probe
 		// above and this read collapses to not-found instead of reporting a
 		// successful 0/0 merge against a deck that has left the catalog.
-		if len(cards) == 0 {
+		if !master.IsCatalogVisible(len(cards)) {
 			return eris.Wrap(repository.ErrNotFound, "usecase: master deck: merge master into cardgroup: master cardgroup holds no cards")
 		}
 		fronts := make([]string, len(cards))

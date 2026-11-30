@@ -54,16 +54,13 @@ import (
 
 var testDBURL string
 
-// stubAdminChecker satisfies usecase.AdminChecker for wiring/smoke tests that
-// do not exercise the cardgroup-limit guard. Passing isAdmin: true short-circuits
-// the limit check and preserves prior test behavior.
-type stubAdminChecker struct {
+// stubAdminRoleTxReader supplies role membership for cardgroup wiring tests.
+type stubAdminRoleTxReader struct {
 	isAdmin bool
-	err     error
 }
 
-func (s stubAdminChecker) IsAdmin(_ context.Context, _ string) (bool, error) {
-	return s.isAdmin, s.err
+func (s stubAdminRoleTxReader) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+	return s.isAdmin, nil
 }
 
 func TestMain(m *testing.M) {
@@ -762,7 +759,7 @@ func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *datab
 	swipeRecordRepo := repository.NewSwipeRecordRepository(db.GORM)
 	logger := slog.New(slog.DiscardHandler)
 	userUC := usecase.NewUserUsecase(nil, userRepo, userRoleRepo, nil, logger)
-	cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, stubAdminChecker{isAdmin: true})
+	cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, stubAdminRoleTxReader{isAdmin: true})
 	cardUC := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
 	swipeUC := usecase.NewSwipeUsecase(db.GORM, cardRepo, cardgroupRepo, swipeRecordRepo, service.NewFSRSScheduler(), userCardFSRSRepo, logger)
 	pingRecordRepo := repository.NewPingRecordRepository(db.GORM)
@@ -1852,7 +1849,7 @@ func newLastViewedGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Serv
 	logger := slog.New(slog.DiscardHandler)
 	userPreferenceRepo := repository.NewUserPreferenceRepository(db.GORM, logger)
 	userUC := usecase.NewUserUsecase(nil, userRepo, userRoleRepo, nil, logger)
-	cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, stubAdminChecker{isAdmin: true})
+	cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, stubAdminRoleTxReader{isAdmin: true})
 	cardUC := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
 	swipeUC := usecase.NewSwipeUsecase(db.GORM, cardRepo, cardgroupRepo, swipeRecordRepo, service.NewFSRSScheduler(), userCardFSRSRepo, logger)
 	lastViewedUC := usecase.NewLastViewedCardgroup(userPreferenceRepo, userRepo)
