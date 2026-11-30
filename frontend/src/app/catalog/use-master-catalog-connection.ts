@@ -14,7 +14,7 @@ import {
 import { CATALOG_DEFAULT_VARS, CATALOG_INITIAL, mergeCatalogConnection } from "./queries";
 
 export type MasterCatalogConnection = MasterCatalogQuery["masterCatalog"];
-export type MasterCatalogEdge = MasterCatalogConnection["edges"][number];
+type MasterCatalogEdge = MasterCatalogConnection["edges"][number];
 
 export interface UseMasterCatalogConnectionInput {
   searchQuery: string | null;
