@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +18,7 @@ import (
 	"backend/internal/repository"
 )
 
-// newCardgroup builds a minimal Cardgroup ready for Create.
+// newCardgroup builds a minimal Cardgroup ready to insert.
 func newCardgroup(ownerID, name string) *domain.Cardgroup {
 	now := time.Now().UTC()
 	return &domain.Cardgroup{
@@ -31,48 +30,6 @@ func newCardgroup(ownerID, name string) *domain.Cardgroup {
 	}
 }
 
-func TestCardgroupRepository_CreateAndFindByID(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	cg := newCardgroup(ownerID, "My Flashcards")
-	cg.UpdatedAt = time.Unix(1, 0).UTC()
-	require.NoError(t, repo.Create(ctx, cg))
-
-	got, err := repo.FindByID(ctx, string(cg.ID))
-	require.NoError(t, err)
-	require.Equal(t, cg.ID, got.ID)
-	require.Equal(t, ownerID, string(got.OwnerID))
-	require.Equal(t, "My Flashcards", got.Name.String())
-	require.False(t, got.CreatedAt.IsZero())
-	require.False(t, got.UpdatedAt.IsZero())
-	require.Equal(t, cg.UpdatedAt, got.UpdatedAt,
-		"Create must copy the database-assigned updated_at back into the aggregate")
-	require.NotEqual(t, time.Unix(1, 0).UTC(), cg.UpdatedAt)
-}
-
-// TestCardgroupRepository_Create_DeletedOwner_ReturnsOwnerNotFound exercises the
-// real 23503 path end-to-end: the owner's auth.users row is deleted (cascading
-// public.users away) while a still-valid JWT would keep authenticating them, so
-// the insert violates cardgroups_owner_id_fkey. The classification must surface
-// as ErrCardgroupOwnerNotFound rather than an opaque wrapped error.
-func TestCardgroupRepository_Create_DeletedOwner_ReturnsOwnerNotFound(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	userRepo := repository.NewUserRepository(testDB.GORM)
-	require.NoError(t, deleteAuthUserInTx(ctx, userRepo, ownerID))
-
-	err := repo.Create(ctx, newCardgroup(ownerID, "Deck for a deleted account"))
-	require.ErrorIs(t, err, repository.ErrCardgroupOwnerNotFound)
-	// Standalone sentinel: a missing owner must not read as a missing cardgroup.
-	require.NotErrorIs(t, err, repository.ErrNotFound)
-}
-
 func TestCardgroupRepository_FindByIDs_AllFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -82,9 +39,9 @@ func TestCardgroupRepository_FindByIDs_AllFound(t *testing.T) {
 	cg1 := newCardgroup(ownerID, "A")
 	cg2 := newCardgroup(ownerID, "B")
 	cg3 := newCardgroup(ownerID, "C")
-	require.NoError(t, repo.Create(ctx, cg1))
-	require.NoError(t, repo.Create(ctx, cg2))
-	require.NoError(t, repo.Create(ctx, cg3))
+	seedCardgroup(t, ctx, cg1)
+	seedCardgroup(t, ctx, cg2)
+	seedCardgroup(t, ctx, cg3)
 
 	got, err := repo.FindByIDs(ctx, []string{string(cg1.ID), string(cg2.ID), string(cg3.ID)})
 	require.NoError(t, err)
@@ -101,7 +58,7 @@ func TestCardgroupRepository_FindByIDs_PartialMissing(t *testing.T) {
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
 	cg := newCardgroup(ownerID, "Exists")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 
 	missing := uuid.NewString()
 	got, err := repo.FindByIDs(ctx, []string{string(cg.ID), missing})
@@ -128,7 +85,7 @@ func TestCardgroupRepository_Update_NameOnly(t *testing.T) {
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
 	cg := newCardgroup(ownerID, "Original")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 	before, err := repo.FindByID(ctx, string(cg.ID))
 	require.NoError(t, err)
 
@@ -139,7 +96,7 @@ func TestCardgroupRepository_Update_NameOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Renamed", got.Name.String())
 	require.True(t, got.UpdatedAt.After(before.UpdatedAt),
-		"updated_at should advance from the post-Create database value")
+		"updated_at should advance from the database value set at insertion")
 }
 
 func TestCardgroupRepository_Update_EmptyPatchReturnsCurrent(t *testing.T) {
@@ -149,7 +106,7 @@ func TestCardgroupRepository_Update_EmptyPatchReturnsCurrent(t *testing.T) {
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
 	cg := newCardgroup(ownerID, "Stable")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 
 	before, err := repo.FindByID(ctx, string(cg.ID))
 	require.NoError(t, err)
@@ -179,7 +136,7 @@ func TestCardgroupRepository_Delete_Success(t *testing.T) {
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
 	cg := newCardgroup(ownerID, "To Delete")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 
 	require.NoError(t, repo.Delete(ctx, string(cg.ID)))
 
@@ -205,7 +162,7 @@ func TestCardgroupRepository_OnUserDeleteCascade(t *testing.T) {
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
 	cg := newCardgroup(ownerID, "Will Cascade")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 
 	// Deleting auth.users cascades → public.users → cardgroups.
 	sqlDB := sqlDBHandle(t)
@@ -215,23 +172,6 @@ func TestCardgroupRepository_OnUserDeleteCascade(t *testing.T) {
 	_, err = repo.FindByID(ctx, string(cg.ID))
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"cardgroup should be gone after cascade delete of owning user")
-}
-
-func TestCardgroupRepository_NameLengthCheckRejectsTooLong(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	// 2001 ASCII characters: exceeds the CHECK constraint, whose upper bound is
-	// 20x the 100-grapheme domain cap so a ZWJ-emoji name at the domain cap still
-	// fits. The domain (ParseCardgroupName) rejects anything past 100 graphemes
-	// long before this bound; the CHECK is a storage backstop.
-	longName := strings.Repeat("a", 2001)
-	cg := newCardgroup(ownerID, longName)
-
-	err := repo.Create(ctx, cg)
-	require.Error(t, err, "DB CHECK constraint should reject a 2001-char name")
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +192,7 @@ func insertNamedCardgroups(t *testing.T, ctx context.Context, ownerID string, na
 			Name:      domain.CardgroupName(name),
 			CreatedAt: now,
 		}
-		require.NoError(t, repo.Create(ctx, cg))
+		seedCardgroup(t, ctx, cg)
 		persisted, err := repo.FindByID(ctx, string(cg.ID))
 		require.NoError(t, err)
 		cgs[i] = persisted

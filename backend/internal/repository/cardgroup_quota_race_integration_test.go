@@ -27,12 +27,11 @@ func seedOwnerWithCardgroups(t *testing.T, count int) (string, context.Context) 
 	t.Helper()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
-	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	now := time.Now().UTC()
 	for i := range count {
 		cg, err := domain.NewCardgroup(domain.UserID(ownerID), domain.CardgroupName(fmt.Sprintf("Existing %d", i)), now)
 		require.NoError(t, err)
-		require.NoError(t, cgRepo.Create(ctx, cg))
+		seedCardgroup(t, ctx, cg)
 	}
 	return ownerID, auth.ContextWithUser(ctx, &auth.AuthUser{Sub: ownerID})
 }
@@ -87,10 +86,9 @@ func TestCardgroupCreate_Integration_DemotionWhileWaitingOnOwnerLockEnforcesQuot
 	roles := repository.NewUserRoleRepository(testDB.GORM)
 	uc := usecase.NewCardgroupUsecase(testDB.GORM, cgRepo, roles)
 
-	admin, err := repository.NewRoleRepository(testDB.GORM).FindByName(ctx, domain.AdminRoleName)
-	require.NoError(t, err)
+	adminID := roleIDByName(t, ctx, string(domain.AdminRoleName))
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, tx, ownerID, []string{admin.ID})
+		return roles.SetUserRolesTx(ctx, tx, ownerID, []string{adminID})
 	}))
 
 	holder := db.Begin()
@@ -250,10 +248,9 @@ func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testin
 		masterCardFixture("front", "back", 0),
 	})
 
-	admin, err := repository.NewRoleRepository(testDB.GORM).FindByName(ctx, domain.AdminRoleName)
-	require.NoError(t, err)
+	adminID := roleIDByName(t, ctx, string(domain.AdminRoleName))
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, tx, ownerID, []string{admin.ID})
+		return roles.SetUserRolesTx(ctx, tx, ownerID, []string{adminID})
 	}))
 
 	holder := db.Begin()

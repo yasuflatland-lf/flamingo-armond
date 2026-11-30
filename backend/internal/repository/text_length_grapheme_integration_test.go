@@ -106,7 +106,7 @@ func TestCardgroupRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 
 	capName := maxGraphemeText(domain.CardgroupNameMax)
 	cg := newCardgroup(ownerID, capName)
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 
 	got, err := repo.FindByID(ctx, string(cg.ID))
 	require.NoError(t, err)
@@ -161,14 +161,12 @@ func TestCardRepository_CheckViolation_ClassifiesAsTextLengthError(t *testing.T)
 	require.Equal(t, "cards_front_length", v.Constraint)
 }
 
-// TestCardgroupRepository_CheckViolation_ClassifiesAsTextLengthError is the
+// TestCardgroupRepository_Update_CheckViolation_ClassifiesAsTextLengthError is the
 // deck-name sibling of the card test above. cardgroups_name_length is 20x the
 // 100-grapheme cap, so only a pathological combining-mark name reaches it
 // through the domain -- but the write path must still classify the violation as
-// a field-scoped user-input error rather than an opaque internal one. Both the
-// insert statement (Create) and the GORM Updates statement (Update) are covered
-// because they wrap distinct error branches.
-func TestCardgroupRepository_CheckViolation_ClassifiesAsTextLengthError(t *testing.T) {
+// a field-scoped user-input error rather than an opaque internal one.
+func TestCardgroupRepository_Update_CheckViolation_ClassifiesAsTextLengthError(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
@@ -178,17 +176,10 @@ func TestCardgroupRepository_CheckViolation_ClassifiesAsTextLengthError(t *testi
 	// the 100-grapheme cap = 2000), and unreachable through ParseCardgroupName.
 	overBound := strings.Repeat("a", 2001)
 
-	err := repo.Create(ctx, newCardgroup(ownerID, overBound))
-	require.Error(t, err)
-	var created *repository.TextLengthViolationError
-	require.ErrorAs(t, err, &created)
-	require.Equal(t, "name", created.Field)
-	require.Equal(t, "cardgroups_name_length", created.Constraint)
-
 	cg := newCardgroup(ownerID, "Within Bounds")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 
-	_, err = repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{Name: &overBound})
+	_, err := repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{Name: &overBound})
 	require.Error(t, err)
 	var updated *repository.TextLengthViolationError
 	require.ErrorAs(t, err, &updated)

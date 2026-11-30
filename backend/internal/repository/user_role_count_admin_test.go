@@ -18,7 +18,6 @@ func TestUserRoleRepository_CountAdmins(t *testing.T) {
 	// user) and relies on the count being deterministic, so we run it serially
 	// to avoid flakiness from other tests assigning the admin role concurrently.
 	ctx := context.Background()
-	roleRepo := repository.NewRoleRepository(testDB.GORM)
 	repo := repository.NewUserRoleRepository(testDB.GORM)
 
 	// Case 1: verify the method returns a non-negative integer without error.
@@ -32,12 +31,9 @@ func TestUserRoleRepository_CountAdmins(t *testing.T) {
 
 	// Case 2: after assigning a fresh user to the admin role, count must
 	// increase by exactly 1.
-	role, err := roleRepo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
+	adminID := roleIDByName(t, ctx, "admin")
 	userID := insertAuthUser(t, ctx)
-	seedUserRole(t, ctx, userID, role.ID)
+	seedUserRole(t, ctx, userID, adminID)
 
 	n2, err := repo.CountAdmins(ctx)
 	if err != nil {
