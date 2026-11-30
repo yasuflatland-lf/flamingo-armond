@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/rotisserie/eris"
@@ -592,7 +591,7 @@ func (u *masterDeckUsecase) PreviewMergeMasterIntoCardgroup(
 
 	fronts := make([]string, len(cards))
 	for i, c := range cards {
-		fronts[i] = strings.ToLower(string(c.Front))
+		fronts[i] = c.Front.MatchKey()
 	}
 
 	overlap, err := u.userCard.CountMatchingFrontsFold(ctx, string(destCardgroupID), fronts)

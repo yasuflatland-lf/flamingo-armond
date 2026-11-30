@@ -10,9 +10,11 @@ import {
   prependConnectionEdge,
   type RemovedConnectionEdge,
   reinsertConnectionEdge,
+  reinsertConnectionEdgeAcrossVariants,
   removeConnectionEdgeAcrossVariants,
   removeConnectionEdges,
   takeConnectionEdge,
+  takeConnectionEdgeAcrossVariants,
 } from "./connection-cache";
 
 const CARDGROUP_ID = "cg-1";
@@ -366,7 +368,7 @@ describe("removeConnectionEdges", () => {
   });
 });
 
-describe("removeConnectionEdgeAcrossVariants", () => {
+describe("connection deletes across variants", () => {
   // A second cached variant of the same field, keyed on a different `search`
   // argument. `cache.modify` visits every cached instance of the field, so a
   // single call must drop the entity from both variants at once.
@@ -392,6 +394,29 @@ describe("removeConnectionEdgeAcrossVariants", () => {
   function readVariant(cache: InMemoryCache, variables: CardsByCardgroupConnectionQueryVariables) {
     return cache.readQuery({ query: CardsByCardgroupConnectionDocument, variables });
   }
+
+  it("reinsert clamps the index and preserves variants that already contain the row", () => {
+    const cache = new InMemoryCache();
+    const target = { connectionField: "cardsByCardgroupConnection", id: "c" };
+    seedVariant(cache, VARS, ["a", "b", "c"], 0);
+    seedVariant(cache, FILTERED_VARS, ["c", "a"]);
+
+    const removed = takeConnectionEdgeAcrossVariants(cache, target);
+    expect(removed).toHaveLength(2);
+    expect(readVariant(cache, VARS)?.cardsByCardgroupConnection.totalCount).toBe(0);
+    expect(cache.extract()["Card:c"]).toBeDefined();
+
+    seedVariant(cache, VARS, ["d"]);
+    seedVariant(cache, FILTERED_VARS, ["a", "c"], 3);
+    const alreadyRestored = readVariant(cache, FILTERED_VARS);
+    reinsertConnectionEdgeAcrossVariants(cache, { ...target, removed });
+
+    expect(readVariant(cache, VARS)?.cardsByCardgroupConnection).toMatchObject({
+      edges: [makeEdge("d"), makeEdge("c")],
+      totalCount: 2,
+    });
+    expect(readVariant(cache, FILTERED_VARS)).toEqual(alreadyRestored);
+  });
 
   it("removes the matching edge from every cached variant and clamps totalCount at 0", () => {
     const cache = new InMemoryCache();
