@@ -1,11 +1,9 @@
 # Migrating a list screen onto the shared `useConnectionPagination` hook
 
-All five cursor-paginated list screens — cards, cardgroups, catalog, admin
-masters, admin users — consume the single `useConnectionPagination` hook
-(`frontend/src/lib/pagination/use-connection-pagination.ts`). The hook owns the
-Apollo `useQuery` + `fetchMore` + `IntersectionObserver` loop and the three
-`.claude/rules/pagination.md` invariants. When migrating a screen's inline IO
-onto it, four traps recur.
+Cardgroups, catalog, admin masters and admin users use `useSearchableConnection`.
+Card lists scoped to a deck use `useEntityCardsConnection`. Both hooks delegate
+to `useConnectionPagination`, which owns the Apollo query, page requests and
+IntersectionObserver.
 
 ## Why
 
@@ -37,51 +35,33 @@ the original extraction.
 
 Migrating the **main** list query does not mean deleting the `useQuery` /
 `useLazyQuery` import wholesale. Admin users keeps a `useQuery(AdminRolesQuery)`
-and a `useLazyQuery(AdminUserQuery)` (the edit-user loading gate); only its
-primary connection query moves into the hook. Dropping the import breaks the
-sibling queries the screen still owns.
+and loads the selected user through `useSheetEditTarget`. These queries still
+belong to the screen.
 
 ### 3. Preserve the exact cache-key variables
 
-Build the hook's `variables` from the screen's existing base-vars object via
-`useMemo`. A re-spelled key splits the cache from the screen's own mutation
-cache writes —
-e.g. the masters create handler reads/writes the `search: null` variant, so the
-list query's key must match it exactly. See
-[`variables-shape-must-match.md`](variables-shape-must-match.md).
+Pass the list's unfiltered variables object as `defaultVars`. The searchable
+hook uses that object for a null search and overrides `search` for a filtered
+query. Use the same defaults for SSR cache seeding and mutation cache writes.
+An owner-scoped card list supplies a defaults factory keyed by the deck ID.
+See [the cache-key contract](variables-shape-must-match.md).
 
 ### 4. Move the screen's entry in the regression guard
 
-`frontend/src/app/pagination-ref-triplet-removal-rule.test.ts` is the
-enforcement. A migrated screen moves from `ioOwningSites` (asserts
-`useEffectEvent` is present and the `endCursorRef` / `hasNextPageRef` /
-`searchQueryRef` triplet is absent) to `migratedSites` (asserts
-`useConnectionPagination` is present and `new IntersectionObserver` /
-`useEffectEvent` are absent). After all five screens migrate, the hook itself is
-the only remaining `ioOwningSites` entry.
-
-Register the file that actually carries the `useConnectionPagination` literal,
-not a caller one level up. The three cards screens (cardgroup cards, admin
-master cards, catalog deck cards) reach the hook through the shared
-`useEntityCardsConnection` factory (`src/lib/pagination/use-entity-cards-connection.ts`),
-so that factory — not the per-entity `use-*-cards-connection.ts` wrappers or
-their clients — is the `migratedSites` entry. See
-[`.claude/rules/pagination.md`](../../.claude/rules/pagination.md) § "Frontend
-pagination UX".
+In `frontend/src/app/pagination-ref-triplet-removal-rule.test.ts`,
+`ioOwningSites` contains the underlying pagination hook. `migratedSites`
+contains its two direct callers. Register the client or wrapper that calls
+`useSearchableConnection` in `searchableConnectionSites`. The guard checks
+both the designated hook and the absence of inline observer logic.
 
 ## How to apply
 
-1. Replace the inline IO — `fetchingRef`, `fetchNextPage`,
-   `requestNextPageFromObserver`, the observer `useEffect`, the immediate-reset
-   effect, and the local `fetchMoreError` state — with one
-   `useConnectionPagination(...)` call. Inject `document`, memoized `variables`,
-   `searchQuery`, `selectConnection`, `buildFetchMoreVariables`,
-   `mergeConnection`, `initial`, `resolveFetchMoreError`, and `logScope`. Build
-   `mergeConnection` with the shared
-   `makeMergeConnection<TData>(connectionField)` factory
-   (`src/lib/pagination/make-merge-connection.ts`) rather than hand-rolling the
-   edges concat, and hold the instance at module scope so its identity stays
-   stable — the hook takes it as a `useCallback` dependency.
+1. For a searchable list, bind the query document, connection field, default
+   variables and log scope with `defineListConnectionConfig`. Choose the
+   fetch-more error and skeleton policies for the screen and pass its debounced
+   search and localized fallback to `useSearchableConnection`. For cards,
+   bind the owner-scoped defaults with `defineEntityCardsConnectionConfig`
+   and pass the owner ID and initial connection to `useEntityCardsConnection`.
 2. Wire the screen's Retry buttons to the hook's `retryFetchMore` (the fetchMore
    banner) and `refetch` (the initial-query-error banner). See
    [`hook-expose-actions-not-setters.md`](../frontend/typescript-conventions/hook-expose-actions-not-setters.md).

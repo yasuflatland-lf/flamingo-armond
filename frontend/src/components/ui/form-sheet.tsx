@@ -2,17 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import {
   Drawer,
   DrawerContent,
@@ -173,26 +163,17 @@ function FormSheet({
   return (
     <FormSheetCloseContext.Provider value={close}>
       {body}
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent className="z-[60]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("discardChanges")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmMessage ?? t("discardChangesDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("keepEditing")}</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              disabled={submitting}
-              onClick={discard}
-            >
-              {t("discard")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDestructiveDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t("discardChanges")}
+        description={confirmMessage ?? t("discardChangesDescription")}
+        confirmLabel={t("discard")}
+        cancelLabel={t("keepEditing")}
+        confirmDisabled={submitting}
+        contentClassName="z-[60]"
+        onConfirm={discard}
+      />
     </FormSheetCloseContext.Provider>
   );
 }

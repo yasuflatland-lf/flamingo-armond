@@ -57,7 +57,7 @@ function makeWrapper(extraMocks: object[]) {
 }
 
 describe("useMasterCardMutations", () => {
-  it("maps MasterCardDuplicateFrontError to an inline front validation outcome", async () => {
+  it("createCard returns a duplicate outcome with existingCardId and existingBack", async () => {
     const wrapper = makeWrapper([
       {
         request: {
@@ -88,7 +88,49 @@ describe("useMasterCardMutations", () => {
     await act(async () => {
       outcome = await result.current.createCard({ front: "dup", back: "b" });
     });
-    expect(outcome).toEqual({ status: "validation", field: "front", message: "already exists" });
+    expect(outcome).toEqual({ status: "duplicate", existingCardId: "x-1", existingBack: "old" });
+  });
+
+  it("overwriteBack sends only back in the update input", async () => {
+    const wrapper = makeWrapper([
+      {
+        request: {
+          query: AdminUpdateMasterCardDocument,
+          variables: { id: "x-1", input: { back: "new" } },
+        },
+        result: {
+          data: {
+            adminUpdateMasterCard: {
+              __typename: "UpdateMasterCardSuccess",
+              masterCard: {
+                __typename: "MasterCard",
+                id: "x-1",
+                masterCardgroupId: MASTER_ID,
+                front: "Original front",
+                back: "new",
+                position: 0,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z",
+              },
+            },
+          },
+        },
+      },
+    ]);
+    const { result } = renderHook(
+      () =>
+        useMasterCardMutations({
+          masterId: MASTER_ID,
+          queryVariables: masterCardsDefaultVars(MASTER_ID),
+        }),
+      { wrapper },
+    );
+
+    await act(async () => {
+      await expect(result.current.overwriteBack("x-1", "new")).resolves.toEqual({
+        status: "success",
+      });
+    });
   });
 
   it("maps InputValidationError on update to an inline validation outcome", async () => {
