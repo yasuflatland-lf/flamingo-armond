@@ -90,14 +90,14 @@ type masterDeckUserCardgroupRepo interface {
 // this call (empty when no default starters exist, or when the idempotency guard
 // short-circuits because the caller already owns a cardgroup).
 type SeedForNewUserUsecase interface {
-	SeedForNewUser(ctx context.Context, userID string) ([]*domain.Cardgroup, error)
+	SeedForNewUser(ctx context.Context, userID domain.UserID) ([]*domain.Cardgroup, error)
 }
 
 // CopyMasterToUserUsecase snapshots a single master deck into a user-owned
 // cardgroup. Used by the importMasterCardgroup mutation (via MasterCatalogUsecase.
 // ImportMaster); the copy is a one-time snapshot with empty FSRS/swipe state.
 type CopyMasterToUserUsecase interface {
-	CopyMasterToUser(ctx context.Context, masterID, ownerID string, enforceQuota bool) (CopyMasterToUserResult, error)
+	CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error)
 }
 
 // CopyMasterToUserResult is the outcome of CopyMasterToUser. On a nil error
@@ -235,11 +235,11 @@ func newMasterDeckUsecaseWithTx(
 // enforceQuota is set it takes the per-owner cardgroup lock and counts before
 // touching the master row, so the quota check and the insert share one
 // transaction.
-func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID, ownerID string, enforceQuota bool) (CopyMasterToUserResult, error) {
+func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error) {
 	var out CopyMasterToUserResult
 	if err := u.tx(ctx, func(tx repository.Tx) error {
 		if enforceQuota {
-			limit, err := lockCardgroupQuotaTx(ctx, u.userCG, tx, ownerID)
+			limit, err := lockCardgroupQuotaTx(ctx, u.userCG, tx, string(ownerID))
 			if err != nil {
 				return err
 			}
@@ -279,7 +279,7 @@ func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID, owne
 // domain.GeneralUserCardgroupLimit starters are copied, in
 // ListPublishedDefaultStartersTx order (sort_order, id). Returns the cardgroups
 // created by this call (empty when no defaults exist or the guard short-circuits).
-func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID string) ([]*domain.Cardgroup, error) {
+func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID domain.UserID) ([]*domain.Cardgroup, error) {
 	// Non-nil empty slice so the no-op / no-defaults paths return a consistent
 	// empty container rather than nil (matches the repo's empty-return symmetry
 	// convention; callers receive `[]` regardless of which path fired).
@@ -289,11 +289,11 @@ func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID string) (
 		// and non-admin create and import calls for the same user serialize. The
 		// advisory-lock SQL (a Postgres dialect detail) lives in the repository;
 		// the lock releases at tx end.
-		if err := u.userCG.AcquireUserCardgroupLockTx(ctx, tx, userID); err != nil {
+		if err := u.userCG.AcquireUserCardgroupLockTx(ctx, tx, string(userID)); err != nil {
 			return err
 		}
 
-		count, err := u.userCG.CountByOwnerTx(ctx, tx, userID)
+		count, err := u.userCG.CountByOwnerTx(ctx, tx, string(userID))
 		if err != nil {
 			return eris.Wrap(err, "usecase: master deck: seed for new user: count owner cardgroups")
 		}
@@ -329,7 +329,7 @@ func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID string) (
 			if len(seeded) == domain.GeneralUserCardgroupLimit {
 				if remaining := len(starters) - (i + 1); remaining > 0 {
 					u.logger.WarnContext(ctx, "usecase: master deck: seed for new user: default starters exceed general-user cardgroup limit; remaining starters skipped",
-						slog.String("user_id", userID),
+						slog.String("user_id", string(userID)),
 						slog.Int("limit", domain.GeneralUserCardgroupLimit),
 						slog.Int("published_starters", len(starters)),
 						slog.Int("skipped", remaining))
@@ -407,7 +407,7 @@ func (u *masterDeckUsecase) copyMasterCardsIntoTx(
 // Cards are deep-copied with fresh ids and the new cardgroup id; FSRS/swipe
 // state is left empty by construction (no rows are written to the per-user FSRS
 // table).
-func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repository.Tx, masterID, ownerID string) (*domain.Cardgroup, error) {
+func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repository.Tx, masterID string, ownerID domain.UserID) (*domain.Cardgroup, error) {
 	master, err := u.masterCG.FindPublishedByIDTx(ctx, tx, masterID)
 	if err != nil {
 		return nil, eris.Wrap(err, "find published master cardgroup")
@@ -428,7 +428,7 @@ func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repositor
 	}
 
 	now := time.Now().UTC()
-	newCG, err := domain.NewCardgroup(domain.UserID(ownerID), master.Name, now)
+	newCG, err := domain.NewCardgroup(ownerID, master.Name, now)
 	if err != nil {
 		return nil, eris.Wrap(err, "new cardgroup")
 	}

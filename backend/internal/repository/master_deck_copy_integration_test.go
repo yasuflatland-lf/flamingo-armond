@@ -101,7 +101,7 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 	})
 
 	uc := newMasterDeckUsecaseForTest(t)
-	copyRes, err := uc.CopyMasterToUser(ctx, masterID, ownerID, false)
+	copyRes, err := uc.CopyMasterToUser(ctx, masterID, domain.UserID(ownerID), false)
 	cg := copyRes.Cardgroup
 	require.NoError(t, err)
 	require.NotNil(t, cg)
@@ -164,7 +164,7 @@ func TestCopyMasterToUser_Integration_RollsBackOnMissingMaster(t *testing.T) {
 	ownerID := insertAuthUser(t, ctx)
 
 	uc := newMasterDeckUsecaseForTest(t)
-	copyRes, err := uc.CopyMasterToUser(ctx, uuid.NewString(), ownerID, false)
+	copyRes, err := uc.CopyMasterToUser(ctx, uuid.NewString(), domain.UserID(ownerID), false)
 	cg := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, cg)

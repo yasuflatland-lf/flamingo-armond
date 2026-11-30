@@ -569,7 +569,7 @@ func TestMasterCatalog_FixedOrdering_SortOrderAsc(t *testing.T) {
 // mockCopyMasterToUserUC stubs the masterDeckUsecaseFacade for ImportMaster,
 // SeedDefaultStarters, and MergeMaster tests.
 type mockCopyMasterToUserUC struct {
-	fn          func(ctx context.Context, masterID, ownerID string, enforceQuota bool) (CopyMasterToUserResult, error)
+	fn          func(ctx context.Context, masterID string, ownerID domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error)
 	seedResult  []*domain.Cardgroup
 	seedErr     error
 	mergeResult *MergeMasterResult
@@ -579,7 +579,7 @@ type mockCopyMasterToUserUC struct {
 	previewErr  error
 }
 
-func (m *mockCopyMasterToUserUC) CopyMasterToUser(ctx context.Context, masterID, ownerID string, enforceQuota bool) (CopyMasterToUserResult, error) {
+func (m *mockCopyMasterToUserUC) CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error) {
 	// Mirror mockMasterCatalogRepository.FindPublishedByID: a nil fn (the placeholder
 	// passed on paths that never reach the copy) yields an attributed error rather
 	// than an unattributed nil-function panic if a future test wires it incorrectly.
@@ -589,7 +589,7 @@ func (m *mockCopyMasterToUserUC) CopyMasterToUser(ctx context.Context, masterID,
 	return m.fn(ctx, masterID, ownerID, enforceQuota)
 }
 
-func (m *mockCopyMasterToUserUC) SeedForNewUser(_ context.Context, _ string) ([]*domain.Cardgroup, error) {
+func (m *mockCopyMasterToUserUC) SeedForNewUser(_ context.Context, _ domain.UserID) ([]*domain.Cardgroup, error) {
 	return m.seedResult, m.seedErr
 }
 
@@ -623,7 +623,7 @@ func TestImportMaster_UnknownOrDraft_ReturnsNotFoundOutcome(t *testing.T) {
 	// Default mock FindPublishedByID returns repository.ErrNotFound (covers both
 	// unknown id and draft — FindPublishedByID filters status='published').
 	repo := &mockMasterCatalogRepository{}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		t.Fatal("copy must not run when the master is not published")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -651,7 +651,7 @@ func TestImportMaster_MasterUnpublishedMidFlight_ReturnsNotFoundOutcome(t *testi
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		return CopyMasterToUserResult{}, repository.ErrNotFound
 	}}
 	uc := NewMasterCatalogUsecase(repo, copyUC, newTestAdminGate(true))
@@ -675,8 +675,9 @@ func TestImportMaster_Published_CopiesAndReturnsCardgroup(t *testing.T) {
 		},
 	}
 	want := &domain.Cardgroup{ID: domain.CardgroupID("new-cg"), OwnerID: "u1", Name: domain.CardgroupName("Deck")}
-	var gotMaster, gotOwner string
-	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, masterID, ownerID string, _ bool) (CopyMasterToUserResult, error) {
+	var gotMaster string
+	var gotOwner domain.UserID
+	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, masterID string, ownerID domain.UserID, _ bool) (CopyMasterToUserResult, error) {
 		gotMaster, gotOwner = masterID, ownerID
 		return CopyMasterToUserResult{Cardgroup: want}, nil
 	}}
@@ -709,7 +710,7 @@ func TestImportMaster_NonAdminAtLimit_ReturnsLimitOutcome(t *testing.T) {
 	}
 	want := &CardgroupLimitInfo{Limit: domain.GeneralUserCardgroupLimit, Current: domain.GeneralUserCardgroupLimit}
 	var gotEnforce bool
-	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, _, _ string, enforceQuota bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, _ string, _ domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error) {
 		gotEnforce = enforceQuota
 		return CopyMasterToUserResult{LimitReached: want}, nil
 	}}
@@ -739,7 +740,7 @@ func TestImportMaster_NonAdminAtLimit_ReturnsLimitOutcome(t *testing.T) {
 func TestImportMaster_NonAdminAtLimit_UnknownMaster_ReturnsNotFound(t *testing.T) {
 	// Default mock FindPublishedByID returns repository.ErrNotFound (unknown id).
 	repo := &mockMasterCatalogRepository{}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		t.Fatal("copy (and therefore the quota) must not run for an unknown master")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -771,7 +772,7 @@ func TestImportMaster_AdminAtLimit_Succeeds(t *testing.T) {
 	}
 	want := &domain.Cardgroup{ID: domain.CardgroupID("new-cg"), OwnerID: "admin-1", Name: domain.CardgroupName("Deck")}
 	gotEnforce := true
-	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, _, _ string, enforceQuota bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, _ string, _ domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error) {
 		gotEnforce = enforceQuota
 		return CopyMasterToUserResult{Cardgroup: want}, nil
 	}}
@@ -801,7 +802,7 @@ func TestImportMaster_IsAdminError_Wrapped(t *testing.T) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		t.Fatal("copy must not run when the admin check fails")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -820,7 +821,7 @@ func TestImportMaster_IsAdminCancelled_IdentityPreserved(t *testing.T) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		t.Fatal("copy must not run when the admin check is cancelled")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -838,7 +839,7 @@ func TestImportMaster_CopyError_Wrapped(t *testing.T) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		return CopyMasterToUserResult{}, eris.New("boom")
 	}}
 	uc := NewMasterCatalogUsecase(repo, copyUC, newTestAdminGate(true))
@@ -860,7 +861,7 @@ func TestImportMaster_DeletedOwner_ReturnsUnauthenticated(t *testing.T) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		return CopyMasterToUserResult{}, eris.Wrap(repository.ErrCardgroupOwnerNotFound, "usecase: master deck: copy master to user")
 	}}
 	uc := NewMasterCatalogUsecase(repo, copyUC, newTestAdminGate(true))
@@ -897,7 +898,7 @@ func TestImportMaster_VerifyPublishedError_Wrapped(t *testing.T) {
 			return nil, eris.New("db down")
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		t.Fatal("copy must not run when the published-check fails")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -932,7 +933,7 @@ func TestImportMaster_CopyMasterToUser_ContextCancelled_PassesThrough(t *testing
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, string, bool) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID, bool) (CopyMasterToUserResult, error) {
 		return CopyMasterToUserResult{}, context.Canceled
 	}}
 	uc := NewMasterCatalogUsecase(repo, copyUC, newTestAdminGate(true))
