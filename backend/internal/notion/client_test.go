@@ -78,6 +78,35 @@ func TestRetryAfterRoundTripperStopsAtMaxElapsed(t *testing.T) {
 	}
 }
 
+func TestRetryAfterRoundTripperHugeRetryAfterStopsAtMaxElapsed(t *testing.T) {
+	t.Parallel()
+
+	stub := &recordingRoundTripper{
+		statuses: []int{http.StatusTooManyRequests},
+		header:   http.Header{"Retry-After": {"9223372037"}},
+	}
+	rt := NewRetryAfterRoundTripper(RetryConfig{
+		MaxAttempts: 3,
+		MaxElapsed:  time.Second,
+		Transport:   stub,
+		Sleep: func(_ context.Context, d time.Duration) error {
+			t.Errorf("unexpected sleep of %v", d)
+			return nil
+		},
+	})
+	req, err := http.NewRequest(http.MethodGet, "https://api.notion.com/", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	_, err = rt.RoundTrip(req)
+	if !errors.Is(err, ErrRetryElapsed) {
+		t.Errorf("err = %v, want ErrRetryElapsed", err)
+	}
+	if stub.idx != 1 {
+		t.Errorf("transport calls = %d, want 1", stub.idx)
+	}
+}
+
 func TestRetryAfterRoundTripperStopsAtMaxAttempts(t *testing.T) {
 	t.Parallel()
 
@@ -110,6 +139,7 @@ func TestRetryAfterRoundTripperStopsAtMaxAttempts(t *testing.T) {
 // returns the pre-programmed status codes in order (falling back to 200 once
 // the list is exhausted). It lets a test assert what payload each retry sends.
 type recordingRoundTripper struct {
+	header   http.Header
 	statuses []int
 	bodies   [][]byte
 	idx      int
@@ -134,7 +164,7 @@ func (s *recordingRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 	s.idx++
 	return &http.Response{
 		StatusCode: status,
-		Header:     make(http.Header),
+		Header:     s.header.Clone(),
 		Body:       io.NopCloser(bytes.NewReader(nil)),
 	}, nil
 }

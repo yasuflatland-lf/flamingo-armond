@@ -39,10 +39,9 @@ func (p notionSyncPlan) NothingValidToPersist() bool {
 	return len(p.Cards) == 0 && len(p.Rows) > 0
 }
 
-// PruneSafe reports whether the diff-prune may run: a plan built from a
-// batch with one or more skipped pages has an incomplete keep-set, so
-// pruning against it would delete every card sourced from the skipped
-// page(s). Deletion resumes on the next fully-parsed sync.
+// PruneSafe reports whether the diff-prune may run. Both oversize pages and
+// pages that parse to zero cards count as skipped. A skipped page leaves the
+// keep-set incomplete, so deletion is deferred until the next fully-parsed sync.
 func (p notionSyncPlan) PruneSafe() bool { return p.SkippedPages == 0 }
 
 // computeSyncPlan turns grammar-parsed rows into the plan the persistence step

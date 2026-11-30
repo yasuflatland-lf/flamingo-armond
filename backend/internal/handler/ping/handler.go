@@ -31,7 +31,6 @@ func New(repo repository.PingRecordRepository, token string) *Handler {
 }
 
 // internalError logs the given message and returns a sanitized 500 response.
-// Using a helper de-duplicates the three identical error-response sites in Handle.
 func internalError(c *echo.Context, msg string, err error) error {
 	slog.ErrorContext(c.Request().Context(), msg, "err", err)
 	return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal server error"})
@@ -40,8 +39,8 @@ func internalError(c *echo.Context, msg string, err error) error {
 // Handle is the echo.HandlerFunc for POST /internal/ping.
 // Behavior:
 //   - 401 + {"error":"unauthorized"} on missing/invalid bearer token (constant-time compare).
-//   - On count==0: Create → 200 {"action":"created","count":1}.
-//   - On count>0:  DeleteAll → 200 {"action":"deleted","count":<rowsAffected>}.
+//   - On insert: 200 {"action":"created","count":1}.
+//   - On update: 200 {"action":"updated","count":1}.
 //   - On any repo error: 500 + {"error":"internal server error"}.
 func (h *Handler) Handle(c *echo.Context) error {
 	tokenBytes := []byte(h.token)
@@ -55,24 +54,15 @@ func (h *Handler) Handle(c *echo.Context) error {
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 	}
 
-	ctx := c.Request().Context()
-	n, err := h.repo.Count(ctx)
+	inserted, err := h.repo.Touch(c.Request().Context())
 	if err != nil {
-		return internalError(c, "ping: count failed", err)
+		return internalError(c, "ping: touch failed", err)
 	}
-
-	if n == 0 {
-		if err := h.repo.Create(ctx); err != nil {
-			return internalError(c, "ping: create failed", err)
-		}
-		return c.JSON(http.StatusOK, map[string]any{"action": "created", "count": 1})
+	action := "updated"
+	if inserted {
+		action = "created"
 	}
-
-	deleted, err := h.repo.DeleteAll(ctx)
-	if err != nil {
-		return internalError(c, "ping: delete failed", err)
-	}
-	return c.JSON(http.StatusOK, map[string]any{"action": "deleted", "count": deleted})
+	return c.JSON(http.StatusOK, map[string]any{"action": action, "count": 1})
 }
 
 // RateLimiter returns the per-IP rate limiter middleware configured for this endpoint.

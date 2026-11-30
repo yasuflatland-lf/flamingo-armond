@@ -26,7 +26,7 @@ import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
 import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { useUndoDelete } from "@/lib/undo-delete";
-import { removeMyCardgroupEdge, restoreMyCardgroupSnapshot } from "./cache";
+import { reinsertMyCardgroupEdge, removeMyCardgroupEdge } from "./cache";
 import { CARDGROUPS_DEFAULT_VARS, DeleteCardgroupMutation } from "./queries";
 import { useCreateCardgroupForm } from "./use-create-cardgroup-form";
 
@@ -250,9 +250,11 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
     // the currently rendered query. Using CARDGROUPS_DEFAULT_VARS here would
     // silently read/write the wrong cache entry when a search is active.
     const activeVars = queryVariables;
-    const snapshot = removeMyCardgroupEdge(apollo.cache, id, activeVars);
-    if (!snapshot) {
-      console.warn("[cardgroups] handleDelete: cache miss on snapshot read", { id });
+    const removed = removeMyCardgroupEdge(apollo.cache, id, activeVars);
+    if (!removed) {
+      console.warn("[cardgroups] handleDelete: cardgroup edge missing from active connection", {
+        id,
+      });
       setDeleteCommitError(t("deleteReloadError"));
       return;
     }
@@ -261,7 +263,7 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
       id,
       label: t("cardgroupDeleted", { name }),
       optimisticRollback: () => {
-        restoreMyCardgroupSnapshot(apollo.cache, snapshot, activeVars);
+        reinsertMyCardgroupEdge(apollo.cache, removed, activeVars);
       },
       commitDelete: async () => {
         await deleteCardgroup({ variables: { id } });

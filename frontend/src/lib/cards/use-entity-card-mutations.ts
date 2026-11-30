@@ -4,7 +4,12 @@ import type { OperationVariables } from "@apollo/client";
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 import { useCallback, useState } from "react";
-import { prependConnectionEdge, removeConnectionEdges } from "@/lib/apollo/connection-cache";
+import {
+  prependConnectionEdge,
+  reinsertConnectionEdge,
+  removeConnectionEdges,
+  takeConnectionEdge,
+} from "@/lib/apollo/connection-cache";
 import { useUndoDelete } from "@/lib/undo-delete";
 import {
   type CardFormValues,
@@ -18,13 +23,6 @@ type CardConnectionVariables = OperationVariables & { search?: string | null };
 
 /** Minimal node shape the cache writes + search predicate require. */
 type CardNodeLike = { id: string; front: string; back: string };
-
-/** Structural connection shape read during the optimistic per-row delete. */
-type ConnectionSnapshot = {
-  edges: { node: { id: string } }[];
-  totalCount: number;
-  [key: string]: unknown;
-};
 
 /** Classification of a create payload, produced by the typed wrapper. */
 type CreateClassification<TNode extends CardNodeLike> =
@@ -150,7 +148,7 @@ export function defineEntityCardMutationsConfig<
  * bulk delete) and every Apollo cache write they perform, shared by the cards
  * and master-cards screens via thin typed wrappers. The wrapper supplies a
  * static `config` (documents, typenames, classifiers); this hook owns the
- * orchestration, the optimistic snapshot/restore, the undo-delete wiring, and
+ * orchestration, the per-row optimistic removal and rollback, the undo-delete wiring, and
  * the structured logging.
  *
  * No `optimisticResponse`: typed errors (…DuplicateFrontError,
@@ -307,40 +305,22 @@ export function useEntityCardMutations<
     [config, ownerId, updateMutation],
   );
 
-  // Per-row delete: snapshot, optimistic drop, schedule DELETE with a 5s undo
+  // Per-row delete: remove one edge and schedule DELETE with a 5s undo
   // window. See docs/pagination/optimistic-rollback-cache-key.md for the
   // queryVariables rule. `label` is the caller-supplied (localized) toast title.
   const deleteRow = useCallback(
     (cardId: string, label: string) => {
-      const snapshot = apollo.readQuery({
-        query: config.connectionDocument,
+      const connection = {
+        document: config.connectionDocument,
         variables: queryVariables,
-      });
-      if (snapshot) {
-        const current = snapshot[config.connectionField] as unknown as ConnectionSnapshot;
-        apollo.writeQuery({
-          query: config.connectionDocument,
-          variables: queryVariables,
-          data: {
-            [config.connectionField]: {
-              ...current,
-              edges: current.edges.filter((edge) => edge.node.id !== cardId),
-              totalCount: Math.max(0, current.totalCount - 1),
-            },
-          } as unknown as TConnData,
-        });
-      }
+        connectionField: config.connectionField,
+      };
+      const removed = takeConnectionEdge(apollo.cache, { ...connection, id: cardId });
       scheduleDelete({
         id: cardId,
         label,
         optimisticRollback: () => {
-          if (snapshot !== null) {
-            apollo.writeQuery({
-              query: config.connectionDocument,
-              variables: queryVariables,
-              data: snapshot,
-            });
-          }
+          if (removed) reinsertConnectionEdge(apollo.cache, { ...connection, removed });
           setDeleteRowError(null);
         },
         commitDelete: async () => {
