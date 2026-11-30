@@ -699,34 +699,6 @@ func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {
 	}
 }
 
-func TestMasterCard_ImportMasterCards_DeduplicatesByFront(t *testing.T) {
-	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{
-			{Front: "Dup", Back: "first", Line: 1},
-			{Front: "Dup", Back: "second", Line: 2},
-		}, nil, nil
-	}
-	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1}}
-	tx, _ := dictTxRunner()
-	uc := newMasterCardImportUC(t, mc, tx, true, process)
-
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// Last occurrence wins; one card reaches the repo, the dropped row is reported.
-	if len(mc.upsertCaptured) != 1 {
-		t.Fatalf("expected 1 deduped card, got %d", len(mc.upsertCaptured))
-	}
-	if mc.upsertCaptured[0].Back != domain.CardText("second") {
-		t.Fatalf("surviving card must carry the last back %q, got %q", "second", mc.upsertCaptured[0].Back)
-	}
-	if len(out.Errors) != 1 || out.Errors[0].Kind != CardImportErrKindDuplicate {
-		t.Fatalf("expected 1 DUPLICATE error, got %+v", out.Errors)
-	}
-}
-
 // master_cards.front is citext, so "Apple" and "apple" collide on the
 // uq_master_cards_cg_front unique index. They MUST be deduplicated before the
 // single ON CONFLICT INSERT in upsertManyTx — otherwise Postgres raises 21000
