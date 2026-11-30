@@ -4,6 +4,7 @@ import type { OnboardingStartQuery as OnboardingStartQueryType } from "@/generat
 import { redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
 import { isUserOnboarded } from "@/lib/auth/onboarding";
+import { newCardgroupPath } from "@/lib/routes";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
 import { OnboardingStartClient } from "./onboarding-start-client";
 import { OnboardingStartQuery } from "./queries";
@@ -42,7 +43,7 @@ export default async function OnboardingStartPage() {
     console.error("[onboarding-start] masterCatalog is null — partial response from backend");
     throw new Error("masterCatalog missing from onboarding-start data");
   }
-  if (catalog.totalCount === 0) redirect("/cardgroups/new?welcome=1");
+  if (catalog.totalCount === 0) redirect(newCardgroupPath({ welcome: true }));
 
   const cardgroups = catalog.edges.map((edge) => edge.node);
 

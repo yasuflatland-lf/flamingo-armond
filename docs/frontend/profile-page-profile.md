@@ -215,7 +215,7 @@ This is distinct from the `useMutation` unhandled-rejection rule: `useQuery`'s `
 ```ts
 const result = await mutate({ variables }).catch(() => null);
 if (result?.data?.updateCardgroup?.cardgroup) {
-  router.push(`/cardgroups/${id}`);  // only on confirmed success
+  router.push(cardgroupEditPath(id));  // only on confirmed success
 }
 ```
 
@@ -225,7 +225,7 @@ if (result?.data?.updateCardgroup?.cardgroup) {
 
 **Stay-on-page consecutive add:** A create flow may deliberately *not* navigate after success — the user expects to add several items in a row without leaving the page. Three pieces compose:
 
-1. The submit handler does NOT call `router.push(...)` on success. Instead it (a) clears the form, (b) shows a transient success indicator, and (c) leaves the user with an explicit "Done" link to the natural next page (e.g. `/cardgroups/<id>/cards`). The "Done" link is the only navigation-out affordance, so back-button history stays clean — every add is one history entry on the same URL, not N entries on the destination page.
+1. The submit handler does NOT call `router.push(...)` on success. Instead it (a) clears the form, (b) shows a transient success indicator, and (c) leaves the user with an explicit "Done" link to the natural next page (e.g. `/cardgroups/<id>/edit`). The "Done" link is the only navigation-out affordance, so back-button history stays clean — every add is one history entry on the same URL, not N entries on the destination page.
 2. The success indicator is a separate component keyed on a `useState<number | null>` whose value is bumped (`setSuccessKey(Date.now())`) on each successful submit. Because React unmounts-and-remounts on key change, the indicator's `setTimeout(..., 2000)` cleanup runs and a fresh timer starts — two rapid submits get two full 2 s windows, not one extended one. A boolean "isVisible" flag with a single timer would silently extend the previous timer when the second submit lands inside the first's window.
 3. Pin "we did not navigate" in a regression-guard test: `expect(mockPush).not.toHaveBeenCalled()` after a successful submit. Without the inverse assertion, a refactor that re-introduces `router.push(...)` passes the happy-path tests (form clears, indicator renders) and silently breaks the consecutive-add UX. Reference: `frontend/src/app/cards/new/cards-new-client.test.tsx`.
 

@@ -28,7 +28,7 @@ produces a double-encoded URL (`%2520` instead of `%20`).
 1. **Extract** the raw segment from the pathname (regex capture or `split`).
 2. **Decode** it with [`safeDecodePathSegment`](../../../frontend/src/lib/safe-decode-path-segment.ts) — returns `null` on malformed `%XX` sequences instead of throwing.
 3. **Store** the result as the raw id.
-4. **Encode** once at href construction time with `encodeURIComponent`.
+4. Pass the decoded ID to the route builders. `learnPath` encodes the path segment and `newCardPath` encodes the resulting path as a query value.
 
 ```ts
 const learnMatch = pathname.match(/^\/learn\/([^/]+)$/);
@@ -37,7 +37,7 @@ const rawId = learnMatch ? safeDecodePathSegment(learnMatch[1] as string) : null
 
 // href construction — encode exactly once:
 const href = rawId
-  ? `/cards/new?cardgroup=${encodeURIComponent(rawId)}&return=/learn/${encodeURIComponent(rawId)}`
+  ? newCardPath({ cardgroupId: rawId, returnTo: learnPath(rawId) })
   : null;
 ```
 

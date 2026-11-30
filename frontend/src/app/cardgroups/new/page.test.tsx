@@ -123,7 +123,7 @@ describe("<NewCardgroupPage> (client)", () => {
     expect(screen.queryByRole("heading", { name: /^new cardgroup$/i })).not.toBeInTheDocument();
   });
 
-  it("CreateCardgroupSuccess — submits valid name, navigates to cardgroup detail, writes cache", async () => {
+  it("CreateCardgroupSuccess — submits valid name, navigates to the cardgroup edit page, writes cache", async () => {
     const user = userEvent.setup();
     const mutationCalled = vi.fn();
 
@@ -135,7 +135,7 @@ describe("<NewCardgroupPage> (client)", () => {
     await waitFor(() => {
       expect(mutationCalled).toHaveBeenCalledOnce();
     });
-    expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}`);
+    expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}/edit`);
     expect(mockRefresh).toHaveBeenCalledOnce();
   });
 
@@ -487,7 +487,7 @@ describe("<NewCardgroupPage> (client)", () => {
 
     // Wait for navigation (signals mutation + update callback completed).
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}/edit`);
     });
 
     // The production else-branch in update() must have written a minimal
@@ -555,7 +555,7 @@ describe("<NewCardgroupPage> (client)", () => {
 
     // Wait for navigation — signals the mutation + update() callback completed.
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}/edit`);
     });
 
     // The production warm-cache branch in update() must have prepended the new
@@ -605,7 +605,7 @@ describe("<NewCardgroupPage> (client)", () => {
     });
   });
 
-  it("on success with null returnTo falls back to /cardgroups/<id>", async () => {
+  it("on success with null returnTo falls back to /cardgroups/<id>/edit", async () => {
     const user = userEvent.setup();
 
     renderPage([makeCreateMock("My New Group")], undefined, null);
@@ -614,7 +614,7 @@ describe("<NewCardgroupPage> (client)", () => {
     await user.click(screen.getByRole("button", { name: /create/i }));
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}`);
+      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}/edit`);
     });
   });
 });

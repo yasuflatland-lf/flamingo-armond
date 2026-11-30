@@ -62,9 +62,7 @@ test.describe
       // settles. The duplicate render itself is a real defect, tracked in #1183.
       await expect(page.locator("#welcome-heading").first()).toBeVisible();
 
-      // 2. Submit the create-cardgroup form. onCompleted pushes /cardgroups/<newId>,
-      // which redirects server-side to /cardgroups/<newId>/edit. Wait for the
-      // /edit form so we can capture the new id from the URL.
+      // 2. Submit the form and capture the new cardgroup ID from its edit URL.
       // Use name attribute to avoid locale-dependent label text (Playwright runs ja-JP).
       await page.locator('input[name="name"]').fill(cardgroupName);
       // Use data-testid to avoid locale-dependent button text (Playwright runs ja-JP).

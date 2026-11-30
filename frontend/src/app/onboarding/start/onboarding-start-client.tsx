@@ -11,6 +11,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import type { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { useImportMasterAction } from "@/features/catalog/use-import-master-action";
 import type { FragmentType } from "@/generated/fragment-masking";
+import { learnPath, newCardgroupPath } from "@/lib/routes";
 import { OnboardingDeckTile } from "./_components/onboarding-deck-tile";
 import { useSeedDefaultStarters } from "./use-seed-default-starters";
 
@@ -45,7 +46,7 @@ export function OnboardingStartClient({ cardgroups }: OnboardingStartClientProps
   const importAction = useImportMasterAction({
     blocked: seeding,
     messages: { notFound: t("importNotFound"), rejected: t("importError") },
-    onSuccess: (outcome) => router.push(`/learn/${outcome.cardgroupId}`),
+    onSuccess: (outcome) => router.push(learnPath(outcome.cardgroupId)),
   });
   const busy = importAction.importingId !== null || seeding;
 
@@ -71,7 +72,7 @@ export function OnboardingStartClient({ cardgroups }: OnboardingStartClientProps
         // count === 0 means no default starters were seeded (none configured, or the
         // idempotency no-op), so fall back to the create flow rather than stranding the
         // user on a possibly-empty /cardgroups list.
-        router.push(outcome.count === 0 ? "/cardgroups/new?welcome=1" : "/cardgroups");
+        router.push(outcome.count === 0 ? newCardgroupPath({ welcome: true }) : "/cardgroups");
         return;
       case "auth":
         setSeedAuthError(outcome.kind);

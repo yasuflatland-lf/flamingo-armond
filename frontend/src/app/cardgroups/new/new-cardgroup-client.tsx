@@ -8,6 +8,7 @@ import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
+import { cardgroupEditPath, withCardgroupParam } from "@/lib/routes";
 
 interface NewCardgroupClientProps {
   showWelcome?: boolean;
@@ -44,11 +45,10 @@ export function NewCardgroupClient({ showWelcome = false, returnTo }: NewCardgro
 
     if (outcome.status === "success") {
       if (returnTo) {
-        const sep = returnTo.includes("?") ? "&" : "?";
-        router.push(`${returnTo}${sep}cardgroup=${outcome.cardgroupId}`);
+        router.push(withCardgroupParam(returnTo, outcome.cardgroupId));
         return;
       }
-      router.push(`/cardgroups/${outcome.cardgroupId}`);
+      router.push(cardgroupEditPath(outcome.cardgroupId));
       router.refresh();
     }
   }

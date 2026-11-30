@@ -14,6 +14,7 @@ import {
   defineListConnectionConfig,
   useSearchableConnection,
 } from "@/lib/pagination/use-searchable-connection";
+import { adminMasterEditPath } from "@/lib/routes";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
 import { AdminMasterForm, type MasterFormValues } from "./admin-master-form";
 import { AdminMasterRow } from "./admin-master-row";
@@ -75,7 +76,7 @@ export function AdminMastersClient() {
         case "success":
           toast.success(t("createSuccess"));
           setCreateDirty(false);
-          router.push(`/admin/masters/${outcome.id}/edit`);
+          router.push(adminMasterEditPath(outcome.id));
           return;
         case "auth":
           toast.error(outcome.kind === "forbidden" ? t("forbidden") : t("unauthenticated"));

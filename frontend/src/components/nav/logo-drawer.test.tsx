@@ -246,7 +246,9 @@ describe("<LogoDrawer>", () => {
     const event = listener.mock.calls[0]?.[0] as CustomEvent<{ cardgroupId: string }>;
     expect(event.cancelable).toBe(true);
     expect(event.detail).toEqual({ cardgroupId: "abc-123" });
-    expect(mockPush).toHaveBeenCalledWith("/cards/new?cardgroup=abc-123&return=/learn/abc-123");
+    expect(mockPush).toHaveBeenCalledWith(
+      "/cards/new?cardgroup=abc-123&returnTo=%2Flearn%2Fabc-123",
+    );
 
     window.removeEventListener("flamingo:add-card", listener);
   });

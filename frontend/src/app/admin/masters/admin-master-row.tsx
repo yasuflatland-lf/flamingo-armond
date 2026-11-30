@@ -3,6 +3,7 @@
 import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { adminMasterEditPath } from "@/lib/routes";
 import { MasterStatusBadge } from "./master-status-badge";
 
 type MasterStatus = "DRAFT" | "PUBLISHED";
@@ -41,7 +42,7 @@ export function AdminMasterRow({ master }: Props) {
       data-testid={`master-catalog-row-${master.id}`}
     >
       <Link
-        href={`/admin/masters/${master.id}/edit`}
+        href={adminMasterEditPath(master.id)}
         className="flex flex-wrap items-center gap-x-3 gap-y-3 p-4 sm:py-3"
         data-testid="master-row-edit"
         aria-label={t("editAriaLabel", { name: master.name })}
