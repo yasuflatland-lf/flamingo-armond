@@ -5,8 +5,8 @@ import { MockedProvider } from "@apollo/client/testing/react";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
-import { CARD_ADD_CONFIG } from "@/app/cardgroups/[id]/edit/cards/use-add-card-mutations";
+import { cardsDefaultVars } from "@/features/cards/documents";
+import { CARD_ADD_CONFIG } from "@/features/cards/use-add-card-mutations";
 import { CardsByCardgroupConnectionDocument, CreateCardDocument } from "@/generated/graphql";
 import { useEntityCardAdd } from "./use-entity-card-add";
 

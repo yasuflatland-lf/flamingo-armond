@@ -1,6 +1,5 @@
 "use client";
 
-import { CreateCardMutation, UpdateCardMutation } from "@/app/cardgroups/queries";
 import {
   CardsByCardgroupConnectionDocument,
   type CardsByCardgroupConnectionQuery,
@@ -15,7 +14,7 @@ import {
   type EntityCardAddConfig,
   useEntityCardAdd,
 } from "@/lib/cards/use-entity-card-add";
-import { cardsDefaultVars } from "./queries";
+import { CreateCardMutation, cardsDefaultVars, UpdateCardMutation } from "./documents";
 
 /**
  * Static add and overwrite configuration shared with `useCardMutations`. Keeping it at

@@ -2,10 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
-import { useAddCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-add-card-mutations";
 import { AddCardSheetContent } from "@/components/cards/add-card-sheet-content";
 import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { FormSheet } from "@/components/ui/form-sheet";
+import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
 import { useAddCardSheet } from "@/lib/cards/use-add-card-sheet";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 

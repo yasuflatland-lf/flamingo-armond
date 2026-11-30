@@ -3,13 +3,13 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useAddCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-add-card-mutations";
-import { useSetLastViewedCardgroup } from "@/app/learn/use-mark-last-viewed-cardgroup";
 import { CardForm } from "@/components/cardgroups/card-form";
 import { CardgroupChip } from "@/components/cardgroups/cardgroup-chip";
 import CardgroupPickerSheet from "@/components/cardgroups/cardgroup-picker-sheet";
 import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
+import { useSetLastViewedCardgroup } from "@/features/learn/use-mark-last-viewed-cardgroup";
 import { useDuplicateOverwrite } from "@/lib/cards/use-duplicate-overwrite";
 import { sanitizeReturnTo } from "@/lib/sanitize-return-to";
 

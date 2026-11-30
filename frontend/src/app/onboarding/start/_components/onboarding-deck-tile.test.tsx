@@ -2,7 +2,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { makeFragmentData } from "@/generated/fragment-masking";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { OnboardingDeckTile } from "./onboarding-deck-tile";

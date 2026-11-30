@@ -1,11 +1,11 @@
 "use client";
 
-import { DeleteCardMutation, DeleteCardsMutation } from "@/app/cardgroups/queries";
 import type { CardsByCardgroupConnectionQueryVariables } from "@/generated/graphql";
 import {
   defineEntityCardMutationsConfig,
   useEntityCardMutations,
 } from "@/lib/cards/use-entity-card-mutations";
+import { DeleteCardMutation, DeleteCardsMutation } from "./documents";
 import { CARD_ADD_CONFIG } from "./use-add-card-mutations";
 
 // Static config: documents, typenames, and the typed classifier/builder

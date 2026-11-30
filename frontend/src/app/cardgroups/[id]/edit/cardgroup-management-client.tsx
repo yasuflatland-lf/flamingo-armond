@@ -2,7 +2,7 @@
 
 import { CardgroupCardsSection } from "@/app/cardgroups/[id]/edit/_components/cardgroup-cards-section";
 import { CardgroupHeader } from "@/app/cardgroups/[id]/edit/_components/cardgroup-header";
-import type { CardConnectionPageInfo, CardEdge } from "@/app/cardgroups/[id]/edit/cards/queries";
+import type { CardConnectionPageInfo, CardEdge } from "@/features/cards/documents";
 
 type Props = {
   cardgroup: { id: string; name: string };

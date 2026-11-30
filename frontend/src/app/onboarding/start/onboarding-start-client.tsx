@@ -3,13 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type CSSProperties, useState } from "react";
-import type { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
-import { useImportMasterAction } from "@/app/catalog/use-import-master-action";
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
 import { BrandSplash } from "@/components/pwa/brand-splash";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import type { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
+import { useImportMasterAction } from "@/features/catalog/use-import-master-action";
 import type { FragmentType } from "@/generated/fragment-masking";
 import { OnboardingDeckTile } from "./_components/onboarding-deck-tile";
 import { useSeedDefaultStarters } from "./use-seed-default-starters";

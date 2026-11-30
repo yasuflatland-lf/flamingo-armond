@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import {
+  CARDGROUPS_DEFAULT_VARS,
+  MyCardgroupsConnectionQuery,
+} from "@/features/cardgroups/documents";
 import type { MyCardgroupsConnectionQuery as MyCardgroupsConnectionQueryType } from "@/generated/graphql";
 import { redirectIfAuthError } from "@/lib/apollo/graphql-errors";
 import { gqlFetch } from "@/lib/apollo/server";
 import { requireAuthenticated } from "@/lib/supabase/auth-status";
 import { CardgroupsSkeleton } from "./_components/cardgroups-skeleton";
 import CardgroupsClient from "./cardgroups-client";
-import { CARDGROUPS_DEFAULT_VARS, MyCardgroupsConnectionQuery } from "./queries";
 
 export const metadata: Metadata = { title: "Cardgroups" };
 

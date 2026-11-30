@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CARDGROUPS_DEFAULT_VARS, CARDGROUPS_PAGE_SIZE } from "@/features/cardgroups/documents";
 import {
   CreateCardgroupDocument,
   DeleteCardgroupDocument,
@@ -20,7 +21,6 @@ import {
 import enMessages from "../../../messages/en.json";
 import jaMessages from "../../../messages/ja.json";
 import CardgroupsClient from "./cardgroups-client";
-import { CARDGROUPS_DEFAULT_VARS, CARDGROUPS_PAGE_SIZE } from "./queries";
 
 // ---------------------------------------------------------------------------
 // sonner mock — capture Undo action callback for programmatic invocation.

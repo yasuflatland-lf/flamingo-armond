@@ -4,9 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import type { MutationAuthKind } from "@/lib/apollo/errors";
 import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
-import { type ImportMasterOutcome, useImportMaster } from "./use-import-master";
-
-type ImportMasterSuccess = Extract<ImportMasterOutcome, { status: "success" }>;
+import { type ImportMasterSuccess, useImportMaster } from "./use-import-master";
 
 export interface UseImportMasterActionInput {
   /** Runs once per successful import. importingId stays set afterwards (the caller navigates away or marks the deck done). */

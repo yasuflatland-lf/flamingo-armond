@@ -2,8 +2,8 @@
 
 import { useLazyQuery } from "@apollo/client/react";
 import { useCallback } from "react";
-import { MergeMasterCardgroupPreviewQuery } from "@/app/catalog/queries";
 import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
+import { MergeMasterCardgroupPreviewQuery } from "./queries";
 
 export type MergeFromCatalogPreviewOutcome =
   | { status: "success"; addedCount: number; updatedCount: number }

@@ -15,7 +15,7 @@ Discard the message at the conversion boundary (the `useMutation`/`gqlFetch` wra
 
 ## Worked example
 
-`frontend/src/app/catalog/use-import-master.ts`: `importMasterCardgroup` returns a `MasterNotFoundError` (the backend collapses unknown-id and unpublished-draft into one error). The hook maps it to `{ status: "not_found" }` — the `MasterNotFoundError.message` is read nowhere — and the catalog client renders `t("importNotFound")`. The GraphQL selection may still over-fetch `message` (a harmless one-string over-read that keeps the union shape explicit in the document); the load-bearing guarantee is that no code path reads it.
+`frontend/src/features/catalog/use-import-master.ts`: `importMasterCardgroup` returns a `MasterNotFoundError` (the backend collapses unknown-id and unpublished-draft into one error). The hook maps it to `{ status: "not_found" }` — the `MasterNotFoundError.message` is read nowhere — and the catalog client renders `t("importNotFound")`. The GraphQL selection may still over-fetch `message` (a harmless one-string over-read that keeps the union shape explicit in the document); the load-bearing guarantee is that no code path reads it.
 
 ## Boundary
 

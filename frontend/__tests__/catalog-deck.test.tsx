@@ -60,7 +60,7 @@ import { notFound, redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import CatalogDeckPage, { CatalogDeckContent } from "@/app/catalog/[id]/page";
 import { CatalogListItem } from "@/app/catalog/catalog-list-item";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { makeFragmentData } from "@/generated/fragment-masking";
 import { gqlFetch } from "@/lib/apollo/server";
 import enMessages from "../messages/en.json";

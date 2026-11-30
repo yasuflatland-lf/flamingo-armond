@@ -3,7 +3,6 @@
 import { useQuery } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PracticeTodaysCardsQuery as PracticeTodaysCardsDocument } from "@/app/learn/queries";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
 import { SwipeSession } from "@/components/learn/swipe-session";
 import type { SwipeDirection } from "@/components/learn/types";
@@ -12,6 +11,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import type { PracticeTodaysCardsQuery } from "@/generated/graphql";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
+import { PracticeTodaysCardsQuery as PracticeTodaysCardsDocument } from "../queries";
 import { LearnSkeleton } from "./_components/learn-skeleton";
 import { advancePracticeQueue, outcomeFromDirection } from "./practice-queue";
 

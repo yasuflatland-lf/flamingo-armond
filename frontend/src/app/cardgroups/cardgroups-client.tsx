@@ -11,6 +11,7 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
+import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import {
   MyCardgroupsConnectionDocument,
   type MyCardgroupsConnectionQuery,
@@ -25,7 +26,6 @@ import {
 } from "@/lib/pagination/use-searchable-connection";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { useUndoDelete } from "@/lib/undo-delete";
-import { CARDGROUPS_DEFAULT_VARS } from "./queries";
 import { useCreateCardgroupForm } from "./use-create-cardgroup-form";
 import { useDeleteCardgroup } from "./use-delete-cardgroup";
 

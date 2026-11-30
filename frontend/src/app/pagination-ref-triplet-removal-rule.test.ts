@@ -38,7 +38,7 @@
  *   - src/lib/pagination/use-connection-pagination.test.tsx
  *   - src/app/cardgroups/[id]/edit/cards/use-cards-connection.test.ts
  *   - src/app/cardgroups/cardgroups-client.test.tsx
- *   - src/app/catalog/use-master-catalog-connection.test.tsx
+ *   - src/features/catalog/use-master-catalog-connection.test.tsx
  *   - src/app/catalog/catalog-client.test.tsx
  *   - src/app/admin/masters/admin-masters-client.test.tsx
  *   - src/app/admin/users/admin-users-client.test.tsx
@@ -77,7 +77,7 @@ const searchableConnectionSites = [
   },
   {
     name: "master catalog connection hook",
-    sourcePath: "src/app/catalog/use-master-catalog-connection.ts",
+    sourcePath: "src/features/catalog/use-master-catalog-connection.ts",
   },
   {
     name: "admin masters listing",

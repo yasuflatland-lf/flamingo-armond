@@ -11,7 +11,7 @@ import {
   type UseSearchableConnectionResult,
   useSearchableConnection,
 } from "@/lib/pagination/use-searchable-connection";
-import { CATALOG_DEFAULT_VARS } from "./queries";
+import { CATALOG_DEFAULT_VARS } from "./documents";
 
 const CATALOG_CONNECTION_CONFIG = defineListConnectionConfig({
   document: MasterCatalogDocument,
