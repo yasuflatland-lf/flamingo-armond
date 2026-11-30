@@ -1,5 +1,12 @@
 import { graphql } from "@/generated";
-import type { CardsByCardgroupConnectionQueryVariables } from "@/generated/graphql";
+import type {
+  CardsByCardgroupConnectionQuery as CardsByCardgroupConnectionQueryData,
+  CardsByCardgroupConnectionQueryVariables,
+} from "@/generated/graphql";
+
+type Connection = CardsByCardgroupConnectionQueryData["cardsByCardgroupConnection"];
+export type CardEdge = Connection["edges"][number];
+export type CardConnectionPageInfo = Connection["pageInfo"];
 
 /** Default page size for the cards-by-cardgroup connection. Must stay in sync between SSR seed and client useQuery/cache reads. */
 const CARDS_PAGE_SIZE = 20;

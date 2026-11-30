@@ -6,9 +6,9 @@ import { act, renderHook } from "@testing-library/react";
 import { GraphQLError } from "graphql";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as cardsQueries from "@/app/cardgroups/[id]/edit/cards/queries";
 import { MergeMasterCardgroupMutation } from "@/app/catalog/queries";
 import { CardsByCardgroupConnectionDocument } from "@/generated/graphql";
-import * as cardsQueries from "./cards/queries";
 import { type MergeFromCatalogOutcome, useMergeFromCatalog } from "./use-merge-from-catalog";
 
 const TARGET_CARDGROUP_ID = "cg-target";

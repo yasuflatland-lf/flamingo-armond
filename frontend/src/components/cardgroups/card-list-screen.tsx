@@ -152,7 +152,7 @@ export interface CardListScreenProps {
 }
 
 /**
- * Shared orchestration for the cards (`/cardgroups/[id]/cards`) and master-cards
+ * Shared orchestration for the cards (`/cardgroups/[id]/edit`) and master-cards
  * (`/admin/masters/[id]/edit/cards`) list screens. Owns the presentational state
  * (sheets, editing row, row refs, bulk selection), the add/update/bulk-delete
  * handlers, and the full render (search bar, error banners, list, three

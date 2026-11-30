@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/cards/queries";
-import { useCardMutations } from "@/app/cardgroups/[id]/cards/use-card-mutations";
+import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
+import { useCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-card-mutations";
 import { AddCardSheetContent } from "@/components/cards/add-card-sheet-content";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";

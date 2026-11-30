@@ -29,7 +29,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { NextIntlClientProvider } from "next-intl";
-import { CardsClient } from "@/app/cardgroups/[id]/cards/cards-client";
+import { CardsClient } from "@/app/cardgroups/[id]/edit/cards/cards-client";
 import { CardsByCardgroupConnectionDocument, DeleteCardsDocument } from "@/generated/graphql";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import enMessages from "../messages/en.json";

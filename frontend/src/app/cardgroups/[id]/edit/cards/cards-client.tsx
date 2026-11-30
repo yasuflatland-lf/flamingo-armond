@@ -4,15 +4,11 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { CardgroupBatchImportForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-batch-import-form";
 import { CardListScreen, type SectionHeaderArgs } from "@/components/cardgroups/card-list-screen";
-import type { CardsByCardgroupConnectionQuery } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { type AddCardDetail, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
+import type { CardConnectionPageInfo, CardEdge } from "./queries";
 import { useCardMutations } from "./use-card-mutations";
 import { useCardsConnection } from "./use-cards-connection";
-
-type Connection = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"];
-export type CardEdge = Connection["edges"][number];
-export type CardConnectionPageInfo = Connection["pageInfo"];
 
 type Props = {
   cardgroupId: string;

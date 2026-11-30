@@ -38,7 +38,7 @@
  * Behavioral invariants (correct cursor on fetchMore, overlapping-fire dedup,
  * error halt gate) are NOT tested here. Those live in the behavioral companions:
  *   - src/lib/pagination/use-connection-pagination.test.tsx
- *   - src/app/cardgroups/[id]/cards/use-cards-connection.test.ts
+ *   - src/app/cardgroups/[id]/edit/cards/use-cards-connection.test.ts
  *   - src/app/cardgroups/cardgroups-client.test.tsx
  *   - src/app/catalog/catalog-client.test.tsx
  *   - src/app/admin/masters/admin-masters-client.test.tsx
