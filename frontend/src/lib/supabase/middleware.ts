@@ -10,6 +10,7 @@ import {
   CLEAR_ONBOARDING_HINT,
   resolveOnboardingGate,
 } from "@/lib/auth/onboarding-gate";
+import { ADMIN_ROLE_NAME } from "@/lib/auth/roles";
 import { buildHtmlCsp } from "@/lib/security/csp";
 import { isIgnorableAuthError, isStaleSessionError } from "@/lib/supabase/auth-errors";
 import {
@@ -143,7 +144,8 @@ export async function updateSession(request: NextRequest) {
     } else {
       authStatus = "authenticated";
       email = claimsData.claims.email ?? "";
-      isAdmin = claimsData.claims.app_metadata?.role === "admin";
+      // custom_access_token_hook writes the admin role name verbatim into app_metadata.role.
+      isAdmin = claimsData.claims.app_metadata?.role === ADMIN_ROLE_NAME;
       // `?? ""` is not dead: the claim is typed non-null, but a token minted by a
       // non-conforming issuer would leave it undefined and the gate must then
       // decline to bind a cookie rather than bind one to "undefined".

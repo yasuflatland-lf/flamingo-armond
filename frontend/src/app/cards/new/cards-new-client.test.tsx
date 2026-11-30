@@ -78,6 +78,7 @@ function makeCreateMock(args: {
   /** When set, returns the `CardDuplicateFrontError` union variant as data. */
   duplicate?: { existingCardId: string; existingBack: string };
   errors?: GraphQLError[];
+  unexpectedPayload?: { __typename: string } | null;
   networkError?: Error;
 }): MockedResponse {
   const {
@@ -108,6 +109,9 @@ function makeCreateMock(args: {
       onCalled?.();
       if (errors) {
         return { errors };
+      }
+      if (args.unexpectedPayload !== undefined) {
+        return { data: { createCard: args.unexpectedPayload } };
       }
       if (duplicate) {
         return {
@@ -325,6 +329,49 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/cards`);
     });
+  });
+
+  async function expectUnexpectedCreate(payload: { __typename: string } | null) {
+    // An unexpected last-viewed mutation has no matching mock and fails the leak check.
+    renderClient({
+      mocks: [makeCreateMock({ front: "Hello", back: "Hola", unexpectedPayload: payload })],
+    });
+
+    await fillAndSubmit("Hello", "Hola");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add failed. Please try again.");
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      "[cards-new-client] unexpected createCard payload",
+      {
+        typename: payload?.__typename ?? null,
+        cardgroupId: CG_ID,
+      },
+    );
+  }
+
+  it("does not navigate or record last-viewed when createCard returns null; shows the addFailed banner", async () => {
+    await expectUnexpectedCreate(null);
+  });
+
+  it("does not navigate when createCard returns an unknown __typename; shows the addFailed banner and warns with the typename", async () => {
+    await expectUnexpectedCreate({ __typename: "CreateCardFutureVariant" });
+  });
+
+  it("clears the addFailed banner on the next submit", async () => {
+    const values = { front: "Hello", back: "Hola" };
+    renderClient({
+      mocks: [
+        makeCreateMock({ ...values, unexpectedPayload: null }),
+        { ...makeCreateMock(values), delay: Infinity },
+      ],
+    });
+
+    await fillAndSubmit(values.front, values.back);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add failed. Please try again.");
+
+    await userEvent.click(screen.getByRole("button", { name: /add card/i }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("fires SetLastViewedCardgroup exactly once with the current cardgroup id", async () => {

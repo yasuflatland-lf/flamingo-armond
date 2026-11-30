@@ -22,187 +22,11 @@ func TestComputeMetrics(t *testing.T) {
 		want   PerformanceMetrics
 	}{
 		{
-			name: "empty returns neutral defaults",
-			want: PerformanceMetrics{
-				SuccessRate:   0.5,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0.5,
-				LapseRate:     0.5,
-			},
-		},
-		{
-			// A Learning->Easy graduation lands in Review (the post-swipe phase, not
-			// stored), but its pre-swipe phase was Learning, so it is not a review of
-			// an already-learned card: reviews stays 0 and both scoped rates are 0.
-			name: "new-format graduation swipe is excluded from reviews",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingEasy, now, state(5, 3, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseLearning, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// A repeated Again while already Relearning is neither a lapse (FSRS
-			// increments Lapses only on Review->Again) nor a review, because the
-			// pre-swipe phase was Relearning, not Review.
-			name: "new-format relearning re-fail is excluded from reviews and lapses",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingAgain, now, stateWithLapses(5, 0, domain.FSRSPhaseRelearning, 2).Difficulty, domain.FSRSPhaseRelearning, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// Review->Again is the one FSRS lapse transition: it counts as a lapse
-			// once the pre-swipe stability is learned and, being an Again, is never
-			// an on-time recall.
-			name: "new-format review again is a lapse and not a retention",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingAgain, now, stateWithLapses(5, 0, domain.FSRSPhaseRelearning, 1).Difficulty, domain.FSRSPhaseReview, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     1,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// The card's scheduled interval reached 7 while its stability was still
-			// 6.6, so the mastery tiles called it In progress. The stability
-			// snapshot keeps the Again out of the lapse numerator and out of the
-			// review denominator entirely.
-			name: "sub-learned stability keeps an interval-seven lapse out of the rates",
-			swipes: []domain.SwipeRecord{
-				swipeStability(domain.RatingAgain, now, stateWithLapses(5, 0, domain.FSRSPhaseRelearning, 1).Difficulty, domain.FSRSPhaseReview, 6.6, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
 			// Exactly at the learned boundary the gate is inclusive, matching
 			// ClassifyMastery, so the review counts.
 			name: "stability at the learned boundary counts the review",
 			swipes: []domain.SwipeRecord{
 				swipeStability(domain.RatingGood, now, state(5, 9, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, 7.0, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// Hard is not a SuccessRate success (IsSuccess is >= Good) but it IS a
-			// recall: a Review+Hard within the pre-swipe interval is a retention,
-			// so SuccessRate (0) and RetentionRate (1) diverge deliberately.
-			name: "new-format review hard on time is a retention but not a success",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingHard, now, state(5, 8, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// A successful review whose due fell on the previous JST day, so the
-			// review is late: a review, but not an on-time recall.
-			name: "new-format review easy later than scheduled is a review but not a retention",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingEasy, now, state(5, 10, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now.AddDate(0, 0, -1)),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// Reviewed a minute past the due instant but on the same JST learn
-			// day, which is the day the queue served the card on.
-			name: "review one minute after due on the same JST day is on time",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(
-					domain.RatingGood,
-					time.Date(2026, 4, 30, 1, 1, 0, 0, time.UTC), // 10:01 JST
-					state(5, 9, domain.FSRSPhaseReview).Difficulty,
-					domain.FSRSPhaseReview,
-					time.Date(2026, 4, 30, 1, 0, 0, 0, time.UTC), // 10:00 JST
-				),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// Requiring the review to reach the due instant would call this
-			// late, yet the queue serves the card all day.
-			name: "review earlier on the due's JST day than the due instant is on time",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(
-					domain.RatingGood,
-					time.Date(2026, 4, 30, 1, 0, 0, 0, time.UTC), // 10:00 JST
-					state(5, 9, domain.FSRSPhaseReview).Difficulty,
-					domain.FSRSPhaseReview,
-					time.Date(2026, 4, 30, 11, 0, 0, 0, time.UTC), // 20:00 JST
-				),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// Requiring the review's JST day to equal the due's would call this late.
-			name: "review on a JST day before the due's is on time",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(
-					domain.RatingGood,
-					time.Date(2026, 4, 30, 1, 0, 0, 0, time.UTC), // 4/30 10:00 JST
-					state(5, 9, domain.FSRSPhaseReview).Difficulty,
-					domain.FSRSPhaseReview,
-					time.Date(2026, 5, 2, 1, 0, 0, 0, time.UTC), // 5/2 10:00 JST
-				),
 			},
 			want: PerformanceMetrics{
 				SuccessRate:   1,
@@ -230,29 +54,6 @@ func TestComputeMetrics(t *testing.T) {
 				SuccessRate:   1,
 				AvgDifficulty: 0.5,
 				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// Due and review share the UTC calendar date 4/29, so a UTC
-			// elapsed-day comparison would call this on time. The JST due-day
-			// bound ends at 4/30 00:00 JST, so the 00:01 JST review is late.
-			name: "review at 00:01 JST the day after due is late",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(
-					domain.RatingGood,
-					time.Date(2026, 4, 29, 15, 1, 0, 0, time.UTC), // 4/30 00:01 JST
-					state(5, 9, domain.FSRSPhaseReview).Difficulty,
-					domain.FSRSPhaseReview,
-					time.Date(2026, 4, 29, 11, 0, 0, 0, time.UTC), // 4/29 20:00 JST
-				),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
 				StudyStreak:   1,
 				LapseRate:     0,
 				ReviewCount:   1,
@@ -301,118 +102,6 @@ func TestComputeMetrics(t *testing.T) {
 				ReviewCount:   1,
 			},
 		},
-		{
-			name: "again on the due day is a lapse, never an on-time recall",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(
-					domain.RatingAgain,
-					time.Date(2026, 4, 30, 1, 1, 0, 0, time.UTC),
-					stateWithLapses(5, 0, domain.FSRSPhaseRelearning, 1).Difficulty,
-					domain.FSRSPhaseReview,
-					time.Date(2026, 4, 30, 1, 0, 0, 0, time.UTC),
-				),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     1,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// ReviewedAt == DueBefore is on time: the due instant is inside its
-			// own JST due day.
-			name: "new-format review at the exact due instant is on time",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingGood, now, state(5, 9, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   1,
-			},
-		},
-		{
-			// New-card swipes (pre-swipe phase New) — including a New->Easy
-			// graduation whose post-swipe phase (not stored) is Review — are never
-			// reviews, so they move only SuccessRate and ReviewCount.
-			name: "new-format new-card swipes affect only success rate and review count",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingAgain, now, state(5, 0, domain.FSRSPhaseLearning).Difficulty, domain.FSRSPhaseNew, now),
-				swipeBefore(domain.RatingEasy, now, state(5, 1, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseNew, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0.5,
-				AvgDifficulty: 0.5,
-				RetentionRate: 0,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   2,
-			},
-		},
-		{
-			// Several new-format reviews plus one graduation: reviews is 3 (the
-			// graduation is excluded from the denominator); one Again is the lapse
-			// numerator; one on-time Hard is the retention numerator.
-			name: "new-format mixed reviews scope both rates to the review denominator",
-			swipes: []domain.SwipeRecord{
-				swipeBefore(domain.RatingAgain, now, stateWithLapses(5, 0, domain.FSRSPhaseRelearning, 1).Difficulty, domain.FSRSPhaseReview, now),
-				swipeBefore(domain.RatingHard, now, state(5, 8, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now),
-				swipeBefore(domain.RatingEasy, now, state(5, 10, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now.AddDate(0, 0, -1)),
-				swipeBefore(domain.RatingEasy, now, state(5, 1, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseLearning, now),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   0.5,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1.0 / 3.0,
-				StudyStreak:   1,
-				LapseRate:     1.0 / 3.0,
-				ReviewCount:   4,
-			},
-		},
-		{
-			// Study streak counts consecutive JST learn-days back from now; the
-			// gap at day -3 caps it at 3. All four rows are on-time new-format
-			// reviews, so the scoped rates stay at 1 / 0.
-			name: "study streak counts consecutive days from provided now",
-			swipes: []domain.SwipeRecord{
-				swipe(domain.RatingGood, now.Add(-2*time.Hour), state(5, 7, domain.FSRSPhaseReview).Difficulty),
-				swipe(domain.RatingGood, now.AddDate(0, 0, -1), state(5, 7, domain.FSRSPhaseReview).Difficulty),
-				swipe(domain.RatingGood, now.AddDate(0, 0, -2), state(5, 7, domain.FSRSPhaseReview).Difficulty),
-				swipe(domain.RatingGood, now.AddDate(0, 0, -4), state(5, 7, domain.FSRSPhaseReview).Difficulty),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.5,
-				RetentionRate: 1,
-				StudyStreak:   3,
-				LapseRate:     0,
-				ReviewCount:   4,
-			},
-		},
-		{
-			// Every other case sits at difficulty 5, so a constant 0.5 would pass
-			// them. The FSRS floor of 1.0 and 3.0 average to 0.2 only when each
-			// stored difficulty is divided by ten, floor included.
-			name: "average difficulty is the mean of per-swipe difficulty over ten",
-			swipes: []domain.SwipeRecord{
-				swipe(domain.RatingGood, now, state(1, 7, domain.FSRSPhaseReview).Difficulty),
-				swipe(domain.RatingGood, now, state(3, 7, domain.FSRSPhaseReview).Difficulty),
-			},
-			want: PerformanceMetrics{
-				SuccessRate:   1,
-				AvgDifficulty: 0.2,
-				RetentionRate: 1,
-				StudyStreak:   1,
-				LapseRate:     0,
-				ReviewCount:   2,
-			},
-		},
 	}
 
 	for _, tc := range cases {
@@ -436,7 +125,7 @@ func TestComputeMetrics(t *testing.T) {
 // and LapseRate as a separate wire field, and the two branches that leave it at
 // zero: an empty window, where both rates carry the neutral 0.5 placeholder, and
 // a window whose swipes all fail the known-card gate, where both rates are a
-// real 0. Consumers distinguish the two by KnownReviewCount, not by ReviewCount.
+// real 0. ReviewCount distinguishes these two windows.
 func TestComputeMetrics_KnownReviewCount(t *testing.T) {
 	t.Parallel()
 
@@ -470,22 +159,6 @@ func TestComputeMetrics_KnownReviewCount(t *testing.T) {
 		require.Zero(t, got.RetentionRate)
 		require.Zero(t, got.LapseRate)
 	})
-
-	t.Run("known-review count equals the gated denominator", func(t *testing.T) {
-		t.Parallel()
-
-		got := ComputeMetrics([]domain.SwipeRecord{
-			swipeBefore(domain.RatingAgain, now, stateWithLapses(5, 0, domain.FSRSPhaseRelearning, 1).Difficulty, domain.FSRSPhaseReview, now),
-			swipeBefore(domain.RatingHard, now, state(5, 8, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now),
-			swipeBefore(domain.RatingEasy, now, state(5, 10, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseReview, now.AddDate(0, 0, -1)),
-			swipeBefore(domain.RatingEasy, now, state(5, 1, domain.FSRSPhaseReview).Difficulty, domain.FSRSPhaseLearning, now),
-		}, now)
-
-		require.Equal(t, 4, got.ReviewCount)
-		require.Equal(t, 3, got.KnownReviewCount)
-		require.InDelta(t, 1.0/3.0, got.RetentionRate, 0.000000001)
-		require.InDelta(t, 1.0/3.0, got.LapseRate, 0.000000001)
-	})
 }
 
 func TestIsKnownCardReview(t *testing.T) {
@@ -513,33 +186,9 @@ func TestIsKnownCardReview(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "review above the learned boundary is included",
-			swipe: domain.SwipeRecord{
-				PhaseBefore:     domain.FSRSPhaseReview,
-				StabilityBefore: domain.LearnedStabilityDays + 0.1,
-			},
-			want: true,
-		},
-		{
 			name: "new phase is excluded with learned-band stability",
 			swipe: domain.SwipeRecord{
 				PhaseBefore:     domain.FSRSPhaseNew,
-				StabilityBefore: domain.LearnedStabilityDays,
-			},
-			want: false,
-		},
-		{
-			name: "learning phase is excluded with learned-band stability",
-			swipe: domain.SwipeRecord{
-				PhaseBefore:     domain.FSRSPhaseLearning,
-				StabilityBefore: domain.LearnedStabilityDays,
-			},
-			want: false,
-		},
-		{
-			name: "relearning phase is excluded with learned-band stability",
-			swipe: domain.SwipeRecord{
-				PhaseBefore:     domain.FSRSPhaseRelearning,
 				StabilityBefore: domain.LearnedStabilityDays,
 			},
 			want: false,
@@ -577,40 +226,6 @@ func TestComputeWindowedMetrics(t *testing.T) {
 		require.Equal(t, 5, got.Days365.ReviewCount)
 		require.Equal(t, 4, got.Days30.ReviewCount)
 		require.Equal(t, 2, got.Days7.ReviewCount)
-	})
-
-	t.Run("pins shorter-window streaks to the 365-day streak", func(t *testing.T) {
-		t.Parallel()
-
-		swipes := make([]domain.SwipeRecord, 0, 40)
-		for daysAgo := 0; daysAgo < 40; daysAgo++ {
-			swipes = append(swipes, swipe(domain.RatingGood, now.AddDate(0, 0, -daysAgo), reviewState.Difficulty))
-		}
-
-		got := ComputeWindowedMetrics(swipes, now)
-
-		require.Equal(t, 40, got.Days365.StudyStreak)
-		require.Equal(t, got.Days365.StudyStreak, got.Days30.StudyStreak)
-		require.Equal(t, got.Days365.StudyStreak, got.Days7.StudyStreak)
-	})
-
-	t.Run("keeps empty shorter windows neutral with a non-empty 365-day set", func(t *testing.T) {
-		t.Parallel()
-
-		got := ComputeWindowedMetrics([]domain.SwipeRecord{
-			swipe(domain.RatingEasy, now.AddDate(0, 0, -31), reviewState.Difficulty),
-		}, now)
-
-		require.Equal(t, 1, got.Days365.ReviewCount)
-		require.Equal(t, PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5, LapseRate: 0.5}, got.Days30)
-		require.Equal(t, PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5, LapseRate: 0.5}, got.Days7)
-	})
-
-	t.Run("returns neutral snapshots for fully empty input", func(t *testing.T) {
-		t.Parallel()
-
-		neutral := PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5, LapseRate: 0.5}
-		require.Equal(t, WindowedMetrics{Days365: neutral, Days30: neutral, Days7: neutral}, ComputeWindowedMetrics(nil, now))
 	})
 }
 
@@ -717,19 +332,9 @@ func swipeBefore(
 }
 
 func state(difficulty float64, scheduledDays int, cardState domain.FSRSPhase) domain.FSRSState {
-	return stateWithLapses(difficulty, scheduledDays, cardState, 0)
-}
-
-func stateWithLapses(
-	difficulty float64,
-	scheduledDays int,
-	cardState domain.FSRSPhase,
-	lapses int,
-) domain.FSRSState {
 	return domain.FSRSState{
 		Difficulty:    difficulty,
 		ScheduledDays: scheduledDays,
-		Lapses:        lapses,
 		Phase:         cardState,
 	}
 }

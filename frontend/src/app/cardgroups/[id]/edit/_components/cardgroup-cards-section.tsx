@@ -10,7 +10,7 @@ import {
   type CardEdge,
   CardsClient,
 } from "@/app/cardgroups/[id]/cards/cards-client";
-import { MergeFromCatalogSheet } from "@/components/cardgroups/merge-from-catalog-sheet";
+import { MergeFromCatalogSheet } from "@/app/cardgroups/[id]/edit/_components/merge-from-catalog-sheet";
 import { Button } from "@/components/ui/button";
 import { SplitButtonMenu } from "@/components/ui/split-button-menu";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";

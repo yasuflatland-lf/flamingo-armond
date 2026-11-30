@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"strings"
-
-	"github.com/rivo/uniseg"
-)
+import "strings"
 
 // CardText is the trimmed, grapheme-bounded text used for both Card.Front and
 // Card.Back. Caller passes its own field-specific sentinels — VO stays
@@ -23,7 +19,7 @@ func ParseCardText(s string, requiredErr, tooLongErr error) (CardText, error) {
 		panic("domain: ParseCardText requires non-nil requiredErr and tooLongErr sentinels")
 	}
 	trimmed := strings.TrimSpace(s)
-	n := uniseg.GraphemeClusterCount(trimmed)
+	n := GraphemeCount(trimmed)
 	if n < 1 {
 		return "", requiredErr
 	}

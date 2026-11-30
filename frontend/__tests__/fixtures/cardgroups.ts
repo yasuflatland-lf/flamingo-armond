@@ -42,7 +42,6 @@ export const cardsFixture: Card[] = [
     cefrLevel: null,
     cardgroupId: "cardgroup-001",
     cardgroup: cardgroupFixture,
-    createdAt: "2026-01-15T00:00:00Z",
     userCardState: userCardState("2026-02-01T00:00:00Z"),
   },
   {
@@ -53,7 +52,6 @@ export const cardsFixture: Card[] = [
     cefrLevel: null,
     cardgroupId: "cardgroup-001",
     cardgroup: cardgroupFixture,
-    createdAt: "2026-01-15T01:00:00Z",
     userCardState: userCardState("2026-02-02T00:00:00Z"),
   },
   {
@@ -64,7 +62,6 @@ export const cardsFixture: Card[] = [
     cefrLevel: null,
     cardgroupId: "cardgroup-001",
     cardgroup: cardgroupFixture,
-    createdAt: "2026-01-15T02:00:00Z",
     userCardState: userCardState("2026-02-03T00:00:00Z"),
   },
   {
@@ -75,7 +72,6 @@ export const cardsFixture: Card[] = [
     cefrLevel: null,
     cardgroupId: "cardgroup-001",
     cardgroup: cardgroupFixture,
-    createdAt: "2026-01-15T03:00:00Z",
     userCardState: userCardState("2026-02-04T00:00:00Z"),
   },
   {
@@ -86,7 +82,6 @@ export const cardsFixture: Card[] = [
     cefrLevel: null,
     cardgroupId: "cardgroup-001",
     cardgroup: cardgroupFixture,
-    createdAt: "2026-01-15T04:00:00Z",
     userCardState: userCardState("2026-02-05T00:00:00Z"),
   },
 ];

@@ -4,11 +4,14 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
+	"backend/internal/cursor"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -126,5 +129,109 @@ func TestResolvePageSize_Property_StandardClampsAdminRejects(t *testing.T) {
 		}
 		require.NoError(t, aerr)
 		require.Equal(t, *first, adm)
+	})
+}
+
+// TestOrderKeyCodecs_Property_RoundTrip checks that time keys preserve the instant
+// across time zones and integer keys preserve the full int value.
+func TestOrderKeyCodecs_Property_RoundTrip(t *testing.T) {
+	t.Parallel()
+	locations := rapid.SampledFrom([]*time.Location{
+		time.UTC, time.FixedZone("JST", 9*3600), time.FixedZone("", -(3*3600 + 30*60)), time.FixedZone("", 14*3600),
+	})
+	rapid.Check(t, func(t *rapid.T) {
+		sec := rapid.Int64Range(-62135596800, 253402300799).Draw(t, "sec")
+		ns := rapid.Int64Range(0, 999999999).Draw(t, "ns")
+		want := time.Unix(sec, ns).In(locations.Draw(t, "location"))
+		got, err := decodeTimeOrderKey(encodeTimeOrderKey(want))
+		require.NoError(t, err)
+		require.True(t, got.Equal(want), "decoded %v, want %v", got, want)
+
+		n := rapid.Int().Draw(t, "n")
+		decoded, err := decodeIntOrderKey(strconv.Itoa(n))
+		require.NoError(t, err)
+		require.Equal(t, n, decoded)
+	})
+}
+
+var (
+	genCursorField     = rapid.SampledFrom([]string{"after", "before"})
+	genCursorOrderBy   = rapid.SampledFrom([]string{"updated_at", "position", "sort_order", "id", ""})
+	genCursorDirection = rapid.SampledFrom([]string{"ASC", "DESC", ""})
+)
+
+// TestDecodeCursorOrBadInput_Property_PresentCursorDecodes checks that both cursor
+// versions preserve the ID and that v2 also preserves the ordering metadata.
+func TestDecodeCursorOrBadInput_Property_PresentCursorDecodes(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		id := rapid.StringMatching(`[a-z0-9-]{1,36}`).Draw(t, "id")
+		field := genCursorField.Draw(t, "field")
+		v1 := cursor.Encode(id)
+		got, present, err := decodeCursorOrBadInput(&v1, field)
+		require.NoError(t, err)
+		require.True(t, present)
+		require.Equal(t, cursor.Payload{ID: id}, got)
+
+		p := cursor.Payload{
+			ID:        id,
+			OrderBy:   rapid.String().Draw(t, "orderBy"),
+			Direction: rapid.String().Draw(t, "direction"),
+			OrderKey:  rapid.String().Draw(t, "orderKey"),
+		}
+		v2 := cursor.EncodeV2(p)
+		got, present, err = decodeCursorOrBadInput(&v2, field)
+		require.NoError(t, err)
+		require.True(t, present)
+		p.HasOrdering = true
+		require.Equal(t, p, got)
+	})
+}
+
+func drawCursorOrderingPayload(t *rapid.T) cursor.Payload {
+	return cursor.Payload{
+		HasOrdering: rapid.Bool().Draw(t, "hasOrdering"),
+		OrderBy:     genCursorOrderBy.Draw(t, "orderBy"),
+		Direction:   genCursorDirection.Draw(t, "direction"),
+	}
+}
+
+// TestRequireCursorOrdering_Property_RejectsIffOrderingDiffers checks that the
+// guard rejects a cursor exactly when its recorded ordering differs from the request.
+func TestRequireCursorOrdering_Property_RejectsIffOrderingDiffers(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		p := drawCursorOrderingPayload(t)
+		req := PageOrdering{
+			OrderBy:   genCursorOrderBy.Draw(t, "requestedOrderBy"),
+			Direction: genCursorDirection.Draw(t, "requestedDirection"),
+		}
+		field := genCursorField.Draw(t, "field")
+		err := requireCursorOrdering(p, req, field)
+		if !p.HasOrdering || (p.OrderBy == req.OrderBy && p.Direction == req.Direction) {
+			require.NoError(t, err)
+			return
+		}
+		var ve *ucerr.ValidationError
+		require.ErrorAs(t, err, &ve)
+		require.Equal(t, field, ve.Field)
+	})
+}
+
+// TestRejectOrderedCursor_Property_RejectsIffHasOrdering checks that the guard
+// reports a validation error on the supplied field exactly when the cursor carries ordering.
+func TestRejectOrderedCursor_Property_RejectsIffHasOrdering(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		p := drawCursorOrderingPayload(t)
+		field := genCursorField.Draw(t, "field")
+		err := rejectOrderedCursor(p, field)
+		if !p.HasOrdering {
+			require.NoError(t, err)
+			return
+		}
+		var ve *ucerr.ValidationError
+		require.ErrorAs(t, err, &ve)
+		require.Equal(t, field, ve.Field)
 	})
 }

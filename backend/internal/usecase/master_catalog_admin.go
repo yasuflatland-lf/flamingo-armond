@@ -226,19 +226,14 @@ func (u *masterCatalogUsecase) UpdateMaster(ctx context.Context, id string, in U
 	return UpdateMasterOutcome{Master: updated, CardCount: count}, nil
 }
 
-// PublishMaster publishes a master cardgroup after confirming it has at least one
-// card. Admin-only. A deck with zero cards is rejected via outcome.EmptyMaster
-// (mapped to MasterCardgroupEmptyError) without touching the publish path.
-// This guard is immediate admin feedback, not the enforcement point: catalog
-// visibility is a read-side predicate (published AND at least one card) applied
-// in the repository, so a deck emptied AFTER publication leaves the catalog on
-// its own and returns the moment a card is restored.
+// PublishMaster publishes a master cardgroup. Admin-only.
+// domain.MasterCardgroup.Publish decides whether the deck is empty.
+// An empty deck is reported via outcome.EmptyMaster.
 func (u *masterCatalogUsecase) PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error) {
 	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: publish master"); err != nil {
 		return PublishMasterOutcome{}, err
 	}
-	// Ensure the deck exists before the empty-count guard so a missing id is a
-	// validation error rather than a silent "0 cards => empty" classification.
+	// Resolve a missing ID as a validation error before counting cards.
 	if _, err := u.repo.FindByID(ctx, id); err != nil {
 		return PublishMasterOutcome{}, lowerValidationInfo(mapMasterAdminErr(err, "id", "usecase: master catalog: publish master: find"))
 	}
@@ -246,11 +241,11 @@ func (u *masterCatalogUsecase) PublishMaster(ctx context.Context, id string) (Pu
 	if err != nil {
 		return PublishMasterOutcome{}, eris.Wrap(err, "usecase: master catalog: publish master: count cards")
 	}
-	if count == 0 {
-		return PublishMasterOutcome{EmptyMaster: true}, nil
-	}
 	published, err := u.repo.Publish(ctx, id)
 	if err != nil {
+		if errors.Is(err, domain.ErrMasterCardgroupEmpty) {
+			return PublishMasterOutcome{EmptyMaster: true}, nil
+		}
 		return PublishMasterOutcome{}, lowerValidationInfo(mapMasterAdminErr(err, "id", "usecase: master catalog: publish master"))
 	}
 	return PublishMasterOutcome{Master: published, CardCount: count}, nil

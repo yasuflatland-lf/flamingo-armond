@@ -83,6 +83,9 @@
     "refreshCards": "カードを更新",
     "swipeSaveFailed": "スワイプを保存できませんでした。もう一度お試しください。"
   },
+  "LearnSwipeRetry": {
+    "expired": "日付が変わったため、保存できなかったスワイプの再試行を取り消しました。もう一度カードをスワイプしてください。"
+  },
   "Catalog": {
     "title": "カタログ",
     "searchPlaceholder": "カタログを検索…",
