@@ -47,7 +47,7 @@ The assertions are intentionally structural, not behavioral. Behavioral invarian
  * cursor, that overlapping observer fires are deduplicated, that the error
  * halt gate stops the IO loop) are NOT tested here. Those invariants live in
  * the per-file behavioral test companions:
- *   - src/app/cardgroups/[id]/cards/use-cards-connection.test.ts
+ *   - src/app/cardgroups/[id]/edit/cards/use-cards-connection.test.ts
  *   - src/app/cardgroups/cardgroups-client.test.tsx
  *   - src/app/admin/users/admin-users-client.test.tsx
  *
@@ -68,7 +68,7 @@ const productionSites = [
   },
   {
     name: "cardgroup cards connection hook",
-    sourcePath: "src/app/cardgroups/[id]/cards/use-cards-connection.ts",
+    sourcePath: "src/app/cardgroups/[id]/edit/cards/use-cards-connection.ts",
   },
   {
     name: "admin users listing",
@@ -114,19 +114,22 @@ describe("pagination ref-triplet removal regression rule", () => {
 - [`.claude/rules/pagination.md`](../../../.claude/rules/pagination.md) — the rule this guard enforces (no ref-triplet identifiers; `fetchingRef` intentionally retained).
 - [`useEffectEvent` replaces ref mirrors for Effect-owned callbacks](useeffectevent-replaces-ref-mirror.md) — the migration this guard locks in.
 
-## Second worked example: negative-pattern enforcement via `Component.toString()`
+## Second worked example: mutation option enforcement via `readFileSync`
 
-`frontend/src/app/learn/[cardgroupId]/learn-client.test.tsx` — `"does not carry optimisticResponse in the handleSwipe mutation"` — applies the same technique to enforce the Apollo `optimisticResponse` rule (see [`.claude/rules/pagination.md`](../../../.claude/rules/pagination.md) § "Drop `optimisticResponse` for mutations that can fail with typed GraphQL errors").
-
-The difference from the `readFileSync` form: when the component is a named export available in the test module, `Component.toString()` retrieves the source without a filesystem path. The region-slice pins to the mutation call site rather than the whole file, keeping the assertion tight:
+The `"does not carry optimisticResponse in the handleSwipe mutation"` test in
+`frontend/src/app/learn/[cardgroupId]/learn-client.test.tsx` reads the queue
+hook source and scopes the assertion to the mutation call. The property
+pattern allows comments that explain the
+[optimistic response rule](../../../.claude/rules/pagination.md#frontend-cache-patterns).
 
 ```ts
 it("does not carry optimisticResponse in the handleSwipe mutation", () => {
-  // handleSwipe can return InputValidationError (a typed GraphQL error variant).
-  // Apollo v3 does not reliably roll back optimistic writes on typed errors —
-  // only on network errors — so no `optimisticResponse` must appear in the call.
-  const source = LearnClient.toString();
-
+  // The mutation can return a typed error. Check its options in source while
+  // the integration tests cover the optimistic React queue advance.
+  const source = readFileSync(
+    join(process.cwd(), "src/app/learn/[cardgroupId]/use-learn-queue.ts"),
+    "utf8",
+  );
   const swipeStart = source.indexOf("handleSwipe({");
   expect(swipeStart).toBeGreaterThan(-1);
 
@@ -134,11 +137,15 @@ it("does not carry optimisticResponse in the handleSwipe mutation", () => {
   expect(swipeCatchIdx).toBeGreaterThan(-1);
 
   const swipeBlock = source.slice(swipeStart, swipeCatchIdx);
-  expect(swipeBlock).not.toContain("optimisticResponse");
+  expect(swipeBlock).toContain("variables:");
+  expect(swipeBlock).not.toMatch(/\boptimisticResponse\s*:/);
 });
 ```
 
-**Rationale.** This is negative-pattern enforcement at the source level — the same technique as the `endCursorRef` example, applied to a different concern. Where the ref-triplet guard asserts that a deprecated identifier stays absent after a migration, this guard asserts that a forbidden Apollo option never appears in a typed-error-capable mutation call. Both tests are structural, not behavioral: they fail on reintroduction without requiring any runtime mock setup. The `Component.toString()` variant avoids a hard-coded file path and works as long as the component is a module-level named export accessible in the test file.
+The source check enforces the mutation option rule. The integration tests
+exercise queue behavior through `LearnClient`, and
+`use-mark-last-viewed-cardgroup.test.tsx` applies the same source check to
+the last-viewed mutation.
 
 ## Third worked example: forbidden-capability set via `readFileSync` (module read-only by construction)
 

@@ -16,7 +16,8 @@ import { UndoDeleteProvider } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
 import enMessages from "../../../../messages/en.json";
 import jaMessages from "../../../../messages/ja.json";
-import { AdminRolesClient, type RoleItem } from "./admin-roles-client";
+import { AdminRolesClient } from "./admin-roles-client";
+import type { AdminRoleView } from "./queries";
 
 // ---------------------------------------------------------------------------
 // Runtime mocks
@@ -83,19 +84,19 @@ vi.mock("@/components/cardgroups/swipeable-row", async () => {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const SYSTEM_ROLES: RoleItem[] = [
+const SYSTEM_ROLES: AdminRoleView[] = [
   { id: "r-admin", name: "admin" },
   { id: "r-general", name: "general" },
 ];
-const CUSTOM_ROLE: RoleItem = { id: "r-mod", name: "moderator" };
-const ADMIN_ROLE: RoleItem = { id: "r-admin", name: "admin" };
+const CUSTOM_ROLE: AdminRoleView = { id: "r-mod", name: "moderator" };
+const ADMIN_ROLE: AdminRoleView = { id: "r-admin", name: "admin" };
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function renderRoles(
-  roles: RoleItem[],
+  roles: AdminRoleView[],
   mocks: unknown[] = [],
   intl?: { locale: "en" | "ja"; messages: typeof enMessages },
 ) {

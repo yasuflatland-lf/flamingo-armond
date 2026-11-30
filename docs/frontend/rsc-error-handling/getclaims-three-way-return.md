@@ -71,7 +71,7 @@ expect(consoleErrorSpy).toHaveBeenCalledWith(
 
 `toHaveBeenCalledTimes` is load-bearing twice over here. It bounds the count so a second emission cannot hide behind the first, and it is the only assertion that catches a regression which starts logging on the silent `claimsData == null` branch.
 
-Where a log site does carry a structured payload — `console.warn("[learn] setLastViewedCardgroup failed", { cardgroupId, name })` in `frontend/src/app/learn/[cardgroupId]/learn-client.tsx` — pin it with a domain-specific discriminating key and bound the count before indexing `mock.calls[0]`, because `mock.calls[0][1]` silently picks the first call. See [`docs/frontend/typescript-conventions/tohavebeencalledtimes-before-mock-calls-access.md`](../typescript-conventions/tohavebeencalledtimes-before-mock-calls-access.md).
+Where a log site does carry a structured payload — `` console.warn(`${logScope} setLastViewedCardgroup failed`, { cardgroupId, name, codes }) `` in `frontend/src/app/learn/use-mark-last-viewed-cardgroup.ts` — pin it with a domain-specific discriminating key and bound the count before indexing `mock.calls[0]`, because `mock.calls[0][1]` silently picks the first call. See [`docs/frontend/typescript-conventions/tohavebeencalledtimes-before-mock-calls-access.md`](../typescript-conventions/tohavebeencalledtimes-before-mock-calls-access.md).
 
 Reference: `frontend/src/lib/supabase/middleware.ts` (the canonical `getClaims()` call site — three-branch `{data,error}` shape plus outer try/catch for thrown non-AuthError exceptions), and the middleware test file for the three branches.
 

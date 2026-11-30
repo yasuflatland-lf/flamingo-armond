@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { CreateCardMutation, UpdateCardMutation } from "@/app/cardgroups/queries";
-import { SetLastViewedCardgroupMutation } from "@/app/learn/queries";
+import { useSetLastViewedCardgroup } from "@/app/learn/use-mark-last-viewed-cardgroup";
 import { CardForm } from "@/components/cardgroups/card-form";
 import { CardgroupChip } from "@/components/cardgroups/cardgroup-chip";
 import CardgroupPickerSheet from "@/components/cardgroups/cardgroup-picker-sheet";
@@ -22,7 +22,6 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { getBackendErrorBanner, getBackendFieldErrors } from "@/lib/apollo/errors";
-import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { sanitizeReturnTo } from "@/lib/sanitize-return-to";
 
 type Cardgroup = {
@@ -150,13 +149,12 @@ export default function CardsNewClient({
   const currentName =
     currentId != null ? (myCardgroups.find((cg) => cg.id === currentId)?.name ?? null) : null;
 
+  // createCard can fail with typed errors such as BAD_USER_INPUT, so omit optimisticResponse.
+  // Apollo v3.x does not roll back optimistic writes on typed errors.
+  // See .claude/rules/pagination.md § "Frontend cache patterns".
   const [createCard, { loading: creating, error: createError }] = useMutation(CreateCardMutation);
   const [createUnexpected, setCreateUnexpected] = useState(false);
-  // Do not carry an `optimisticResponse` for either mutation. setLastViewed can
-  // fail typed (BAD_USER_INPUT when the cardgroup was deleted between page render
-  // and submit) and Apollo v3.x does not roll back optimistic writes on typed
-  // errors — see docs/pagination/drop-optimistic-response-typed-errors.md.
-  const [setLastViewed] = useMutation(SetLastViewedCardgroupMutation);
+  const setLastViewed = useSetLastViewedCardgroup("[cards-new]");
   // Same Apollo v3.x rollback caveat as createCard above (UNAUTHENTICATED on
   // session expiry, BAD_USER_INPUT from validators).
   const [updateCard, { loading: overwriting }] = useMutation(UpdateCardMutation);
@@ -172,18 +170,10 @@ export default function CardsNewClient({
   // can fail typed when the cardgroup was deleted between page render and
   // submit), then navigate away. When a ?return= param was supplied (and
   // passed the open-redirect guard above), push to that path; otherwise push
-  // to the cardgroup's cards list. See docs/pagination/drop-optimistic-response-typed-errors.md.
+  // to the cardgroup's cards list. See .claude/rules/pagination.md § "Frontend cache patterns".
   function finishCreationAndNavigate() {
     if (!currentId) return;
-    void setLastViewed({ variables: { cardgroupId: currentId } }).catch((err) => {
-      // err.message is omitted — backend messages may echo user-authored content.
-      // See docs/frontend/rsc-error-handling/redact-err-message-from-console-payloads.md.
-      console.warn("[cards-new] setLastViewedCardgroup failed", {
-        cardgroupId: currentId,
-        name: err instanceof Error ? err.name : "unknown",
-        codes: liftGraphQLCodes(err),
-      });
-    });
+    setLastViewed(currentId);
     router.push(returnTo ?? `/cardgroups/${currentId}/cards`);
   }
 

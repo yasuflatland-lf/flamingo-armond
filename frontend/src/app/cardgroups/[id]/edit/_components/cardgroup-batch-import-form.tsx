@@ -2,7 +2,7 @@
 
 import { useMutation } from "@apollo/client/react";
 import type { JSX } from "react";
-import { ImportCardsMutation } from "@/app/cardgroups/[id]/cards/queries";
+import { ImportCardsMutation } from "@/app/cardgroups/[id]/edit/cards/queries";
 import {
   BatchImportWizard,
   type ImportResult,

@@ -22,7 +22,7 @@ import { useCreateCardgroup } from "./use-create-cardgroup";
  * Callers translate the structured error state to display copy:
  * - `validationError` → passed directly to `CardgroupForm`'s `validationError` prop
  * - `authError` → resolved to banner copy for `AuthErrorBanner`
- * - `limitError` → translated via i18n `t("limitReached", { limit, current })`
+ * - `limitError` → translated via `formatCardgroupLimit`
  * - `unexpectedError` → translated via i18n `tCommon("somethingWentWrong")`;
  *   the discriminant (`"unexpected"` vs `"rejected"`) lets each client decide
  *   whether a transport rejection surfaces a banner (the modal drawer does; the
@@ -63,7 +63,7 @@ export function useCreateCardgroupForm() {
         case "auth":
           setAuthError(outcome.kind);
           break;
-        case "limit":
+        case "limit_reached":
           setLimitError({ limit: outcome.limit, current: outcome.current });
           break;
         case "unexpected":

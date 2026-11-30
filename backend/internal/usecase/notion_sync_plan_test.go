@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"backend/internal/domain"
 )
 
 // testSyncNow is the fixed timestamp injected in place of a clock.
@@ -14,7 +16,7 @@ const testPlanCardgroupID = "mcg-plan"
 // hasKeepFront reports whether front is in the plan's keep-set, applying the
 // same case-insensitive key the diff-prune step uses.
 func hasKeepFront(plan notionSyncPlan, front string) bool {
-	_, ok := plan.KeepFronts[frontMatchKey(front)]
+	_, ok := plan.KeepFronts[domain.CardText(front).MatchKey()]
 	return ok
 }
 
@@ -150,7 +152,7 @@ func TestComputeSyncPlan_AllInvalid(t *testing.T) {
 }
 
 // TestComputeSyncPlan_CaseVariantDuplicateFronts pins the citext matching the
-// plan inherits from its dedupeByKey step and frontMatchKey: fronts differing only
+// plan inherits from its dedupeByKey step and CardText.MatchKey: fronts differing only
 // in case collapse to one row (later wins, keeping its own case) with a
 // DUPLICATE diagnostic and a single keep-set key.
 func TestComputeSyncPlan_CaseVariantDuplicateFronts(t *testing.T) {

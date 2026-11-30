@@ -1,35 +1,20 @@
 "use client";
 
-import { NetworkStatus } from "@apollo/client";
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MergeReviewPanel } from "@/app/cardgroups/[id]/edit/_components/merge-review-panel";
 import { useMergeFromCatalog } from "@/app/cardgroups/[id]/use-merge-from-catalog";
 import { useMergeFromCatalogPreview } from "@/app/cardgroups/[id]/use-merge-from-catalog-preview";
-import {
-  CATALOG_DEFAULT_VARS,
-  CATALOG_INITIAL,
-  CatalogDeckFieldsFragment,
-  mergeCatalogConnection,
-} from "@/app/catalog/queries";
+import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
+import { useMasterCatalogConnection } from "@/app/catalog/use-master-catalog-connection";
 import { ConnectionListFooter } from "@/components/layout/connection-list-footer";
 import { SearchInput } from "@/components/search/search-input";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useFragment } from "@/generated/fragment-masking";
-import {
-  MasterCatalogDocument,
-  type MasterCatalogQuery,
-  type MasterCatalogQueryVariables,
-} from "@/generated/graphql";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
-import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
-
-type Connection = MasterCatalogQuery["masterCatalog"];
-type CatalogEdge = Connection["edges"][number];
-type CatalogPageInfo = Connection["pageInfo"];
 
 type SelectedDeck = { id: string; name: string };
 type ReviewState =
@@ -106,48 +91,23 @@ export function MergeFromCatalogSheet({
     if (!open) resetTransientState();
   }, [open, resetTransientState]);
 
-  const queryVariables = useMemo(
-    () =>
-      searchQuery === null
-        ? CATALOG_DEFAULT_VARS
-        : { ...CATALOG_DEFAULT_VARS, search: searchQuery },
-    [searchQuery],
-  );
-
   const {
     edges,
     pageInfo,
-    loading,
-    networkStatus,
+    initialLoading,
     fetchingMore,
     fetchMoreError,
     retryFetchMore,
     sentinelRef,
     queryError,
-  } = useConnectionPagination<
-    MasterCatalogQuery,
-    MasterCatalogQueryVariables,
-    CatalogEdge,
-    CatalogPageInfo
-  >({
-    document: MasterCatalogDocument,
-    variables: queryVariables,
+  } = useMasterCatalogConnection({
     searchQuery,
-    selectConnection: (data) => data?.masterCatalog,
-    buildFetchMoreVariables: (after, searchValue) => ({
-      ...CATALOG_DEFAULT_VARS,
-      after,
-      search: searchValue,
-    }),
-    mergeConnection: mergeCatalogConnection,
-    initial: CATALOG_INITIAL,
-    resolveFetchMoreError: () => tCatalog("fetchMoreError"),
+    fetchMoreErrorMessage: tCatalog("fetchMoreError"),
     logScope: "[merge-from-catalog]",
     // Always mounted by its consumer; only query once opened (skip on a cold cache).
     skip: !open || selectedDeck !== null,
   });
 
-  const initialLoading = loading && edges.length === 0 && networkStatus !== NetworkStatus.fetchMore;
   const decks = useFragment(
     CatalogDeckFieldsFragment,
     edges.map((edge) => edge.node),

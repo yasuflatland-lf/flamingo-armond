@@ -35,8 +35,7 @@ on the wrong page next time) reveals the regression.
 
 ## What
 
-The pattern, from `frontend/src/app/learn/[cardgroupId]/learn-client.tsx`
-where `setLastViewedCardgroup` is dispatched from a `useEffect`:
+`useSetLastViewedCardgroup` in `frontend/src/app/learn/use-mark-last-viewed-cardgroup.ts` updates the Apollo cache and warns on failure. `useMarkLastViewedCardgroup` calls the setter from a mount effect.
 
 ```ts
 client
@@ -54,11 +53,11 @@ client
   .then((result) => {
     const payload = result.data?.setLastViewedCardgroup;
     if (!payload) {
-      console.warn("[learn] setLastViewedCardgroup returned null payload");
+      console.warn(`${logScope} setLastViewedCardgroup returned null payload`);
       return;
     }
     if (payload.__typename !== "SetLastViewedCardgroupSuccess") {
-      console.warn("[learn] setLastViewedCardgroup non-success variant", {
+      console.warn(`${logScope} setLastViewedCardgroup non-success variant`, {
         typename: payload.__typename,
       });
     }
@@ -66,7 +65,7 @@ client
   .catch((err) => {
     // err.message is omitted — backend messages may echo user-authored content.
     // See redact-err-message-from-console-payloads.md.
-    console.warn("[learn] setLastViewedCardgroup failed", {
+    console.warn(`${logScope} setLastViewedCardgroup failed`, {
       cardgroupId,
       name: err instanceof Error ? err.name : "unknown",
       codes: liftGraphQLCodes(err),
@@ -136,5 +135,4 @@ not from the system's. The silent-failure mode that motivates this rule:
   payload is indistinguishable from a transient network failure and the
   operator cannot tell whether to investigate auth or the backend.
 
-References: `frontend/src/app/learn/[cardgroupId]/learn-client.tsx`
-(`setLastViewedCardgroup` dispatch from `useEffect`).
+Reference: `frontend/src/app/learn/use-mark-last-viewed-cardgroup.ts`.

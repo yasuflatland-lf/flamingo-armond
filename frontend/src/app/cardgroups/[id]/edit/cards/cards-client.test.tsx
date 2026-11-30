@@ -17,8 +17,8 @@ import { renderWithIntl } from "@/test/render-with-intl";
 import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
-} from "../../../../../__tests__/utils/mock-apollo-paginated";
-import jaMessages from "../../../../../messages/ja.json";
+} from "../../../../../../__tests__/utils/mock-apollo-paginated";
+import jaMessages from "../../../../../../messages/ja.json";
 
 // ---------------------------------------------------------------------------
 // Mocks

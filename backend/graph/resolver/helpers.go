@@ -26,16 +26,16 @@ func loadersOrInternal(ctx context.Context) (*loader.Loaders, *gqlerror.Error) {
 	return loaders, nil
 }
 
-// requireSelfOrAdmin returns nil when the caller is the target user or holds
-// the admin role; otherwise it returns the appropriate GraphQL error. It owns
-// the caller check, self short-circuit, role load, RoleSet build, and admin
-// membership check; label attributes loader failures to the caller.
+// requireSelfOrAdmin fetches the caller and loads their roles when needed.
+// It delegates the access decision to domain.CanViewPrivilegedUserField and
+// translates failures to GraphQL errors. The label identifies loader failures.
 func requireSelfOrAdmin(ctx context.Context, loaders *loader.Loaders, targetID string, label string) *gqlerror.Error {
 	caller := auth.UserFrom(ctx)
 	if caller == nil || caller.Sub == "" {
 		return gqlerr.Unauthenticated()
 	}
-	if caller.Sub == targetID {
+	callerID, targetUserID := domain.UserID(caller.Sub), domain.UserID(targetID)
+	if domain.CanViewPrivilegedUserField(callerID, targetUserID, nil) {
 		return nil
 	}
 
@@ -43,14 +43,7 @@ func requireSelfOrAdmin(ctx context.Context, loaders *loader.Loaders, targetID s
 	if err != nil {
 		return classifyLoaderErr(ctx, err, label)
 	}
-	// A resolver-local role loop would duplicate the domain membership rule.
-	callerSet := make(domain.RoleSet, 0, len(callerRoles))
-	for _, role := range callerRoles {
-		if role != nil {
-			callerSet = append(callerSet, *role)
-		}
-	}
-	if !callerSet.ContainsAdmin() {
+	if !domain.CanViewPrivilegedUserField(callerID, targetUserID, domain.NewRoleSet(callerRoles...)) {
 		return gqlerr.NewForbidden("admin only")
 	}
 	return nil
