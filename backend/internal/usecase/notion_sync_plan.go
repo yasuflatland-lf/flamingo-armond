@@ -60,12 +60,11 @@ func computeSyncPlan(
 	dedupedRows, dupErrs := dedupeByKey(rows, notionRowKey, notionDuplicateFrontDiagnostic)
 	allErrs := append(parseErrs, dupErrs...)
 	cards, skips := masterCardsFromParsedRows(masterCardgroupID, dedupedRows, now)
-	// Keyed off the validated cards, not the rows: a row dropped by validation
-	// must not keep a stale card alive. frontMatchKey rather than the raw front,
-	// because master_cards.front is citext.
+	// Use CardText.MatchKey on validated cards to match citext semantics and
+	// prevent rows dropped by validation from keeping stale cards alive.
 	keepFronts := make(map[string]struct{}, len(cards))
 	for _, card := range cards {
-		keepFronts[frontMatchKey(card.Front.String())] = struct{}{}
+		keepFronts[card.Front.MatchKey()] = struct{}{}
 	}
 	return notionSyncPlan{
 		Rows:         dedupedRows,

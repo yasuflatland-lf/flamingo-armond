@@ -43,7 +43,7 @@ type cardImportPipeline[R any] struct {
 	// tests inject a stub.
 	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
 	// dedupeKey adapts the in-payload conflict key to the target column:
-	// identityKey for plain-text cards.front, frontMatchKey for citext
+	// identityKey for plain-text cards.front, CardText.MatchKey for citext
 	// master_cards.front.
 	dedupeKey func(string) string
 	// newRow builds one persistence row from the CardText VOs
@@ -186,7 +186,7 @@ func runCardImport[R any](ctx context.Context, payload string, p cardImportPipel
 }
 
 // identityKey is the in-payload conflict key for plain-text cards.front: the
-// front verbatim. Its citext counterpart is frontMatchKey, which case-folds so
+// front verbatim. Its citext counterpart is CardText.MatchKey, which lowercases so
 // master_cards.front variants collapse to one row.
 func identityKey(front string) string { return front }
 
@@ -211,7 +211,7 @@ func duplicateFrontDiagnostic(dropped, survivor textdic.ParsedWord) CardImportEr
 // time") fires when the same conflict key appears more than once in a single
 // INSERT statement, so this dedupe must run before any multi-row upsert. The key
 // function adapts the conflict-key semantics to the target column: identityKey for
-// plain-text cards.front, frontMatchKey (case-fold) for citext master_cards.front
+// plain-text cards.front, CardText.MatchKey for citext master_cards.front
 // so case variants collapse to one row.
 func dedupeByKey[T any](items []T, key func(T) string, diagnostic func(dropped, survivor T) CardImportError) ([]T, []CardImportError) {
 	lastIndex := make(map[string]int, len(items))
