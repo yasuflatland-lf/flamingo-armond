@@ -47,6 +47,8 @@ type gormMasterCardgroup struct {
 
 func (gormMasterCardgroup) TableName() string { return "master_cardgroups" }
 
+const findMasterCardgroupPrefix = "repository: master cardgroup: find by id"
+
 // masterCardsExistPredicate mirrors the card-count condition of
 // domain.MasterCardgroup.IsCatalogVisible in read queries. Callers pair it with
 // a published-status filter. A published deck leaves the catalog when its last
@@ -101,6 +103,8 @@ type MasterCardgroupRepository interface {
 	// CountCards returns the number of master cards belonging to the given
 	// master cardgroup. Used by the admin UI to display a card count per deck.
 	CountCards(ctx context.Context, masterCardgroupID string) (int64, error)
+	// CountCardsTx counts the deck's cards using the caller's transaction.
+	CountCardsTx(ctx context.Context, tx *gorm.DB, masterCardgroupID string) (int64, error)
 	// FindPublishedByID returns the PUBLISHED, NON-EMPTY master cardgroup with
 	// the given id, or ErrNotFound. Draft rows return ErrNotFound — they are not
 	// part of the public catalog — and so do published rows with zero master
@@ -110,8 +114,8 @@ type MasterCardgroupRepository interface {
 	// FindPublishedByIDTx is the transaction-scoped sibling of FindPublishedByID:
 	// identical visibility filter and identical ErrNotFound semantics, but the
 	// read runs on the caller's transaction handle and locks the matched
-	// master_cardgroups row FOR SHARE. Unpublish loads the same row FOR UPDATE,
-	// so a concurrent unpublish blocks until the caller's transaction ends and
+	// master_cardgroups row FOR SHARE. UnpublishMaster locks the same row through
+	// FindByIDForUpdateTx, so it blocks until the caller's transaction ends and
 	// can no longer slip between the published verdict and the write that
 	// depends on it. When the unpublish commits first, the blocked read
 	// re-evaluates against the new row version under READ COMMITTED, the
@@ -134,12 +138,12 @@ type MasterCardgroupRepository interface {
 		first int,
 		search *string,
 	) ([]*MasterCatalogItem, int64, error)
-	// Publish atomically sets the master cardgroup status to published and
-	// increments its version by 1. Returns ErrNotFound when no row matches.
-	Publish(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-	// Unpublish sets the master cardgroup status back to draft without changing
-	// the version counter. Returns ErrNotFound when no row matches.
-	Unpublish(ctx context.Context, id string) (*domain.MasterCardgroup, error)
+	// FindByIDForUpdateTx locks the row of any status on the caller's transaction.
+	// It returns ErrNotFound when no row matches and requires a non-nil tx.
+	FindByIDForUpdateTx(ctx context.Context, tx *gorm.DB, id string) (*domain.MasterCardgroup, error)
+	// SaveLifecycleTx persists only status and version on the caller's transaction.
+	// It returns the refreshed row, or ErrNotFound when no row matches.
+	SaveLifecycleTx(ctx context.Context, tx *gorm.DB, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
 }
 
 type masterCardgroupRepo struct{ db *gorm.DB }
@@ -151,7 +155,7 @@ func NewMasterCardgroupRepository(db *gorm.DB) MasterCardgroupRepository {
 
 // FindByID returns the master cardgroup with the given id, or ErrNotFound.
 func (r *masterCardgroupRepo) FindByID(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
-	return findMasterCardgroupByID(r.db.WithContext(ctx), id)
+	return findMasterCardgroupByID(r.db.WithContext(ctx), id, findMasterCardgroupPrefix)
 }
 
 // findMasterCardgroupByID reads one master cardgroup on the supplied session,
@@ -159,14 +163,14 @@ func (r *masterCardgroupRepo) FindByID(ctx context.Context, id string) (*domain.
 // lets a transaction-scoped caller re-read the row it just wrote without
 // leaving its transaction (an outer-connection read would not see the
 // uncommitted write).
-func findMasterCardgroupByID(db *gorm.DB, id string) (*domain.MasterCardgroup, error) {
+func findMasterCardgroupByID(db *gorm.DB, id, prefix string) (*domain.MasterCardgroup, error) {
 	var row gormMasterCardgroup
 	if err := db.Where("id = ?", id).Take(&row).Error; err != nil {
 		// Do not apply SQLSTATE 22P02 where another client-controlled bind could fail; id is the only one here.
 		if errors.Is(err, gorm.ErrRecordNotFound) || pgInvalidTextRepresentation(err) {
 			return nil, ErrNotFound
 		}
-		return nil, eris.Wrap(err, "repository: master cardgroup: find by id")
+		return nil, eris.Wrap(err, prefix)
 	}
 	return masterCardgroupToDomain(row)
 }
@@ -363,77 +367,28 @@ func findPublishedMasterCardgroupByID(db *gorm.DB, id string) (*domain.MasterCar
 	return masterCardgroupToDomain(row)
 }
 
-// Publish loads the master cardgroup FOR UPDATE and counts its cards in the
-// same transaction. domain.MasterCardgroup.Publish rejects empty decks and
-// increments the version when a draft becomes published. The row lock
-// serializes concurrent publishes. Returns ErrNotFound when no row matches id.
-func (r *masterCardgroupRepo) Publish(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
-	return r.applyStatusTransition(ctx, id, "publish", func(tx *gorm.DB, m *domain.MasterCardgroup) error {
-		var count int64
-		if err := tx.Table("master_cards").
-			Where("master_cardgroup_id = ?", m.ID).
-			Count(&count).Error; err != nil {
-			return eris.Wrap(err, "repository: master cardgroup: publish: count cards")
-		}
-		return m.Publish(int(count))
-	})
+// FindByIDForUpdateTx reads a master cardgroup of any status and locks its row
+// FOR UPDATE for the duration of the caller's transaction.
+func (r *masterCardgroupRepo) FindByIDForUpdateTx(ctx context.Context, tx *gorm.DB, id string) (*domain.MasterCardgroup, error) {
+	return findMasterCardgroupByID(
+		tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}), id,
+		"repository: master cardgroup: find by id for update")
 }
 
-// Unpublish transitions the master cardgroup back to draft without changing the
-// version. Same load-FOR-UPDATE → aggregate-method → save transaction shape as
-// Publish; the version-unchanged rule lives in domain.MasterCardgroup.Unpublish.
-// Returns ErrNotFound when no row matches id.
-func (r *masterCardgroupRepo) Unpublish(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
-	return r.applyStatusTransition(ctx, id, "unpublish", func(_ *gorm.DB, m *domain.MasterCardgroup) error {
-		m.Unpublish()
-		return nil
-	})
-}
-
-// applyStatusTransition loads the master cardgroup FOR UPDATE inside a single
-// transaction and persists the resulting status and version if the transition
-// succeeds. The row lock serializes concurrent transitions. op identifies the
-// operation in wrapped errors.
-func (r *masterCardgroupRepo) applyStatusTransition(
-	ctx context.Context, id, op string, transition func(*gorm.DB, *domain.MasterCardgroup) error,
-) (*domain.MasterCardgroup, error) {
-	var out *domain.MasterCardgroup
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row gormMasterCardgroup
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", id).Take(&row).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrNotFound
-			}
-			return eris.Wrap(err, "repository: master cardgroup: "+op+": load")
-		}
-		m, err := masterCardgroupToDomain(row)
-		if err != nil {
-			return err
-		}
-		if err := transition(tx, m); err != nil {
-			return err
-		}
-		res := tx.Model(&gormMasterCardgroup{}).Where("id = ?", id).
-			Updates(map[string]any{"status": string(m.Status), "version": m.Version})
-		if res.Error != nil {
-			return eris.Wrap(res.Error, "repository: master cardgroup: "+op+": save")
-		}
-		// Re-fetch inside the same transaction so callers see the
-		// trigger-refreshed updated_at rather than the pre-write aggregate.
-		fresh, err := refetchAfterUpdate(res.RowsAffected, ErrNotFound,
-			func() (*domain.MasterCardgroup, error) { return findMasterCardgroupByID(tx, id) },
-			"repository: master cardgroup: "+op+": refetch")
-		if err != nil {
-			return err
-		}
-		out = fresh
-		return nil
-	})
-	if err != nil {
-		return nil, err
+// SaveLifecycleTx writes the lifecycle fields and refetches the row in the
+// same transaction to return the trigger-refreshed updated_at.
+func (r *masterCardgroupRepo) SaveLifecycleTx(ctx context.Context, tx *gorm.DB, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
+	const prefix = "repository: master cardgroup: save lifecycle"
+	db := tx.WithContext(ctx)
+	res := db.Model(&gormMasterCardgroup{}).Where("id = ?", m.ID).
+		Updates(map[string]any{"status": string(m.Status), "version": m.Version})
+	if res.Error != nil {
+		return nil, eris.Wrap(res.Error, prefix)
 	}
-	return out, nil
+	return refetchAfterUpdate(res.RowsAffected, ErrNotFound,
+		func() (*domain.MasterCardgroup, error) {
+			return findMasterCardgroupByID(db, m.ID, findMasterCardgroupPrefix)
+		}, prefix)
 }
 
 func masterCardgroupToDomain(g gormMasterCardgroup) (*domain.MasterCardgroup, error) {
