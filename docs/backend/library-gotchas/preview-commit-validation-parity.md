@@ -191,3 +191,14 @@ called by `Validate` and by the shared `runCardImport` pipeline that backs both
 (`TestCardImportUsecase_ValidateDetects*` for the preview, the existing
 `PayloadOverCapBadInput` / `OverLengthFrontAbortsAsValidationError` for the
 commit).
+
+The same callers share a second helper, `decodeAndParseImportPayload` in
+`backend/internal/usecase/card_import_pipeline.go`. It checks for an empty
+payload, decodes standard base64, enforces the decoded byte cap, and calls the
+parser, in that order. Each caller supplies its parse-error prefix and reports
+a byte-cap violation through its own channel. Preview returns a HARD line-0
+entry with `Valid: false`. Commit returns a validation error on `payload`.
+In `card_import_pipeline_test.go`, `TestDecodeAndParseImportPayload` checks
+the byte boundary, early returns, and parser behavior.
+`TestCardImport_PreviewAndCommitAgreeOnPayloadRejects` runs the same cases
+through both public methods and compares their rejection decisions.
