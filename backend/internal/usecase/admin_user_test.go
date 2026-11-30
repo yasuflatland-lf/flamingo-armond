@@ -236,7 +236,8 @@ func buildAdminUCWithTx(
 	if authChk == nil {
 		authChk = &adminAuthChecker{}
 	}
-	uc := newAdminUserWithDeps(users, roles, userRoles, tx, NewAdminGate(authChk))
+	uc := NewAdminUser(nil, users, roles, userRoles, NewAdminGate(authChk)).(*adminUserUsecase)
+	uc.tx = tx
 	return uc, users, roles, userRoles
 }
 

@@ -127,11 +127,11 @@ replace that usecase boundary.
 `MasterCardgroupUpdate.Status` was previously documented as an example, but it
 had no production writer or validation seam. Keeping the exported field allowed
 callers to bypass the aggregate's publication state machine, so the field was
-removed. Status and version transitions now remain exclusively behind
-`MasterCardgroupRepository.Publish` and `MasterCardgroupRepository.Unpublish`,
-which delegate the transition rules to `MasterCardgroup.Publish` and
-`MasterCardgroup.Unpublish`. `MasterCardgroup.Publish(cardCount)` rejects
-empty decks, including decks that are already published.
+removed. The admin catalog usecase locks the master cardgroup with
+`FindByIDForUpdateTx`, applies `MasterCardgroup.Publish` or
+`MasterCardgroup.Unpublish`, and persists status and version with
+`SaveLifecycleTx`. `MasterCardgroup.Publish(cardCount)` rejects empty decks,
+including decks that are already published.
 
 For a future string-enum patch field, first establish that patching is part of
 the aggregate's contract. Validate the proposed value at the usecase boundary,
