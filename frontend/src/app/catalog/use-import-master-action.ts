@@ -6,7 +6,7 @@ import type { MutationAuthKind } from "@/lib/apollo/errors";
 import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { type ImportMasterOutcome, useImportMaster } from "./use-import-master";
 
-export type ImportMasterSuccess = Extract<ImportMasterOutcome, { status: "success" }>;
+type ImportMasterSuccess = Extract<ImportMasterOutcome, { status: "success" }>;
 
 export interface UseImportMasterActionInput {
   /** Runs once per successful import. importingId stays set afterwards (the caller navigates away or marks the deck done). */
