@@ -171,7 +171,8 @@ The asymmetry is pinned on both sides, so a silent flip in either direction brea
 - Catalog is case-insensitive: `TestMasterCardRepository_UpsertManyTx_CaseInsensitiveFront`,
   `TestMasterCardRepository_Create_DuplicateFront_CaseInsensitive`.
 - The sync's in-payload dedupe and the prune keep-set are case-insensitive:
-  `TestMasterNotionSyncUsecase_CaseInsensitiveDedupe`,
+  `TestComputeSyncPlan_CaseVariantDuplicateFronts`,
+  `TestComputeSyncPlan_Property_DedupeLastWins`,
   `TestMasterNotionSyncUsecase_CaseInsensitivePrune`,
   `TestMasterCard_ImportMasterCards_DeduplicatesCaseInsensitiveFront`.
 - User decks retain case-sensitive uniqueness, while catalog merge folds one variant and
