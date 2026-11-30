@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -603,6 +604,135 @@ func TestMasterNotionSyncUsecase_SkippedPageDefersPrune(t *testing.T) {
 	}
 	if *txCalls != 1 {
 		t.Fatalf("tx calls = %d, want 1", *txCalls)
+	}
+}
+
+func TestMasterNotionSyncUsecase_ZeroCardPageDefersPrune(t *testing.T) {
+	t.Parallel()
+
+	errs := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: "orphan\n"}).ParseErrors
+	if len(errs) != 3 || errs[0].Kind != CardImportErrKindFrontOnly {
+		t.Fatalf("ParseErrors = %+v, want a front-only diagnostic followed by two pruning diagnostics", errs)
+	}
+	assertZeroCardPruneDiagnostics(t, errs[1:], 1)
+}
+
+func TestMasterNotionSyncUsecase_EmptyTextPageDefersPrune(t *testing.T) {
+	t.Parallel()
+
+	errs := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: ""}).ParseErrors
+	want := CardImportError{Line: 1, Kind: CardImportErrKindHard, Message: "empty payload"}
+	if len(errs) != 3 || errs[0] != want {
+		t.Fatalf("ParseErrors = %+v, want %+v followed by two pruning diagnostics", errs, want)
+	}
+	assertZeroCardPruneDiagnostics(t, errs[1:], 1)
+}
+
+func TestMasterNotionSyncUsecase_OversizePageAndZeroCardPage_CountedOnce(t *testing.T) {
+	t.Parallel()
+
+	errs := syncWithUnusableNotionPages(t,
+		notion.Page{ID: "oversize", Text: overCapPayload()},
+		notion.Page{ID: "B", Text: "orphan\n"},
+	).ParseErrors
+	if len(errs) != 4 || errs[0].Message != oversizeMessage() || errs[1].Kind != CardImportErrKindFrontOnly {
+		t.Fatalf("ParseErrors = %+v, want oversize and front-only diagnostics followed by two pruning diagnostics", errs)
+	}
+	assertZeroCardPruneDiagnostics(t, errs[2:], 2)
+}
+
+func TestMasterNotionSyncUsecase_SinglePageSkipOnly_NoZeroCardWarning(t *testing.T) {
+	t.Parallel()
+
+	fetcher := &stubNotionFetcher{pages: []notion.Page{{ID: "B", Text: "orphan\n"}}}
+	cardgroups := &mockMasterCardgroupRepo{}
+	cards := &mockMasterCardRepo{}
+	tx, txCalls := dictTxRunner()
+	uc := newMasterNotionSyncUsecaseWithTx(fetcher, cardgroups, cards, tx, newTestLogger())
+
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
+		PageIDs:             []string{"B"},
+		MasterCardgroupName: "English",
+	})
+	if err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if len(out.ParseErrors) != 1 || out.ParseErrors[0].Kind != CardImportErrKindFrontOnly {
+		t.Fatalf("ParseErrors = %+v, want only a front-only diagnostic", out.ParseErrors)
+	}
+	if cardgroups.calls != 0 || *txCalls != 0 || cards.upsertCalls != 0 || cards.listCalls != 0 || cards.deleteCalls != 0 {
+		t.Fatalf("persistence ran: cardgroups=%d tx=%d upserts=%d lists=%d deletes=%d",
+			cardgroups.calls, *txCalls, cards.upsertCalls, cards.listCalls, cards.deleteCalls)
+	}
+}
+
+func TestParseNotionPages_ReportsZeroCardPages(t *testing.T) {
+	t.Parallel()
+
+	pages := []notion.Page{
+		{ID: "Z", Text: "orphan\n"},
+		{ID: "oversize", Text: overCapPayload()},
+		{ID: "A", Text: "apple " + uniqueBack(1) + "\n"},
+		{ID: "B", Text: ""},
+	}
+	_, _, skippedPages, zeroCardPageIDs, err := parseNotionPages(context.Background(), newTestLogger(), pages)
+	if err != nil {
+		t.Fatalf("parseNotionPages: %v", err)
+	}
+	if skippedPages != 3 {
+		t.Errorf("skippedPages = %d, want 3", skippedPages)
+	}
+	if want := []string{"Z", "B"}; !slices.Equal(zeroCardPageIDs, want) {
+		t.Errorf("zeroCardPageIDs = %v, want %v", zeroCardPageIDs, want)
+	}
+}
+
+func syncWithUnusableNotionPages(t *testing.T, unusablePages ...notion.Page) MasterNotionSyncOutput {
+	t.Helper()
+
+	pages := append([]notion.Page{{ID: "A", Text: "apple " + uniqueBack(1) + "\n"}}, unusablePages...)
+	pageIDs := make([]string, 0, len(pages))
+	for _, page := range pages {
+		pageIDs = append(pageIDs, page.ID)
+	}
+	fetcher := &stubNotionFetcher{pages: pages}
+	cardgroups := &mockMasterCardgroupRepo{cg: &domain.MasterCardgroup{ID: "mcg-target"}}
+	cards := &mockMasterCardRepo{
+		existingFronts: []string{"apple", "stale-from-zero-card"},
+		upsertResult:   repository.UpsertManyTxResult{Updated: 1},
+	}
+	tx, _ := dictTxRunner()
+	uc := newMasterNotionSyncUsecaseWithTx(fetcher, cardgroups, cards, tx, newTestLogger())
+
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
+		PageIDs:             pageIDs,
+		MasterCardgroupName: "English",
+	})
+	if err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if cards.listCalls != 0 || cards.deleteCalls != 0 || out.Deleted != 0 {
+		t.Fatalf("pruning ran: lists=%d deletes=%d deleted=%d, want all zero to keep stale-from-zero-card",
+			cards.listCalls, cards.deleteCalls, out.Deleted)
+	}
+	if cards.upsertCalls != 1 || len(cards.upserted) != 1 || cards.upserted[0].Front.String() != "apple" || out.Updated != 1 {
+		t.Fatalf("upsert calls = %d, upserted = %+v, updated = %d, want one apple card updated",
+			cards.upsertCalls, cards.upserted, out.Updated)
+	}
+	return out
+}
+
+func assertZeroCardPruneDiagnostics(t *testing.T, errs []CardImportError, skippedPages int) {
+	t.Helper()
+
+	wantWarning := CardImportError{
+		Line:    0,
+		Kind:    CardImportErrKindHard,
+		Message: "page B produced no cards; its existing cards are kept until it parses again",
+	}
+	wantDeferral := CardImportError{Line: 0, Kind: CardImportErrKindHard, Message: pruneDeferredMessage(skippedPages)}
+	if len(errs) != 2 || errs[0] != wantWarning || errs[1] != wantDeferral {
+		t.Fatalf("pruning diagnostics = %+v, want [%+v %+v]", errs, wantWarning, wantDeferral)
 	}
 }
 
