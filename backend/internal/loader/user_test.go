@@ -35,9 +35,6 @@ func (emptyUserRoleRepoStub) HasRole(_ context.Context, _ string, _ domain.RoleN
 func (emptyUserRoleRepoStub) HasRoleTx(_ context.Context, _ *gorm.DB, _ string, _ domain.RoleName) (bool, error) {
 	panic("emptyUserRoleRepoStub.HasRoleTx not expected")
 }
-func (emptyUserRoleRepoStub) AssignRoleToUser(_ context.Context, _, _ string) error {
-	panic("emptyUserRoleRepoStub.AssignRoleToUser not expected")
-}
 func (emptyUserRoleRepoStub) SetUserRolesTx(_ context.Context, _ *gorm.DB, _ string, _ []string) error {
 	panic("emptyUserRoleRepoStub.SetUserRolesTx not expected")
 }

@@ -40,14 +40,14 @@ missing" are correct on the membership file (e.g. `ErrUserNotFound` is declared 
 
 ## Pre-write validation helpers must pass through context errors
 
-A helper shared by write operations (e.g. `requireExists` in `user_role.go`) typically
+The package-level helper `requireExistsOn` in `user_role.go`
 runs a COUNT query to validate existence before the write. When the COUNT returns an
 error, the helper must distinguish context errors from infrastructure errors:
 
 ```go
-func (r *userRoleRepo) requireExists(ctx context.Context, table, id, wrap string, notFound error) error {
+func requireExistsOn(ctx context.Context, db *gorm.DB, table, id, wrap string, notFound error) error {
     var count int64
-    if err := r.db.WithContext(ctx).Table(table).Where("id = ?", id).Count(&count).Error; err != nil {
+    if err := db.WithContext(ctx).Table(table).Where("id = ?", id).Count(&count).Error; err != nil {
         if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
             return err // pass through unwrapped — caller's errors.Is(_, context.Canceled) must work
         }

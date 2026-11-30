@@ -29,10 +29,6 @@ func (s *roleBatchRepoStub) HasRoleTx(_ context.Context, _ *gorm.DB, _ string, _
 	panic("roleBatchRepoStub.HasRoleTx not configured")
 }
 
-func (s *roleBatchRepoStub) AssignRoleToUser(_ context.Context, _, _ string) error {
-	panic("roleBatchRepoStub.AssignRoleToUser not configured")
-}
-
 func (s *roleBatchRepoStub) SetUserRolesTx(_ context.Context, _ *gorm.DB, _ string, _ []string) error {
 	panic("roleBatchRepoStub.SetUserRolesTx not configured")
 }
