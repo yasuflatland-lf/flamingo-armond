@@ -8,7 +8,6 @@ import (
 
 	"backend/internal/auth"
 	"backend/internal/domain"
-	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -36,17 +35,8 @@ type updateNewCardRatioUsecase struct {
 	users updateNewCardRatioUsersRepo
 }
 
-// NewUpdateNewCardRatio is the production constructor. Tests should prefer
-// newUpdateNewCardRatioWithDeps to inject narrow stubs.
+// NewUpdateNewCardRatio accepts the repository operations needed for saving the new card ratio.
 func NewUpdateNewCardRatio(
-	prefs repository.UserPreferenceRepository,
-	users repository.UserRepository,
-) UpdateNewCardRatioUsecase {
-	return &updateNewCardRatioUsecase{prefs: prefs, users: users}
-}
-
-// newUpdateNewCardRatioWithDeps accepts narrow interfaces for tests.
-func newUpdateNewCardRatioWithDeps(
 	prefs updateNewCardRatioPrefsRepo,
 	users updateNewCardRatioUsersRepo,
 ) UpdateNewCardRatioUsecase {
