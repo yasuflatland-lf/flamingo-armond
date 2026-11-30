@@ -158,7 +158,7 @@ func buildResolver(
 	notionSyncDisabled bool,
 	pingToken string,
 ) (*resolver.Resolver, *ping.Handler, *notionsync.Handler, error) {
-	masterDeckUC := usecase.NewMasterDeckUsecase(repos.masterCardgroup, repos.masterCard, repos.card, repos.cardgroup, repos.gorm, logger)
+	masterDeckUC := usecase.NewMasterDeckUsecase(repos.masterCardgroup, repos.masterCard, repos.card, repos.cardgroup, repos.userRole, repos.gorm, logger)
 	userUC := usecase.NewUserUsecase(repos.gorm, repos.user, repos.userRole, authSvc, logger)
 	cardgroupUC := usecase.NewCardgroupUsecase(repos.gorm, repos.cardgroup, repos.userRole)
 	learnUC := usecase.NewLearnUsecase(repos.card, repos.cardgroup, repos.userPreference, service.NewOrderingPolicy(), 0, 0, nil)

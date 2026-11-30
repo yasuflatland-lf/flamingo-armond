@@ -4,3 +4,8 @@ export interface FetchNextPageInput {
   endCursor: string | null;
   searchQuery: string | null;
 }
+
+/** Infers the edge type from a connection slice. */
+export type EdgeOf<TConn> = TConn extends { edges: readonly (infer TEdge)[] } ? TEdge : never;
+/** Infers the pageInfo type from a connection slice. */
+export type PageInfoOf<TConn> = TConn extends { pageInfo: infer TPageInfo } ? TPageInfo : never;
