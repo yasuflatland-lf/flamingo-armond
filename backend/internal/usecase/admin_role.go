@@ -47,18 +47,8 @@ type adminRoleUsecase struct {
 	adminGate *AdminGate
 }
 
-// NewAdminRole is the production constructor. Tests should prefer
-// newAdminRoleWithDeps to inject narrow stubs.
-func NewAdminRole(roles repository.RoleRepository, adminGate *AdminGate) AdminRoleUsecase {
-	if adminGate == nil {
-		panic("usecase: admin role: adminGate is required")
-	}
-	return &adminRoleUsecase{roles: roles, adminGate: adminGate}
-}
-
-// newAdminRoleWithDeps accepts narrow interface types for tests; production
-// code must use NewAdminRole.
-func newAdminRoleWithDeps(roles adminRoleRepoForCRUD, adminGate *AdminGate) AdminRoleUsecase {
+// NewAdminRole accepts the repository operations needed for managing roles.
+func NewAdminRole(roles adminRoleRepoForCRUD, adminGate *AdminGate) AdminRoleUsecase {
 	if adminGate == nil {
 		panic("usecase: admin role: adminGate is required")
 	}
