@@ -289,8 +289,10 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 	existing := &domain.Card{
 		ID:          "card1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       domain.CardText("old front"),
-		Back:        domain.CardText("old back"),
+		CardFace: domain.CardFace{
+			Front: domain.CardText("old front"),
+			Back:  domain.CardText("old back"),
+		},
 	}
 
 	t.Run("non owner", func(t *testing.T) {
@@ -312,12 +314,14 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		existingFront := &domain.Card{
 			ID:          "card1",
 			CardgroupID: domain.CardgroupID("cg1"),
-			Front:       domain.CardText("old front"),
-			Back:        domain.CardText("old back"),
+			CardFace: domain.CardFace{
+				Front: domain.CardText("old front"),
+				Back:  domain.CardText("old back"),
+			},
 		}
 		cardRepo := &mockCardRepository{
 			findResult:   existingFront,
-			updateResult: &domain.Card{ID: "card1", CardgroupID: domain.CardgroupID("cg1"), Front: domain.CardText(newFront), Back: "old back"},
+			updateResult: &domain.Card{ID: "card1", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: domain.CardText(newFront), Back: "old back"}},
 		}
 		uc := NewCardUsecase(cardRepo,
 			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
@@ -356,12 +360,14 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		existingBack := &domain.Card{
 			ID:          "card1",
 			CardgroupID: domain.CardgroupID("cg1"),
-			Front:       domain.CardText("old front"),
-			Back:        domain.CardText("old back"),
+			CardFace: domain.CardFace{
+				Front: domain.CardText("old front"),
+				Back:  domain.CardText("old back"),
+			},
 		}
 		cardRepo := &mockCardRepository{
 			findResult:   existingBack,
-			updateResult: &domain.Card{ID: "card1", CardgroupID: domain.CardgroupID("cg1"), Front: "old front", Back: domain.CardText(newBack)},
+			updateResult: &domain.Card{ID: "card1", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: "old front", Back: domain.CardText(newBack)}},
 		}
 		uc := NewCardUsecase(cardRepo,
 			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
@@ -400,8 +406,10 @@ func TestCardUsecase_Update_EmptyFront_ValidationVariant(t *testing.T) {
 	existing := &domain.Card{
 		ID:          "card1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       domain.CardText("old front"),
-		Back:        domain.CardText("old back"),
+		CardFace: domain.CardFace{
+			Front: domain.CardText("old front"),
+			Back:  domain.CardText("old back"),
+		},
 	}
 	cardRepo := &mockCardRepository{findResult: existing}
 	uc := NewCardUsecase(cardRepo,
@@ -434,8 +442,10 @@ func TestCardUsecase_Update_FrontTooLong(t *testing.T) {
 	existing := &domain.Card{
 		ID:          "card1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       domain.CardText("old front"),
-		Back:        domain.CardText("old back"),
+		CardFace: domain.CardFace{
+			Front: domain.CardText("old front"),
+			Back:  domain.CardText("old back"),
+		},
 	}
 	cardRepo := &mockCardRepository{findResult: existing}
 	uc := NewCardUsecase(cardRepo,
@@ -463,8 +473,10 @@ func TestCardUsecase_Update_BackTooLong(t *testing.T) {
 	existing := &domain.Card{
 		ID:          "card1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       domain.CardText("old front"),
-		Back:        domain.CardText("old back"),
+		CardFace: domain.CardFace{
+			Front: domain.CardText("old front"),
+			Back:  domain.CardText("old back"),
+		},
 	}
 	cardRepo := &mockCardRepository{findResult: existing}
 	uc := NewCardUsecase(cardRepo,
@@ -492,8 +504,10 @@ func TestCardUsecase_Update_RepoError_InfraChannel(t *testing.T) {
 	existing := &domain.Card{
 		ID:          "card1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       domain.CardText("old front"),
-		Back:        domain.CardText("old back"),
+		CardFace: domain.CardFace{
+			Front: domain.CardText("old front"),
+			Back:  domain.CardText("old back"),
+		},
 	}
 	cardRepo := &mockCardRepository{
 		findResult: existing,
@@ -522,8 +536,10 @@ func TestCardUsecase_Update_DuplicateFront_ValidationError(t *testing.T) {
 	existing := &domain.Card{
 		ID:          "card1",
 		CardgroupID: domain.CardgroupID("cg1"),
-		Front:       domain.CardText("colour"),
-		Back:        domain.CardText("old back"),
+		CardFace: domain.CardFace{
+			Front: domain.CardText("colour"),
+			Back:  domain.CardText("old back"),
+		},
 	}
 	cardRepo := &mockCardRepository{
 		findResult: existing,
@@ -756,7 +772,7 @@ func decodeJSONRecords(t *testing.T, data []byte) []map[string]any {
 func TestCardUsecase_Create_Duplicate(t *testing.T) {
 	t.Parallel()
 
-	fixture := &domain.Card{ID: "fixture-id", CardgroupID: domain.CardgroupID("cg1"), Front: domain.CardText("hello"), Back: domain.CardText("fixture-back")}
+	fixture := &domain.Card{ID: "fixture-id", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: domain.CardText("hello"), Back: domain.CardText("fixture-back")}}
 	cardRepo := &mockCardRepository{
 		createErr:                     repository.ErrCardDuplicateFront,
 		findByCardgroupAndFrontResult: fixture,

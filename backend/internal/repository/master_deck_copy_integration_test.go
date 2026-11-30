@@ -43,9 +43,11 @@ func seedMasterDeck(t *testing.T, ctx context.Context, name string, cards []*dom
 
 func masterCardFixture(front, back string, position int) *domain.MasterCard {
 	return &domain.MasterCard{
-		ID:       uuid.NewString(),
-		Front:    domain.CardText(front),
-		Back:     domain.CardText(back),
+		ID: uuid.NewString(),
+		CardFace: domain.CardFace{
+			Front: domain.CardText(front),
+			Back:  domain.CardText(back),
+		},
 		Position: position,
 	}
 }

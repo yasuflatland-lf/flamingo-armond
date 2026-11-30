@@ -185,7 +185,7 @@ func TestMasterCard_CreateMasterCard_Success(t *testing.T) {
 
 func TestMasterCard_CreateMasterCard_DuplicateAsData(t *testing.T) {
 	t.Parallel()
-	existing := &domain.MasterCard{ID: "existing-id", MasterCardgroupID: "m1", Front: domain.CardText("Cat"), Back: domain.CardText("existing-back")}
+	existing := &domain.MasterCard{ID: "existing-id", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("Cat"), Back: domain.CardText("existing-back")}}
 	mc := &mockMasterCardWriteRepo{
 		createErr:         repository.ErrCardDuplicateFront,
 		findByFrontResult: existing,
@@ -307,7 +307,7 @@ func TestMasterCard_UpdateMasterCard_NonAdminForbidden(t *testing.T) {
 
 func TestMasterCard_UpdateMasterCard_Success(t *testing.T) {
 	t.Parallel()
-	updated := &domain.MasterCard{ID: "id-1", MasterCardgroupID: "m1", Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}
+	updated := &domain.MasterCard{ID: "id-1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}}
 	mc := &mockMasterCardWriteRepo{updateResult: updated}
 	uc := newMasterCardWriteUC(t, mc, true)
 

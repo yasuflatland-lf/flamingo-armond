@@ -145,11 +145,13 @@ func masterCardFixture(id, mcgID string, pos int) *domain.MasterCard {
 	return &domain.MasterCard{
 		ID:                id,
 		MasterCardgroupID: mcgID,
-		Front:             domain.CardText("front-" + id),
-		Back:              domain.CardText("back-" + id),
-		Position:          pos,
-		CreatedAt:         now,
-		UpdatedAt:         now,
+		CardFace: domain.CardFace{
+			Front: domain.CardText("front-" + id),
+			Back:  domain.CardText("back-" + id),
+		},
+		Position:  pos,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 }
 

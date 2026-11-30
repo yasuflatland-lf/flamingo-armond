@@ -133,11 +133,13 @@ func newMasterCardWalkFixture() *masterCardWalkRepo {
 		return &domain.MasterCard{
 			ID:                id,
 			MasterCardgroupID: mcWalkDeckID,
-			Front:             domain.CardText("front-" + id),
-			Back:              domain.CardText("back-" + id),
-			Position:          pos,
-			CreatedAt:         mcWalkBase,
-			UpdatedAt:         mcWalkBase,
+			CardFace: domain.CardFace{
+				Front: domain.CardText("front-" + id),
+				Back:  domain.CardText("back-" + id),
+			},
+			Position:  pos,
+			CreatedAt: mcWalkBase,
+			UpdatedAt: mcWalkBase,
 		}
 	}
 	foreign := mk("mc-foreign", 3)
@@ -160,11 +162,13 @@ func newTiedMasterCardWalkFixture() *masterCardWalkRepo {
 		return &domain.MasterCard{
 			ID:                id,
 			MasterCardgroupID: mcWalkDeckID,
-			Front:             domain.CardText("front-" + id),
-			Back:              domain.CardText("back-" + id),
-			Position:          pos,
-			CreatedAt:         mcWalkBase,
-			UpdatedAt:         mcWalkBase,
+			CardFace: domain.CardFace{
+				Front: domain.CardText("front-" + id),
+				Back:  domain.CardText("back-" + id),
+			},
+			Position:  pos,
+			CreatedAt: mcWalkBase,
+			UpdatedAt: mcWalkBase,
 		}
 	}
 	return &masterCardWalkRepo{rows: []*domain.MasterCard{

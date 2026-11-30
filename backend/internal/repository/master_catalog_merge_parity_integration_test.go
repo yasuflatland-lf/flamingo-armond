@@ -92,7 +92,7 @@ func TestMergeCaseFold_PreservesCardIDAndFSRS(t *testing.T) {
 	ownerID := insertAuthUser(t, ctx)
 	authedCtx := authenticatedContext(ctx, ownerID)
 	masterID := seedMasterDeck(t, authedCtx, "Fold Master "+uuid.NewString(), []*domain.MasterCard{
-		{ID: uuid.NewString(), Front: domain.CardText("Apple"), Back: domain.CardText("catalog-back"), Position: 0},
+		{ID: uuid.NewString(), CardFace: domain.CardFace{Front: domain.CardText("Apple"), Back: domain.CardText("catalog-back")}, Position: 0},
 	})
 	destID := seedOwnedCardgroupWithCards(t, ctx, ownerID, "My Deck "+uuid.NewString(), []struct{ front, back string }{
 		{front: "apple", back: "learner-back"},
@@ -149,7 +149,7 @@ func TestMergeCaseFold_ExactVariantWins(t *testing.T) {
 	ownerID := insertAuthUser(t, ctx)
 	authedCtx := authenticatedContext(ctx, ownerID)
 	masterID := seedMasterDeck(t, authedCtx, "Exact Master "+uuid.NewString(), []*domain.MasterCard{
-		{ID: uuid.NewString(), Front: domain.CardText("Apple"), Back: domain.CardText("catalog-back"), Position: 0},
+		{ID: uuid.NewString(), CardFace: domain.CardFace{Front: domain.CardText("Apple"), Back: domain.CardText("catalog-back")}, Position: 0},
 	})
 	destID := seedOwnedCardgroupWithCards(t, ctx, ownerID, "Exact Deck "+uuid.NewString(), []struct{ front, back string }{
 		{front: "apple", back: "lower-back"},
@@ -191,7 +191,7 @@ func TestMergeCaseFold_OldestVariantWins(t *testing.T) {
 	ownerID := insertAuthUser(t, ctx)
 	authedCtx := authenticatedContext(ctx, ownerID)
 	masterID := seedMasterDeck(t, authedCtx, "Oldest Master "+uuid.NewString(), []*domain.MasterCard{
-		{ID: uuid.NewString(), Front: domain.CardText("Apple"), Back: domain.CardText("catalog-back"), Position: 0},
+		{ID: uuid.NewString(), CardFace: domain.CardFace{Front: domain.CardText("Apple"), Back: domain.CardText("catalog-back")}, Position: 0},
 	})
 	destID := seedOwnedCardgroupWithCards(t, ctx, ownerID, "Oldest Deck "+uuid.NewString(), nil)
 	cardRepo := repository.NewCardRepository(testDB.GORM)

@@ -51,8 +51,8 @@ func TestMergeMaster_Integration_UnpublishCommitsBeforeTxBody_NoCardsImported(t 
 	})
 
 	masterID := seedMasterDeck(t, ctx, "Unpublish Race "+uuid.NewString(), []*domain.MasterCard{
-		{ID: uuid.NewString(), Front: domain.CardText("alpha"), Back: domain.CardText("alpha-back"), Position: 0},
-		{ID: uuid.NewString(), Front: domain.CardText("beta"), Back: domain.CardText("beta-back"), Position: 1},
+		{ID: uuid.NewString(), CardFace: domain.CardFace{Front: domain.CardText("alpha"), Back: domain.CardText("alpha-back")}, Position: 0},
+		{ID: uuid.NewString(), CardFace: domain.CardFace{Front: domain.CardText("beta"), Back: domain.CardText("beta-back")}, Position: 1},
 	})
 	destID := seedOwnedCardgroupWithCards(t, ctx, ownerID, "Race Dest "+uuid.NewString(), nil)
 
