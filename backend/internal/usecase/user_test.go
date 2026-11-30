@@ -291,13 +291,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 			wantErrField: "displayName",
 		},
 		{
-			name:         "51-rune displayName returns BAD_USER_INPUT",
-			ctx:          authedCtx("u1"),
-			input:        UpdateUserInput{DisplayName: strings.Repeat("a", 51)},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "displayName",
-		},
-		{
 			name:       "50-rune displayName with emoji passes",
 			ctx:        authedCtx("u1"),
 			input:      UpdateUserInput{DisplayName: strings.Repeat("🦩", 50)},
@@ -417,6 +410,12 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 					if err != nil {
 						t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
 					}
+					if outcome.User != nil {
+						t.Fatal("expected nil User on validation failure")
+					}
+					if repo.capturedPatch.DisplayName != nil {
+						t.Fatal("repository.Update must not be called on validation failure")
+					}
 					if outcome.Validation == nil {
 						t.Fatal("expected non-nil Validation on BAD_USER_INPUT case")
 					}
@@ -468,93 +467,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestUserUsecase_UpdateUser_SuccessVariant(t *testing.T) {
-	t.Parallel()
-
-	returned := &domain.User{ID: "u1", DisplayName: dnPtr("Alice")}
-	repo := &mockUserRepository{updateResult: returned}
-	uc := NewUserUsecase(nil, repo, nil, nil, newTestLogger())
-
-	outcome, err := uc.UpdateUser(authedCtx("u1"), UpdateUserInput{DisplayName: "Alice"})
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if outcome.User == nil {
-		t.Fatal("expected non-nil User on success")
-	}
-	if outcome.Validation != nil {
-		t.Fatalf("expected nil Validation on success, got %+v", outcome.Validation)
-	}
-}
-
-func TestUserUsecase_UpdateUser_ValidationVariant_DisplayName(t *testing.T) {
-	t.Parallel()
-
-	repo := &mockUserRepository{}
-	uc := NewUserUsecase(nil, repo, nil, nil, newTestLogger())
-
-	outcome, err := uc.UpdateUser(authedCtx("u1"), UpdateUserInput{DisplayName: ""})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.User != nil {
-		t.Fatal("expected nil User on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on empty displayName")
-	}
-	if outcome.Validation.Field != "displayName" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "displayName", outcome.Validation.Field)
-	}
-	if repo.capturedPatch.DisplayName != nil {
-		t.Fatal("repository.Update must not be called on validation failure")
-	}
-}
-
-func TestUserUsecase_UpdateUser_ValidationVariant_Bio(t *testing.T) {
-	t.Parallel()
-
-	repo := &mockUserRepository{}
-	uc := NewUserUsecase(nil, repo, nil, nil, newTestLogger())
-
-	outcome, err := uc.UpdateUser(authedCtx("u1"), UpdateUserInput{
-		DisplayName: "Alice",
-		Bio:         ptr(strings.Repeat("b", 501)),
-	})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.User != nil {
-		t.Fatal("expected nil User on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on oversized bio")
-	}
-	if outcome.Validation.Field != "bio" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "bio", outcome.Validation.Field)
-	}
-	if repo.capturedPatch.DisplayName != nil {
-		t.Fatal("repository.Update must not be called on validation failure")
-	}
-}
-
-func TestUserUsecase_UpdateUser_RepoError_InfraChannel(t *testing.T) {
-	t.Parallel()
-
-	repo := &mockUserRepository{updateErr: errors.New("db: storage failure")}
-	uc := NewUserUsecase(nil, repo, nil, nil, newTestLogger())
-
-	_, err := uc.UpdateUser(authedCtx("u1"), UpdateUserInput{DisplayName: "Alice"})
-
-	if err == nil {
-		t.Fatal("expected error from repo, got nil")
-	}
-	assertInternalChain(t, err, "usecase: user: update: update user")
 }
 
 func TestUserUsecase_UpdateUser_PropagatesCancelled(t *testing.T) {

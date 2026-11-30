@@ -4,9 +4,9 @@ package repository_test
 //   - FindPageAnyStatus total (includes draft + published; applies the search filter)
 //   - CountCards (correlated count over master_cards)
 //   - FindPageAnyStatus (no status filter, otherwise identical to FindPublishedPage)
-//   - Publish (sets status=published, bumps version)
-//   - Unpublish (sets status=draft, version unchanged)
-//   - Publish/Unpublish updated_at freshness (trigger-refreshed re-fetch)
+//   - FindByIDForUpdateTx (locks a deck of any status)
+//   - SaveLifecycleTx (persists lifecycle fields and refetches updated_at)
+//   - CountCardsTx (counts cards on the caller's transaction)
 //
 // All tests run against the shared testcontainers Postgres provisioned by
 // TestMain in user_test.go. Shared helpers (newMasterCardgroupMinimal,
@@ -15,12 +15,12 @@ package repository_test
 
 import (
 	"context"
-	"errors"
-	"sync"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
@@ -199,192 +199,102 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_ForwardPagination(t *testin
 		"forward first=2 yields [m1, m2]")
 }
 
-// ---------------------------------------------------------------------------
-// Publish — sets status=published, increments version
-// ---------------------------------------------------------------------------
-
-func TestMasterCardgroupRepository_Publish_SetsPublishedAndBumpsVersion(t *testing.T) {
+func TestMasterCardgroupRepository_FindByIDForUpdateTx_LocksRow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	draft := insertDraftMCG(t, ctx, "Lock Lifecycle "+uuid.NewString())
 
-	// Start with a draft at version 1.
-	m := newMasterCardgroupMinimal("Publish Me " + uuid.NewString())
-	m.Version = 1
-	m.Status = domain.MasterStatusDraft
-	require.NoError(t, repo.Create(ctx, m))
-	insertMasterCards(t, ctx, m.ID, 1)
-
-	got, err := repo.Publish(ctx, m.ID)
+	tx1 := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx1.Error)
+	defer tx1.Rollback()
+	got, err := repo.FindByIDForUpdateTx(ctx, tx1, draft.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.MasterStatusPublished, got.Status,
-		"Publish must set status to published")
-	require.Equal(t, 2, got.Version,
-		"Publish must increment version by 1 (1 → 2)")
+	require.Equal(t, draft.ID, got.ID)
+	require.Equal(t, domain.MasterStatusDraft, got.Status)
 
-	// Verify the DB state is consistent with the returned value.
-	refetched, err := repo.FindByID(ctx, m.ID)
-	require.NoError(t, err)
-	require.Equal(t, domain.MasterStatusPublished, refetched.Status)
-	require.Equal(t, 2, refetched.Version)
+	tx2 := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx2.Error)
+	defer tx2.Rollback()
+	var id string
+	err = tx2.Raw("SELECT id FROM master_cardgroups WHERE id = ? FOR UPDATE NOWAIT", draft.ID).Scan(&id).Error
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	require.Equal(t, "55P03", pgErr.Code)
 }
 
-func TestMasterCardgroupRepository_Publish_EmptyReturnsErrMasterCardgroupEmpty(t *testing.T) {
+func TestMasterCardgroupRepository_FindByIDForUpdateTx_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
-	m := insertDraftMCG(t, ctx, "Empty Publish "+uuid.NewString())
-	got, err := repo.Publish(ctx, m.ID)
-	require.ErrorIs(t, err, domain.ErrMasterCardgroupEmpty)
+	tx := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx.Error)
+	defer tx.Rollback()
+	got, err := repo.FindByIDForUpdateTx(ctx, tx, uuid.NewString())
+	require.ErrorIs(t, err, repository.ErrNotFound)
 	require.Nil(t, got)
-
-	refetched, err := repo.FindByID(ctx, m.ID)
-	require.NoError(t, err)
-	require.Equal(t, domain.MasterStatusDraft, refetched.Status)
-	require.Equal(t, 1, refetched.Version)
 }
 
-func TestMasterCardgroupRepository_Publish_NotFound(t *testing.T) {
+func TestMasterCardgroupRepository_SaveLifecycleTx_RefreshesUpdatedAt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	draft := insertDraftMCG(t, ctx, "Save Lifecycle "+uuid.NewString())
+	require.NoError(t, testDB.GORM.WithContext(ctx).Exec("SELECT pg_sleep(0.005)").Error)
 
-	_, err := repo.Publish(ctx, uuid.NewString())
-	require.True(t, errors.Is(err, repository.ErrNotFound),
-		"Publish on a non-existent id must return ErrNotFound")
-}
-
-// TestMasterCardgroupRepository_Publish_ConcurrentBumpsVersionExactlyOnce proves
-// the version invariant under contention. Two goroutines publish the same draft
-// at the same time; the repository loads the row FOR UPDATE inside a tx and the
-// aggregate's idempotent Publish makes the second call a no-op. The version
-// therefore bumps exactly once (1 -> 2): the row lock prevents a lost update and
-// the idempotency guard prevents a double bump.
-func TestMasterCardgroupRepository_Publish_ConcurrentBumpsVersionExactlyOnce(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	m := newMasterCardgroupMinimal("Concurrent Publish " + uuid.NewString())
-	m.Version = 1
-	m.Status = domain.MasterStatusDraft
-	require.NoError(t, repo.Create(ctx, m))
-	insertMasterCards(t, ctx, m.ID, 1)
-
-	const n = 2
-	var wg sync.WaitGroup
-	errc := make(chan error, n)
-	wg.Add(n)
-	for i := 0; i < n; i++ {
-		go func() {
-			defer wg.Done()
-			_, err := repo.Publish(ctx, m.ID)
-			errc <- err
-		}()
-	}
-	wg.Wait()
-	close(errc)
-	for err := range errc {
+	var saved *domain.MasterCardgroup
+	require.NoError(t, testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		m, err := repo.FindByIDForUpdateTx(ctx, tx, draft.ID)
 		require.NoError(t, err)
-	}
+		require.NoError(t, m.Publish(1))
+		m.Name = domain.CardgroupName("Name outside lifecycle")
+		saved, err = repo.SaveLifecycleTx(ctx, tx, m)
+		return err
+	}))
 
-	got, err := repo.FindByID(ctx, m.ID)
+	require.Equal(t, domain.MasterStatusPublished, saved.Status)
+	require.Equal(t, draft.Version+1, saved.Version)
+	require.Equal(t, draft.Name, saved.Name)
+	require.True(t, saved.UpdatedAt.After(draft.UpdatedAt))
+
+	persisted, err := repo.FindByID(ctx, draft.ID)
 	require.NoError(t, err)
-	require.Equal(t, domain.MasterStatusPublished, got.Status)
-	require.Equal(t, 2, got.Version,
-		"concurrent publishes must bump version exactly once (no double, no lost update)")
+	require.Equal(t, saved, persisted)
 }
 
-// ---------------------------------------------------------------------------
-// Unpublish — sets status=draft, version unchanged
-// ---------------------------------------------------------------------------
-
-func TestMasterCardgroupRepository_Unpublish_SetsDraftVersionUnchanged(t *testing.T) {
+func TestMasterCardgroupRepository_SaveLifecycleTx_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	m := newMasterCardgroupMinimal("Missing Lifecycle " + uuid.NewString())
 
-	// Create as published at version 3.
-	m := newMasterCardgroupMinimal("Unpublish Me " + uuid.NewString())
-	m.Version = 3
-	m.Status = domain.MasterStatusPublished
-	require.NoError(t, repo.Create(ctx, m))
-
-	got, err := repo.Unpublish(ctx, m.ID)
-	require.NoError(t, err)
-	require.Equal(t, domain.MasterStatusDraft, got.Status,
-		"Unpublish must set status to draft")
-	require.Equal(t, 3, got.Version,
-		"Unpublish must NOT change the version (expected 3, no bump)")
-
-	// Verify the DB state matches the returned value.
-	refetched, err := repo.FindByID(ctx, m.ID)
-	require.NoError(t, err)
-	require.Equal(t, domain.MasterStatusDraft, refetched.Status)
-	require.Equal(t, 3, refetched.Version)
+	tx := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx.Error)
+	defer tx.Rollback()
+	got, err := repo.SaveLifecycleTx(ctx, tx, m)
+	require.ErrorIs(t, err, repository.ErrNotFound)
+	require.Nil(t, got)
 }
 
-// TestMasterCardgroupRepository_PublishUnpublish_RefreshesUpdatedAt pins the
-// re-fetch tail of the status-transition path. A BEFORE INSERT OR UPDATE trigger
-// on master_cardgroups rewrites updated_at to now(), so the aggregate loaded
-// before the write carries a stale timestamp; returning it would make the mutation
-// response — and the admin list cache reading from it — disagree with the
-// database until a manual refresh. Both transitions must therefore return the
-// post-write row.
-func TestMasterCardgroupRepository_PublishUnpublish_RefreshesUpdatedAt(t *testing.T) {
+func TestMasterCardgroupRepository_CountCardsTx_CountsOwnedCards(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	draft := insertDraftMCG(t, ctx, "Owned Cards "+uuid.NewString())
+	other := insertDraftMCG(t, ctx, "Other Cards "+uuid.NewString())
+	insertMasterCards(t, ctx, draft.ID, 2)
+	insertMasterCards(t, ctx, other.ID, 1)
 
-	m := newMasterCardgroupMinimal("Refresh UpdatedAt " + uuid.NewString())
-	m.Version = 1
-	m.Status = domain.MasterStatusDraft
-	require.NoError(t, repo.Create(ctx, m))
-	insertMasterCards(t, ctx, m.ID, 1)
-
-	before, err := repo.FindByID(ctx, m.ID)
+	tx := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx.Error)
+	defer tx.Rollback()
+	count, err := repo.CountCardsTx(ctx, tx, draft.ID)
 	require.NoError(t, err)
-	require.NoError(t, testDB.GORM.WithContext(ctx).Exec("SELECT pg_sleep(0.005)").Error)
+	require.Equal(t, int64(2), count)
 
-	published, err := repo.Publish(ctx, m.ID)
+	require.NoError(t, tx.Exec("DELETE FROM master_cards WHERE master_cardgroup_id = ?", draft.ID).Error)
+	count, err = repo.CountCardsTx(ctx, tx, draft.ID)
 	require.NoError(t, err)
-	require.True(t, published.UpdatedAt.After(before.UpdatedAt),
-		"Publish must return the trigger-refreshed updated_at (before=%v, got=%v)",
-		before.UpdatedAt, published.UpdatedAt)
-
-	afterPublish, err := repo.FindByID(ctx, m.ID)
-	require.NoError(t, err)
-	require.True(t, published.UpdatedAt.Equal(afterPublish.UpdatedAt),
-		"Publish return value must match the persisted updated_at (got=%v, db=%v)",
-		published.UpdatedAt, afterPublish.UpdatedAt)
-	require.NoError(t, testDB.GORM.WithContext(ctx).Exec("SELECT pg_sleep(0.005)").Error)
-
-	unpublished, err := repo.Unpublish(ctx, m.ID)
-	require.NoError(t, err)
-	require.True(t, unpublished.UpdatedAt.After(published.UpdatedAt),
-		"Unpublish must return the trigger-refreshed updated_at (publish=%v, got=%v)",
-		published.UpdatedAt, unpublished.UpdatedAt)
-
-	afterUnpublish, err := repo.FindByID(ctx, m.ID)
-	require.NoError(t, err)
-	require.True(t, unpublished.UpdatedAt.Equal(afterUnpublish.UpdatedAt),
-		"Unpublish return value must match the persisted updated_at (got=%v, db=%v)",
-		unpublished.UpdatedAt, afterUnpublish.UpdatedAt)
-
-	// The re-fetch must not disturb the transition outcomes themselves.
-	require.Equal(t, domain.MasterStatusPublished, published.Status)
-	require.Equal(t, 2, published.Version, "Publish bumps version 1 -> 2")
-	require.Equal(t, domain.MasterStatusDraft, unpublished.Status)
-	require.Equal(t, 2, unpublished.Version, "Unpublish leaves the version unchanged")
-}
-
-func TestMasterCardgroupRepository_Unpublish_NotFound(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	_, err := repo.Unpublish(ctx, uuid.NewString())
-	require.True(t, errors.Is(err, repository.ErrNotFound),
-		"Unpublish on a non-existent id must return ErrNotFound")
+	require.Zero(t, count)
 }

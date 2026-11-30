@@ -1,4 +1,7 @@
 import { graphql } from "@/generated";
+import type { AdminRoleFieldsFragment } from "@/generated/graphql";
+
+export type AdminRoleView = Omit<AdminRoleFieldsFragment, "__typename">;
 
 export const AdminRoleQuery = graphql(`
   query AdminRole($id: ID!) {

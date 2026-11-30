@@ -45,8 +45,9 @@ type MasterCatalogRepository interface {
 	Create(ctx context.Context, m *domain.MasterCardgroup) error
 	Update(ctx context.Context, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
 	Delete(ctx context.Context, id string) error
-	Publish(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-	Unpublish(ctx context.Context, id string) (*domain.MasterCardgroup, error)
+	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error)
+	SaveLifecycleTx(ctx context.Context, tx repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
+	CountCardsTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) (int64, error)
 }
 
 // masterCatalogOrdering is the one fixed ordering of both catalog connections
@@ -133,6 +134,7 @@ type MasterCatalogUsecase interface {
 }
 
 type masterCatalogUsecase struct {
+	tx        txRunner
 	repo      MasterCatalogRepository
 	deckUC    masterDeckUsecaseFacade
 	adminGate *AdminGate
@@ -146,7 +148,11 @@ type masterCatalogUsecase struct {
 // is enforced inside the copy transaction. The public ListPublishedConnection is
 // gated by authentication only. Panics when repo, deckUC, or adminGate is
 // nil — a nil required dependency is a wiring bug that must fail at startup.
-func NewMasterCatalogUsecase(repo MasterCatalogRepository, deckUC masterDeckUsecaseFacade, adminGate *AdminGate) MasterCatalogUsecase {
+//
+// Production supplies db for publish and unpublish transactions. Tests using
+// repository fakes can pass a nil db, in which case runInTx calls the closure
+// with a nil transaction handle.
+func NewMasterCatalogUsecase(db repository.Tx, repo MasterCatalogRepository, deckUC masterDeckUsecaseFacade, adminGate *AdminGate) MasterCatalogUsecase {
 	if repo == nil {
 		panic("usecase: master catalog: repo is required")
 	}
@@ -156,7 +162,7 @@ func NewMasterCatalogUsecase(repo MasterCatalogRepository, deckUC masterDeckUsec
 	if adminGate == nil {
 		panic("usecase: master catalog: adminGate is required")
 	}
-	return &masterCatalogUsecase{repo: repo, deckUC: deckUC, adminGate: adminGate}
+	return &masterCatalogUsecase{tx: newTxRunner(db), repo: repo, deckUC: deckUC, adminGate: adminGate}
 }
 
 // masterCatalogPageFetch is the repository page-fetch closure shape shared by

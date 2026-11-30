@@ -4,7 +4,8 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
-import { type AdminUserListItem, AdminUserRow } from "./admin-user-row";
+import { AdminUserRow } from "./admin-user-row";
+import type { AdminUserRowView } from "./queries";
 
 vi.mock("next/image", () => ({
   default: (props: { src: string; alt: string; width: number; height: number }) => (
@@ -14,10 +15,9 @@ vi.mock("next/image", () => ({
   ),
 }));
 
-function makeUser(overrides: Partial<AdminUserListItem> = {}): AdminUserListItem {
+function makeUser(overrides: Partial<AdminUserRowView> = {}): AdminUserRowView {
   return {
     id: "u-1",
-    version: 41,
     displayName: "Alice",
     bio: "bio text",
     avatarUrl: null,

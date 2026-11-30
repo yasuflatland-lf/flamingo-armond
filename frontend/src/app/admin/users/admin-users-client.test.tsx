@@ -82,7 +82,6 @@ const USER_1 = {
   displayName: "Alice",
   bio: null,
   avatarUrl: null,
-  lastSignInAt: null,
   roles: [],
 };
 
@@ -93,7 +92,6 @@ const USER_2 = {
   displayName: "Bob",
   bio: null,
   avatarUrl: null,
-  lastSignInAt: null,
   roles: [],
 };
 
@@ -101,10 +99,11 @@ const USER_2 = {
 // user id — fixtures mirror the encoder so a cursor-based match cannot pass on a
 // raw id (.claude/rules/pagination.md "Resolve an edge by node.id").
 function userEdge(user: typeof USER_1) {
+  const { version: _version, ...rowUser } = user;
   return {
     __typename: "UserEdge" as const,
     cursor: `v1:${btoa(user.id)}`,
-    node: user,
+    node: { ...rowUser, lastSignInAt: null },
   };
 }
 
