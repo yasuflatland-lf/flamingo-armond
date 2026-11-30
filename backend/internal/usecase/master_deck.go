@@ -72,14 +72,9 @@ type masterDeckUserCardRepo interface {
 // cardgroup using the caller's transaction handle so the insert participates in
 // the caller's transaction.
 type masterDeckUserCardgroupRepo interface {
+	cardgroupAdmissionRepo
 	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
-	CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID string) (int64, error)
 	CreateTx(ctx context.Context, tx repository.Tx, cg *domain.Cardgroup) error
-	// AcquireUserCardgroupLockTx takes a per-owner transaction-scoped advisory
-	// lock so every quota-bound cardgroup write for one owner (create, master
-	// import, default-starter seed) serializes. The dialect detail (the
-	// advisory-lock SQL) lives in the repository.
-	AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID string) error
 }
 
 // SeedForNewUserUsecase provisions the published default-starter master decks
@@ -94,15 +89,15 @@ type SeedForNewUserUsecase interface {
 }
 
 // CopyMasterToUserUsecase snapshots a single master deck into a user-owned
-// cardgroup. Used by the importMasterCardgroup mutation (via MasterCatalogUsecase.
-// ImportMaster); the copy is a one-time snapshot with empty FSRS/swipe state.
+// cardgroup with empty FSRS and swipe state. It checks the owner's quota in the
+// copy transaction. MasterCatalogUsecase.ImportMaster delegates to this port.
 type CopyMasterToUserUsecase interface {
-	CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error)
+	CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error)
 }
 
-// CopyMasterToUserResult is the outcome of CopyMasterToUser. On a nil error
-// exactly one field is non-nil: Cardgroup when the copy committed, LimitReached
-// when enforceQuota was set and the owner already holds the general-user limit.
+// CopyMasterToUserResult has one non-nil field on success. Cardgroup holds the
+// committed copy. LimitReached reports that a non-exempt owner is at or above
+// the cap.
 type CopyMasterToUserResult struct {
 	Cardgroup    *domain.Cardgroup
 	LimitReached *CardgroupLimitInfo
@@ -147,6 +142,7 @@ type masterDeckUsecase struct {
 	masterCard masterDeckCardRepo
 	userCard   masterDeckUserCardRepo
 	userCG     masterDeckUserCardgroupRepo
+	roles      AdminRoleTxReader
 	tx         txRunner
 	logger     *slog.Logger
 }
@@ -159,6 +155,7 @@ func NewMasterDeckUsecase(
 	masterCard masterDeckCardRepo,
 	userCard masterDeckUserCardRepo,
 	userCG masterDeckUserCardgroupRepo,
+	roles AdminRoleTxReader,
 	db repository.Tx,
 	logger *slog.Logger,
 ) *masterDeckUsecase {
@@ -174,6 +171,9 @@ func NewMasterDeckUsecase(
 	if userCG == nil {
 		panic("usecase: master deck: userCG is required")
 	}
+	if roles == nil {
+		panic("usecase: master deck: admin role reader is required")
+	}
 	if db == nil {
 		panic("usecase: master deck: db is required")
 	}
@@ -185,6 +185,7 @@ func NewMasterDeckUsecase(
 		masterCard: masterCard,
 		userCard:   userCard,
 		userCG:     userCG,
+		roles:      roles,
 		tx:         newTxRunner(db),
 		logger:     logger,
 	}
@@ -198,6 +199,7 @@ func newMasterDeckUsecaseWithTx(
 	masterCard masterDeckCardRepo,
 	userCard masterDeckUserCardRepo,
 	userCG masterDeckUserCardgroupRepo,
+	roles AdminRoleTxReader,
 	tx txRunner,
 	logger *slog.Logger,
 ) *masterDeckUsecase {
@@ -213,6 +215,9 @@ func newMasterDeckUsecaseWithTx(
 	if userCG == nil {
 		panic("usecase: master deck: userCG is required")
 	}
+	if roles == nil {
+		panic("usecase: master deck: admin role reader is required")
+	}
 	if tx == nil {
 		panic("usecase: master deck: tx runner is required")
 	}
@@ -224,29 +229,25 @@ func newMasterDeckUsecaseWithTx(
 		masterCard: masterCard,
 		userCard:   userCard,
 		userCG:     userCG,
+		roles:      roles,
 		tx:         tx,
 		logger:     logger,
 	}
 }
 
 // CopyMasterToUser snapshots the master deck identified by masterID into a fresh
-// cardgroup owned by ownerID, inside its own transaction. The copy is independent
-// of the source: later edits to the master deck do not propagate. When
-// enforceQuota is set it takes the per-owner cardgroup lock and counts before
-// touching the master row, so the quota check and the insert share one
-// transaction.
-func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID, enforceQuota bool) (CopyMasterToUserResult, error) {
+// cardgroup owned by ownerID. The copy transaction takes the per-owner lock,
+// reads admin membership, and counts cardgroups before locking the master row.
+// Later edits to the master deck do not propagate to the copy.
+func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error) {
 	var out CopyMasterToUserResult
 	if err := u.tx(ctx, func(tx repository.Tx) error {
-		if enforceQuota {
-			limit, err := lockCardgroupQuotaTx(ctx, u.userCG, tx, string(ownerID))
-			if err != nil {
-				return err
-			}
-			if limit != nil {
-				out.LimitReached = limit
-				return nil
-			}
+		quota, err := admitNewCardgroupTx(ctx, tx, u.userCG, u.roles, ownerID)
+		if err != nil {
+			return err
+		}
+		if out.LimitReached = cardgroupLimitInfo(quota); out.LimitReached != nil {
+			return nil
 		}
 		cg, err := u.copyMasterToUserTx(ctx, tx, masterID, ownerID)
 		if err != nil {
@@ -276,7 +277,7 @@ func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID strin
 // attempts (e.g. a double onboarding submit) serialize. The idempotency guard
 // short-circuits when the user already owns at least one cardgroup, so a retry
 // after a partially-applied previous attempt does not double-seed. At most
-// domain.GeneralUserCardgroupLimit starters are copied, in
+// domain.GeneralUserCardgroupLimit starters are copied for any owner, in
 // ListPublishedDefaultStartersTx order (sort_order, id). Returns the cardgroups
 // created by this call (empty when no defaults exist or the guard short-circuits).
 func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID domain.UserID) ([]*domain.Cardgroup, error) {
@@ -285,23 +286,12 @@ func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID domain.Us
 	// convention; callers receive `[]` regardless of which path fired).
 	seeded := []*domain.Cardgroup{}
 	if err := u.tx(ctx, func(tx repository.Tx) error {
-		// Take the per-owner transaction-scoped advisory lock so concurrent seed
-		// and non-admin create and import calls for the same user serialize. The
-		// advisory-lock SQL (a Postgres dialect detail) lives in the repository;
-		// the lock releases at tx end.
-		if err := u.userCG.AcquireUserCardgroupLockTx(ctx, tx, string(userID)); err != nil {
+		count, err := lockAndCountOwnerCardgroupsTx(ctx, tx, u.userCG, userID)
+		if err != nil {
 			return err
 		}
-
-		count, err := u.userCG.CountByOwnerTx(ctx, tx, string(userID))
-		if err != nil {
-			return eris.Wrap(err, "usecase: master deck: seed for new user: count owner cardgroups")
-		}
-		if count > 0 {
-			// Already seeded (or the user owns a cardgroup): no-op. The seed runs
-			// only for an owner holding zero cardgroups, under the same per-owner
-			// lock non-admin Create and ImportMaster take, and stops at
-			// domain.GeneralUserCardgroupLimit decks below.
+		quota := domain.NewCardgroupQuota(int64(count), false)
+		if quota.Current() > 0 {
 			return nil
 		}
 
@@ -309,6 +299,7 @@ func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID domain.Us
 		if err != nil {
 			return eris.Wrap(err, "usecase: master deck: seed for new user: list default starters")
 		}
+		capacity := quota.Remaining()
 		for i, m := range starters {
 			// The helper returns its error bare; the outer tx-return wrap below
 			// applies the single "seed for new user" prefix, so wrapping here
@@ -326,7 +317,7 @@ func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID domain.Us
 				return err
 			}
 			seeded = append(seeded, cg)
-			if len(seeded) == domain.GeneralUserCardgroupLimit {
+			if len(seeded) == capacity {
 				if remaining := len(starters) - (i + 1); remaining > 0 {
 					u.logger.WarnContext(ctx, "usecase: master deck: seed for new user: default starters exceed general-user cardgroup limit; remaining starters skipped",
 						slog.String("user_id", string(userID)),
