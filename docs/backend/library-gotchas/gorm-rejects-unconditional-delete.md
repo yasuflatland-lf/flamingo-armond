@@ -7,7 +7,7 @@ GORM v2+ refuses a `Delete` call that has no `WHERE` clause as a safety net agai
 The deliberate opt-out for legitimate full-table deletes is:
 
 ```go
-result := db.Where("1 = 1").Delete(&gormPingRecord{})
+result := db.Where("1 = 1").Delete(&gormExample{})
 ```
 
 This makes the intent explicit and satisfies GORM's guard without suppressing the error check.

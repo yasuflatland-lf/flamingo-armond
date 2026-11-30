@@ -4,4 +4,4 @@
 
 GORM's `BeforeCreate` hook auto-generates a UUID when a primary key field is a `string` type and is zero-valued — but only when the field carries `gorm:"default:..."` in its tag. Without the tag, GORM leaves the field empty and the INSERT fails.
 
-Peer models (`gormUser`, `gormCard`) avoid this by supplying the UUID in the application layer before calling `Create`. `gormPingRecord` is different: `Create` inserts a row without any caller-supplied ID, so the DB must generate it via `gen_random_uuid()`. The tag `gorm:"default:gen_random_uuid()"` is therefore load-bearing even though `AutoMigrate` is not used and the column default is already defined in the migration SQL.
+The application supplies the UUID before calling `Create` for every current repository model, including `gormUser` and `gormCard`, so none needs a `default:` tag for its ID. Any future model that relies on the database to generate its UUID must include the `default:` tag on its ID field.
