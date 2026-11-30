@@ -53,6 +53,80 @@ func TestUserCardFSRSOrNew(t *testing.T) {
 	})
 }
 
+func TestUserCardFSRS_AdmitReview(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 5, 14, 8, 0, 0, 0, learnDayZone)
+	dueBoundary := EndOfLearnDay(now)
+	previousReview := now.Add(-24 * time.Hour)
+
+	cases := []struct {
+		name       string
+		now        time.Time
+		lastReview time.Time
+		due        time.Time
+		want       ReviewAdmission
+	}{
+		{
+			name:       "one hour earlier in the same learn day",
+			now:        now,
+			lastReview: now.Add(-time.Hour),
+			due:        now,
+			want:       ReviewIgnoredRepeat,
+		},
+		{
+			name:       "different learn days on the same UTC date",
+			now:        now,
+			lastReview: time.Date(2026, 5, 13, 20, 0, 0, 0, learnDayZone),
+			due:        now,
+			want:       ReviewIgnoredRepeat,
+		},
+		{
+			name:       "different UTC dates in the same learn day",
+			now:        time.Date(2026, 5, 14, 1, 0, 0, 0, time.UTC),
+			lastReview: time.Date(2026, 5, 13, 16, 0, 0, 0, time.UTC),
+			due:        now,
+			want:       ReviewIgnoredRepeat,
+		},
+		{
+			name:       "due at the next JST midnight",
+			now:        now,
+			lastReview: previousReview,
+			due:        dueBoundary,
+			want:       ReviewIgnoredNotDue,
+		},
+		{
+			name:       "due one microsecond before the next JST midnight",
+			now:        now,
+			lastReview: previousReview,
+			due:        dueBoundary.Add(-time.Microsecond),
+			want:       ReviewAccepted,
+		},
+		{
+			name:       "repeat takes precedence over not due",
+			now:        now,
+			lastReview: now.Add(-time.Hour),
+			due:        dueBoundary,
+			want:       ReviewIgnoredRepeat,
+		},
+		{
+			name: "zero last review earns no scheduling credit",
+			now:  now,
+			due:  now,
+			want: ReviewIgnoredRepeat,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			u := UserCardFSRS{State: FSRSState{LastReview: tc.lastReview, Due: tc.due}}
+			require.Equal(t, tc.want, u.AdmitReview(tc.now))
+		})
+	}
+}
+
 func TestUserCardFSRS_ApplyRating_HappyPath(t *testing.T) {
 	t.Parallel()
 
