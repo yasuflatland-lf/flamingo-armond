@@ -134,6 +134,7 @@ type MasterCatalogUsecase interface {
 }
 
 type masterCatalogUsecase struct {
+	gate      publishedMasterGate
 	tx        txRunner
 	repo      MasterCatalogRepository
 	deckUC    masterDeckUsecaseFacade
@@ -144,7 +145,7 @@ type masterCatalogUsecase struct {
 // repository. deckUC is the combined deck facade (CopyMasterToUserUsecase +
 // SeedForNewUserUsecase + MergeMasterIntoCardgroupUsecase) used by ImportMaster,
 // SeedDefaultStarters, and MergeMaster; adminGate gates every admin-management
-// method and supplies the ImportMaster quota's admin exemption; the quota itself
+// method. The import quota, including its admin exemption,
 // is enforced inside the copy transaction. The public ListPublishedConnection is
 // gated by authentication only. Panics when repo, deckUC, or adminGate is
 // nil — a nil required dependency is a wiring bug that must fail at startup.
@@ -162,7 +163,7 @@ func NewMasterCatalogUsecase(db repository.Tx, repo MasterCatalogRepository, dec
 	if adminGate == nil {
 		panic("usecase: master catalog: adminGate is required")
 	}
-	return &masterCatalogUsecase{tx: newTxRunner(db), repo: repo, deckUC: deckUC, adminGate: adminGate}
+	return &masterCatalogUsecase{tx: newTxRunner(db), repo: repo, gate: newPublishedMasterGate(repo), deckUC: deckUC, adminGate: adminGate}
 }
 
 // masterCatalogPageFetch is the repository page-fetch closure shape shared by
@@ -366,42 +367,12 @@ func (u *masterCatalogUsecase) resolveMasterCatalogCursor(
 	return c, nil
 }
 
-// verifyPublishedMaster runs the catalog-visibility non-disclosure gate shared by
-// FindPublishedMaster, ImportMaster, MergeMaster and PreviewMergeMaster. It
-// resolves id through FindPublishedByID, which returns repository.ErrNotFound for
-// unknown ids, DRAFT decks and published decks holding zero cards, so neither
-// draft existence nor an empty deck is ever disclosed: all three collapse into
-// notFound=true and each caller maps that to its own not-found shape
-// (an outcome flag, or the nil deck the resolver renders as GraphQL null). Context
-// cancellation passes through unwrapped. Any other repository failure is wrapped
-// with the CALLER-supplied opPrefix, never a prefix fixed inside this helper, so
-// the logged error_chain keeps naming the operation that ran rather than the
-// shared gate.
-func (u *masterCatalogUsecase) verifyPublishedMaster(
-	ctx context.Context, id, opPrefix string,
-) (deck *domain.MasterCardgroup, notFound bool, err error) {
-	deck, err = u.repo.FindPublishedByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, true, nil
-		}
-		return nil, false, wrapInfraErr(err, opPrefix)
-	}
-	return deck, false, nil
-}
-
-// FindPublishedMaster returns a single PUBLISHED, non-empty master deck by id
-// for any authenticated caller, bundled with its live card count. The shared
-// verifyPublishedMaster gate collapses unknown ids, draft decks and published
-// decks holding zero cards into the same not-found signal, so neither draft
-// existence nor an empty deck is ever disclosed — all three surface as a
-// (nil, nil) result that the resolver maps to GraphQL null (non-disclosure
-// gate). Unauthenticated callers receive ucerr.ErrUnauthenticated.
+// FindPublishedMaster returns the visible deck with its live card count, or nil if it is missing.
 func (u *masterCatalogUsecase) FindPublishedMaster(ctx context.Context, id string) (*MasterWithCount, error) {
 	if err := requireCallerSub(auth.UserFrom(ctx)); err != nil {
 		return nil, err
 	}
-	deck, notFound, err := u.verifyPublishedMaster(ctx, id, "usecase: master catalog: find published master")
+	deck, notFound, err := u.gate.verify(ctx, id, "usecase: master catalog: find published master")
 	if err != nil {
 		return nil, err
 	}

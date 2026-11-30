@@ -107,19 +107,15 @@ type masterCardRepoForMasterCard interface {
 	FindByID(ctx context.Context, id string) (*domain.MasterCard, error)
 }
 
-// masterCardgroupRepoForMasterCard is the catalog-visibility gate used by
-// masterCardUsecase. Satisfied implicitly by repository.MasterCardgroupRepository.
-type masterCardgroupRepoForMasterCard interface {
-	FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-}
+type masterCardgroupRepoForMasterCard = publishedMasterFinder
 
 type masterCardUsecase struct {
-	masterCardRepo      masterCardRepoForMasterCard
-	masterCardgroupRepo masterCardgroupRepoForMasterCard
-	adminGate           *AdminGate
-	tx                  txRunner
-	processCardImport   func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
-	logger              *slog.Logger
+	masterCardRepo    masterCardRepoForMasterCard
+	gate              publishedMasterGate
+	adminGate         *AdminGate
+	tx                txRunner
+	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
+	logger            *slog.Logger
 }
 
 // NewMasterCardUsecase constructs a MasterCardUsecase. db is the database handle
@@ -147,11 +143,11 @@ func NewMasterCardUsecase(
 		panic("usecase: master card: logger is required")
 	}
 	uc := &masterCardUsecase{
-		masterCardRepo:      masterCard,
-		masterCardgroupRepo: masterCardgroup,
-		adminGate:           adminGate,
-		processCardImport:   textdic.Process,
-		logger:              logger,
+		masterCardRepo:    masterCard,
+		gate:              newPublishedMasterGate(masterCardgroup),
+		adminGate:         adminGate,
+		processCardImport: textdic.Process,
+		logger:            logger,
 	}
 	uc.tx = newTxRunner(db)
 	return uc
@@ -180,12 +176,12 @@ func newMasterCardUsecaseWithTx(
 		panic("usecase: master card: logger is required")
 	}
 	return &masterCardUsecase{
-		masterCardRepo:      masterCard,
-		masterCardgroupRepo: masterCardgroup,
-		adminGate:           adminGate,
-		tx:                  tx,
-		processCardImport:   textdic.Process,
-		logger:              logger,
+		masterCardRepo:    masterCard,
+		gate:              newPublishedMasterGate(masterCardgroup),
+		adminGate:         adminGate,
+		tx:                tx,
+		processCardImport: textdic.Process,
+		logger:            logger,
 	}
 }
 
@@ -426,17 +422,11 @@ func (u *masterCardUsecase) ListPublicMasterCards(
 		if err := requireCallerSub(auth.UserFrom(ctx)); err != nil {
 			return err
 		}
-		// Catalog-visibility gate. FindPublishedByID returns ErrNotFound for
-		// unknown ids, DRAFT ids AND published decks holding zero cards,
-		// collapsing them into one not-found so the
-		// endpoint cannot be used as a draft-existence oracle (non-disclosure gate).
-		if _, err := u.masterCardgroupRepo.FindPublishedByID(ctx, in.MasterCardgroupID); err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
-				return ucerr.NewValidationError("masterCardgroupId", "master deck not found")
-			}
-			return wrapInfraErr(err, "usecase: master card: public list: find published by id")
+		_, missing, err := u.gate.verify(ctx, in.MasterCardgroupID, "usecase: master card: public list: find published by id")
+		if missing {
+			return ucerr.NewValidationError("masterCardgroupId", "master deck not found")
 		}
-		return nil
+		return err
 	})
 }
 
@@ -448,9 +438,9 @@ func (u *masterCardUsecase) ListPublicMasterCards(
 // find-page eris wrap carries the correct attribution (error-wrapping rule:
 // shared helpers take the caller prefix as an argument, never hardcode it).
 func (u *masterCardUsecase) listMasterCardsCore(
-	ctx context.Context, in MasterCardConnectionInput, opPrefix string, gate func(context.Context) error,
+	ctx context.Context, in MasterCardConnectionInput, opPrefix string, authorize func(context.Context) error,
 ) (*MasterCardConnectionOutput, error) {
-	if err := gate(ctx); err != nil {
+	if err := authorize(ctx); err != nil {
 		return nil, err
 	}
 
