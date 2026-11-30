@@ -7,17 +7,8 @@ import { useState } from "react";
 import { CardgroupRenameForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-rename-form";
 import { useDeleteCardgroup } from "@/app/cardgroups/use-delete-cardgroup";
 import { DetailPageHeader } from "@/components/nav/detail-page-header";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -119,25 +110,14 @@ export function CardgroupHeader({ cardgroup, totalCount }: Props) {
         />
       </FormSheet>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteCardgroupTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("deleteCardgroupDesc", { name: cardgroup.name })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              onClick={handleDelete}
-            >
-              {tCommon("delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDestructiveDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        title={t("deleteCardgroupTitle")}
+        description={t("deleteCardgroupDesc", { name: cardgroup.name })}
+        confirmLabel={tCommon("delete")}
+        onConfirm={handleDelete}
+      />
     </>
   );
 }

@@ -5,18 +5,8 @@ import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { ErrorBanner } from "@/components/ui/error-banner";
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import { Input } from "@/components/ui/input";
 import { mutationAuthBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
@@ -31,7 +21,6 @@ import { DeleteMyAccountMutation } from "./mutations";
  */
 export function DeleteAccountSection() {
   const t = useTranslations("Profile");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmInput, setConfirmInput] = useState("");
@@ -105,58 +94,40 @@ export function DeleteAccountSection() {
         <p className="text-sm text-muted-foreground">{t("dangerZoneDescription")}</p>
       </div>
 
-      <AlertDialog open={open} onOpenChange={handleOpenChange}>
-        <AlertDialogTrigger asChild>
+      <ConfirmDestructiveDialog
+        open={open}
+        onOpenChange={handleOpenChange}
+        title={t("deleteAccountDialogTitle")}
+        description={t("deleteAccountDialogDescription")}
+        confirmLabel={deleting ? t("deleteAccountDeleting") : t("deleteAccountConfirmButton")}
+        pending={deleting}
+        confirmDisabled={!confirmed}
+        onConfirm={handleConfirmDelete}
+        error={deleteError}
+        testIds={{ confirm: "delete-account-confirm", error: "delete-account-error" }}
+        trigger={
           <Button type="button" variant="destructiveOutline" data-testid="delete-account-trigger">
             <Trash2 aria-hidden="true" className="h-4 w-4" />
             {t("deleteAccountButton")}
           </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteAccountDialogTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("deleteAccountDialogDescription")}</AlertDialogDescription>
-          </AlertDialogHeader>
-
-          <div className="space-y-2">
-            <label htmlFor="delete-account-confirm" className="block text-sm">
-              {t("deleteAccountTypeToConfirm", { phrase: confirmPhrase })}
-            </label>
-            <Input
-              id="delete-account-confirm"
-              type="text"
-              value={confirmInput}
-              onChange={(event) => setConfirmInput(event.target.value)}
-              placeholder={confirmPhrase}
-              autoComplete="off"
-              data-testid="delete-account-confirm-input"
-              aria-label={t("deleteAccountConfirmInputLabel")}
-            />
-          </div>
-
-          {deleteError && (
-            <ErrorBanner data-testid="delete-account-error">{deleteError}</ErrorBanner>
-          )}
-
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>{tCommon("cancel")}</AlertDialogCancel>
-            {/*
-              A plain destructive Button (not AlertDialogAction) drives the
-              confirm so the dialog stays open during the async mutation and while
-              a FORBIDDEN (last-admin) error is shown.
-            */}
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={!confirmed || deleting}
-              data-testid="delete-account-confirm"
-            >
-              {deleting ? t("deleteAccountDeleting") : t("deleteAccountConfirmButton")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        }
+      >
+        <div className="space-y-2">
+          <label htmlFor="delete-account-confirm" className="block text-sm">
+            {t("deleteAccountTypeToConfirm", { phrase: confirmPhrase })}
+          </label>
+          <Input
+            id="delete-account-confirm"
+            type="text"
+            value={confirmInput}
+            onChange={(event) => setConfirmInput(event.target.value)}
+            placeholder={confirmPhrase}
+            autoComplete="off"
+            data-testid="delete-account-confirm-input"
+            aria-label={t("deleteAccountConfirmInputLabel")}
+          />
+        </div>
+      </ConfirmDestructiveDialog>
     </section>
   );
 }

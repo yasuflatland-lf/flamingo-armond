@@ -9,17 +9,8 @@ import { AdminMasterForm, type MasterFormValues } from "@/app/admin/masters/admi
 import { MasterStatusBadge } from "@/app/admin/masters/master-status-badge";
 import { type AuthKind, useMasterMutations } from "@/app/admin/masters/use-master-mutations";
 import { DetailPageHeader } from "@/components/nav/detail-page-header";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -334,30 +325,20 @@ export function MasterEditHeader({ master, cardCount }: Props) {
         ) : null}
       </FormSheet>
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent data-testid="master-delete-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteMasterDialogTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("deleteMasterDialogDescription")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="master-delete-dialog-cancel" disabled={deleting}>
-              {tCommon("cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              data-testid="master-delete-dialog-confirm"
-              disabled={deleting}
-              onClick={(e) => {
-                e.preventDefault();
-                void handleConfirmDelete();
-              }}
-            >
-              {t("deleteMasterConfirmButton")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDestructiveDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t("deleteMasterDialogTitle")}
+        description={t("deleteMasterDialogDescription")}
+        confirmLabel={t("deleteMasterConfirmButton")}
+        pending={deleting}
+        onConfirm={handleConfirmDelete}
+        testIds={{
+          content: "master-delete-dialog",
+          cancel: "master-delete-dialog-cancel",
+          confirm: "master-delete-dialog-confirm",
+        }}
+      />
     </>
   );
 }

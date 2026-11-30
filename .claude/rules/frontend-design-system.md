@@ -57,26 +57,16 @@ Danger is expressed at two emphasis levels:
   `variant="destructiveOutline"` — the same transparent red plus a `border-destructive/45`
   border. Border is **affordance, not emphasis**: it answers "is this tappable", never "is
   this more dangerous". Both variants sit on the same rung.
-- **Commit (confirm)** — filled `variant="destructive"` on the `AlertDialogAction` that
+- **Commit (confirm)** — filled `variant="destructive"` on the `Button` that
   actually deletes / overwrites / discards. This is the **only** filled crimson in the flow.
 
 Full rationale: [`docs/frontend/design-system.md` § "The coral-minimal model"](../../docs/frontend/design-system.md#the-coral-minimal-model).
 
 ## Destructive / data-loss confirm commits MUST pass `variant="destructive"`
 
-shadcn's [`AlertDialogAction`](../../frontend/src/components/ui/alert-dialog.tsx) defaults to
-`buttonVariants()` → the `default` (neutral near-black) variant. So a confirm button that deletes
-or irreversibly loses data renders **neutral black by default** and reads as a safe "next" button —
-a silent footgun. Every destructive / data-loss **commit** MUST opt in explicitly (this rule is
-unchanged):
-
-```tsx
-import { buttonVariants } from "@/components/ui/button";
-
-<AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={onConfirm}>
-  {t("confirmLabel")}
-</AlertDialogAction>
-```
+Use `ConfirmDestructiveDialog` for every delete, overwrite, or discard confirmation. Its
+confirm button always uses `variant="destructive"` and its cancel button uses `outline`.
+The caller controls when the dialog closes after confirmation.
 
 The trigger that *opens* the dialog is the lower tier — `variant="destructiveGhost"` or
 `variant="destructiveOutline"`, plus `Trash2` — never filled `destructive`.
@@ -89,19 +79,12 @@ and discard of unsaved edits. See the worked-example table in
 
 Two distinct surfaces, two checks:
 
-1. **Confirm commits (filled `destructive`).** Enumerate every `AlertDialogAction` call site and
-   confirm each destructive one carries the filled destructive variant (the cancel/keep-editing
-   siblings stay `outline`):
+1. **Confirm dialogs.** Only `confirm-destructive-dialog.tsx` and `in-app-browser-guard.tsx`
+   may import the alert-dialog primitive directly. The browser guard is informational.
 
    ```bash
-   grep -rn "AlertDialogAction" frontend/src --include='*.tsx' | grep -v test | grep -v "components/ui/alert-dialog.tsx"
+   grep -rln "@/components/ui/alert-dialog" frontend/src --include='*.tsx' | grep -v '\.test\.'
    ```
-
-   Today's danger confirm commits that MUST carry `buttonVariants({ variant: "destructive" })`:
-   `admin-master-form.tsx` (Delete master), `bulk-action-bar.tsx` (bulk delete),
-   `duplicate-overwrite-dialog.tsx` (Overwrite), `form-sheet.tsx` (Discard).
-   `cardgroup-header.tsx` (Delete group) styles its commit red inline (`bg-destructive`).
-   A confirm with no danger color and a delete/overwrite/discard onClick is a bug, not a style choice.
 
 2. **Delete triggers (`destructiveGhost` / `destructiveOutline`).** A Delete affordance that
    opens a confirm is the low-emphasis tier — transparent, never a filled red row:
