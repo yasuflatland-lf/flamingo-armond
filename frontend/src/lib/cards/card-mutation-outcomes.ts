@@ -20,8 +20,17 @@ export type CardMutationOutcome =
   | { status: "unexpected" }
   | { status: "rejected"; error: unknown };
 
-/** Outcome of a create attempt. Uses the same variants as `CardMutationOutcome`. */
-export type CreateCardOutcome = CardMutationOutcome;
+/** Outcome of a create attempt, including an existing card that can be overwritten. */
+export type CreateCardOutcome =
+  | CardMutationOutcome
+  | { status: "duplicate"; existingCardId: string; existingBack: string };
+
+export type DuplicateCardFront = {
+  existingCardId: string;
+  existingBack: string;
+  attemptedFront: string;
+  attemptedBack: string;
+};
 
 /** Form values shared by create and update. */
 export interface CardFormValues {

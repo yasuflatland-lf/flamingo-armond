@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  DeleteCardMutation,
-  DeleteCardsMutation,
-  UpdateCardMutation,
-} from "@/app/cardgroups/queries";
+import { DeleteCardMutation, DeleteCardsMutation } from "@/app/cardgroups/queries";
 import type { CardsByCardgroupConnectionQueryVariables } from "@/generated/graphql";
 import {
   defineEntityCardMutationsConfig,
@@ -17,26 +13,11 @@ import { CARD_ADD_CONFIG } from "./use-add-card-mutations";
 // stays stable across renders.
 const CARD_MUTATIONS_CONFIG = defineEntityCardMutationsConfig({
   ...CARD_ADD_CONFIG,
-  updateOpName: "updateCard",
   entityTypename: "Card",
-  updateDocument: UpdateCardMutation,
   buildUpdateVariables: (id, values) => ({
     id,
     input: { front: values.front, back: values.back },
   }),
-  classifyUpdate: (data) => {
-    const payload = data?.updateCard;
-    if (payload?.__typename === "UpdateCardSuccess") {
-      return { kind: "success" };
-    }
-    if (payload?.__typename === "InputValidationError") {
-      return { kind: "validation", field: payload.field, message: payload.message };
-    }
-    return {
-      kind: "unknown",
-      typename: (payload as { __typename?: string } | null | undefined)?.__typename ?? null,
-    };
-  },
   deleteOneDocument: DeleteCardMutation,
   extractDeleteOne: (data) => Boolean(data?.deleteCard),
   deleteManyDocument: DeleteCardsMutation,

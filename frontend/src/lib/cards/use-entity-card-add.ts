@@ -7,6 +7,7 @@ import { useCallback } from "react";
 import { prependConnectionEdge } from "@/lib/apollo/connection-cache";
 import {
   type CardFormValues,
+  type CardMutationOutcome,
   type CreateCardOutcome,
   cardMatchesSearch,
 } from "./card-mutation-outcomes";
@@ -20,7 +21,13 @@ export type CardNodeLike = { id: string; front: string; back: string };
 /** Classification of a create payload, produced by the typed wrapper. */
 type CreateClassification<TNode extends CardNodeLike> =
   | { kind: "success"; node: TNode }
-  | { kind: "duplicate"; message: string }
+  | { kind: "duplicate"; existingCardId: string; existingBack: string }
+  | { kind: "unknown"; typename: string | null };
+
+/** Classification shared by edits and back-only overwrites. */
+type UpdateClassification =
+  | { kind: "success" }
+  | { kind: "validation"; field: string; message: string }
   | { kind: "unknown"; typename: string | null };
 
 export interface EntityCardAddConfig<
@@ -30,6 +37,8 @@ export interface EntityCardAddConfig<
   TNode extends CardNodeLike,
   TCreateData,
   TCreateVars extends OperationVariables,
+  TUpdateData,
+  TUpdateVars extends OperationVariables,
 > {
   /** Log bracket tag, e.g. `"[useCardMutations]"`. */
   scope: string;
@@ -37,6 +46,8 @@ export interface EntityCardAddConfig<
   ownerLogKey: string;
   /** Operation name in the "unexpected <op> payload" warn, e.g. `"createCard"`. */
   createOpName: string;
+  /** Operation name used when logging an unexpected update payload. */
+  updateOpName: string;
 
   /** The connection query document, keyed for cache reads/writes. */
   connectionDocument: TypedDocumentNode<TConnData, TConnVars>;
@@ -50,9 +61,13 @@ export interface EntityCardAddConfig<
   createDocument: TypedDocumentNode<TCreateData, TCreateVars>;
   buildCreateVariables: (ownerId: string, values: CardFormValues) => TCreateVars;
   classifyCreate: (data: TCreateData | null | undefined) => CreateClassification<TNode>;
+
+  updateDocument: TypedDocumentNode<TUpdateData, TUpdateVars>;
+  buildOverwriteBackVariables: (id: string, back: string) => TUpdateVars;
+  classifyUpdate: (data: TUpdateData | null | undefined) => UpdateClassification;
 }
 
-/** Creates a card and updates any cached connections that should include it. */
+/** Creates cards, updates their backs, and maintains cached connections on create. */
 export function useEntityCardAdd<
   TConnData,
   TConnVars extends CardConnectionVariables,
@@ -60,13 +75,25 @@ export function useEntityCardAdd<
   TNode extends CardNodeLike,
   TCreateData,
   TCreateVars extends OperationVariables,
+  TUpdateData,
+  TUpdateVars extends OperationVariables,
 >(
-  config: EntityCardAddConfig<TConnData, TConnVars, TConnKey, TNode, TCreateData, TCreateVars>,
+  config: EntityCardAddConfig<
+    TConnData,
+    TConnVars,
+    TConnKey,
+    TNode,
+    TCreateData,
+    TCreateVars,
+    TUpdateData,
+    TUpdateVars
+  >,
   { activeVariables }: { activeVariables?: TConnVars },
 ) {
   const apollo = useApolloClient();
   const [createMutation, { loading: creating, error: createError, reset: resetCreateCard }] =
     useMutation(config.createDocument);
+  const [overwriteMutation, { loading: overwriting }] = useMutation(config.updateDocument);
 
   // Write a freshly-created card to the connection cached under `variables`.
   // No `buildColdConnection`: on a cold cache this no-ops and the page's own
@@ -109,7 +136,11 @@ export function useEntityCardAdd<
         return { status: "success" };
       }
       if (classified.kind === "duplicate") {
-        return { status: "validation", field: "front", message: classified.message };
+        return {
+          status: "duplicate",
+          existingCardId: classified.existingCardId,
+          existingBack: classified.existingBack,
+        };
       }
       console.warn(`${config.scope} unexpected ${config.createOpName} payload`, {
         typename: classified.typename,
@@ -120,5 +151,33 @@ export function useEntityCardAdd<
     [config, createMutation, activeVariables, writeCreatedToConnection],
   );
 
-  return { createCard, creating, createError, resetCreateCard };
+  const overwriteBack = useCallback(
+    async (cardId: string, back: string): Promise<CardMutationOutcome> => {
+      // Apollo normalizes the returned card by ID, updating all cached copies.
+      const result = await overwriteMutation({
+        variables: config.buildOverwriteBackVariables(cardId, back),
+      }).catch((error: unknown) => {
+        console.error(`${config.scope} overwrite rejection`, {
+          name: error instanceof Error ? error.name : "unknown",
+          cardId,
+        });
+        return { status: "rejected", error } as const;
+      });
+      if ("status" in result) return result;
+
+      const classified = config.classifyUpdate(result.data);
+      if (classified.kind === "success") return { status: "success" };
+      if (classified.kind === "validation") {
+        return { status: "validation", field: classified.field, message: classified.message };
+      }
+      console.warn(`${config.scope} unexpected ${config.updateOpName} payload`, {
+        typename: classified.typename,
+        cardId,
+      });
+      return { status: "unexpected" };
+    },
+    [config, overwriteMutation],
+  );
+
+  return { createCard, overwriteBack, creating, overwriting, createError, resetCreateCard };
 }

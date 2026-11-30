@@ -18,12 +18,6 @@ import {
   useEntityCardAdd,
 } from "./use-entity-card-add";
 
-/** Classification of an update payload, produced by the typed wrapper. */
-type UpdateClassification =
-  | { kind: "success" }
-  | { kind: "validation"; field: string; message: string }
-  | { kind: "unknown"; typename: string | null };
-
 export interface EntityCardMutationsConfig<
   TConnData,
   TConnVars extends CardConnectionVariables,
@@ -35,15 +29,20 @@ export interface EntityCardMutationsConfig<
   TUpdateVars extends OperationVariables,
   TDeleteOneData,
   TDeleteManyData,
-> extends EntityCardAddConfig<TConnData, TConnVars, TConnKey, TNode, TCreateData, TCreateVars> {
-  /** Operation name in the "unexpected <op> payload" warn, e.g. `"updateCard"`. */
-  updateOpName: string;
+> extends EntityCardAddConfig<
+    TConnData,
+    TConnVars,
+    TConnKey,
+    TNode,
+    TCreateData,
+    TCreateVars,
+    TUpdateData,
+    TUpdateVars
+  > {
   /** Entity `__typename`, e.g. `"Card"`, used to evict the normalized entry. */
   entityTypename: string;
 
-  updateDocument: TypedDocumentNode<TUpdateData, TUpdateVars>;
   buildUpdateVariables: (id: string, values: CardFormValues) => TUpdateVars;
-  classifyUpdate: (data: TUpdateData | null | undefined) => UpdateClassification;
 
   deleteOneDocument: TypedDocumentNode<TDeleteOneData, { id: string | number }>;
   extractDeleteOne: (data: TDeleteOneData | null | undefined) => boolean;
@@ -157,6 +156,8 @@ export function useEntityCardMutations<
 
   const {
     createCard: createForOwner,
+    overwriteBack,
+    overwriting,
     creating,
     createError,
     resetCreateCard,
@@ -276,6 +277,8 @@ export function useEntityCardMutations<
 
   return {
     createCard,
+    overwriteBack,
+    overwriting,
     updateCard,
     deleteRow,
     deleteCards,
