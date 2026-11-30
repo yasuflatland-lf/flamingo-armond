@@ -1,10 +1,26 @@
-/** Outcome of a card mutation attempt. */
+/**
+ * Shared mutation outcome types and search predicate for the card mutation
+ * hooks behind the cards and master-cards screens and the add-card hooks.
+ *
+ * @module
+ */
+
+/**
+ * Outcome of a card mutation attempt.
+ *
+ * - `success` means the mutation completed successfully.
+ * - `validation` carries a field and message for inline display.
+ * - `unexpected` means the mutation returned an unrecognized payload.
+ * - `rejected` carries the rejection reason so callers can surface backend
+ *   field errors or error banners.
+ */
 export type CardMutationOutcome =
   | { status: "success" }
   | { status: "validation"; field: string; message: string }
   | { status: "unexpected" }
   | { status: "rejected"; error: unknown };
 
+/** Outcome of a create attempt. Uses the same variants as `CardMutationOutcome`. */
 export type CreateCardOutcome = CardMutationOutcome;
 
 /** Form values shared by create and update. */

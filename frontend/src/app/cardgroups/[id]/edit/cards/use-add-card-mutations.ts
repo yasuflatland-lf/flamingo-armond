@@ -15,6 +15,10 @@ import {
 } from "@/lib/cards/use-entity-card-add";
 import { cardsDefaultVars } from "./queries";
 
+/**
+ * Static create configuration shared with `useCardMutations`. Keeping it at
+ * module scope preserves its identity for memoization.
+ */
 export const CARD_ADD_CONFIG = {
   scope: "[useCardMutations]",
   ownerLogKey: "cardgroupId",
@@ -49,6 +53,10 @@ export const CARD_ADD_CONFIG = {
   CreateCardMutationVariables
 >;
 
+/**
+ * Create-only hook for callers such as the Learn sheet. Seeds only the
+ * cardgroup's default-vars connection and omits delete and undo mutations.
+ */
 export function useAddCardMutations() {
   return useEntityCardAdd(CARD_ADD_CONFIG, {});
 }

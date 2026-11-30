@@ -12,12 +12,25 @@ import { useAddCardSheet } from "./use-add-card-sheet";
 type UseCardSheetFormInput = {
   createCard: (values: CardFormValues) => Promise<CreateCardOutcome>;
   updateCard: (id: string, values: CardFormValues) => Promise<CardMutationOutcome>;
+  /** Resets the create mutation's Apollo error and loading state. */
   resetCreateCard: () => void;
+  /** Already-translated fallback shown when a create fails unexpectedly. */
   addFailedMessage: string;
+  /** Already-translated fallback shown when an update fails unexpectedly. */
   saveFailedMessage: string;
 };
 
-/** Coordinates the continuous add sheet and single-row edit sheet on card lists. */
+/**
+ * Coordinates the add and edit sheets shared by the cardgroup and master-deck
+ * card screens. Delegates add-sheet state and create outcome routing to
+ * `useAddCardSheet` in `continuous` mode, which keeps the sheet open and
+ * increments `addedCount` and `createNonce` on success.
+ *
+ * Tracks the editing row ID and its field-level validation error and closes
+ * the edit sheet on a successful update. Both sheets map `unexpected` to an
+ * inline `front` error. The caller supplies the mutation runners from
+ * `useCardMutations` or `useMasterCardMutations` and the localized fallbacks.
+ */
 export function useCardSheetForm({
   createCard,
   updateCard,

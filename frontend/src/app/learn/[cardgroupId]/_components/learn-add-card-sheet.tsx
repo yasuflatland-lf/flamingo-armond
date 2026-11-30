@@ -19,6 +19,8 @@ import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events"
  */
 export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
   const t = useTranslations("Cards");
+  // Learn has no cards-connection subscription of its own, so the create path
+  // seeds the cardgroup's default-vars connection (`search: null`).
   const { createCard, creating, createError, resetCreateCard } = useAddCardMutations();
   const { open, dirty, validationError, openSheet, onOpenChange, onDirtyChange, handleCreate } =
     useAddCardSheet({
