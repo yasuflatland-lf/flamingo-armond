@@ -38,4 +38,4 @@ expect(screen.getByRole("dialog")).toHaveAccessibleName(/batch import into.*<car
 
 `textContent` works incidentally (it does include `sr-only` text) but does not verify the `aria-labelledby` wiring between the dialog and its title. See [`test-aria-contract-via-accessible-name.md`](./test-aria-contract-via-accessible-name.md) for the general principle.
 
-Reference: `frontend/src/app/cardgroups/[id]/cards/cards-client.tsx` (call site) and `frontend/src/components/ui/form-sheet.test.tsx` (`"exposes both verb and destination in the heading textContent"` and `"toHaveAccessibleName"` assertions in the `describe.each` block).
+Reference: `frontend/src/app/cardgroups/[id]/edit/cards/cards-client.tsx` (call site) and `frontend/src/components/ui/form-sheet.test.tsx` (`"exposes both verb and destination in the heading textContent"` and `"toHaveAccessibleName"` assertions in the `describe.each` block).
