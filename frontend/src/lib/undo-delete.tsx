@@ -14,7 +14,8 @@
  * - After 5 seconds, the timer removes the pending entry and dismisses its
  *   toast before calling commitDelete, even if Sonner has paused auto-close.
  *   On rejection, optimisticRollback runs before onCommitFailed.
- * - Pathname changes and beforeunload flush pending deletes. Flushing removes
+ * - Pathname changes flush pending deletes unless they opt into retention.
+ *   beforeunload flushes all pending deletes. Flushing removes
  *   their entries, dismisses their toasts, and starts their commits immediately.
  */
 
@@ -35,6 +36,8 @@ import { toast } from "sonner";
 const UNDO_DELAY_MS = 5000;
 
 interface PendingDelete {
+  id: string;
+  retainAcrossNavigation: boolean;
   timerId: ReturnType<typeof setTimeout>;
   toastId: string | number | undefined;
   commitDelete: () => Promise<unknown>;
@@ -48,8 +51,9 @@ export interface ScheduleDeleteOptions {
   id: string;
   /** Human-readable label for the toast, e.g. "Card deleted". */
   label: string;
-  /** Called on Undo while pending or on commitDelete rejection to restore the
-   *  optimistic cache snapshot the caller applied before calling this. */
+  /** Keep the Undo window open after a pathname change. Defaults to false. */
+  retainAcrossNavigation?: boolean;
+  /** Restore the optimistic change on Undo or commit failure. */
   optimisticRollback: () => void;
   /** Fires the real DELETE mutation. Called after the undo window elapses. */
   commitDelete: () => Promise<unknown>;
@@ -64,12 +68,13 @@ export interface ScheduleDeleteHandle {
   undo(): void;
 }
 
-/** Public API surface returned by useUndoDelete(). All three methods share the
- *  same pending-delete registry held by the nearest UndoDeleteProvider. */
+/** Public API returned by useUndoDelete() for the nearest provider. */
 export interface UndoDeleteAPI {
   scheduleDelete(opts: ScheduleDeleteOptions): ScheduleDeleteHandle;
   flushPendingDeletes(): Promise<void>;
   pendingCount(): number;
+  /** Non-reactive snapshot of whether this ID is pending or committing. */
+  isDeleting(id: string): boolean;
 }
 
 const UndoDeleteContext = createContext<UndoDeleteAPI | null>(null);
@@ -80,6 +85,7 @@ const UndoDeleteContext = createContext<UndoDeleteAPI | null>(null);
  *  registries, each with its own listeners. */
 export function UndoDeleteProvider({ children }: { children: ReactNode }) {
   const pendingRef = useRef<Map<string, PendingDelete>>(new Map());
+  const committingRef = useRef(new Set<PendingDelete>());
   const pathname = usePathname();
   const previousPathnameRef = useRef(pathname);
   // The toast's "Undo" action label is Provider-owned UI chrome (the toast
@@ -88,31 +94,43 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
   const t = useTranslations("Common");
   const undoLabel = t("undo");
 
-  const flushPendingDeletes = useCallback(async (): Promise<void> => {
-    // Snapshot then clear so a concurrent flush cannot double-commit the same entry.
-    const entries = Array.from(pendingRef.current.entries());
-    for (const [id, entry] of entries) {
-      clearTimeout(entry.timerId);
-      pendingRef.current.delete(id);
-    }
-    await Promise.allSettled(
-      entries.map(async ([, entry]) => {
-        if (entry.toastId !== undefined) toast.dismiss(entry.toastId);
-        try {
-          await entry.commitDelete();
-        } catch (commitErr) {
-          try {
-            entry.optimisticRollback();
-          } catch (rollbackErr) {
-            console.warn("[undo-delete] optimisticRollback threw during flush", {
-              errName: rollbackErr instanceof Error ? rollbackErr.name : "unknown",
-            });
-          }
-          entry.onCommitFailed?.(commitErr);
-        }
-      }),
-    );
+  const startCommit = useCallback((entry: PendingDelete) => {
+    clearTimeout(entry.timerId);
+    committingRef.current.add(entry);
+    pendingRef.current.delete(entry.id);
   }, []);
+
+  const flushDeletes = useCallback(
+    async (includeRetained: boolean): Promise<void> => {
+      // Move all selected entries out of the registry before invoking any commits.
+      const entries = Array.from(pendingRef.current.values()).filter(
+        (entry) => includeRetained || !entry.retainAcrossNavigation,
+      );
+      for (const entry of entries) startCommit(entry);
+      await Promise.allSettled(
+        entries.map(async (entry) => {
+          if (entry.toastId !== undefined) toast.dismiss(entry.toastId);
+          try {
+            await entry.commitDelete();
+          } catch (commitErr) {
+            try {
+              entry.optimisticRollback();
+            } catch (rollbackErr) {
+              console.warn("[undo-delete] optimisticRollback threw during flush", {
+                errName: rollbackErr instanceof Error ? rollbackErr.name : "unknown",
+              });
+            }
+            entry.onCommitFailed?.(commitErr);
+          } finally {
+            committingRef.current.delete(entry);
+          }
+        }),
+      );
+    },
+    [startCommit],
+  );
+
+  const flushPendingDeletes = useCallback(() => flushDeletes(true), [flushDeletes]);
 
   const cancelPending = useCallback((id: string, expectedEntry?: PendingDelete): boolean => {
     const entry = pendingRef.current.get(id);
@@ -138,17 +156,23 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
             id,
           },
         );
-        cancelPending(id);
+        startCommit(existing);
         if (existing.toastId !== undefined) toast.dismiss(existing.toastId);
         // onCommitFailed of the prior entry is deliberately NOT called here: the
         // new schedule is the authoritative intent, the item is already removed from
         // the user's view, and surfacing a banner would be misleading with no retry path.
-        void existing.commitDelete().catch((err) => {
-          console.warn("[undo-delete] prior pending delete commit failed on re-schedule", {
-            id,
-            errName: err instanceof Error ? err.name : "unknown",
-          });
-        });
+        void (async () => {
+          try {
+            await existing.commitDelete();
+          } catch (err) {
+            console.warn("[undo-delete] prior pending delete commit failed on re-schedule", {
+              id,
+              errName: err instanceof Error ? err.name : "unknown",
+            });
+          } finally {
+            committingRef.current.delete(existing);
+          }
+        })();
       }
 
       let toastId: PendingDelete["toastId"];
@@ -156,7 +180,7 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
 
       const commit = async () => {
         if (pendingRef.current.get(id) !== entry) return;
-        pendingRef.current.delete(id);
+        startCommit(entry);
         if (toastId !== undefined) toast.dismiss(toastId);
         try {
           await commitDelete();
@@ -170,6 +194,8 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
             });
           }
           onCommitFailed?.(commitErr);
+        } finally {
+          committingRef.current.delete(entry);
         }
       };
 
@@ -192,6 +218,8 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
       });
 
       entry = {
+        id,
+        retainAcrossNavigation: opts.retainAcrossNavigation ?? false,
         timerId,
         toastId,
         commitDelete,
@@ -202,7 +230,7 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
 
       return handle;
     },
-    [cancelPending, undoLabel],
+    [cancelPending, startCommit, undoLabel],
   );
 
   // Returns a point-in-time snapshot. Not reactive — the value does not trigger
@@ -211,20 +239,27 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
     return pendingRef.current.size;
   }, []);
 
-  // Flush pending deletes on pathname change so navigating away inside the
-  // 5-second undo window does not silently discard a pending DELETE request.
+  const isDeleting = useCallback((id: string): boolean => {
+    if (pendingRef.current.has(id)) return true;
+    for (const entry of committingRef.current) {
+      if (entry.id === id) return true;
+    }
+    return false;
+  }, []);
+
+  // Retained entries keep their original timers while the provider stays mounted.
   useEffect(() => {
     if (previousPathnameRef.current === pathname) return;
     const prev = previousPathnameRef.current;
     previousPathnameRef.current = pathname;
-    void flushPendingDeletes().catch((err) => {
+    void flushDeletes(false).catch((err) => {
       console.warn("[UndoDeleteProvider] flushPendingDeletes on pathname change failed", {
         from: prev,
         to: pathname,
         errName: err instanceof Error ? err.name : "unknown",
       });
     });
-  }, [pathname, flushPendingDeletes]);
+  }, [pathname, flushDeletes]);
 
   // Browser-level navigation safety net. Most browsers cancel pending fetch
   // requests when beforeunload fires, so these DELETEs are NOT guaranteed to
@@ -244,8 +279,8 @@ export function UndoDeleteProvider({ children }: { children: ReactNode }) {
   }, [flushPendingDeletes]);
 
   const api = useMemo(
-    () => ({ scheduleDelete, flushPendingDeletes, pendingCount }),
-    [scheduleDelete, flushPendingDeletes, pendingCount],
+    () => ({ scheduleDelete, flushPendingDeletes, pendingCount, isDeleting }),
+    [scheduleDelete, flushPendingDeletes, pendingCount, isDeleting],
   );
 
   return <UndoDeleteContext.Provider value={api}>{children}</UndoDeleteContext.Provider>;

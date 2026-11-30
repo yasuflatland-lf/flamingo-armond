@@ -122,7 +122,7 @@ func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string
 	if err != nil {
 		return ImportMasterOutcome{}, wrapInfraErr(err, "usecase: master catalog: import: check admin")
 	}
-	res, err := u.deckUC.CopyMasterToUser(ctx, masterID, caller.Sub, !isAdmin)
+	res, err := u.deckUC.CopyMasterToUser(ctx, masterID, domain.UserID(caller.Sub), !isAdmin)
 	if err != nil {
 		if isContextDone(err) {
 			return ImportMasterOutcome{}, err
@@ -258,7 +258,7 @@ func (u *masterCatalogUsecase) SeedDefaultStarters(ctx context.Context) ([]*doma
 	if err := requireCallerSub(caller); err != nil {
 		return nil, err
 	}
-	seeded, err := u.deckUC.SeedForNewUser(ctx, caller.Sub)
+	seeded, err := u.deckUC.SeedForNewUser(ctx, domain.UserID(caller.Sub))
 	if err != nil {
 		if isContextDone(err) {
 			return nil, err

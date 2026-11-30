@@ -370,23 +370,11 @@ func zeroCardPageDiagnostic(pageID string) CardImportError {
 	}
 }
 
-// frontMatchKey is the case-insensitive key used to match Notion fronts against
-// each other (dedupe) and against existing master_cards rows (prune). It mirrors
-// the citext semantics of the master_cards.front column, whose unique index and
-// upsert conflict target compare case-insensitively. Fronts are ASCII by
-// construction — the textdic lexer restricts the front token to ASCII letters —
-// so strings.ToLower agrees with Postgres lower() with no locale ambiguity.
-func frontMatchKey(front string) string {
-	return strings.ToLower(front)
-}
-
-// notionRowKey is the in-payload conflict key for a Notion-sourced row. Keyed by
-// frontMatchKey so case-variant fronts (e.g. "Drive" / "drive") collapse to one
-// row. This is mandatory, not cosmetic: feeding two case-variant rows into the
-// citext upsert would make a single multi-row INSERT hit the same ON CONFLICT
-// target twice ("cannot affect row a second time"). The last occurrence wins,
-// keeping its original case for storage.
-func notionRowKey(row ParsedRow) string { return frontMatchKey(row.Front) }
+// notionRowKey uses CardText.MatchKey to collapse case-variant Notion fronts
+// before the citext upsert. A multi-row INSERT targeting the same ON CONFLICT
+// row twice fails with "cannot affect row a second time". The last occurrence
+// wins, keeping its original case for storage.
+func notionRowKey(row ParsedRow) string { return domain.CardText(row.Front).MatchKey() }
 
 // notionDuplicateFrontDiagnostic reports a Notion row dropped by the in-payload
 // dedupe. Unlike the card-import diagnostic it does not name the winning back:
@@ -431,14 +419,14 @@ func masterRowErrorField(err error) string {
 }
 
 func frontsToDelete(current []string, notionFronts map[string]struct{}) []string {
-	// Compare case-insensitively (frontMatchKey) so an existing row whose stored
+	// Compare case-insensitively with CardText.MatchKey so an existing row whose stored
 	// case differs from the current Notion line (e.g. DB "Drive" vs Notion
 	// "drive", reconciled by the citext upsert) is not mistaken for stale and
 	// pruned. The original stored front is passed to the delete so the
 	// WHERE front IN (...) targets the exact row.
 	deleteFronts := make([]string, 0, len(current))
 	for _, front := range current {
-		if _, ok := notionFronts[frontMatchKey(front)]; !ok {
+		if _, ok := notionFronts[domain.CardText(front).MatchKey()]; !ok {
 			deleteFronts = append(deleteFronts, front)
 		}
 	}
