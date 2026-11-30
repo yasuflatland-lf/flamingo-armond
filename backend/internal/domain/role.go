@@ -1,10 +1,42 @@
 package domain
 
+import (
+	"errors"
+
+	"github.com/rotisserie/eris"
+)
+
+// ErrSystemRoleImmutable is returned when a system role would be renamed.
+var ErrSystemRoleImmutable = errors.New("role: system roles cannot be renamed or deleted")
+
 // Role is an application role. User-role membership stays outside the domain
 // model and is queried through the repository layer.
 type Role struct {
 	ID   string
 	Name RoleName
+}
+
+// NewRole assigns an ID to a role with a name obtained from ParseRoleName.
+func NewRole(name RoleName) (*Role, error) {
+	id, err := NewID()
+	if err != nil {
+		return nil, eris.Wrap(err, "role: new id")
+	}
+	return &Role{ID: id, Name: name}, nil
+}
+
+// Rename changes the name of a non-system role.
+func (r *Role) Rename(name RoleName) error {
+	if r.IsSystem() {
+		return ErrSystemRoleImmutable
+	}
+	r.Name = name
+	return nil
+}
+
+// CanDelete reports whether the role may be deleted.
+func (r Role) CanDelete() bool {
+	return !r.IsSystem()
 }
 
 // AdminRoleName and GeneralRoleName are the two built-in system role names.
