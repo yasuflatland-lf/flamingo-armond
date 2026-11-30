@@ -494,23 +494,15 @@ func (u *masterCardUsecase) listMasterCardsCore(
 		HasPrev:    hasPrev,
 		Cards:      cards,
 		Ordering:   masterCardOrdering,
-		OrderKeys:  masterCardOrderKeys(cards),
+		OrderKeys: orderKeysOf(cards, func(card *domain.MasterCard) (id, key string, ok bool) {
+			if card == nil {
+				return "", "", false
+			}
+			return card.ID, masterCardOrderKey(card), true
+		}),
 	}
 	out.StartCur, out.EndCur = firstLastCursor(cards, func(c *domain.MasterCard) string { return c.ID })
 	return out, nil
-}
-
-// masterCardOrderKeys serializes the position ordering column of every row in
-// a served page, keyed by master card id.
-func masterCardOrderKeys(cards []*domain.MasterCard) map[string]string {
-	keys := make(map[string]string, len(cards))
-	for _, c := range cards {
-		if c == nil {
-			continue
-		}
-		keys[c.ID] = masterCardOrderKey(c)
-	}
-	return keys
 }
 
 // masterCardOrderKey serializes one master card's position for embedding in a
@@ -557,42 +549,20 @@ func (u *masterCardUsecase) resolveMasterCardCursor(
 	masterCardgroupID string,
 	field string,
 ) (*repository.MasterCardCursor, error) {
-	p, present, err := decodeCursorOrBadInput(cursorStr, field)
-	if err != nil {
-		return nil, err
-	}
-	if !present {
-		return nil, nil
-	}
-	if err := requireCursorOrdering(p, masterCardOrdering, field); err != nil {
-		return nil, err
-	}
-	id := p.ID
-	c := &repository.MasterCardCursor{ID: id}
-
-	card, err := u.masterCardRepo.FindByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ucerr.NewValidationError(field, "cursor not found")
-		}
-		return nil, wrapInfraErr(err, "usecase: master card: resolve cursor: find by id")
-	}
-	// FindByID is group-agnostic — reject a cursor whose card belongs to a
-	// different master cardgroup so the cursor cannot reference rows outside the
-	// requested deck.
-	if !card.BelongsToMasterCardgroup(masterCardgroupID) {
-		return nil, ucerr.NewValidationError(field, "cursor not found")
-	}
-
-	if p.HasOrdering {
-		if err := applyMasterCardOrderKey(c, p.OrderKey); err != nil {
-			return nil, ucerr.NewValidationError(field, "invalid cursor")
-		}
-		return c, nil
-	}
-
-	// v1 / legacy bare-UUID fallback: re-hydrate from the current row.
-	pos := card.Position
-	c.Position = &pos
-	return c, nil
+	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.MasterCard, repository.MasterCardCursor]{
+		ordering: masterCardOrdering,
+		find:     u.masterCardRepo.FindByID,
+		inScope: func(card *domain.MasterCard) bool {
+			return card.BelongsToMasterCardgroup(masterCardgroupID)
+		},
+		newCursor: func(id string) *repository.MasterCardCursor {
+			return &repository.MasterCardCursor{ID: id}
+		},
+		applyKey: applyMasterCardOrderKey,
+		fromRow: func(c *repository.MasterCardCursor, card *domain.MasterCard) {
+			value := card.Position
+			c.Position = &value
+		},
+		infraWrap: "usecase: master card: resolve cursor: find by id",
+	})
 }

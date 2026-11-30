@@ -349,20 +349,15 @@ func (u *cardgroupUsecase) ListCardgroupsByOwnerConnection(
 		HasPrev:    hasPrev,
 		Cardgroups: cgs,
 		Ordering:   cardgroupOrdering,
-		OrderKeys:  cardgroupOrderKeys(cgs),
+		OrderKeys: orderKeysOf(cgs, func(cg *domain.Cardgroup) (id, key string, ok bool) {
+			if cg == nil {
+				return "", "", false
+			}
+			return string(cg.ID), cardgroupOrderKey(cg), true
+		}),
 	}
 	out.StartCur, out.EndCur = firstLastCursor(cgs, func(cg *domain.Cardgroup) string { return string(cg.ID) })
 	return out, nil
-}
-
-// cardgroupOrderKeys serializes the updated_at ordering column of every row in
-// a served page, keyed by cardgroup id.
-func cardgroupOrderKeys(cgs []*domain.Cardgroup) map[string]string {
-	keys := make(map[string]string, len(cgs))
-	for _, cg := range cgs {
-		keys[string(cg.ID)] = cardgroupOrderKey(cg)
-	}
-	return keys
 }
 
 // cardgroupOrderKey serializes one cardgroup's updated_at for embedding in a v2
@@ -409,37 +404,20 @@ func (u *cardgroupUsecase) resolveCardgroupCursor(
 	ownerID string,
 	field string,
 ) (*repository.CardgroupCursor, error) {
-	p, present, err := decodeCursorOrBadInput(cursorStr, field)
-	if err != nil {
-		return nil, err
-	}
-	if !present {
-		return nil, nil
-	}
-	if err := requireCursorOrdering(p, cardgroupOrdering, field); err != nil {
-		return nil, err
-	}
-	cg, err := u.repo.FindByID(ctx, p.ID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ucerr.NewValidationError(field, "cursor not found")
-		}
-		return nil, wrapInfraErr(err, "usecase: cardgroup: hydrate cursor")
-	}
-	if !cg.IsOwnedBy(domain.UserID(ownerID)) {
-		return nil, ucerr.NewValidationError(field, "cursor not found")
-	}
-
-	c := &repository.CardgroupCursor{ID: p.ID}
-	if p.HasOrdering {
-		if err := applyCardgroupOrderKey(c, p.OrderKey); err != nil {
-			return nil, ucerr.NewValidationError(field, "invalid cursor")
-		}
-		return c, nil
-	}
-
-	// v1 / legacy bare-UUID fallback: re-hydrate from the current row.
-	ua := cg.UpdatedAt
-	c.UpdatedAt = &ua
-	return c, nil
+	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
+		ordering: cardgroupOrdering,
+		find:     u.repo.FindByID,
+		inScope: func(cg *domain.Cardgroup) bool {
+			return cg.IsOwnedBy(domain.UserID(ownerID))
+		},
+		newCursor: func(id string) *repository.CardgroupCursor {
+			return &repository.CardgroupCursor{ID: id}
+		},
+		applyKey: applyCardgroupOrderKey,
+		fromRow: func(c *repository.CardgroupCursor, cg *domain.Cardgroup) {
+			value := cg.UpdatedAt
+			c.UpdatedAt = &value
+		},
+		infraWrap: "usecase: cardgroup: hydrate cursor",
+	})
 }

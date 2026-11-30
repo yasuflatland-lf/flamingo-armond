@@ -76,12 +76,12 @@ The usecase layer operates on raw entity UUIDs internally and never calls an enc
 
 All five connections decode their incoming `after` argument through the shared `decodeCursorOrBadInput` helper in `backend/internal/usecase/page.go`, which wraps `cursor.Decode`. A malformed payload (invalid base64, or a v2 body that is not the expected JSON) is surfaced as `BAD_USER_INPUT`, matching existing UUID-parse failures.
 
-Where that call sits differs by envelope. The four v2 connections each own a per-aggregate method — `resolveCardCursor`, `resolveCardgroupCursor`, `resolveMasterCardCursor`, `resolveMasterCatalogCursor` — because they have post-decode work to do. The v1 admin-users connection has no such method: it calls the helper inline from `adminUserUsecase.List`, so do not grep for a `resolveAdminUserCursor`.
+The card connection calls the decode helper from `resolveCardCursor` and uses the decoded ID as its boundary. The other three v2 methods, `resolveCardgroupCursor`, `resolveMasterCardCursor`, and `resolveMasterCatalogCursor`, delegate to `resolveHydratedCursor` with their row lookup and scope rules. The v1 admin-users connection calls the decode helper inline from `adminUserUsecase.List`.
 
 The v2 connections check ordering before using the decoded boundary:
 
 1. `requireCursorOrdering` rejects a cursor taken under a different column or direction (`BAD_USER_INPUT`).
-2. On the hydrating connections, `applyCardgroupOrderKey` / `applyMasterCatalogOrderKey` / `applyMasterCardOrderKey` populates the repository cursor column from the embedded value. A value that does not parse into the column's type is `BAD_USER_INPUT`.
+2. On the hydrating connections, `resolveHydratedCursor` looks up the row and verifies its scope before applying the embedded v2 key. The per-connection key parser populates the repository cursor column. A value that does not parse into the column's type is `BAD_USER_INPUT`.
 
 The v1 connection runs the symmetric guard instead: `rejectOrderedCursor` refuses any inbound cursor that carries ordering metadata, since a v2 cursor cannot have been issued by the admin-users connection (`BAD_USER_INPUT`).
 
