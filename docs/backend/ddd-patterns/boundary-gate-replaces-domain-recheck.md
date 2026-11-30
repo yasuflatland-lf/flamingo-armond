@@ -78,13 +78,15 @@ type Card struct { ... }
 ## Front and Back stay enforced in NewCard
 
 `NewCard` (and its `MasterCard` sibling `NewMasterCard`) validates `Front` and
-`Back` through `ParseCardText`. Those fields are not gated at the usecase
-boundary; `ParseCardText` is the single source of truth for the grapheme-bound +
-non-empty invariants. The enforced constructor is the single construction path
-for a new `Card` — an invalid `Front`/`Back` cannot produce a constructed
-aggregate — so the invariant is enforced exactly once, in the constructor,
-rather than re-checked by a separate `Validate()` method (which had zero
-production callers and was removed).
+`Back` through `NewCardFace`. The create usecases pass both fields as raw text
+to these constructors. `NewCardFace` calls `ParseCardText`, the single source
+of truth for the grapheme-bound and non-empty invariants.
+`NewCardFace` is the single construction path from raw text for a new `Card`
+or `MasterCard`. Invalid raw text cannot produce a constructed aggregate, so
+the invariant is enforced exactly once, in the constructor, rather than
+re-checked by a separate `Validate()` method (which had zero production
+callers and was removed). The constructors for already parsed text use
+`CardFaceFromValidated` to reject zero values without re-validating length.
 
 The pattern is: each invariant has a single enforcement site. If the
 boundary enforces it, the domain skips it. If the domain owns it (because

@@ -107,7 +107,7 @@ never the request's `now`. No request path reads it back; the queue predicates
 compare `last_review` and `due` against learn-day boundaries, never against
 `updated_at`. It stays as an audit column that the `cmd/seed` dump selects.
 
-### Single-field aggregate mutation (`Cardgroup.Rename`, `Card.UpdateFront`/`UpdateBack`) (issues #212, #213)
+### Single-field aggregate mutation (`Cardgroup.Rename`, `CardFace.UpdateFront`/`UpdateBack`) (issues #212, #213)
 
 **Before**: `CardgroupUsecase.Update` and `CardUsecase.Update` mutated the
 persistence patch directly from a parsed VO:
@@ -125,24 +125,29 @@ fields — say, `UpdatedAt >= CreatedAt` — would have had no obvious home.
 **After**: each aggregate exposes a behaviour method that enforces the
 aggregate-state invariant (the field must never become the zero VO). The usecase
 mutates `existing` via the method, then derives the persistence patch from the
-*mutated aggregate*:
+*mutated aggregate* for a rename and from the same parsed value written to the
+aggregate for a card-face edit.
 
 ```go
 // Cardgroup.Rename — usecase route-through
 if err := existing.Rename(name); err != nil {
-    return UpdateCardgroupOutcome{}, eris.Wrap(err, "usecase: cardgroup: rename")
+    return UpdateCardgroupOutcome{}, wrapInfraErr(err, "usecase: cardgroup: rename")
 }
 nameStr := existing.Name.String()
 updated, err := u.repo.Update(ctx, id, repository.CardgroupUpdate{Name: &nameStr})
 ```
 
+`Card` and `MasterCard` get `UpdateFront` and `UpdateBack` by embedding `CardFace`.
+
 ```go
-// Card.UpdateFront — usecase route-through; UpdateBack is symmetric
-if err := existing.UpdateFront(front); err != nil {
-    return UpdateCardOutcome{}, eris.Wrap(err, "usecase: card: update front")
-}
-s := existing.Front.String()
-patch.Front = &s
+// backend/internal/usecase/card_write_helpers.go, stageCardFacePatch excerpt
+frontPatch, info, err = stageCardText(front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
+    func(text domain.CardText) (string, error) {
+        if err := target.UpdateFront(text); err != nil {
+            return "", wrapInfraErr(err, wrapPrefix+": update front")
+        }
+        return text.String(), nil
+    })
 ```
 
 The two-step "behaviour method → patch derivation" decouples invariant enforcement
@@ -162,11 +167,11 @@ beat one combined `UpdateText(front, back *CardText)` method. Reasons:
 **Defense-in-depth zero-value guard.** Each method's body is structurally identical:
 
 ```go
-func (c *Card) UpdateFront(front CardText) error {
+func (f *CardFace) UpdateFront(front CardText) error {
     if front == "" {
         return ErrCardFrontRequired
     }
-    c.Front = front
+    f.Front = front
     return nil
 }
 ```
