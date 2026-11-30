@@ -23,8 +23,8 @@ expect(consoleSpy).toHaveBeenCalledWith(
 );
 
 // ALSO COMPLIANT — any structured-payload-only key works as the discriminator.
-// Used in `learn-client.test.tsx`: the `[learn] setLastViewedCardgroup failed`
-// payload carries `cardgroupId`, which `Error.prototype` does not.
+// The last-viewed hook logs `cardgroupId`. For the learn scope, the warn
+// message is "[learn] setLastViewedCardgroup failed".
 expect(consoleSpy).toHaveBeenCalledWith(
   "[learn] setLastViewedCardgroup failed",
   expect.objectContaining({ cardgroupId: CG_ID }),
@@ -33,4 +33,4 @@ expect(consoleSpy).toHaveBeenCalledWith(
 
 **Why:** structured log arguments (`{ message, err }`) are deliberately different from a raw `Error`. The assertion must verify the structure matches what was intentionally logged, not just that some string-ish property exists. The rule applies equally to `console.error` and `console.warn` — both are used for structured payloads in this codebase (structural error parsers emit `console.warn` with payload-specific keys like `{ entry }` rather than a bare string).
 
-**How to apply:** whenever a `console.error` / `console.warn` call passes a structured object as the second argument, the assertion must reference at least one key whose presence on the payload (and absence on `Error.prototype`) the test relies on. Adding `err: expect.anything()` is the most general fix; using a domain-specific key (`cardgroupId`, `entry`, etc.) is equally compliant and often clearer because it documents what the payload actually carries. Reference: `frontend/src/app/cards/new/cards-new-client.test.tsx` `handleCreate` log assertion (uses `err`), `frontend/src/lib/apollo/graphql-errors.test.ts` (uses domain-specific assertion keys), and `frontend/src/app/learn/[cardgroupId]/learn-client.test.tsx` persist-fail assertion (uses `cardgroupId`).
+**How to apply:** whenever a `console.error` / `console.warn` call passes a structured object as the second argument, the assertion must reference at least one key whose presence on the payload (and absence on `Error.prototype`) the test relies on. Adding `err: expect.anything()` is the most general fix; using a domain-specific key (`cardgroupId`, `entry`, etc.) is equally compliant and often clearer because it documents what the payload actually carries. Reference: `frontend/src/app/cards/new/cards-new-client.test.tsx` `handleCreate` log assertion (uses `err`), `frontend/src/lib/apollo/graphql-errors.test.ts` (uses domain-specific assertion keys), and `frontend/src/app/learn/use-mark-last-viewed-cardgroup.test.tsx` persist-failure assertion (uses `cardgroupId`).
