@@ -72,8 +72,8 @@ func TestCardUpdate_Property_TouchesOnlyItsSide(t *testing.T) {
 		v := genCardText.Draw(t, "v")
 
 		for _, side := range []string{"front", "back"} {
-			c := Card{ID: "c", CardgroupID: "cg", Front: f0, Back: b0}
-			m := MasterCard{ID: "m", MasterCardgroupID: "mcg", Front: f0, Back: b0}
+			c := Card{ID: "c", CardgroupID: "cg", CardFace: CardFace{Front: f0, Back: b0}}
+			m := MasterCard{ID: "m", MasterCardgroupID: "mcg", CardFace: CardFace{Front: f0, Back: b0}}
 			var cerr, merr error
 			wantSentinel := ErrCardFrontRequired
 			if side == "front" {
