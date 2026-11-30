@@ -4,10 +4,10 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { CardgroupBatchImportForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-batch-import-form";
 import { CardListScreen, type SectionHeaderArgs } from "@/components/cardgroups/card-list-screen";
+import type { CardConnectionPageInfo, CardEdge } from "@/features/cards/documents";
+import { useCardMutations } from "@/features/cards/use-card-mutations";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { type AddCardDetail, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
-import type { CardConnectionPageInfo, CardEdge } from "./queries";
-import { useCardMutations } from "./use-card-mutations";
 import { useCardsConnection } from "./use-cards-connection";
 
 type Props = {

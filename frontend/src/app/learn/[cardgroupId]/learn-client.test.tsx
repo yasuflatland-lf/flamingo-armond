@@ -7,7 +7,6 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LEARN_PAGE_LIMIT } from "@/app/learn/queries";
 import { CefrBadge } from "@/components/learn/cefr-badge";
 import { CardContent, type SwipeCardData } from "@/components/learn/swipe-card";
 import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
@@ -25,6 +24,7 @@ import {
 } from "../../../../__tests__/utils/mock-apollo-paginated";
 import enMessages from "../../../../messages/en.json";
 import jaMessages from "../../../../messages/ja.json";
+import { LEARN_PAGE_LIMIT } from "../queries";
 import { LearnClient } from "./learn-client";
 import { PREFETCH_THRESHOLD } from "./use-learn-queue";
 

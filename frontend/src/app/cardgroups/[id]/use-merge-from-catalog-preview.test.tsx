@@ -4,7 +4,7 @@ import { MockedProvider } from "@apollo/client/testing/react";
 import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MergeMasterCardgroupPreviewQuery } from "@/app/catalog/queries";
+import { MergeMasterCardgroupPreviewQuery } from "./queries";
 import {
   type MergeFromCatalogPreviewOutcome,
   useMergeFromCatalogPreview,

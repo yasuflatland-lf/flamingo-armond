@@ -5,3 +5,24 @@ export const DeleteMyAccountMutation = graphql(`
     deleteMyAccount
   }
 `);
+
+export const UpdateLearnDisplayModeMutation = graphql(`
+  mutation UpdateLearnDisplayMode($mode: LearnDisplayMode!) {
+    updateLearnDisplayMode(mode: $mode) {
+      id
+      learnDisplayMode
+    }
+  }
+`);
+
+export const UpdateNewCardRatioMutation = graphql(`
+  mutation UpdateNewCardRatio($numerator: Int!, $denominator: Int!) {
+    updateNewCardRatio(numerator: $numerator, denominator: $denominator) {
+      id
+      newCardRatio {
+        numerator
+        denominator
+      }
+    }
+  }
+`);

@@ -2,12 +2,12 @@
 
 import { useMutation } from "@apollo/client/react";
 import type { JSX } from "react";
-import { ImportCardsMutation } from "@/app/cardgroups/[id]/edit/cards/queries";
 import {
   BatchImportWizard,
   type ImportResult,
 } from "@/components/batch-import/batch-import-wizard";
 import { CardsByCardgroupConnectionDocument } from "@/generated/graphql";
+import { ImportCardsMutation } from "../cards/queries";
 
 /**
  * Cardgroup-flavored batch import: supplies the cardgroup import mutation and the

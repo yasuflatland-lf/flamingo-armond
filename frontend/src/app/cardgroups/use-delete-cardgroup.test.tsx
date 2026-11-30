@@ -6,11 +6,12 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { GraphQLError } from "graphql";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import { MyCardgroupsConnectionDocument } from "@/generated/graphql";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
 import enMessages from "../../../messages/en.json";
-import { CARDGROUPS_DEFAULT_VARS, DeleteCardgroupMutation } from "./queries";
+import { DeleteCardgroupMutation } from "./queries";
 import { useDeleteCardgroup } from "./use-delete-cardgroup";
 
 const { pathname } = vi.hoisted(() => ({ pathname: vi.fn() }));

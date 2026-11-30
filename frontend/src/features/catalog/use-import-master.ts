@@ -2,10 +2,10 @@
 
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
-import { prependMyCardgroupEdge } from "@/app/cardgroups/cache";
+import { prependMyCardgroupEdge } from "@/features/cardgroups/cache";
 import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/lib/cardgroups/quota";
-import { ImportMasterCardgroupMutation } from "./queries";
+import { ImportMasterCardgroupMutation } from "./documents";
 
 /**
  * Discriminated outcome of an import-master attempt. The catalog client branches
@@ -41,6 +41,8 @@ export type ImportMasterOutcome =
   // The mutation threw a non-auth transport error, or resolved with an
   // unparseable payload (unknown __typename / partial-response null bubble).
   | { status: "rejected" };
+
+export type ImportMasterSuccess = Extract<ImportMasterOutcome, { status: "success" }>;
 
 /**
  * Wraps `importMasterCardgroup` and, on success, prepends the new user-owned

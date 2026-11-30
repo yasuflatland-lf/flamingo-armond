@@ -8,7 +8,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { headers } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CARDGROUPS_DEFAULT_VARS } from "@/app/cardgroups/queries";
+import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import { CreateCardgroupDocument, MyCardgroupsConnectionDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { NewCardgroupClient } from "./new-cardgroup-client";

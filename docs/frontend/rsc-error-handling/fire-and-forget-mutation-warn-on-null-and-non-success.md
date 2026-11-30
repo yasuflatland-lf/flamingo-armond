@@ -35,7 +35,7 @@ on the wrong page next time) reveals the regression.
 
 ## What
 
-`useSetLastViewedCardgroup` in `frontend/src/app/learn/use-mark-last-viewed-cardgroup.ts` updates the Apollo cache and warns on failure. `useMarkLastViewedCardgroup` calls the setter from a mount effect.
+`useSetLastViewedCardgroup` in `frontend/src/features/learn/use-mark-last-viewed-cardgroup.ts` updates the Apollo cache and warns on failure. `useMarkLastViewedCardgroup` calls the setter from a mount effect.
 
 ```ts
 client
@@ -135,4 +135,4 @@ not from the system's. The silent-failure mode that motivates this rule:
   payload is indistinguishable from a transient network failure and the
   operator cannot tell whether to investigate auth or the backend.
 
-Reference: `frontend/src/app/learn/use-mark-last-viewed-cardgroup.ts`.
+Reference: `frontend/src/features/learn/use-mark-last-viewed-cardgroup.ts`.

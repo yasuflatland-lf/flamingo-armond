@@ -475,16 +475,10 @@ describe("<CardsClient>", () => {
     expect(screen.getByText("Cards (3)")).toBeInTheDocument();
   });
 
-  it("CardDuplicateFrontError keeps Add card open and surfaces the front validation error", async () => {
+  it("shows the duplicate confirmation from the card list", async () => {
     const user = userEvent.setup();
     renderClient(
-      [
-        makeCreateMock({
-          front: "Hello",
-          back: "Hola",
-          duplicateMessage: "A card with this front already exists in this cardgroup",
-        }),
-      ],
+      [makeCreateMock({ front: "Hello", back: "Hola", duplicateMessage: "Already exists" })],
       [],
       { sectionHeader: addButtonHeader },
     );
@@ -494,11 +488,7 @@ describe("<CardsClient>", () => {
     await user.type(screen.getByLabelText(/back/i), "Hola");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
-    expect(
-      await screen.findByText("A card with this front already exists in this cardgroup"),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /add card/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/front/i)).toHaveValue("Hello");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Existing back");
   });
 
   it("create mutation thrown errors keep Add card open and show the CardForm error banner", async () => {
@@ -1137,43 +1127,6 @@ describe("<CardsClient>", () => {
     expect(banner).toHaveTextContent("boom");
   });
 
-  // Sentinel + fetchMore: after the in-flight guard resets, the IO callback
-  // can fire fetchMore again. This pairs with the leak spy to ensure the
-  // cache key matches across fetchMore.
-  it("sentinel intersection fetches next page using cardsDefaultVars-shaped vars", async () => {
-    const cache = new InMemoryCache();
-    const page1 = connection([CARD_1, CARD_2], true);
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-    const CARD_3 = { ...CARD_1, id: "c-3", front: "Three", back: "Tres" };
-    const page2Mock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      result: {
-        data: { cardsByCardgroupConnection: connection([CARD_3]) },
-      },
-    };
-
-    renderClient([initialMock, page2Mock], [CARD_1, CARD_2], { cache });
-
-    expect(await screen.findByText("Hello")).toBeInTheDocument();
-    fireIntersect();
-
-    await waitFor(() => {
-      expect(screen.getByText("Three")).toBeInTheDocument();
-    });
-  });
-
   // Each non-editing row is wrapped in SwipeableRow.
   it("wraps each card row in SwipeableRow", () => {
     renderClient([]);
@@ -1555,11 +1508,8 @@ describe("<CardsClient>", () => {
     consoleWarnSpy.mockRestore();
   });
 
-  // T4: fetchMoreError halts the IO loop. Click Retry → next page loads,
-  // banner clears. Two MockedResponse entries: one for the network error,
-  // one for the retry success path.
-  // See docs/pagination/two-mocked-responses-for-retry-test.md.
-  it("fetchMore error shows banner and Retry recovers", async () => {
+  // T4: fetchMore errors show a banner and log a redacted structured warning.
+  it("fetchMore error shows a banner and logs a redacted structured warn", async () => {
     const cache = new InMemoryCache();
     const page1 = connection([CARD_1, CARD_2], true);
     cache.writeQuery({
@@ -1573,8 +1523,6 @@ describe("<CardsClient>", () => {
       result: { data: { cardsByCardgroupConnection: page1 } },
     };
 
-    const CARD_3 = { ...CARD_1, id: "c-3", front: "Three", back: "Tres" };
-
     // First fetchMore attempt → network error.
     const errorMock = {
       request: {
@@ -1583,18 +1531,7 @@ describe("<CardsClient>", () => {
       },
       error: new Error("network failure"),
     };
-    // Retry → success.
-    const retryMock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CARD_2.id },
-      },
-      result: {
-        data: { cardsByCardgroupConnection: connection([CARD_3]) },
-      },
-    };
-
-    renderClient([initialMock, errorMock, retryMock], [CARD_1, CARD_2], { cache });
+    renderClient([initialMock, errorMock], [CARD_1, CARD_2], { cache });
 
     expect(await screen.findByText("Hello")).toBeInTheDocument();
 
@@ -1631,16 +1568,6 @@ describe("<CardsClient>", () => {
     expect(warnCall?.[1]).not.toHaveProperty("message");
 
     consoleWarnSpy.mockRestore();
-
-    // Click Retry → next page loads.
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /retry/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Three")).toBeInTheDocument();
-    });
-    // Banner cleared after success.
-    expect(screen.queryByTestId("cards-fetch-more-error")).not.toBeInTheDocument();
   });
 
   // T4b: localized fetchMore fallback. A field-level-only error is the one

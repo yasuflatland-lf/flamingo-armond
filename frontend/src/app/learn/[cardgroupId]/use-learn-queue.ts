@@ -1,15 +1,15 @@
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  HandleSwipeMutation,
-  LEARN_PAGE_LIMIT,
-  LearnNextDueCardsQuery as LearnNextDueCardsDocument,
-} from "@/app/learn/queries";
 import { RATING_META, SWIPE_RATING, type SwipeDirection } from "@/components/learn/types";
 import type { HandleSwipeInput, LearnNextDueCardsQuery } from "@/generated/graphql";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import { learnDayKey } from "@/lib/learn/learn-day";
+import {
+  HandleSwipeMutation,
+  LEARN_PAGE_LIMIT,
+  LearnNextDueCardsQuery as LearnNextDueCardsDocument,
+} from "../queries";
 import { mergePrefetchedCards } from "./learn-queue";
 
 export type LearnCard = LearnNextDueCardsQuery["learnNextDueCards"][number];

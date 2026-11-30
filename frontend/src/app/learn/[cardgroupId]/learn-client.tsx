@@ -2,12 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useMarkLastViewedCardgroup } from "@/app/learn/use-mark-last-viewed-cardgroup";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
 import { SwipeSession } from "@/components/learn/swipe-session";
 import type { LearnDisplayMode } from "@/components/learn/types";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { useMarkLastViewedCardgroup } from "@/features/learn/use-mark-last-viewed-cardgroup";
 import { PracticeClient } from "./practice-client";
 import { type LearnCard, useLearnQueue } from "./use-learn-queue";
 

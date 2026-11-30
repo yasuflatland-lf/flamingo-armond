@@ -18,4 +18,4 @@ updateCard({ ... }).catch((err) => {
 });
 ```
 
-The `useState` error lives until the user explicitly dismisses it or the component unmounts — it does not clear on unrelated mutation interactions. Reference: `frontend/src/app/cards/new/cards-new-client.tsx` (`overwriteError` state alongside `createError`).
+The `useState` error lives until the user explicitly dismisses it or the component unmounts — it does not clear on unrelated mutation interactions. Reference: `frontend/src/lib/cards/use-duplicate-overwrite.ts` (owns `overwriteError`).

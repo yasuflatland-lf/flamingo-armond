@@ -12,7 +12,7 @@ import type {
 } from "@/generated/graphql";
 import type { MasterFormValues } from "./admin-master-form";
 import {
-  ADMIN_MASTERS_BASE_VARS,
+  ADMIN_MASTERS_DEFAULT_VARS,
   AdminCreateMasterMutation,
   AdminDeleteMasterMutation,
   AdminMastersQuery,
@@ -48,7 +48,7 @@ function masterNode(
   };
 }
 
-const NULL_SEARCH_VARS = { ...ADMIN_MASTERS_BASE_VARS, search: null };
+const NULL_SEARCH_VARS = ADMIN_MASTERS_DEFAULT_VARS;
 
 function render(mocks: MockedResponse[], cache = new InMemoryCache()) {
   return renderHook(() => useMasterMutations(), {

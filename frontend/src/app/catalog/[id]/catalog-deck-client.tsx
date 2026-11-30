@@ -2,9 +2,8 @@
 
 import { NetworkStatus } from "@apollo/client";
 import { useTranslations } from "next-intl";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { useImportMaster } from "@/app/catalog/use-import-master";
 import { CardSearchInput } from "@/components/cardgroups/card-search-input";
 import { ReadOnlyCardRow } from "@/components/cardgroups/read-only-card-row";
 import { ConnectionListFooter } from "@/components/layout/connection-list-footer";
@@ -13,13 +12,13 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { QueryErrorBanner } from "@/components/ui/query-error-banner";
+import { useImportMasterAction } from "@/features/catalog/use-import-master-action";
 import {
   CatalogMasterCardsConnectionDocument,
   type CatalogMasterCardsConnectionQuery,
 } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError } from "@/lib/apollo/errors";
-import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import type { CatalogDeck } from "./catalog-deck-header";
 import { CatalogDeckHeader } from "./catalog-deck-header";
@@ -53,7 +52,7 @@ interface CatalogDeckClientProps {
  *    feeding the `search` variable on the connection query.
  *  - Infinite scroll via the shared useConnectionPagination hook (IntersectionObserver
  *    + in-flight guard + fetchMore error halt gate).
- *  - "Import this deck" CTA in the header via useImportMaster (the only mutation;
+ *  - "Import this deck" CTA in the header via useImportMasterAction (the only mutation;
  *    no card create/update/delete, no selection, no sheets).
  */
 export default function CatalogDeckClient({
@@ -66,9 +65,6 @@ export default function CatalogDeckClient({
   const t = useTranslations("Catalog");
   const tCards = useTranslations("Cards");
   const tCommon = useTranslations("Common");
-  // The cardgroup quota is the same rule the create form enforces, so the import
-  // path reuses that feature's copy rather than duplicating it under Catalog.
-  const tCardgroups = useTranslations("Cardgroups");
 
   const search = useHeaderTakeoverSearch();
 
@@ -116,51 +112,15 @@ export default function CatalogDeckClient({
   const rendersActiveQuery =
     networkStatus === NetworkStatus.ready || networkStatus === NetworkStatus.fetchMore;
 
-  // Import state for this single deck. `importing` serializes; `imported` drives
-  // the done affordance on the header CTA.
-  const { importMasterCardgroup } = useImportMaster();
-  const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importAuthError, setImportAuthError] = useState<"unauthenticated" | "forbidden" | null>(
-    null,
-  );
-
-  // `deckId` is forwarded by CatalogImportButton (= initialDeck.id); honoring the
-  // `onImport(id)` contract rather than closing over the route `id` keeps the
-  // header's prop type truthful.
-  const handleImport = useCallback(
-    async (deckId: string) => {
-      // Serialize: ignore a second click while another import is in flight or done.
-      if (importing || imported) return;
-      setImportError(null);
-      setImportAuthError(null);
-      setImporting(true);
-
-      const outcome = await importMasterCardgroup(deckId);
-      setImporting(false);
-
-      switch (outcome.status) {
-        case "success":
-          setImported(true);
-          toast(t("importSuccess", { name: initialDeck.name }));
-          return;
-        case "not_found":
-          setImportError(t("importNotFound"));
-          return;
-        case "limit_reached":
-          setImportError(formatCardgroupLimit(tCardgroups, outcome));
-          return;
-        case "auth":
-          setImportAuthError(outcome.kind);
-          return;
-        case "rejected":
-          setImportError(t("importError"));
-          return;
-      }
+  const importAction = useImportMasterAction({
+    blocked: imported,
+    messages: { notFound: t("importNotFound"), rejected: t("importError") },
+    onSuccess: () => {
+      setImported(true);
+      toast(t("importSuccess", { name: initialDeck.name }));
     },
-    [importing, imported, importMasterCardgroup, initialDeck.name, t, tCardgroups],
-  );
+  });
 
   return (
     <>
@@ -177,13 +137,13 @@ export default function CatalogDeckClient({
         <CatalogDeckHeader
           deck={initialDeck}
           cardCount={totalCount}
-          importing={importing}
+          importing={importAction.importingId !== null && !imported}
           imported={imported}
-          onImport={handleImport}
+          onImport={importAction.start}
         />
 
         <div className="space-y-3">
-          {importAuthError ? (
+          {importAction.authError ? (
             <AuthErrorBanner
               testId="catalog-deck-import-auth-error"
               message={t("sessionExpired")}
@@ -191,8 +151,8 @@ export default function CatalogDeckClient({
             />
           ) : null}
 
-          {importError ? (
-            <ErrorBanner data-testid="catalog-deck-import-error">{importError}</ErrorBanner>
+          {importAction.error ? (
+            <ErrorBanner data-testid="catalog-deck-import-error">{importAction.error}</ErrorBanner>
           ) : null}
 
           <CardSearchInput value={search.input} onChange={search.setInput} />

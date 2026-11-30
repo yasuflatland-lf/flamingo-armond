@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { CatalogDeckFieldsFragment } from "@/app/catalog/queries";
+import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { type FragmentType, useFragment } from "@/generated/fragment-masking";
 
 /**
