@@ -109,7 +109,7 @@ func buildAdminRoleUC(
 	if authChk == nil {
 		authChk = &adminAuthChecker{}
 	}
-	return newAdminRoleWithDeps(roles, NewAdminGate(authChk)), roles
+	return NewAdminRole(roles, NewAdminGate(authChk)), roles
 }
 
 // ---------------------------------------------------------------------------

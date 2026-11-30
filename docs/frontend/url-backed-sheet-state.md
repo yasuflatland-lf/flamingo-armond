@@ -98,66 +98,26 @@ The choice of sentinel matters: pick a value that cannot collide with any real i
 
 A named constant + load-bearing comment makes the sentinel intent explicit. A bare `id === "self"` literal is harder to grep and easier to misread.
 
-## Lazy-query "called" gate prevents a "not found" flash on first render
+## Load the record for an edit sheet
 
-When the sheet body lazily fetches its data via `useLazyQuery`, the first render after `?edit=<id>` lands sees:
+Pass the current edit ID from the URL to [`useSheetEditTarget`](../../frontend/src/lib/url/use-sheet-edit-target.ts). The hook starts the query in an effect and exposes `loading`, `error`, and `reload` alongside the selected target. Unmask fragments at the call site with the generated `useFragment` helper.
 
-- `state.mode === "edit"` (URL changed)
-- `loading === false` (the `useEffect` that fires the query has not run yet)
-- `data === undefined`
-- `error === undefined`
-
-A naive sheet body branches on `data ? <Form /> : <NotFound />` and shows the "not found" banner for one frame before the effect commits and the query starts. The gate combines the `called` flag with a `variables.id` equality check (for race safety) into the body's `loading` decision. Both `/admin/users` and `/admin/roles` had identical copies of this logic, so it lives in one shared helper — `frontend/src/lib/url/use-sheet-target-loading.ts`:
-
-```ts
-type SheetTargetQueryState = {
-  called: boolean;
-  variables: { id: string | number } | undefined;
-  loading: boolean;
-};
-
-function useSheetTargetLoading(
-  id: string | null,
-  query: SheetTargetQueryState,
-): { matchesSheet: boolean; loading: boolean };
-```
-
-Consumers pass the currently-open sheet id (or `null`) and the lazy query's `called` / `variables` / `loading` fields:
-
-```ts
-const [
-  loadRole,
-  {
-    data: editRoleData,
-    loading: loadingEditRole,
-    error: editRoleQueryError,
-    called: loadRoleCalled,
-    variables: loadRoleVariables,
-  },
-] = useLazyQuery(AdminRoleQuery, { fetchPolicy: "no-cache" });
-
-const { loading: editRoleLoading } = useSheetTargetLoading(editId, {
-  called: loadRoleCalled,
-  variables: loadRoleVariables,
-  loading: loadingEditRole,
+```tsx
+const editId = state.mode === "edit" ? state.id : null;
+const { target, loading, error } = useSheetEditTarget({
+  editId,
+  document: AdminRoleQuery,
+  fetchPolicy: "no-cache",
+  select: (data) => data.role,
+  logScope: "[admin/roles]",
 });
-
-<EditRoleSheetBody loading={editRoleLoading} role={editRole} ... />
+const role = useFragment(AdminRoleFieldsFragment, target);
+const queryErrorBanner = getBackendErrorBanner(error);
 ```
 
-The helper reports `loading` until the effect fires the query, the query settles, *and* the result's variables match the currently-open sheet (`matchesSheet`). Only after all three does the body branch on `role ? <Form /> : <NotFound />`. It has its own isolated test (`use-sheet-target-loading.test.ts`) covering the closed / first-render / stale-id / matched / in-flight states.
+The hook uses `useSheetTargetLoading` to report loading before the first request starts and while the query is in flight. It compares the query's `variables.id` to the current URL edit ID, so changing from one ID to another immediately hides the previous result, even when the selected node is fragment-masked. Once loading finishes, the sheet can show a query error, the form, or a not-found message.
 
-## Race-guard: variable equality drops stale lazy-query results
-
-A user can click Edit on row `u-1`, then immediately click Edit on row `u-2` before the first query settles. The first response carries `u-1`'s payload but lands when the sheet is open for `u-2`. Without a guard, the sheet shows `u-1`'s data — a confusing UI bug and a security smell on data-sensitive surfaces.
-
-The guard compares the result's id to the sheet's currently-open id:
-
-```ts
-const sheetUser = editUser?.id === editUserId ? editUser : null;
-```
-
-When `editUserId` has moved on, `editUser?.id !== editUserId` and `sheetUser` is `null` — the body falls back to its `loading` branch until the second query settles. This is the same pattern the `loadMatchesSheet` gate above uses; both look at "does the result match what the URL currently asks for?" — once at the loading-decision level, once at the data-binding level.
+`reload()` runs the query again for the current edit ID. The hook logs rejected requests with the supplied scope, the ID, the error name, and GraphQL error codes.
 
 ## Confirm-on-dismiss wiring: child Form → parent Sheet via callbacks
 

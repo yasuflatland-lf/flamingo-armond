@@ -226,49 +226,79 @@ func (u *masterCatalogUsecase) UpdateMaster(ctx context.Context, id string, in U
 	return UpdateMasterOutcome{Master: updated, CardCount: count}, nil
 }
 
-// PublishMaster publishes a master cardgroup. Admin-only.
-// domain.MasterCardgroup.Publish decides whether the deck is empty.
-// An empty deck is reported via outcome.EmptyMaster.
+// PublishMaster publishes a master cardgroup. Admin-only. It locks the deck
+// while counting its cards and persisting the transition. The card rows remain
+// unlocked. An empty deck is reported via outcome.EmptyMaster.
 func (u *masterCatalogUsecase) PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: publish master"); err != nil {
+	const prefix = "usecase: master catalog: publish master"
+	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
 		return PublishMasterOutcome{}, err
 	}
-	// Resolve a missing ID as a validation error before counting cards.
-	if _, err := u.repo.FindByID(ctx, id); err != nil {
-		return PublishMasterOutcome{}, lowerValidationInfo(mapMasterAdminErr(err, "id", "usecase: master catalog: publish master: find"))
-	}
-	count, err := u.repo.CountCards(ctx, id)
-	if err != nil {
-		return PublishMasterOutcome{}, eris.Wrap(err, "usecase: master catalog: publish master: count cards")
-	}
-	published, err := u.repo.Publish(ctx, id)
-	if err != nil {
-		if errors.Is(err, domain.ErrMasterCardgroupEmpty) {
-			return PublishMasterOutcome{EmptyMaster: true}, nil
+
+	var out PublishMasterOutcome
+	err := runInTx(ctx, u.tx, func(tx repository.Tx) error {
+		m, err := u.repo.FindByIDForUpdateTx(ctx, tx, id)
+		if err != nil {
+			return lowerValidationInfo(mapMasterAdminErr(err, "id", prefix+": find"))
 		}
-		return PublishMasterOutcome{}, lowerValidationInfo(mapMasterAdminErr(err, "id", "usecase: master catalog: publish master"))
+		count, err := u.repo.CountCardsTx(ctx, tx, id)
+		if err != nil {
+			return eris.Wrap(err, prefix+": count cards")
+		}
+		if err := m.Publish(int(count)); err != nil {
+			if errors.Is(err, domain.ErrMasterCardgroupEmpty) {
+				out.EmptyMaster = true
+				return nil
+			}
+			return eris.Wrap(err, prefix)
+		}
+		saved, err := u.repo.SaveLifecycleTx(ctx, tx, m)
+		if err != nil {
+			return lowerValidationInfo(mapMasterAdminErr(err, "id", prefix))
+		}
+		out = PublishMasterOutcome{Master: saved, CardCount: count}
+		return nil
+	})
+	if err != nil {
+		return PublishMasterOutcome{}, err
 	}
-	return PublishMasterOutcome{Master: published, CardCount: count}, nil
+	return out, nil
 }
 
-// UnpublishMaster reverts a master cardgroup to DRAFT. Admin-only. Returns the
-// refreshed master plus its card count. NOTE: this method backs the bare-object
-// mutation adminUnpublishMasterCardgroup, so its body must NOT directly reference
-// ucerr.NewValidationError / ucerr.NewForbiddenError / ucerr.ErrUnauthenticated —
-// the not-found mapping is delegated to mapMasterAdminErr/lowerValidationInfo.
+// UnpublishMaster reverts a master cardgroup to DRAFT. Admin-only. It reads the
+// master FOR UPDATE, saves it, and counts its cards in one transaction.
+// It backs the bare-object mutation adminUnpublishMasterCardgroup, so its body
+// must not directly reference ucerr.NewValidationError, ucerr.NewForbiddenError,
+// or ucerr.ErrUnauthenticated. Not-found mapping is delegated to
+// mapMasterAdminErr/lowerValidationInfo.
 func (u *masterCatalogUsecase) UnpublishMaster(ctx context.Context, id string) (*MasterWithCount, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: unpublish master"); err != nil {
+	const prefix = "usecase: master catalog: unpublish master"
+	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
 		return nil, err
 	}
-	updated, err := u.repo.Unpublish(ctx, id)
+
+	var out *MasterWithCount
+	err := runInTx(ctx, u.tx, func(tx repository.Tx) error {
+		m, err := u.repo.FindByIDForUpdateTx(ctx, tx, id)
+		if err != nil {
+			return lowerValidationInfo(mapMasterAdminErr(err, "id", prefix))
+		}
+		m.Unpublish()
+		saved, err := u.repo.SaveLifecycleTx(ctx, tx, m)
+		if err != nil {
+			return lowerValidationInfo(mapMasterAdminErr(err, "id", prefix))
+		}
+		count, err := u.repo.CountCardsTx(ctx, tx, id)
+		if err != nil {
+			return eris.Wrap(err, prefix+": count cards")
+		}
+		out = &MasterWithCount{Master: saved, CardCount: count}
+		return nil
+	})
 	if err != nil {
-		return nil, lowerValidationInfo(mapMasterAdminErr(err, "id", "usecase: master catalog: unpublish master"))
+		return nil, err
 	}
-	count, err := u.repo.CountCards(ctx, id)
-	if err != nil {
-		return nil, eris.Wrap(err, "usecase: master catalog: unpublish master: count cards")
-	}
-	return &MasterWithCount{Master: updated, CardCount: count}, nil
+	return out, nil
 }
 
 // DeleteMaster removes a master cardgroup. Admin-only. A missing row is a

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/rotisserie/eris"
+	"gorm.io/gorm"
 
 	"backend/internal/domain"
 )
@@ -49,9 +50,17 @@ func (r gormMasterCatalogRow) toGorm() gormMasterCardgroup {
 // CountCards returns the number of master cards belonging to the given master
 // cardgroup.
 func (r *masterCardgroupRepo) CountCards(ctx context.Context, masterCardgroupID string) (int64, error) {
+	return countMasterCards(r.db.WithContext(ctx), masterCardgroupID)
+}
+
+// CountCardsTx counts the deck's cards using the caller's transaction.
+func (r *masterCardgroupRepo) CountCardsTx(ctx context.Context, tx *gorm.DB, masterCardgroupID string) (int64, error) {
+	return countMasterCards(tx.WithContext(ctx), masterCardgroupID)
+}
+
+func countMasterCards(db *gorm.DB, masterCardgroupID string) (int64, error) {
 	var total int64
-	if err := r.db.WithContext(ctx).
-		Table("master_cards").
+	if err := db.Table("master_cards").
 		Where("master_cardgroup_id = ?", masterCardgroupID).
 		Count(&total).Error; err != nil {
 		return 0, eris.Wrap(err, "repository: master cardgroup: count cards")

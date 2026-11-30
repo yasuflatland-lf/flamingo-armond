@@ -18,44 +18,30 @@ Replace per-row `AlertDialog` confirms with an optimistic remove + 5-second dela
 scheduleDelete({
   id,             // unique key (e.g. entity UUID) — required, non-empty
   label,          // toast body text, e.g. "Card deleted"
-  optimisticRollback,  // restores the caller's prior Apollo cache snapshot
+  retainAcrossNavigation, // optional; defaults to false
+  optimisticRollback,  // reinserts only the removed edge in each affected variant
   commitDelete,   // fires the real DELETE mutation; returns Promise<unknown>
   onCommitFailed, // optional; called with the rejection error after rollback
 }): ScheduleDeleteHandle  // .undo() cancels this delete while it is pending
 ```
 
-`UndoDeleteAPI` also exposes `flushPendingDeletes(): Promise<void>` and `pendingCount(): number`. Mount `<UndoDeleteProvider>` once near the app root (e.g. `providers.tsx`) and call `useUndoDelete()` inside the tree to access the API.
+`UndoDeleteAPI` also exposes `flushPendingDeletes(): Promise<void>` and `pendingCount(): number` and `isDeleting(id: string): boolean`. Both return non-reactive snapshots. `isDeleting` stays true while the delete is pending or committing and clears on Undo or when the commit settles. Mount `<UndoDeleteProvider>` once near the app root (e.g. `providers.tsx`) and call `useUndoDelete()` inside the tree to access the API.
 
 **Caller responsibility — sequencing:**
 
-1. Clear any stale error banner from a prior failed attempt (`setError(null)`) before applying any optimistic update. A banner left over from the previous attempt would mislead the user into thinking the new attempt also failed.
-2. Apply the optimistic Apollo cache update (remove the edge, decrement `totalCount`) using `readQuery + writeQuery`. See [`.claude/rules/pagination.md` § "Frontend cache patterns"](../../.claude/rules/pagination.md#frontend-cache-patterns) for the "Connection delete" cache pattern.
+1. If the caller uses an error banner, clear it from a prior failed attempt (`setError(null)`) before applying any optimistic update. A banner left over from the previous attempt would mislead the user into thinking the new attempt also failed.
+2. Apply the optimistic Apollo cache update (remove the edge, decrement `totalCount`) using `readQuery + writeQuery` for a single variant or `cache.modify` across cached variants. See [`.claude/rules/pagination.md` § "Frontend cache patterns"](../../.claude/rules/pagination.md#frontend-cache-patterns) for the "Connection delete" cache pattern.
 3. Call `scheduleDelete(...)` with the rollback and commit closures. The helper does not touch the cache itself.
-4. Undo works only while that delete's own entry is pending in the registry. It cancels the timer, dismisses the toast, and calls `optimisticRollback` to restore the snapshot.
+4. Undo works only while that delete's own entry is pending in the registry. It cancels the timer, dismisses the toast, and calls `optimisticRollback` to reinsert the removed edge if it is still absent.
 5. When the five-second timer elapses, the provider removes the pending entry and dismisses its toast before calling `commitDelete()`. Rejection triggers `optimisticRollback` then `onCommitFailed`.
 
 Sonner pauses toast auto-close while the toaster is hovered or interacted with, or while the document is hidden (`sonner@2.0.8`, `dist/index.mjs:667–672`). The toast keeps its five-second duration, and the provider's separate commit timer continues while auto-close is paused. Undo has no effect during the toast's exit animation once the entry is gone.
 
 **Re-schedule guard.** A second call with the same `id` before the first timer elapses dismisses the prior toast and commits the prior delete immediately, then starts a new timer. The prior handle has no effect on the replacement. A `console.warn` fires for operator triage.
 
-**Navigation flush.** A pathname change immediately flushes all pending deletes and ends their Undo windows. The `beforeunload` listener also triggers a flush. `flushPendingDeletes()` clears the pending entries, dismisses each toast before starting its `commitDelete`, and returns a `Promise` that settles when all commits complete. The provider tracks pathname changes with `previousPathnameRef` and flushes from the effect body while the Apollo client context is still available.
+**Navigation flush.** A pathname change flushes pending deletes unless they set `retainAcrossNavigation: true`. Retained entries keep their original timers and Undo actions in the root provider. The `beforeunload` listener and explicit `flushPendingDeletes()` calls flush all pending entries. Flushing clears the selected entries and dismisses their toasts before their commits start. `flushPendingDeletes()` returns a promise that settles when all selected commits finish.
 
-```ts
-useEffect(() => {
-  if (previousPathnameRef.current === pathname) return;
-  const prev = previousPathnameRef.current;
-  previousPathnameRef.current = pathname;  // advance ref before the async flush
-  void flushPendingDeletes().catch((err) => {
-    console.warn("[UndoDeleteProvider] flushPendingDeletes on pathname change failed", {
-      from: prev,
-      to: pathname,
-      errName: err instanceof Error ? err.name : "unknown",
-    });
-  });
-}, [pathname, flushPendingDeletes]);
-```
-
-Callers do not need to manage flush lifecycle themselves — mounting `<UndoDeleteProvider>` is sufficient.
+**Cardgroup deletes.** The list and detail screens use `useDeleteCardgroup`. It removes the deck from every cached list variant and schedules the mutation with navigation retention, including when the list cache is cold. The detail screen closes its confirmation dialog and navigates to the list immediately. On mount, the list filters pending and committing deck IDs from its SSR seed and adjusts `totalCount`. Undo or a rejected commit reinserts the removed edge in each recorded variant where it is still absent. A rejected commit also shows an error toast. A successful commit removes any matching edges that reappeared during the Undo window, evicts the entity, and runs cache garbage collection.
 
 ### Testing `useUndoDelete` with `renderHook` + wrapper
 
