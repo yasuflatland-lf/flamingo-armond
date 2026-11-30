@@ -73,9 +73,6 @@ func (r *countingCardgroupRepo) FindByIDs(ctx context.Context, ids []string) (ma
 	}
 	return r.findByIDs(ctx, ids)
 }
-func (r *countingCardgroupRepo) Create(_ context.Context, _ *domain.Cardgroup) error {
-	panic("countingCardgroupRepo.Create not configured")
-}
 func (r *countingCardgroupRepo) CreateTx(_ context.Context, _ *gorm.DB, _ *domain.Cardgroup) error {
 	panic("countingCardgroupRepo.CreateTx not configured")
 }

@@ -21,13 +21,9 @@ func TestUserRoleRepository_AdminLockAndCountTx(t *testing.T) {
 	// Not parallel: the admin count is global, so a concurrent test assigning
 	// the admin role would make the delta assertion flaky.
 	ctx := context.Background()
-	roleRepo := repository.NewRoleRepository(testDB.GORM)
 	repo := repository.NewUserRoleRepository(testDB.GORM)
 
-	role, err := roleRepo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
+	adminID := roleIDByName(t, ctx, "admin")
 
 	var before int64
 	if terr := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -45,7 +41,7 @@ func TestUserRoleRepository_AdminLockAndCountTx(t *testing.T) {
 	}
 
 	userID := insertAuthUser(t, ctx)
-	seedUserRole(t, ctx, userID, role.ID)
+	seedUserRole(t, ctx, userID, adminID)
 
 	// Re-taking the lock in a second transaction proves it was released at the
 	// first transaction's commit rather than leaked for the session's lifetime.

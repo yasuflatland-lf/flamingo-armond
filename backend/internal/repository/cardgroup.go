@@ -89,7 +89,6 @@ type CardgroupRepository interface {
 	// CountByOwnerTx counts every cardgroup owned by ownerID on tx, so a caller
 	// holding AcquireUserCardgroupLockTx reads the count on the locked connection.
 	CountByOwnerTx(ctx context.Context, tx *gorm.DB, ownerID string) (int64, error)
-	Create(ctx context.Context, cg *domain.Cardgroup) error
 	// CreateTx inserts a new cardgroup row using the supplied transaction
 	// handle so the insert participates in the caller's transaction. The caller
 	// is responsible for pre-filling cg.ID (uuid v7) and CreatedAt. UpdatedAt is
@@ -255,36 +254,11 @@ func (r *cardgroupRepo) FindByIDs(ctx context.Context, ids []string) (map[string
 	return out, nil
 }
 
-// Create inserts a new cardgroup row. The caller is responsible for pre-filling
-// cg.ID (uuid v7) and CreatedAt. UpdatedAt is assigned by the database and
-// copied back into cg. An owner_id that no longer resolves to a
-// public.users row returns ErrCardgroupOwnerNotFound rather than an opaque
-// internal error.
-func (r *cardgroupRepo) Create(ctx context.Context, cg *domain.Cardgroup) error {
-	row := cardgroupToRow(cg)
-	if err := r.db.WithContext(ctx).
-		Clauses(clause.Returning{Columns: []clause.Column{{Name: "updated_at"}}}).
-		Create(row).Error; err != nil {
-		if fkErr := classifyCardgroupOwnerFKError(err); fkErr != nil {
-			return fkErr
-		}
-		if classified := classifyTextLengthViolation(err); classified != nil {
-			return classified
-		}
-		return eris.Wrap(err, "repository: cardgroup: create")
-	}
-	cg.UpdatedAt = row.UpdatedAt
-	return nil
-}
-
 // CreateTx inserts a new cardgroup row using the supplied transaction handle so
 // the insert participates in the caller's transaction. The caller is
 // responsible for pre-filling cg.ID (uuid v7) and CreatedAt. UpdatedAt is
 // assigned by the database and copied back into cg. An owner_id that no longer
-// resolves to a public.users row returns ErrCardgroupOwnerNotFound
-// rather than an opaque internal error — the master-deck copy paths write the
-// caller-owned cardgroup through this method, so a deleted account importing or
-// seeding a starter deck must reach the same classification as Create.
+// resolves to a public.users row returns ErrCardgroupOwnerNotFound.
 func (r *cardgroupRepo) CreateTx(ctx context.Context, tx *gorm.DB, cg *domain.Cardgroup) error {
 	row := cardgroupToRow(cg)
 	if err := tx.WithContext(ctx).

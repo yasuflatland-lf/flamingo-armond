@@ -666,44 +666,12 @@ func TestUserRepository_SelfUpdateInvalidatesStaleAdminVersion(t *testing.T) {
 	}
 }
 
-func TestRoleRepository_FindByName_SeededAdmin(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-
-	repo := repository.NewRoleRepository(testDB.GORM)
-	got, err := repo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
-	if got.ID == "" {
-		t.Fatal("admin role ID is empty")
-	}
-	if got.Name != "admin" {
-		t.Fatalf("role name = %q, want admin", got.Name)
-	}
-}
-
-func TestRoleRepository_NotFound(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-
-	repo := repository.NewRoleRepository(testDB.GORM)
-	_, err := repo.FindByName(ctx, "missing")
-	if !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("want ErrNotFound, got %v", err)
-	}
-}
-
 func TestUserRoleRepository_HasRole(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	userID := insertAuthUser(t, ctx)
 
-	roleRepo := repository.NewRoleRepository(testDB.GORM)
-	admin, err := roleRepo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
+	adminID := roleIDByName(t, ctx, "admin")
 
 	userRoleRepo := repository.NewUserRoleRepository(testDB.GORM)
 	hasRole, err := userRoleRepo.HasRole(ctx, userID, "admin")
@@ -716,7 +684,7 @@ func TestUserRoleRepository_HasRole(t *testing.T) {
 
 	sqlDB := sqlDBHandle(t)
 	if _, err := sqlDB.ExecContext(ctx,
-		`INSERT INTO public.user_roles (user_id, role_id) VALUES ($1, $2)`, userID, admin.ID); err != nil {
+		`INSERT INTO public.user_roles (user_id, role_id) VALUES ($1, $2)`, userID, adminID); err != nil {
 		t.Fatalf("insert user_roles: %v", err)
 	}
 

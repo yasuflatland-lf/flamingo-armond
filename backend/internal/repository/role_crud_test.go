@@ -28,17 +28,14 @@ func TestRoleRepository_FindByID_Success(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	// "admin" is seeded by the initial migration.
-	admin, err := repo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
+	adminID := roleIDByName(t, ctx, "admin")
 
-	got, err := repo.FindByID(ctx, admin.ID)
+	got, err := repo.FindByID(ctx, adminID)
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
-	if got.ID != admin.ID {
-		t.Errorf("FindByID.ID = %q, want %q", got.ID, admin.ID)
+	if got.ID != adminID {
+		t.Errorf("FindByID.ID = %q, want %q", got.ID, adminID)
 	}
 	if got.Name != "admin" {
 		t.Errorf("FindByID.Name = %q, want admin", got.Name)
@@ -178,8 +175,12 @@ func TestRoleRepository_Create_RejectsMissingID(t *testing.T) {
 
 	require.EqualError(t, repo.Create(ctx, nil), "repository: role: create: role id is required")
 	require.EqualError(t, repo.Create(ctx, role), "repository: role: create: role id is required")
-	_, err := repo.FindByName(ctx, role.Name)
-	require.ErrorIs(t, err, repository.ErrRoleNotFound)
+	var exists bool
+	err := sqlDBHandle(t).QueryRowContext(ctx,
+		"SELECT EXISTS (SELECT 1 FROM public.roles WHERE name = $1)", role.Name,
+	).Scan(&exists)
+	require.NoError(t, err)
+	require.False(t, exists)
 }
 
 func TestRoleRepository_Create_Duplicate(t *testing.T) {

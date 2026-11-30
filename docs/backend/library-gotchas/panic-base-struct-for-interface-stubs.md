@@ -2,7 +2,7 @@
 
 > Part of the [Go library gotchas](../../../.claude/rules/go-library-gotchas.md) rules.
 
-When a large interface (e.g. `RoleRepository` with 12 methods) needs multiple test
+When a large interface (e.g. `RoleRepository`) needs multiple test
 doubles that each override only 1–2 methods, embedding a shared "panic base" struct
 cuts boilerplate by ~55 lines per stub and keeps each double focused on the methods
 under test.
@@ -12,18 +12,18 @@ under test.
 // Embed it in test doubles that only need to override a subset of methods.
 type panicRoleRepo struct{}
 
-func (panicRoleRepo) Create(ctx context.Context, r model.Role) (model.Role, error) {
+func (panicRoleRepo) Create(ctx context.Context, r *domain.Role) error {
     panic("panicRoleRepo: Create not expected in this test")
 }
 // ... one method per interface member, all panicking ...
 
-// Stub that only cares about FindByName:
-type stubFindByNameRepo struct {
+// Stub that only cares about FindByID:
+type stubFindByIDRepo struct {
     panicRoleRepo
-    result model.Role
+    result *domain.Role
     err    error
 }
-func (s stubFindByNameRepo) FindByName(ctx context.Context, name string) (model.Role, error) {
+func (s stubFindByIDRepo) FindByID(ctx context.Context, id string) (*domain.Role, error) {
     return s.result, s.err
 }
 ```

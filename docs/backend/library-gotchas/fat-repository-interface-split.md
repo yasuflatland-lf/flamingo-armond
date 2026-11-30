@@ -25,8 +25,8 @@ Separate into two interfaces owned by two files:
 
 ```
 repository/
-  role.go       — RoleRepository: 7 CRUD methods
-                  FindByID, FindByName, FindByIDsTx, Create, Update, Delete, ListAll
+  role.go       — RoleRepository: 6 CRUD methods
+                  FindByID, FindByIDsTx, Create, Update, Delete, ListAll
   user_role.go  — UserRoleRepository: 5 membership methods
                   HasRole, AssignToUser, RevokeFromUser,
                   ListByUserIDs, CountAdmins

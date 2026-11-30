@@ -41,13 +41,8 @@ func TestCardgroupRepository_CreateTx(t *testing.T) {
 	require.NotEqual(t, time.Unix(1, 0).UTC(), cg.UpdatedAt)
 }
 
-// TestCardgroupRepository_CreateTx_DeletedOwner_ReturnsOwnerNotFound is the
-// transaction-scoped mirror of the Create case: the master-deck copy paths
-// (deck import and new-user starter seeding) write the caller-owned cardgroup
-// through CreateTx, so a deleted account must reach the same classification
-// there. The owner's auth.users row is deleted (cascading public.users away)
-// while a still-valid JWT would keep authenticating them, so the in-transaction
-// insert violates cardgroups_owner_id_fkey.
+// A deleted owner's JWT can still authenticate after the public.users row is gone.
+// CreateTx must classify the resulting foreign key violation as ErrCardgroupOwnerNotFound.
 func TestCardgroupRepository_CreateTx_DeletedOwner_ReturnsOwnerNotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -54,9 +54,8 @@ func newCard(cardgroupID domain.CardgroupID, front, back string) *domain.Card {
 
 func insertCardgroup(t *testing.T, ctx context.Context, ownerID string) *domain.Cardgroup {
 	t.Helper()
-	repo := repository.NewCardgroupRepository(testDB.GORM)
 	cg := newCardgroup(ownerID, "Cards Repo Group")
-	require.NoError(t, repo.Create(ctx, cg))
+	seedCardgroup(t, ctx, cg)
 	return cg
 }
 
