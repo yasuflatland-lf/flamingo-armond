@@ -156,18 +156,14 @@ silently double-wraps a `context.Canceled` / `context.DeadlineExceeded` from
 the second call, breaking the bare-identity contract for that path even though
 the chain still satisfies `errors.Is`.
 
-Worked example: `lockCardgroupQuotaTx` (`backend/internal/usecase/cardgroup.go`)
-calls `AcquireUserCardgroupLockTx` then `CountByOwnerTx`. Both error branches
-guard context errors via `wrapInfraErr` (which checks `isContextDone` first). An
-asymmetric version of its predecessor that guarded only the first branch shipped
-briefly and was caught in review — the count-cancelled path returned a wrapped
-error that failed an `err == context.Canceled` identity check at the caller. The
-fix mirrored the guard onto the second branch.
+In `backend/internal/usecase/cardgroup_admission.go`, `admitNewCardgroupTx`
+calls `AcquireUserCardgroupLockTx`, `HasRoleTx`, and `CountByOwnerTx` on the
+same transaction. Each step uses `wrapInfraErr`, which checks
+`isContextDone` before wrapping the error with the operation label.
 
-Pin the contract with identity tests on each branch:
-`TestLockCardgroupQuotaTx_ContextErrors_IdentityPreserved` asserts
-`err == context.Canceled` / `context.DeadlineExceeded` (bare identity) for the
-lock-cancelled, count-cancelled and count-deadline-exceeded paths.
+`TestAdmitNewCardgroupTx_ContextErrorPassesThroughUnwrapped` injects
+`context.Canceled` and `context.DeadlineExceeded` at each step. It checks
+both `errors.Is` and equality with the original sentinel.
 
 ## Delegating to another usecase: the delegate's bare sentinel must survive the outer wrap
 
@@ -180,16 +176,13 @@ would clobber the identity B worked to preserve. The delegate honoring the
 contract is the reason the outer guard is load-bearing, not a reason to skip it.
 
 Worked example: `MasterCatalogUsecase.ImportMaster`
-(`backend/internal/usecase/master_catalog_import.go`) gates a master via the
-shared `verifyPublishedMaster` helper
-(`backend/internal/usecase/master_catalog.go`), which resolves the id through
-`repo.FindPublishedByID`, then delegates the copy to
-`CopyMasterToUserUsecase.CopyMasterToUser`. `CopyMasterToUser` already returns a
-bare `context.Canceled` (it guards `isContextDone` before its own wrap). Both
-error branches on that path guard `isContextDone` before `eris.Wrap` — the
-`FindPublishedByID` infra branch inside `verifyPublishedMaster`, and the
-delegated-copy branch inside `ImportMaster` itself — so a cancellation surfaced
-by either path reaches the resolver as the bare sentinel.
+(`backend/internal/usecase/master_catalog_import.go`) uses `withPublishedMaster`
+(`backend/internal/usecase/published_master_gate.go`) to check visibility before
+delegating to `CopyMasterToUserUsecase.CopyMasterToUser`. The visibility check,
+`publishedMasterGate.verify`, passes repository errors through `wrapInfraErr`,
+which preserves context errors. If the copy returns a context error,
+`withPublishedMaster` returns it directly. A cancellation from either path
+therefore reaches the resolver with its original identity.
 Pinned by `TestImportMaster_FindPublishedByID_ContextCancelled_PassesThrough`
 and `TestImportMaster_CopyMasterToUser_ContextCancelled_PassesThrough`, each
 using the dual assertion (`assertCancelled` + `err != context.Canceled`).

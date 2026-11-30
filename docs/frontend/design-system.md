@@ -104,9 +104,8 @@ irreversible loss:
   is low-emphasis: red text on `bg-transparent`, faint red hover. It reads as red but never
   paints a filled red row. The trigger only *opens* the confirm — it does not itself destroy
   data.
-- **Commit (confirm) — filled `destructive`.** The `AlertDialogAction` that actually deletes /
-  overwrites / discards is the **only** filled crimson in the flow. This re-affirms the
-  existing filled-destructive confirm rule below, which is **unchanged**.
+- **Commit (confirm) — filled `destructive`.** The confirm button is the only filled crimson control in the flow.
+  Use [`ConfirmDestructiveDialog`](../../frontend/src/components/ui/confirm-destructive-dialog.tsx) for delete, overwrite, and discard confirmations.
 
 A filled red row in a list is the anti-pattern this two-tier replaces: it shouts danger at rest,
 before the user has expressed any delete intent. Transparent red at the trigger, filled crimson
@@ -173,31 +172,9 @@ which is exactly the footgun the next section guards against.
 
 ## Destructive and data-loss confirm dialogs
 
-shadcn's [`AlertDialog`](../../frontend/src/components/ui/alert-dialog.tsx) wires its two footer
-buttons like this:
-
-- `AlertDialogCancel` → `buttonVariants({ variant: "outline" })` (white, bordered) — correct default.
-- `AlertDialogAction` → `buttonVariants()` with **no variant** → falls back to `default`
-  (neutral near-black).
-
-So a confirm button that performs a destructive or data-loss action renders **neutral black by
-default** and reads as a safe "next" button. Every such confirm — the danger **commit** in the
-two-tier — MUST opt into the filled danger color explicitly:
-
-```tsx
-import { buttonVariants } from "@/components/ui/button";
-
-<AlertDialogAction
-  className={buttonVariants({ variant: "destructive" })}
-  onClick={handleConfirmDelete}
->
-  {t("deleteMasterConfirmButton")}
-</AlertDialogAction>
-```
-
-`AlertDialogAction` already applies `cn(buttonVariants(), className)` internally, and `cn`
-(tailwind-merge) lets the later `bg-destructive` win over the default `bg-primary`, so passing
-the destructive classes via `className` is sufficient — no override of the component is needed.
+The shared dialog renders a destructive `Button` and an outline `AlertDialogCancel`.
+Confirmation calls the supplied handler. The caller closes the dialog on success, so a
+failed mutation can display an error and allow a retry.
 
 The trigger that *opens* this dialog is the lower tier: it uses `destructiveGhost` or
 `destructiveOutline` (transparent, red text + `Trash2`), never filled `destructive`. Only the
@@ -210,9 +187,9 @@ data**:
 
 | Action | Example site | Commit variant |
 |---|---|---|
-| Permanent delete | `admin-master-form.tsx` (Delete master), `cardgroup-header.tsx` (Delete group) | `destructive` |
+| Permanent delete | `master-edit-header.tsx` (Delete master), `cardgroup-header.tsx` (Delete group) | `destructive` |
 | Bulk delete | `bulk-action-bar.tsx` (delete selected cards) | `destructive` |
-| Overwrite existing data | `cards-new-client.tsx` (Overwrite duplicate) | `destructive` |
+| Overwrite existing data | `duplicate-overwrite-dialog.tsx` (Overwrite duplicate) | `destructive` |
 | Discard unsaved edits | `form-sheet.tsx` (Discard changes — shared by every form sheet) | `destructive` |
 
 Constructive confirms in the same dialogs stay non-red: `AlertDialogCancel` is `outline`,
@@ -227,7 +204,7 @@ never `destructive`. The trigger that opens any of these dialogs is `destructive
   danger color as reinforcement, not as the only cue.
 - **Cancel is the safe default focus.** In a Radix `AlertDialog`, focus lands on `AlertDialogCancel`,
   so an accidental Enter dismisses rather than confirms a destructive action. Preserve that — do
-  not autofocus the destructive `AlertDialogAction`.
+  not autofocus the destructive confirm button.
 - **Foreground contrast.** `--destructive-foreground` (near-white) on the crimson `--destructive`
   fill, and `--brand-primary-foreground` (white) on the L74 coral fill, are the intended pairings;
   do not hand-pick a different text color on these fills. For coral *text* on white use `--brand-link`

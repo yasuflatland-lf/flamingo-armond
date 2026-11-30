@@ -5,36 +5,18 @@ import { useApolloClient, useMutation } from "@apollo/client/react";
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 import { useCallback, useState } from "react";
 import {
-  prependConnectionEdge,
   reinsertConnectionEdge,
   removeConnectionEdges,
   takeConnectionEdge,
 } from "@/lib/apollo/connection-cache";
 import { useUndoDelete } from "@/lib/undo-delete";
+import type { CardFormValues, CardMutationOutcome } from "./card-mutation-outcomes";
 import {
-  type CardFormValues,
-  type CreateCardOutcome,
-  cardMatchesSearch,
-  type UpdateCardOutcome,
-} from "./card-mutation-outcomes";
-
-/** Connection variables every card connection shares (search-filter aware). */
-type CardConnectionVariables = OperationVariables & { search?: string | null };
-
-/** Minimal node shape the cache writes + search predicate require. */
-type CardNodeLike = { id: string; front: string; back: string };
-
-/** Classification of a create payload, produced by the typed wrapper. */
-type CreateClassification<TNode extends CardNodeLike> =
-  | { kind: "success"; node: TNode }
-  | { kind: "duplicate"; message: string }
-  | { kind: "unknown"; typename: string | null };
-
-/** Classification of an update payload, produced by the typed wrapper. */
-type UpdateClassification =
-  | { kind: "success" }
-  | { kind: "validation"; field: string; message: string }
-  | { kind: "unknown"; typename: string | null };
+  type CardConnectionVariables,
+  type CardNodeLike,
+  type EntityCardAddConfig,
+  useEntityCardAdd,
+} from "./use-entity-card-add";
 
 export interface EntityCardMutationsConfig<
   TConnData,
@@ -47,34 +29,20 @@ export interface EntityCardMutationsConfig<
   TUpdateVars extends OperationVariables,
   TDeleteOneData,
   TDeleteManyData,
-> {
-  /** Log bracket tag, e.g. `"[useCardMutations]"`. */
-  scope: string;
-  /** Owner-id key used in structured log payloads, e.g. `"cardgroupId"`. */
-  ownerLogKey: string;
-  /** Operation name in the "unexpected <op> payload" warn, e.g. `"createCard"`. */
-  createOpName: string;
-  /** Operation name in the "unexpected <op> payload" warn, e.g. `"updateCard"`. */
-  updateOpName: string;
-
-  /** The connection query document, keyed for cache reads/writes. */
-  connectionDocument: TypedDocumentNode<TConnData, TConnVars>;
-  /** The connection field key on `TConnData`, e.g. `"cardsByCardgroupConnection"`. */
-  connectionField: TConnKey;
-  /** Edge `__typename`, e.g. `"CardEdge"`. */
-  edgeTypename: string;
+> extends EntityCardAddConfig<
+    TConnData,
+    TConnVars,
+    TConnKey,
+    TNode,
+    TCreateData,
+    TCreateVars,
+    TUpdateData,
+    TUpdateVars
+  > {
   /** Entity `__typename`, e.g. `"Card"`, used to evict the normalized entry. */
   entityTypename: string;
-  /** Default connection vars factory, scoped by owner id. */
-  defaultVars: (ownerId: string) => TConnVars;
 
-  createDocument: TypedDocumentNode<TCreateData, TCreateVars>;
-  buildCreateVariables: (ownerId: string, values: CardFormValues) => TCreateVars;
-  classifyCreate: (data: TCreateData | null | undefined) => CreateClassification<TNode>;
-
-  updateDocument: TypedDocumentNode<TUpdateData, TUpdateVars>;
   buildUpdateVariables: (id: string, values: CardFormValues) => TUpdateVars;
-  classifyUpdate: (data: TUpdateData | null | undefined) => UpdateClassification;
 
   deleteOneDocument: TypedDocumentNode<TDeleteOneData, { id: string | number }>;
   extractDeleteOne: (data: TDeleteOneData | null | undefined) => boolean;
@@ -186,8 +154,14 @@ export function useEntityCardMutations<
   const apollo = useApolloClient();
   const { scheduleDelete } = useUndoDelete();
 
-  const [createMutation, { loading: creating, error: createError, reset: resetCreateCard }] =
-    useMutation(config.createDocument);
+  const {
+    createCard: createForOwner,
+    overwriteBack,
+    overwriting,
+    creating,
+    createError,
+    resetCreateCard,
+  } = useEntityCardAdd(config, { activeVariables: queryVariables });
   // Updates propagate automatically via Apollo cache normalization (entity has id).
   const [updateMutation, { loading: updating, error: updateError }] = useMutation(
     config.updateDocument,
@@ -224,69 +198,24 @@ export function useEntityCardMutations<
   // docs/pagination/do-not-reuse-mutation-error-state.md.
   const [deleteRowError, setDeleteRowError] = useState<unknown>(null);
 
-  // Write a freshly-created card to the connection cached under `variables`.
-  // No `buildColdConnection`: on a cold cache this no-ops and the page's own
-  // `useQuery` owns populating the connection.
-  const writeCreatedToConnection = useCallback(
-    (node: TNode, variables: TConnVars) => {
-      prependConnectionEdge(apollo.cache, {
-        document: config.connectionDocument,
-        variables,
-        connectionField: config.connectionField,
-        edgeTypename: config.edgeTypename,
-        node,
-      });
-    },
-    [apollo, config],
-  );
-
   const createCard = useCallback(
-    async (values: CardFormValues): Promise<CreateCardOutcome> => {
-      const result = await createMutation({
-        variables: config.buildCreateVariables(ownerId, values),
-      }).catch((err) => {
-        console.error(`${config.scope} create rejection`, {
-          name: err instanceof Error ? err.name : "unknown",
-          [config.ownerLogKey]: ownerId,
-        });
-        return null;
-      });
-      if (!result) return { status: "rejected" };
-
-      const classified = config.classifyCreate(result.data);
-      if (classified.kind === "success") {
-        writeCreatedToConnection(classified.node, config.defaultVars(ownerId));
-        const search = queryVariables.search;
-        if (typeof search === "string" && cardMatchesSearch(classified.node, search)) {
-          writeCreatedToConnection(classified.node, queryVariables);
-        }
-        return { status: "success" };
-      }
-      if (classified.kind === "duplicate") {
-        return { status: "validation", field: "front", message: classified.message };
-      }
-      console.warn(`${config.scope} unexpected ${config.createOpName} payload`, {
-        typename: classified.typename,
-        [config.ownerLogKey]: ownerId,
-      });
-      return { status: "unexpected" };
-    },
-    [config, ownerId, createMutation, queryVariables, writeCreatedToConnection],
+    (values: CardFormValues) => createForOwner(ownerId, values),
+    [createForOwner, ownerId],
   );
 
   const updateCard = useCallback(
-    async (id: string, values: CardFormValues): Promise<UpdateCardOutcome> => {
+    async (id: string, values: CardFormValues): Promise<CardMutationOutcome> => {
       const result = await updateMutation({
         variables: config.buildUpdateVariables(id, values),
-      }).catch((err) => {
+      }).catch((error: unknown) => {
         console.error(`${config.scope} update rejection`, {
-          name: err instanceof Error ? err.name : "unknown",
+          name: error instanceof Error ? error.name : "unknown",
           [config.ownerLogKey]: ownerId,
           cardId: id,
         });
-        return null;
+        return { status: "rejected", error } as const;
       });
-      if (!result) return { status: "rejected" };
+      if ("status" in result) return result;
 
       const classified = config.classifyUpdate(result.data);
       if (classified.kind === "success") {
@@ -348,6 +277,8 @@ export function useEntityCardMutations<
 
   return {
     createCard,
+    overwriteBack,
+    overwriting,
     updateCard,
     deleteRow,
     deleteCards,

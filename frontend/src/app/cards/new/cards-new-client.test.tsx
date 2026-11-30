@@ -345,7 +345,7 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Add failed. Please try again.");
     expect(mockPush).not.toHaveBeenCalled();
     expect(consoleWarnSpy).toHaveBeenCalledWith(
-      "[cards-new-client] unexpected createCard payload",
+      "[useCardMutations] unexpected createCard payload",
       {
         typename: payload?.__typename ?? null,
         cardgroupId: CG_ID,
@@ -490,7 +490,7 @@ describe("<CardsNewClient> — navigate-on-success", () => {
 
     await waitFor(() => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        "[cards-new-client] create card rejection",
+        "[useCardMutations] create rejection",
         expect.objectContaining({
           name: expect.any(String),
           cardgroupId: CG_ID,
@@ -605,12 +605,32 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     // Duplicate-front is routine validation: the create-rejection log path must
     // be skipped so operators are not paged for a normal collision.
     expect(consoleErrorSpy).not.toHaveBeenCalledWith(
-      "[cards-new-client] create card rejection",
+      "[useCardMutations] create rejection",
       expect.anything(),
     );
     // Dialog itself does not surface an inline error banner unless updateCard
     // fails; CardForm's banner is also empty for field-only BAD_USER_INPUT.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("disables confirmation while an overwrite is pending", async () => {
+    renderClient({
+      mocks: [
+        makeCreateMock({
+          front: "apple",
+          back: "new back text",
+          duplicate: { existingCardId: "existing-id", existingBack: "old back text" },
+        }),
+        { ...makeUpdateMock({ id: "existing-id", back: "new back text" }), delay: Infinity },
+      ],
+    });
+
+    await fillAndSubmit("apple", "new back text");
+    await userEvent.click(await screen.findByRole("button", { name: "Overwrite" }));
+
+    expect(await screen.findByRole("button", { name: "Overwriting…" })).toBeDisabled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("confirm overwrite calls updateCard and navigates to the cardgroup cards list", async () => {
@@ -729,10 +749,9 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     // The inline error log carries the structured shape.
     await waitFor(() => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        "[cards-new-client] overwrite card rejection",
+        "[useCardMutations] overwrite rejection",
         expect.objectContaining({
           name: expect.any(String),
-          cardgroupId: CG_ID,
           cardId: "existing-id",
         }),
       );
