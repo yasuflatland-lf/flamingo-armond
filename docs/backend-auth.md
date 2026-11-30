@@ -108,9 +108,9 @@ func (r *userResolver) Roles(ctx context.Context, obj *model.User) ([]*model.Rol
 }
 ```
 
-`requireSelfOrAdmin` (`backend/graph/resolver/helpers.go`) resolves the caller's roles through the `RoleByUserID` DataLoader, so the admin check batches with the page's other role loads; it returns `UNAUTHENTICATED`, `FORBIDDEN`, or `CANCELLED`/`INTERNAL` for a loader error. Admin-only business logic outside field resolvers is decided in the usecase layer through `AdminChecker` / `AdminGate` — see [Inject `AdminChecker` for admin-exempt business logic](backend/library-gotchas/admin-checker-inject-for-admin-exempt-business-logic.md).
+`requireSelfOrAdmin` (`backend/graph/resolver/helpers.go`) fetches the caller and delegates the access decision to `domain.CanViewPrivilegedUserField`. For a caller targeting another user, the helper loads the caller's roles through the `RoleByUserID` DataLoader, which batches the lookup with the page's other role loads. The helper returns `UNAUTHENTICATED` for a missing caller, `FORBIDDEN` when the domain denies access, or `CANCELLED`/`INTERNAL` for a loader error. The usecase layer decides admin-only business logic through `AdminChecker` / `AdminGate`. See [Inject `AdminChecker` for admin-exempt business logic](backend/library-gotchas/admin-checker-inject-for-admin-exempt-business-logic.md).
 
-The "self or admin" check is the right granularity for fields where the owning user has a legitimate read interest in their own data. A pure admin-only field must not reuse `requireSelfOrAdmin`, because its self short-circuit (`caller.Sub == targetID`) would let the owning user read the field.
+The "self or admin" check is the right granularity for fields where the owning user has a legitimate read interest in their own data. Use a dedicated admin check for a pure admin-only field because `requireSelfOrAdmin` grants access before loading roles when the domain finds an exact match between the caller and target IDs.
 
 ### Self-demotion guard
 
