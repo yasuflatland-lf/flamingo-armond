@@ -1,33 +1,30 @@
 "use client";
 
-import { NetworkStatus } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { toast } from "sonner";
 import { PaginatedAdminListScreen } from "@/components/admin/paginated-admin-list-screen";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useFragment } from "@/generated/fragment-masking";
-import type {
-  AdminUsersQuery as AdminUsersQueryResult,
-  AdminUsersQueryVariables,
-} from "@/generated/graphql";
+import type { AdminUsersQuery as AdminUsersQueryResult } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import {
   classifyQueryError,
   getBackendErrorBanner,
   type QueryErrorKind,
 } from "@/lib/apollo/errors";
-import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
-import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
-import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
+import {
+  defineListConnectionConfig,
+  useSearchableConnection,
+} from "@/lib/pagination/use-searchable-connection";
 import { useSheetEditTarget } from "@/lib/url/use-sheet-edit-target";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
 import { AdminUserProfileSheet } from "./admin-user-profile-sheet";
 import { AdminUserRow } from "./admin-user-row";
 import { AdminUsersSkeleton } from "./admin-users-skeleton";
 import {
-  ADMIN_USERS_PAGE_SIZE,
+  ADMIN_USERS_DEFAULT_VARS,
   AdminRoleFieldsFragment,
   AdminRolesQuery,
   AdminUserFieldsFragment,
@@ -39,21 +36,14 @@ import { useAdminUserMutations } from "./use-admin-user-mutations";
 
 type Connection = AdminUsersQueryResult["users"];
 type Edge = Connection["edges"][number];
-type PageInfo = Connection["pageInfo"];
-
-// Render fallback for useConnectionPagination before the first query resolves.
-// Admin users has no SSR seed, so this is the initial render value; it keeps the
-// empty-edges shape the inline implementation used (`?? []`).
-const USERS_INITIAL = {
-  edges: [] as Edge[],
-  pageInfo: EMPTY_PAGE_INFO,
-  totalCount: 0,
-};
-
-// Concatenate the next page's edges onto the cached users connection. A
-// module-level constant so the reducer identity useConnectionPagination
-// memoizes on stays stable across renders.
-const mergeUsersConnection = makeMergeConnection<AdminUsersQueryResult>("users");
+const ADMIN_USERS_CONNECTION_CONFIG = defineListConnectionConfig({
+  document: AdminUsersQuery,
+  connectionField: "users",
+  defaultVars: ADMIN_USERS_DEFAULT_VARS,
+  logScope: "[admin-users]",
+  surfaceBackendFetchMoreError: true,
+  skeletonOnFirstLoadOnly: true,
+});
 
 function UserRowFromEdge({ edge, onEdit }: { edge: Edge; onEdit: (id: string) => void }) {
   const user = useFragment(AdminUserFieldsFragment, edge.node);
@@ -87,38 +77,20 @@ export function AdminUsersClient() {
   const searchQuery = search.query;
   const sheet = useSheetSearchParam();
 
-  // The cache key is { first, search }; memoize on searchQuery so the hook's
-  // useQuery does not re-subscribe on unrelated re-renders.
-  const queryVariables = useMemo<AdminUsersQueryVariables>(
-    () => ({ first: ADMIN_USERS_PAGE_SIZE, search: searchQuery }),
-    [searchQuery],
-  );
-
   const {
     edges,
     pageInfo,
     totalCount,
-    networkStatus,
+    initialLoading,
     fetchingMore,
     fetchMoreError,
     retryFetchMore,
     sentinelRef,
     queryError,
     refetch,
-  } = useConnectionPagination<AdminUsersQueryResult, AdminUsersQueryVariables, Edge, PageInfo>({
-    document: AdminUsersQuery,
-    variables: queryVariables,
+  } = useSearchableConnection(ADMIN_USERS_CONNECTION_CONFIG, {
     searchQuery,
-    selectConnection: (data) => data?.users,
-    buildFetchMoreVariables: (after, search) => ({
-      first: ADMIN_USERS_PAGE_SIZE,
-      after,
-      search,
-    }),
-    mergeConnection: mergeUsersConnection,
-    initial: USERS_INITIAL,
-    resolveFetchMoreError: (err) => getBackendErrorBanner(err) ?? t("fetchMoreFailed"),
-    logScope: "[admin-users]",
+    fetchMoreErrorMessage: t("fetchMoreFailed"),
   });
   const hasNextPage = pageInfo.hasNextPage;
 
@@ -169,11 +141,6 @@ export function AdminUsersClient() {
     },
     [deleteUser, t, sheet],
   );
-
-  // Show the full-page skeleton only on the very first load (NetworkStatus.loading = 1).
-  // Refetch and setVariables must not re-trigger the skeleton — a refetch mid-session
-  // (e.g. after ConcurrentUpdateError) would unmount the open sheet and lose any banner.
-  const initialLoading = networkStatus === NetworkStatus.loading && edges.length === 0;
 
   return (
     <PaginatedAdminListScreen

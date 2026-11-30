@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AdminCreateMasterCardDocument,
   AdminMasterCardsConnectionDocument,
+  AdminUpdateMasterCardDocument,
 } from "@/generated/graphql";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
@@ -326,5 +327,85 @@ describe("<MasterCardsClient> mobile search takeover", () => {
     renderClient();
     const wrapper = screen.getByTestId("cards-search-input").closest("div.mb-3");
     expect(wrapper).toHaveClass("hidden", "md:block");
+  });
+});
+
+async function submitDuplicate(delay = 0) {
+  const existing = edge("c-1", "apple").node;
+  renderClient(
+    ({ onAddCard }) => (
+      <button type="button" onClick={onAddCard}>
+        Add card
+      </button>
+    ),
+    [
+      {
+        request: {
+          query: AdminCreateMasterCardDocument,
+          variables: {
+            input: { masterCardgroupId: MASTER_ID, front: "Apple", back: "New answer" },
+          },
+        },
+        result: {
+          data: {
+            adminCreateMasterCard: {
+              __typename: "MasterCardDuplicateFrontError",
+              message: "Already exists",
+              existingCardId: existing.id,
+              existingBack: existing.back,
+            },
+          },
+        },
+      },
+      {
+        delay,
+        request: {
+          query: AdminUpdateMasterCardDocument,
+          variables: { id: existing.id, input: { back: "New answer" } },
+        },
+        result: {
+          data: {
+            adminUpdateMasterCard: {
+              __typename: "UpdateMasterCardSuccess",
+              masterCard: { ...existing, back: "New answer" },
+            },
+          },
+        },
+      },
+    ],
+  );
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Add card" }));
+  await user.type(screen.getByRole("textbox", { name: /front/i }), "Apple");
+  await user.type(screen.getByRole("textbox", { name: /back/i }), "New answer");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent(existing.back);
+  return user;
+}
+
+describe("<MasterCardsClient> duplicate overwrite", () => {
+  it("updates only the existing back and clears the form while leaving the sheet open", async () => {
+    const user = await submitDuplicate();
+
+    await user.click(screen.getByRole("button", { name: "Overwrite" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: /front/i })).toHaveValue("");
+      expect(screen.getByRole("textbox", { name: /back/i })).toHaveValue("");
+    });
+    expect(screen.getByRole("heading", { name: "Add card" })).toBeInTheDocument();
+    expect(screen.getByText("apple")).toBeInTheDocument();
+    expect(screen.getByText("New answer")).toBeInTheDocument();
+  });
+
+  it("disables confirmation while the update is pending", async () => {
+    const user = await submitDuplicate(Infinity);
+
+    await user.click(screen.getByRole("button", { name: "Overwrite" }));
+
+    expect(await screen.findByRole("button", { name: "Overwriting…" })).toBeDisabled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

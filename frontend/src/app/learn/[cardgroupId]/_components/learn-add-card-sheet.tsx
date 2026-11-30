@@ -1,13 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { cardsDefaultVars } from "@/app/cardgroups/[id]/edit/cards/queries";
-import { useCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-card-mutations";
+import { useEffect } from "react";
+import { useAddCardMutations } from "@/app/cardgroups/[id]/edit/cards/use-add-card-mutations";
 import { AddCardSheetContent } from "@/components/cards/add-card-sheet-content";
+import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { FormSheet } from "@/components/ui/form-sheet";
+import { useAddCardSheet } from "@/lib/cards/use-add-card-sheet";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
-import { useSheetForm } from "@/lib/forms/use-sheet-form";
 
 /**
  * In-context "add card" drawer for the Learn screen. Mounted independently of
@@ -20,31 +20,19 @@ import { useSheetForm } from "@/lib/forms/use-sheet-form";
  */
 export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
   const t = useTranslations("Cards");
-  const [open, setOpen] = useState(false);
-  const [dirty, setDirty] = useState(false);
-
-  const onSuccessClose = useCallback(() => {
-    setDirty(false);
-    setOpen(false);
-  }, []);
-  const { validationError, run, setValidationError, clearValidationError } =
-    useSheetForm(onSuccessClose);
-
-  // The Learn screen has no cards-connection subscription of its own, so the
-  // shared hook's create path seeds the cardgroup's default-vars connection
-  // (search: null) — the same create slice the cards screen uses.
-  const queryVariables = useMemo(() => cardsDefaultVars(cardgroupId), [cardgroupId]);
-  const { createCard, creating, createError, resetCreateCard } = useCardMutations({
-    cardgroupId,
-    queryVariables,
+  // Learn has no cards-connection subscription of its own, so the create path
+  // seeds the cardgroup's default-vars connection (`search: null`).
+  const { createCard, overwriteBack, creating, overwriting, createError, resetCreateCard } =
+    useAddCardMutations();
+  const sheet = useAddCardSheet({
+    createCard: (values) => createCard(cardgroupId, values),
+    overwriteBack,
+    resetCreateCard,
+    addFailedMessage: t("addFailed"),
+    overwriteFailedMessage: t("overwriteFailed"),
+    mode: "close-on-success",
   });
-
-  const openSheet = useCallback(() => {
-    resetCreateCard();
-    clearValidationError();
-    setDirty(false);
-    setOpen(true);
-  }, [resetCreateCard, clearValidationError]);
+  const { openSheet } = sheet;
 
   useEffect(() => {
     return subscribeFlamingo(FLAMINGO_EVENT.addCard, (detail, event) => {
@@ -54,40 +42,34 @@ export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
     });
   }, [cardgroupId, openSheet]);
 
-  async function handleCreate(values: { front: string; back: string }) {
-    resetCreateCard();
-    const outcome = await run(() => createCard(values));
-    if (outcome.status === "unexpected") {
-      setValidationError({ field: "front", message: t("addFailed") });
-    }
-    // outcome.status === "rejected": the hook already logged the rejection;
-    // leave the sheet open so the user can retry.
-  }
-
   return (
-    <FormSheet
-      title={t("addCardSheetTitle")}
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) {
-          resetCreateCard();
-          setDirty(false);
-          clearValidationError();
-        }
-      }}
-      submitting={creating}
-      dirty={dirty}
-      confirmOnDismiss
-    >
-      <AddCardSheetContent
-        idPrefix="learn-add-card-"
-        submit={handleCreate}
-        submitting={creating}
-        error={createError}
-        validationError={validationError}
-        onDirtyChange={setDirty}
-      />
-    </FormSheet>
+    <>
+      <FormSheet
+        title={t("addCardSheetTitle")}
+        open={sheet.open}
+        onOpenChange={sheet.onOpenChange}
+        submitting={creating || sheet.overwriting}
+        dirty={sheet.dirty}
+        confirmOnDismiss
+      >
+        <AddCardSheetContent
+          idPrefix="learn-add-card-"
+          submit={sheet.handleCreate}
+          submitting={creating || sheet.overwriting}
+          error={createError}
+          validationError={sheet.validationError}
+          onDirtyChange={sheet.onDirtyChange}
+        />
+      </FormSheet>
+      {sheet.duplicate !== null && (
+        <DuplicateOverwriteDialog
+          duplicate={sheet.duplicate}
+          onConfirm={sheet.confirmOverwrite}
+          onCancel={sheet.cancelOverwrite}
+          loading={overwriting}
+          error={sheet.overwriteError}
+        />
+      )}
+    </>
   );
 }
