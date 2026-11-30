@@ -30,15 +30,16 @@ The same headword reappears across syncs with drifting capitalisation, and every
 must reconcile onto the *same* master row rather than accumulating near-duplicates.
 Three collaborating pieces implement that, all keyed on the citext semantics:
 
-- `frontMatchKey` (`backend/internal/usecase/notion_sync.go`) is the case-folded key
-  that "mirrors the citext semantics of the `master_cards.front` column". Fronts are
-  ASCII by construction (the `textdic` lexer restricts the front token to ASCII letters),
-  so `strings.ToLower` agrees with Postgres `lower()` with no locale ambiguity.
+- `CardText.MatchKey` (`backend/internal/domain/card_text.go`) uses Unicode simple
+  lowercasing to match citext equality on `master_cards.front`. Fronts can contain
+  non-ASCII text, so parity requires a Unicode-aware UTF-8 database `LC_CTYPE`.
+  `TestCardTextMatchKey_AgreesWithPostgresFold` checks parity with citext equality and
+  PostgreSQL `lower()` in the integration database.
 - the sync plan's `dedupeByKey` step, keyed by `notionRowKey`, collapses case-variant rows
   *within one payload* before the upsert.
   This is mandatory, not cosmetic — see [hazard 2](#hazard-2--the-multi-row-upsert-needs-a-case-folded-dedup-key) below.
-- `frontsToDelete` builds the prune keep-set through the same key, so a stored row whose
-  case differs from the current Notion line is not mistaken for stale and deleted.
+- The sync plan builds its keep-set with the same key. `frontsToDelete` uses that
+  key to retain stored rows whose case differs from the current Notion line.
 
 ## Merge reconciliation — one case variant follows the catalog casing
 
@@ -71,8 +72,9 @@ classifies the `23505` as `ErrCardDuplicateFront` and the merge returns `BAD_USE
 and a retry sees the committed row, skips the rename and updates that row instead.
 
 `PreviewMergeMasterIntoCardgroup` uses `CardRepository.CountMatchingFrontsFold`, which
-counts distinct `LOWER(front)` values against lowered catalog fronts. Multiple stored case
-variants therefore predict one update, matching the one-row fold and subsequent upsert.
+counts distinct `LOWER(front)` values against catalog fronts keyed by `CardText.MatchKey`.
+Multiple stored case variants therefore predict one update, matching the one-row fold
+and subsequent upsert.
 For an unchanged source and destination, preview `Added`/`Updated` equals the merge tally.
 A catalog deck has no card cap, so the count deduplicates the lowered fronts and runs one
 statement per `bulkStatementChunkRows` (5,000) of them, keeping a deck of 65,535 or more
@@ -95,8 +97,8 @@ Nothing observable changes. Two independent mechanisms hold the old casing in pl
   stored `"drive"` row and updates only `back` / `position` (the database trigger advances
   `updated_at`). The stored case stays `"drive"`.
 - **The prune deliberately protects the old-cased row.** `frontsToDelete` compares
-  through `frontMatchKey`, so the stored `"drive"` matches the incoming `"Drive"` and is
-  not classified as stale. Without that case-folded comparison the row *would* be pruned
+  through `CardText.MatchKey`, so the stored `"drive"` matches the incoming `"Drive"` and
+  is retained. Without that case-folded comparison the row *would* be pruned
   and re-inserted with the new casing — but the sync would then destroy and recreate a
   row on every case edit, which is a worse trade than a stale display case.
 
@@ -140,7 +142,7 @@ the same statement collapse onto one conflict target and Postgres raises `21000`
 the later one would instead silently update the earlier row.
 
 The catalog pipeline already carries the guard — its `dedupeByKey` step keys on
-`frontMatchKey` for exactly this reason. The user-deck import pipeline has the *seam* but
+`CardText.MatchKey` for exactly this reason. The user-deck import pipeline has the *seam* but
 not the guard: `runCardImport` (`backend/internal/usecase/card_import_pipeline.go`) routes
 its dedupe through a pluggable `dedupeKey`, and the user path (`card_import.go`) supplies
 `identityKey` because, as its comment states, "`cards.front` is plain text, so the conflict
