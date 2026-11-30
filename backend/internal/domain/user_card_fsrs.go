@@ -44,6 +44,42 @@ func UserCardFSRSOrNew(ucs *UserCardFSRS, userID UserID, cardID string, createdA
 	return NewUserCardFSRSForNewCard(userID, cardID, createdAt)
 }
 
+// ReviewAdmission is the verdict on whether a swipe on an existing scheduling row is recorded.
+// Its zero value is invalid.
+type ReviewAdmission uint8
+
+const (
+	ReviewAccepted ReviewAdmission = iota + 1
+	ReviewIgnoredRepeat
+	ReviewIgnoredNotDue
+)
+
+// AdmitReview decides whether to record a swipe on a scheduling row loaded
+// from the repository. A card with no row is served by the new-card window
+// and its first swipe bypasses admission. NewUserCardFSRSForNewCard sets
+// LastReview to now, which would classify that first swipe as a repeat.
+//
+// Both repeat checks are required. Two swipes can straddle JST midnight at
+// 15:00 UTC and still fall on the same UTC date, so the second earns no
+// scheduling credit. They can also straddle UTC midnight within one JST learn
+// day, when credit is available but the learn-day spacing rule still applies.
+// For a nonzero LastReview, their union complements the two last_review
+// bounds in repository/card_due.go: strictly before both StartOfLearnDay
+// and CreditReviewedBefore.
+//
+// After checking for repeats, admission uses the review window's exclusive
+// due bound, EndOfLearnDay. This allows reviews of cards due later today and
+// ignores cards due at or after the next JST midnight.
+func (u *UserCardFSRS) AdmitReview(now time.Time) ReviewAdmission {
+	if ReviewedWithinLearnDay(u.State.LastReview, now) || !EarnsSchedulingCredit(u.State.LastReview, now) {
+		return ReviewIgnoredRepeat
+	}
+	if !DueBeforeEndOfLearnDay(u.State.Due, now) {
+		return ReviewIgnoredNotDue
+	}
+	return ReviewAccepted
+}
+
 // ApplyRating recomputes the scheduling state via the provided scheduler.
 // An invalid rating leaves the aggregate unchanged and returns an error.
 func (u *UserCardFSRS) ApplyRating(scheduler FSRSScheduler, rating Rating, now time.Time) error {

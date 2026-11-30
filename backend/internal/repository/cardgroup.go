@@ -65,7 +65,6 @@ func classifyCardgroupOwnerFKError(err error) error {
 // aggregate.
 type CardgroupRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
-	FindByName(ctx context.Context, ownerID, name string) (*domain.Cardgroup, error)
 	FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Cardgroup, error)
 	// FindPageByOwner returns a window of cardgroups owned by ownerID ordered
 	// by (updated_at DESC, id DESC) together with the total number of rows matching the same
@@ -120,22 +119,6 @@ func (r *cardgroupRepo) FindByID(ctx context.Context, id string) (*domain.Cardgr
 			return nil, ErrNotFound
 		}
 		return nil, eris.Wrap(err, "repository: cardgroup: find by id")
-	}
-	return cardgroupToDomain(row), nil
-}
-
-// FindByName returns the cardgroup identified by the (owner_id, name) pair, or
-// ErrNotFound when no such row exists.
-func (r *cardgroupRepo) FindByName(ctx context.Context, ownerID, name string) (*domain.Cardgroup, error) {
-	var row gormCardgroup
-	err := r.db.WithContext(ctx).
-		Where("owner_id = ? AND name = ?", ownerID, name).
-		Take(&row).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrNotFound
-		}
-		return nil, eris.Wrap(err, "repository: cardgroup: find by name")
 	}
 	return cardgroupToDomain(row), nil
 }

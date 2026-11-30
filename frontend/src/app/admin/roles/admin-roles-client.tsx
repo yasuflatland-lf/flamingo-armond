@@ -12,11 +12,11 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
+import { isSystemRoleName } from "@/lib/auth/roles";
 import type { ValidationError } from "@/lib/forms/use-sheet-form";
 import { useUndoDelete } from "@/lib/undo-delete";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
 import { useSheetTargetLoading } from "@/lib/url/use-sheet-target-loading";
-import { SYSTEM_ROLE_NAMES } from "./queries";
 import { type AuthKind, useRoleMutations } from "./use-role-mutations";
 
 /** Collapsed create-sheet banner state — one of the typed outcomes the hook returns. */
@@ -127,7 +127,7 @@ function EditRoleSheetBody({
     );
   }
 
-  const readOnly = SYSTEM_ROLE_NAMES.has(role.name);
+  const readOnly = isSystemRoleName(role.name);
 
   return (
     <div className="space-y-4">
@@ -409,7 +409,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
               key={role.id}
               id={role.id}
               name={role.name}
-              isSystem={SYSTEM_ROLE_NAMES.has(role.name)}
+              isSystem={isSystemRoleName(role.name)}
               busy={deleting}
               onEdit={(roleId) => open({ mode: "edit", id: roleId })}
               onDelete={handleDelete}

@@ -83,16 +83,13 @@ func (m *mockCardgroupRepoForResolver) Delete(_ context.Context, _ string) error
 	return nil
 }
 
-// stubAdminCheckerForResolver satisfies usecase.AdminChecker for resolver-level
-// unit tests. Most tests pass isAdmin: true to bypass the cardgroup-limit guard
-// and preserve prior behavior; the limit-reached test passes isAdmin: false.
-type stubAdminCheckerForResolver struct {
+// stubAdminRoleTxReaderForResolver supplies role membership for resolver tests.
+type stubAdminRoleTxReaderForResolver struct {
 	isAdmin bool
-	err     error
 }
 
-func (s stubAdminCheckerForResolver) IsAdmin(_ context.Context, _ string) (bool, error) {
-	return s.isAdmin, s.err
+func (s stubAdminRoleTxReaderForResolver) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+	return s.isAdmin, nil
 }
 
 // newCardgroupSrv builds a gqlgen handler.Server backed by a real
@@ -100,14 +97,13 @@ func (s stubAdminCheckerForResolver) IsAdmin(_ context.Context, _ string) (bool,
 // returns isAdmin: true so the cardgroup-limit guard is bypassed for all
 // tests that do not specifically exercise the limit path.
 func newCardgroupSrv(repo usecase.CardgroupRepository) *handler.Server {
-	return newCardgroupSrvWithAdmin(repo, stubAdminCheckerForResolver{isAdmin: true})
+	return newCardgroupSrvWithAdmin(repo, stubAdminRoleTxReaderForResolver{isAdmin: true})
 }
 
-// newCardgroupSrvWithAdmin builds a gqlgen handler.Server allowing the caller
-// to supply a custom AdminChecker stub. Use this when a test needs to exercise
-// the cardgroup-limit code path (isAdmin: false).
-func newCardgroupSrvWithAdmin(repo usecase.CardgroupRepository, admin usecase.AdminChecker) *handler.Server {
-	cgUC := usecase.NewCardgroupUsecase(nil, repo, admin)
+// newCardgroupSrvWithAdmin builds a gqlgen handler.Server with the supplied
+// role reader so tests can exercise the quota for a non-admin caller.
+func newCardgroupSrvWithAdmin(repo usecase.CardgroupRepository, roles usecase.AdminRoleTxReader) *handler.Server {
+	cgUC := usecase.NewCardgroupUsecase(nil, repo, roles)
 	r := resolver.NewResolver(nil, cgUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
@@ -485,7 +481,7 @@ func TestResolver_CreateCardgroup_LimitReached(t *testing.T) {
 	// CountByOwnerTx returns 5 — the non-admin caller is at the limit.
 	repo := &mockCardgroupRepoForResolver{countResult: 5}
 	// isAdmin: false so the limit check is not bypassed.
-	srv := newCardgroupSrvWithAdmin(repo, stubAdminCheckerForResolver{isAdmin: false})
+	srv := newCardgroupSrvWithAdmin(repo, stubAdminRoleTxReaderForResolver{isAdmin: false})
 	resp := gqlRequest(t, srv, authedCtx("u1"), createCardgroupBodyWithLimit("Over Limit"))
 
 	if _, hasErrs := resp["errors"]; hasErrs {

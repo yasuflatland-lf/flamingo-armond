@@ -73,30 +73,6 @@ func TestCardgroupRepository_Create_DeletedOwner_ReturnsOwnerNotFound(t *testing
 	require.NotErrorIs(t, err, repository.ErrNotFound)
 }
 
-func TestCardgroupRepository_FindByName_ScopedToOwner(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerA := insertAuthUser(t, ctx)
-	ownerB := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	cgA := newCardgroup(ownerA, "Shared Name")
-	cgB := newCardgroup(ownerB, "Shared Name")
-	require.NoError(t, repo.Create(ctx, cgA))
-	require.NoError(t, repo.Create(ctx, cgB))
-
-	gotA, err := repo.FindByName(ctx, ownerA, "Shared Name")
-	require.NoError(t, err)
-	require.Equal(t, cgA.ID, gotA.ID)
-
-	gotB, err := repo.FindByName(ctx, ownerB, "Shared Name")
-	require.NoError(t, err)
-	require.Equal(t, cgB.ID, gotB.ID)
-
-	_, err = repo.FindByName(ctx, ownerA, "Missing")
-	require.ErrorIs(t, err, repository.ErrNotFound)
-}
-
 func TestCardgroupRepository_FindByIDs_AllFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
