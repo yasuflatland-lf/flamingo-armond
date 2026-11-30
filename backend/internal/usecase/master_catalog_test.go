@@ -1713,8 +1713,17 @@ func TestMasterCatalogOrderKeyCodec(t *testing.T) {
 	if gotKey != "-4" {
 		t.Fatalf("key = %q, want %q", gotKey, "-4")
 	}
-	if keys := masterCatalogOrderKeys([]*MasterCatalogItem{{Cardgroup: mcg}}); keys["m1"] != "-4" {
-		t.Fatalf("OrderKeys = %v, want m1=-4", keys)
+	repo := &mockMasterCatalogRepository{
+		findPageTotal:  1,
+		findPageResult: []*repository.MasterCatalogItem{{Cardgroup: mcg}},
+	}
+	uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
+	out, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{First: intPtr(5)})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.OrderKeys["m1"] != "-4" {
+		t.Fatalf("OrderKeys = %v, want m1=-4", out.OrderKeys)
 	}
 	c := &repository.MasterCatalogCursor{ID: "m1"}
 	if err := applyMasterCatalogOrderKey(c, gotKey); err != nil {
@@ -1724,7 +1733,7 @@ func TestMasterCatalogOrderKeyCodec(t *testing.T) {
 		t.Fatalf("want SortOrder=-4, got %+v", c)
 	}
 
-	err := applyMasterCatalogOrderKey(&repository.MasterCatalogCursor{}, "not-an-int")
+	err = applyMasterCatalogOrderKey(&repository.MasterCatalogCursor{}, "not-an-int")
 	if !errors.Is(err, errCursorKeyMalformed) {
 		t.Fatalf("want errCursorKeyMalformed, got %v", err)
 	}

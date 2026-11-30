@@ -8,7 +8,6 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"strconv"
 
 	"github.com/rotisserie/eris"
@@ -16,7 +15,6 @@ import (
 	"backend/internal/auth"
 	"backend/internal/domain"
 	"backend/internal/repository"
-	"backend/internal/usecase/ucerr"
 )
 
 // MasterCatalogRepository is the consumer-driven interface used by
@@ -266,23 +264,15 @@ func (u *masterCatalogUsecase) listMasterCatalogCore(
 		HasPrev:    hasPrev,
 		Items:      items,
 		Ordering:   masterCatalogOrdering,
-		OrderKeys:  masterCatalogOrderKeys(items),
+		OrderKeys: orderKeysOf(items, func(item *MasterCatalogItem) (id, key string, ok bool) {
+			if item == nil || item.Cardgroup == nil {
+				return "", "", false
+			}
+			return item.Cardgroup.ID, masterCatalogOrderKey(item.Cardgroup), true
+		}),
 	}
 	out.StartCur, out.EndCur = firstLastCursor(items, func(it *MasterCatalogItem) string { return it.Cardgroup.ID })
 	return out, nil
-}
-
-// masterCatalogOrderKeys serializes the sort_order ordering column of every row
-// in a served page, keyed by master cardgroup id.
-func masterCatalogOrderKeys(items []*MasterCatalogItem) map[string]string {
-	keys := make(map[string]string, len(items))
-	for _, it := range items {
-		if it == nil || it.Cardgroup == nil {
-			continue
-		}
-		keys[it.Cardgroup.ID] = masterCatalogOrderKey(it.Cardgroup)
-	}
-	return keys
 }
 
 // masterCatalogOrderKey serializes one master cardgroup's sort_order for
@@ -327,40 +317,23 @@ func (u *masterCatalogUsecase) resolveMasterCatalogCursor(
 	field string,
 	publishedOnly bool,
 ) (*repository.MasterCatalogCursor, error) {
-	p, present, err := decodeCursorOrBadInput(cursorStr, field)
-	if err != nil {
-		return nil, err
-	}
-	if !present {
-		return nil, nil
-	}
-	if err := requireCursorOrdering(p, masterCatalogOrdering, field); err != nil {
-		return nil, err
-	}
-	fetchByID := u.repo.FindByID
+	find := u.repo.FindByID
 	if publishedOnly {
-		fetchByID = u.repo.FindPublishedByID
+		find = u.repo.FindPublishedByID
 	}
-	mcg, err := fetchByID(ctx, p.ID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ucerr.NewValidationError(field, "cursor not found")
-		}
-		return nil, wrapInfraErr(err, "usecase: master catalog: hydrate cursor")
-	}
-
-	c := &repository.MasterCatalogCursor{ID: p.ID}
-	if p.HasOrdering {
-		if err := applyMasterCatalogOrderKey(c, p.OrderKey); err != nil {
-			return nil, ucerr.NewValidationError(field, "invalid cursor")
-		}
-		return c, nil
-	}
-
-	// v1 / legacy bare-UUID fallback: re-hydrate from the current row.
-	so := mcg.SortOrder
-	c.SortOrder = &so
-	return c, nil
+	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.MasterCardgroup, repository.MasterCatalogCursor]{
+		ordering: masterCatalogOrdering,
+		find:     find,
+		newCursor: func(id string) *repository.MasterCatalogCursor {
+			return &repository.MasterCatalogCursor{ID: id}
+		},
+		applyKey: applyMasterCatalogOrderKey,
+		fromRow: func(c *repository.MasterCatalogCursor, mcg *domain.MasterCardgroup) {
+			value := mcg.SortOrder
+			c.SortOrder = &value
+		},
+		infraWrap: "usecase: master catalog: hydrate cursor",
+	})
 }
 
 // FindPublishedMaster uses the shared publishedMasterGate to look up the deck
