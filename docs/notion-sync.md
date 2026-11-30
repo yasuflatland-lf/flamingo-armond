@@ -151,7 +151,7 @@ For the grammar-level rationale, see [`docs/backend/library-gotchas/goyacc-lexer
 
 If Notion returns `429` or `5xx`, the backend retries, and `retryDelay` in [`backend/internal/notion/client.go`](../backend/internal/notion/client.go) picks the wait through three distinct branches:
 
-- **A usable `Retry-After` header is honoured**, whatever the status — either a non-negative integer count of seconds, or an HTTP-date still in the future, in which case the wait is the time remaining until it. A header that parses as neither, or names a date already past, falls through to the branches below.
+- **A usable `Retry-After` header is honoured**, whatever the status — either a non-negative integer count of seconds, or an HTTP-date still in the future, in which case the wait is the time remaining until it. A header that parses as neither, or names a date already past, falls through to the branches below. The wait is capped at `maxRetryDelay` (24 hours), which still exceeds the default `NOTION_MAX_ELAPSED`, so in practice the sync ends with `504`.
 - **`429` with no usable header waits a fixed 1 second.** It is neither exponential nor attempt-dependent, so a burst of rate-limited responses is spaced one second apart however long the burst runs.
 - **Anything else waits `2^(attempt-1)` seconds, capped at 5 seconds** — in practice a `5xx` without a usable header.
 
