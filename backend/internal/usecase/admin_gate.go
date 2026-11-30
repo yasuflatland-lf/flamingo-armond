@@ -10,9 +10,8 @@ import (
 	"github.com/rotisserie/eris"
 )
 
-// AdminChecker is the auth-service surface that AdminGate (and, for the
-// non-gate caller in user.go, UserUsecase) consumes to determine whether
-// the bearer holds the admin role. Implemented by *auth.Service in
+// AdminChecker is the auth-service surface that AdminGate consumes to determine
+// whether the bearer holds the admin role. Implemented by *auth.Service in
 // production; the local interface keeps the usecase decoupled from the
 // auth package's concrete struct so tests can substitute a stub.
 type AdminChecker interface {

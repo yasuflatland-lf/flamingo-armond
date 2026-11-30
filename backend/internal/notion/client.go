@@ -111,15 +111,37 @@ func shouldRetryStatus(status int) bool {
 	return status == http.StatusTooManyRequests || status >= 500
 }
 
+// maxRetryDelay caps any single retry wait, including a server-supplied
+// Retry-After. It sits far above any request deadline (the sync handler caps
+// the whole sync at 25s), so a capped wait still trips MaxElapsed, and far
+// below the int64 nanosecond range, so time.Since(start)+wait cannot overflow.
+const maxRetryDelay = 24 * time.Hour
+
+// backoffBase, maxBackoffDelay and maxBackoffShift define the fallback
+// exponential backoff 2^(attempt-1) * backoffBase capped at maxBackoffDelay.
+// maxBackoffShift is the smallest k with backoffBase<<k >= maxBackoffDelay, so
+// clamping the shift before shifting never changes a capped result.
+const (
+	backoffBase     = time.Second
+	maxBackoffDelay = 5 * time.Second
+	maxBackoffShift = 3
+)
+
+// retryDelay honours a usable Retry-After header (seconds or HTTP-date).
+// Without one, it returns one second for 429 or capped exponential backoff
+// otherwise. The returned delay d satisfies 0 <= d <= maxRetryDelay.
 func retryDelay(res *http.Response, attempt int) time.Duration {
 	if res != nil {
 		if h := res.Header.Get("Retry-After"); h != "" {
 			if sec, err := strconv.Atoi(h); err == nil && sec >= 0 {
+				if sec > int(maxRetryDelay/time.Second) {
+					return maxRetryDelay
+				}
 				return time.Duration(sec) * time.Second
 			}
 			if t, err := http.ParseTime(h); err == nil {
 				if d := time.Until(t); d > 0 {
-					return d
+					return min(d, maxRetryDelay)
 				}
 			}
 		}
@@ -127,11 +149,9 @@ func retryDelay(res *http.Response, attempt int) time.Duration {
 			return time.Second
 		}
 	}
-	d := time.Duration(1<<(attempt-1)) * time.Second
-	if d > 5*time.Second {
-		return 5 * time.Second
-	}
-	return d
+	attempt = max(attempt, 1)
+	shift := min(attempt-1, maxBackoffShift)
+	return min(backoffBase<<shift, maxBackoffDelay)
 }
 
 func sleepContext(ctx context.Context, d time.Duration) error {
