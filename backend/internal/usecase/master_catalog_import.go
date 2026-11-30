@@ -1,11 +1,7 @@
-// master_catalog_import.go holds the learner-consumption surface of the master
-// catalog: the outcome carrier types and the methods that copy a published master
-// into caller-owned cardgroups (import, merge, preview merge, seed default
-// starters). Import, merge and preview merge route the caller-supplied master id
-// through verifyPublishedMaster, so an unknown id, a DRAFT id and a published id
-// holding zero cards all collapse to the same not-found outcome and neither draft
-// existence nor an empty deck is ever disclosed; seed default starters takes no
-// caller-supplied id and is catalog-scoped inside the delegated SeedForNewUser.
+// master_catalog_import.go holds the learner catalog operations and their outcomes.
+// Import, merge, and preview merge use withPublishedMaster in published_master_gate.go.
+// Seeding default starters takes no caller-supplied ID. SeedForNewUser selects
+// the starters within the published catalog.
 
 package usecase
 
@@ -33,9 +29,7 @@ type MergeMasterOutcome struct {
 	Added int64
 	// Updated is the number of existing cards (same front) overwritten.
 	Updated int64
-	// NotFound is true when the master id is unknown, not published, or published
-	// with zero cards; draft existence and emptiness are subsumed so those ids are
-	// indistinguishable from absent ids. True iff Cardgroup is nil. The XOR is a
+	// NotFound reports a missing master and is true iff Cardgroup is nil. The XOR is a
 	// producer contract, not a compile-time guarantee: a degenerate
 	// {Cardgroup:nil, NotFound:false} result is treated as INTERNAL by the resolver's
 	// defensive guard (newNoVariantSetError).
@@ -54,7 +48,7 @@ type PreviewMergeOutcome struct {
 
 // ImportMasterOutcome is the usecase result of ImportMaster. On the valid paths
 // exactly one signal is set: Cardgroup on the happy path, NotFound=true when the
-// master id is unknown, not published, or published with zero cards, or
+// master is missing from the catalog, or
 // LimitReached when a non-admin caller already owns the maximum number of
 // cardgroups. Both failure cases are surfaced
 // as data (the MasterNotFoundError / CardgroupLimitReachedError union variants)
@@ -66,9 +60,7 @@ type ImportMasterOutcome struct {
 	// Cardgroup is the newly created user-owned cardgroup snapshot on the happy
 	// path. Non-nil iff neither NotFound nor LimitReached is set.
 	Cardgroup *domain.Cardgroup
-	// NotFound is true when the master id is unknown, not published, or published
-	// with zero cards; it subsumes draft existence and emptiness so those ids are
-	// indistinguishable from absent ids.
+	// NotFound reports a missing master as determined by withPublishedMaster.
 	NotFound bool
 	// LimitReached is non-nil when the caller is a non-admin who already holds
 	// domain.GeneralUserCardgroupLimit cardgroups. It carries the same cap/count
@@ -77,167 +69,49 @@ type ImportMasterOutcome struct {
 	LimitReached *CardgroupLimitInfo
 }
 
-// ImportMaster copies the published master cardgroup identified by masterID into a
-// fresh cardgroup owned by the authenticated caller. The master is gated through
-// FindPublishedByID, which returns ErrNotFound for unknown ids, draft decks and
-// published decks holding zero cards, so neither draft existence nor an empty
-// deck is ever disclosed — all three collapse to ImportMasterOutcome{NotFound:true}
-// and no cardgroup row is written. The delegated copy re-reads the master
-// through the same catalog-scoped method — on the transaction handle, under a
-// FOR SHARE lock on the master row — so a master unpublished, or emptied of its
-// last card, between this gate and the write also collapses to NotFound (the
-// ErrNotFound the copy surfaces is mapped below) rather than silently importing a
-// now-invisible deck. Both halves are airtight: emptiness because the verdict
-// comes from the enumeration the copy consumes, the unpublish because the lock
-// serialises it against the write. See masterDeckUsecase.copyMasterToUserTx.
-// The published gate runs first and returns NotFound for unknown or draft IDs.
-// CopyMasterToUser then applies the same quota as Create in the copy
-// transaction. It takes the owner lock, reads admin membership and counts
-// cardgroups before the FOR SHARE re-read. A capped owner receives LimitReached
-// even if the master is unpublished between the gate and the copy.
-// Unauthenticated callers receive ucerr.ErrUnauthenticated. The copy is a
-// one-time snapshot with empty FSRS and swipe state.
+// ImportMaster creates a one-time snapshot with empty FSRS and swipe state.
+// The copy transaction enforces the same cardgroup quota as Create. It locks
+// the owner, checks the admin exemption, and counts owned cardgroups before
+// the FOR SHARE re-read. A capped owner receives LimitReached.
+// See withPublishedMaster for visibility, not-found, and authentication handling.
 func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error) {
-	caller := auth.UserFrom(ctx)
-	if err := requireCallerSub(caller); err != nil {
-		return ImportMasterOutcome{}, err
-	}
-
-	_, notFound, err := u.verifyPublishedMaster(ctx, masterID, "usecase: master catalog: import: verify published")
-	if err != nil {
-		return ImportMasterOutcome{}, err
-	}
-	if notFound {
-		return ImportMasterOutcome{NotFound: true}, nil
-	}
-
-	// The quota runs after the published gate so a capped caller probing an
-	// unknown id still gets the non-disclosure not-found outcome, and inside the
-	// copy transaction so no cardgroup row is ever written for a rejected import.
-	res, err := u.deckUC.CopyMasterToUser(ctx, masterID, domain.UserID(caller.Sub))
-	if err != nil {
-		if isContextDone(err) {
-			return ImportMasterOutcome{}, err
-		}
-		// The owner FK no longer resolves: the caller's account was deleted while
-		// their JWT was still valid. Surface UNAUTHENTICATED so the client signs
-		// them out instead of paging an operator with an INTERNAL error. Checked
-		// ahead of the ErrNotFound branch below because the two are distinct
-		// standalone sentinels — a missing owner is not an unpublished master.
-		if errors.Is(err, repository.ErrCardgroupOwnerNotFound) {
-			return ImportMasterOutcome{}, ucerr.ErrUnauthenticated
-		}
-		if errors.Is(err, repository.ErrNotFound) {
-			// The master was unpublished, or lost its last card, between the
-			// FindPublishedByID gate and the copy's own catalog-scoped re-read
-			// (TOCTOU). Collapse into the same non-disclosure not-found outcome as
-			// a pre-gate unknown/draft/empty master.
-			return ImportMasterOutcome{NotFound: true}, nil
-		}
-		return ImportMasterOutcome{}, eris.Wrap(err, "usecase: master catalog: import: copy master to user")
-	}
-	if res.LimitReached != nil {
-		return ImportMasterOutcome{LimitReached: res.LimitReached}, nil
-	}
-	return ImportMasterOutcome{Cardgroup: res.Cardgroup}, nil
+	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: import", "copy master to user",
+		ImportMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (ImportMasterOutcome, error) {
+			res, err := u.deckUC.CopyMasterToUser(ctx, masterID, caller)
+			if err != nil {
+				return ImportMasterOutcome{}, err
+			}
+			return ImportMasterOutcome{Cardgroup: res.Cardgroup, LimitReached: res.LimitReached}, nil
+		})
 }
 
-// MergeMaster merges the published master cardgroup identified by masterID into
-// the caller-owned cardgroup cardgroupID. The master is gated through
-// FindPublishedByID, collapsing unknown, draft and card-less decks into
-// MergeMasterOutcome{NotFound:true} so neither draft existence nor an empty deck
-// is ever disclosed. The delegated merge re-reads the master through the same
-// catalog-scoped method — on the transaction handle, under a FOR SHARE lock on
-// the master row — so a master unpublished or emptied between this gate and
-// the write also collapses to NotFound (the ErrNotFound the merge surfaces is
-// mapped below) rather than snapshotting a now-invisible deck. Both halves are
-// airtight: emptiness because the verdict comes from the enumeration the merge
-// consumes, the unpublish because the lock serialises it against the write. See
-// masterDeckUsecase.MergeMasterIntoCardgroup.
-// Destination ownership is enforced by the delegated usecase
-// (BAD_USER_INPUT for unknown, UNAUTHENTICATED for foreign), surfaced as an error
-// rather than via the outcome. Unauthenticated callers receive
-// ucerr.ErrUnauthenticated. The merge is a one-time snapshot.
+// MergeMaster merges a one-time snapshot into the destination. The delegate
+// enforces ownership and returns an error for an unknown destination
+// (BAD_USER_INPUT) or another owner's destination (UNAUTHENTICATED).
+// See withPublishedMaster for visibility, not-found, and authentication handling.
 func (u *masterCatalogUsecase) MergeMaster(ctx context.Context, masterID, cardgroupID string) (MergeMasterOutcome, error) {
-	caller := auth.UserFrom(ctx)
-	if err := requireCallerSub(caller); err != nil {
-		return MergeMasterOutcome{}, err
-	}
-
-	_, notFound, err := u.verifyPublishedMaster(ctx, masterID, "usecase: master catalog: merge: verify published")
-	if err != nil {
-		return MergeMasterOutcome{}, err
-	}
-	if notFound {
-		return MergeMasterOutcome{NotFound: true}, nil
-	}
-
-	res, err := u.deckUC.MergeMasterIntoCardgroup(ctx, masterID, domain.CardgroupID(cardgroupID), domain.UserID(caller.Sub))
-	if err != nil {
-		if isContextDone(err) {
-			return MergeMasterOutcome{}, err
-		}
-		if errors.Is(err, repository.ErrNotFound) {
-			// The master was unpublished, or lost its last card, between the
-			// FindPublishedByID gate and the merge's own catalog-scoped re-read
-			// (TOCTOU). That re-read runs inside the merge transaction under a
-			// FOR SHARE lock. Collapse into the same non-disclosure not-found
-			// outcome as a pre-gate unknown/draft/empty master. That re-read is the
-			// only ErrNotFound producer this branch can see: the
-			// destination ownership gate maps a missing cardgroup to a
-			// ucerr.ValidationError, and the post-commit destination read-back translates
-			// its ErrNotFound into a non-sentinel internal error so a destination deleted
-			// mid-merge is never reported as a missing master.
-			return MergeMasterOutcome{NotFound: true}, nil
-		}
-		// Wrap unconditionally, exactly like ImportMaster wraps CopyMasterToUser.
-		// A ucerr.ValidationError / ucerr.ErrUnauthenticated from the delegated
-		// ownership gate is still classified correctly because FromUsecaseError
-		// walks the eris chain (errors.Is / errors.AsType). No pass-through guard.
-		return MergeMasterOutcome{}, eris.Wrap(err, "usecase: master catalog: merge: merge master into cardgroup")
-	}
-	return MergeMasterOutcome{Cardgroup: res.Cardgroup, Added: res.Added, Updated: res.Updated}, nil
+	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: merge", "merge master into cardgroup",
+		MergeMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (MergeMasterOutcome, error) {
+			res, err := u.deckUC.MergeMasterIntoCardgroup(ctx, masterID, domain.CardgroupID(cardgroupID), caller)
+			if err != nil {
+				return MergeMasterOutcome{}, err
+			}
+			return MergeMasterOutcome{Cardgroup: res.Cardgroup, Added: res.Added, Updated: res.Updated}, nil
+		})
 }
 
-// PreviewMergeMaster mirrors MergeMaster as a read-only dry run. Same gates:
-// unauthenticated -> ErrUnauthenticated; unknown/draft/card-less master -> NotFound
-// (collapsed via FindPublishedByID, never disclosing draft existence); destination
-// auth failures travel as errors from the delegated usecase. The delegated dry run
-// re-verifies published status the way the merge does, so the two agree on which
-// decks they refuse; its ErrNotFound is mapped to the same not-found outcome
-// below.
+// PreviewMergeMaster projects the merge counts without writing. The delegate
+// returns the same destination ownership errors as MergeMaster.
+// See withPublishedMaster for visibility, not-found, and authentication handling.
 func (u *masterCatalogUsecase) PreviewMergeMaster(ctx context.Context, masterID, cardgroupID string) (PreviewMergeOutcome, error) {
-	caller := auth.UserFrom(ctx)
-	if err := requireCallerSub(caller); err != nil {
-		return PreviewMergeOutcome{}, err
-	}
-
-	_, notFound, err := u.verifyPublishedMaster(ctx, masterID, "usecase: master catalog: preview merge: verify published")
-	if err != nil {
-		return PreviewMergeOutcome{}, err
-	}
-	if notFound {
-		return PreviewMergeOutcome{NotFound: true}, nil
-	}
-
-	res, err := u.deckUC.PreviewMergeMasterIntoCardgroup(ctx, masterID, domain.CardgroupID(cardgroupID), domain.UserID(caller.Sub))
-	if err != nil {
-		if isContextDone(err) {
-			return PreviewMergeOutcome{}, err
-		}
-		if errors.Is(err, repository.ErrNotFound) {
-			// The master was unpublished, or lost its last card, between the gate
-			// above and the dry run's own catalog-scoped re-read (TOCTOU). Collapse
-			// into the same non-disclosure not-found outcome MergeMaster returns for
-			// the identical state, so the two never disagree on whether the deck is
-			// mergeable. That re-read is the only ErrNotFound producer this branch
-			// can see: the destination ownership gate maps a missing cardgroup to a
-			// ucerr.ValidationError.
-			return PreviewMergeOutcome{NotFound: true}, nil
-		}
-		return PreviewMergeOutcome{}, eris.Wrap(err, "usecase: master catalog: preview merge: preview merge into cardgroup")
-	}
-	return PreviewMergeOutcome{Added: res.Added, Updated: res.Updated}, nil
+	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: preview merge", "preview merge into cardgroup",
+		PreviewMergeOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (PreviewMergeOutcome, error) {
+			res, err := u.deckUC.PreviewMergeMasterIntoCardgroup(ctx, masterID, domain.CardgroupID(cardgroupID), caller)
+			if err != nil {
+				return PreviewMergeOutcome{}, err
+			}
+			return PreviewMergeOutcome{Added: res.Added, Updated: res.Updated}, nil
+		})
 }
 
 // SeedDefaultStarters copies the published, non-empty default-starter master

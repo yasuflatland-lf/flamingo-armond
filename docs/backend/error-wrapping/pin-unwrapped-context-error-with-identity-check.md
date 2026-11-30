@@ -176,16 +176,13 @@ would clobber the identity B worked to preserve. The delegate honoring the
 contract is the reason the outer guard is load-bearing, not a reason to skip it.
 
 Worked example: `MasterCatalogUsecase.ImportMaster`
-(`backend/internal/usecase/master_catalog_import.go`) gates a master via the
-shared `verifyPublishedMaster` helper
-(`backend/internal/usecase/master_catalog.go`), which resolves the id through
-`repo.FindPublishedByID`, then delegates the copy to
-`CopyMasterToUserUsecase.CopyMasterToUser`. `CopyMasterToUser` already returns a
-bare `context.Canceled` (it guards `isContextDone` before its own wrap). Both
-error branches on that path guard `isContextDone` before `eris.Wrap` — the
-`FindPublishedByID` infra branch inside `verifyPublishedMaster`, and the
-delegated-copy branch inside `ImportMaster` itself — so a cancellation surfaced
-by either path reaches the resolver as the bare sentinel.
+(`backend/internal/usecase/master_catalog_import.go`) uses `withPublishedMaster`
+(`backend/internal/usecase/published_master_gate.go`) to check visibility before
+delegating to `CopyMasterToUserUsecase.CopyMasterToUser`. The visibility check,
+`publishedMasterGate.verify`, passes repository errors through `wrapInfraErr`,
+which preserves context errors. If the copy returns a context error,
+`withPublishedMaster` returns it directly. A cancellation from either path
+therefore reaches the resolver with its original identity.
 Pinned by `TestImportMaster_FindPublishedByID_ContextCancelled_PassesThrough`
 and `TestImportMaster_CopyMasterToUser_ContextCancelled_PassesThrough`, each
 using the dual assertion (`assertCancelled` + `err != context.Canceled`).
