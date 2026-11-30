@@ -17,22 +17,15 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/test" }));
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 
 describe("useEntityCardMutations", () => {
-  // The generic hook is the single owner of the four card mutations' calls, so
-  // it is the canonical location of the optimisticResponse-absence guard (the
-  // wrapper guards now sit over thin config files with no mutation calls).
-  // Typed GraphQL errors (…DuplicateFrontError, InputValidationError, FORBIDDEN)
-  // can fail these mutations and Apollo does not reliably roll back optimistic
-  // writes for typed errors. See .claude/rules/pagination.md
-  // § "Drop `optimisticResponse` for mutations that can fail with typed GraphQL errors".
-  it("does not pass optimisticResponse as a mutation option (static-source guard)", () => {
-    const src = readFileSync(
-      join(process.cwd(), "src/lib/cards/use-entity-card-mutations.ts"),
-      "utf8",
-    );
-    // Matches the option key `optimisticResponse:`; tolerates the documenting
-    // comment word `optimisticResponse` (no colon).
-    expect(src).not.toMatch(/optimisticResponse\s*:/);
-  });
+  // Typed GraphQL errors can fail these mutations. See the optimistic response
+  // guidance in .claude/rules/pagination.md.
+  it.each(["use-entity-card-mutations.ts", "use-entity-card-add.ts"])(
+    "does not pass optimisticResponse as a mutation option in %s (static-source guard)",
+    (file) => {
+      const src = readFileSync(join(process.cwd(), "src/lib/cards", file), "utf8");
+      expect(src).not.toMatch(/optimisticResponse\s*:/);
+    },
+  );
 
   it("uses per-row cache helpers in deleteRow (static-source guard)", () => {
     const src = readFileSync(

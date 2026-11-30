@@ -20,15 +20,15 @@ import type { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import type {
   CardFormValues,
+  CardMutationOutcome,
   CreateCardOutcome,
-  UpdateCardOutcome,
 } from "@/lib/cards/card-mutation-outcomes";
+import { useCardSheetForm } from "@/lib/cards/use-card-sheet-form";
 import {
   FLAMINGO_EVENT,
   type FlamingoEventName,
   subscribeFlamingo,
 } from "@/lib/events/flamingo-events";
-import { useCardSheetForm } from "@/lib/forms/use-sheet-form";
 
 function EditCardSheetContent({
   card,
@@ -109,7 +109,7 @@ interface CardListConnection {
 /** The card mutations the screen drives (the shape of useEntityCardMutations' return). */
 interface CardListMutations {
   createCard: (values: CardFormValues) => Promise<CreateCardOutcome>;
-  updateCard: (id: string, values: CardFormValues) => Promise<UpdateCardOutcome>;
+  updateCard: (id: string, values: CardFormValues) => Promise<CardMutationOutcome>;
   deleteRow: (cardId: string, label: string) => void;
   deleteCards: (ids: string[]) => Promise<unknown>;
   creating: boolean;
