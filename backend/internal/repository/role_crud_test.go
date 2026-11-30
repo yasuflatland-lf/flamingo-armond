@@ -331,9 +331,7 @@ func TestRoleRepository_Delete_CascadesUserRoles(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	userID := insertAuthUser(t, ctx)
-	if err := userRoleRepo.AssignRoleToUser(ctx, userID, role.ID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
+	seedUserRole(t, ctx, userID, role.ID)
 
 	// Delete the role — must succeed (CASCADE removes the user_roles row).
 	if err := repo.Delete(ctx, role.ID); err != nil {

@@ -11,6 +11,7 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { FragmentType } from "@/generated/fragment-masking";
+import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { OnboardingDeckTile } from "./_components/onboarding-deck-tile";
 import { useSeedDefaultStarters } from "./use-seed-default-starters";
 
@@ -70,9 +71,7 @@ export function OnboardingStartClient({ cardgroups }: OnboardingStartClientProps
           setImportingId(null);
           return;
         case "limit_reached":
-          setImportError(
-            tCardgroups("limitReached", { limit: outcome.limit, current: outcome.current }),
-          );
+          setImportError(formatCardgroupLimit(tCardgroups, outcome));
           setImportingId(null);
           return;
         case "auth":

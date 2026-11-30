@@ -30,127 +30,6 @@ func insertRole(t *testing.T, ctx context.Context, name string) string {
 }
 
 // ---------------------------------------------------------------------------
-// AssignRoleToUser
-// ---------------------------------------------------------------------------
-
-func TestUserRoleRepository_AssignRoleToUser_HappyPath(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-	roleRepo := repository.NewRoleRepository(testDB.GORM)
-	repo := repository.NewUserRoleRepository(testDB.GORM)
-
-	admin, err := roleRepo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
-
-	if err := repo.AssignRoleToUser(ctx, userID, admin.ID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
-
-	rolesByUser, err := repo.ListByUserIDs(ctx, []string{userID})
-	if err != nil {
-		t.Fatalf("ListByUserIDs: %v", err)
-	}
-	roles := rolesByUser[userID]
-	if len(roles) != 1 {
-		t.Fatalf("ListByUserIDs len = %d, want 1", len(roles))
-	}
-	if roles[0].ID != admin.ID {
-		t.Fatalf("role ID = %q, want %q", roles[0].ID, admin.ID)
-	}
-}
-
-func TestUserRoleRepository_AssignRoleToUser_Idempotent(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-	roleRepo := repository.NewRoleRepository(testDB.GORM)
-	repo := repository.NewUserRoleRepository(testDB.GORM)
-
-	admin, err := roleRepo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
-
-	if err := repo.AssignRoleToUser(ctx, userID, admin.ID); err != nil {
-		t.Fatalf("AssignRoleToUser (first): %v", err)
-	}
-	// Second call must not return an error.
-	if err := repo.AssignRoleToUser(ctx, userID, admin.ID); err != nil {
-		t.Fatalf("AssignRoleToUser (second, idempotent): %v", err)
-	}
-
-	rolesByUser, err := repo.ListByUserIDs(ctx, []string{userID})
-	if err != nil {
-		t.Fatalf("ListByUserIDs: %v", err)
-	}
-	roles := rolesByUser[userID]
-	if len(roles) != 1 {
-		t.Fatalf("ListByUserIDs len after double assign = %d, want 1", len(roles))
-	}
-}
-
-func TestUserRoleRepository_AssignRoleToUser_UserNotFound(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	roleRepo := repository.NewRoleRepository(testDB.GORM)
-	repo := repository.NewUserRoleRepository(testDB.GORM)
-
-	admin, err := roleRepo.FindByName(ctx, "admin")
-	if err != nil {
-		t.Fatalf("FindByName(admin): %v", err)
-	}
-
-	missingUser := uuid.NewString()
-	err = repo.AssignRoleToUser(ctx, missingUser, admin.ID)
-	if !errors.Is(err, repository.ErrUserNotFound) {
-		t.Fatalf("AssignRoleToUser(missing user): want ErrUserNotFound, got %v", err)
-	}
-	// Backward-compat: legacy callers that match on ErrNotFound must still see
-	// the joined sentinel.
-	if !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("AssignRoleToUser(missing user): want errors.Is(_, ErrNotFound) true, got %v", err)
-	}
-}
-
-func TestUserRoleRepository_AssignRoleToUser_RoleNotFound(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-	repo := repository.NewUserRoleRepository(testDB.GORM)
-
-	missingRole := uuid.NewString()
-	err := repo.AssignRoleToUser(ctx, userID, missingRole)
-	if !errors.Is(err, repository.ErrRoleNotFound) {
-		t.Fatalf("AssignRoleToUser(missing role): want ErrRoleNotFound, got %v", err)
-	}
-	if !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("AssignRoleToUser(missing role): want errors.Is(_, ErrNotFound) true, got %v", err)
-	}
-}
-
-// TestUserRoleRepository_AssignRoleToUser_RoleNotFoundDistinct asserts that the new
-// sentinels are distinct: a missing-role error must not match the
-// missing-user sentinel, and vice versa.
-func TestUserRoleRepository_AssignRoleToUser_RoleNotFoundDistinct(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-	repo := repository.NewUserRoleRepository(testDB.GORM)
-
-	missingRole := uuid.NewString()
-	err := repo.AssignRoleToUser(ctx, userID, missingRole)
-	if !errors.Is(err, repository.ErrRoleNotFound) {
-		t.Fatalf("want ErrRoleNotFound, got %v", err)
-	}
-	if errors.Is(err, repository.ErrUserNotFound) {
-		t.Fatalf("missing-role error must not match ErrUserNotFound, got %v", err)
-	}
-}
-
-// ---------------------------------------------------------------------------
 // SetUserRolesTx
 // ---------------------------------------------------------------------------
 
@@ -165,9 +44,7 @@ func TestUserRoleRepository_SetUserRolesTx_ReplacesRoleSet(t *testing.T) {
 	reviewerID := insertRole(t, ctx, "reviewer")
 
 	for _, roleID := range []string{adminID, generalID} {
-		if err := repo.AssignRoleToUser(ctx, userID, roleID); err != nil {
-			t.Fatalf("AssignRoleToUser(%s): %v", roleID, err)
-		}
+		seedUserRole(t, ctx, userID, roleID)
 	}
 
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -189,9 +66,7 @@ func TestUserRoleRepository_SetUserRolesTx_EmptyTargetClearsAllRoles(t *testing.
 	adminID := insertRole(t, ctx, "admin")
 	generalID := insertRole(t, ctx, "general")
 	for _, roleID := range []string{adminID, generalID} {
-		if err := repo.AssignRoleToUser(ctx, userID, roleID); err != nil {
-			t.Fatalf("AssignRoleToUser(%s): %v", roleID, err)
-		}
+		seedUserRole(t, ctx, userID, roleID)
 	}
 
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -245,6 +120,9 @@ func TestUserRoleRepository_SetUserRolesTx_UserNotFound(t *testing.T) {
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("SetUserRolesTx(missing user): want ErrNotFound, got %v", err)
 	}
+	if errors.Is(err, repository.ErrRoleNotFound) {
+		t.Fatalf("missing-user error must not match ErrRoleNotFound, got %v", err)
+	}
 }
 
 func TestUserRoleRepository_SetUserRolesTx_RoleNotFoundRollsBack(t *testing.T) {
@@ -254,9 +132,7 @@ func TestUserRoleRepository_SetUserRolesTx_RoleNotFoundRollsBack(t *testing.T) {
 	repo := repository.NewUserRoleRepository(testDB.GORM)
 
 	adminID := insertRole(t, ctx, "admin")
-	if err := repo.AssignRoleToUser(ctx, userID, adminID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
+	seedUserRole(t, ctx, userID, adminID)
 
 	missingRole := uuid.NewString()
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -267,6 +143,9 @@ func TestUserRoleRepository_SetUserRolesTx_RoleNotFoundRollsBack(t *testing.T) {
 	}
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("SetUserRolesTx(missing role): want ErrNotFound, got %v", err)
+	}
+	if errors.Is(err, repository.ErrUserNotFound) {
+		t.Fatalf("missing-role error must not match ErrUserNotFound, got %v", err)
 	}
 
 	assertUserRoleIDs(t, ctx, repo, userID, []string{adminID})
@@ -279,9 +158,7 @@ func TestUserRoleRepository_SetUserRolesTx_MalformedRoleID(t *testing.T) {
 	repo := repository.NewUserRoleRepository(testDB.GORM)
 
 	generalID := insertRole(t, ctx, "general")
-	if err := repo.AssignRoleToUser(ctx, userID, generalID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
+	seedUserRole(t, ctx, userID, generalID)
 	adminID := insertRole(t, ctx, "admin")
 
 	for _, malformed := range []string{"not-a-uuid", "urn:uuid:" + adminID} {
@@ -456,15 +333,11 @@ func TestUserRoleRepository_ListByUserIDs_MultipleUsers_NameAsc(t *testing.T) {
 	// Assign in deliberate reverse-alphabetical order for each user.
 	for _, uid := range []string{userA, userB, userC} {
 		for _, rid := range []string{reviewerID, adminID} {
-			if err := repo.AssignRoleToUser(ctx, uid, rid); err != nil {
-				t.Fatalf("AssignRoleToUser(%s, %s): %v", uid, rid, err)
-			}
+			seedUserRole(t, ctx, uid, rid)
 		}
 	}
 	// userC also gets "general" to exercise a third distinct ordering.
-	if err := repo.AssignRoleToUser(ctx, userC, generalID); err != nil {
-		t.Fatalf("AssignRoleToUser(userC, general): %v", err)
-	}
+	seedUserRole(t, ctx, userC, generalID)
 
 	result, err := repo.ListByUserIDs(ctx, []string{userA, userB, userC})
 	if err != nil {
@@ -512,9 +385,7 @@ func TestUserRoleRepository_ListByUserIDs_UnknownUserAbsentFromMap(t *testing.T)
 	unknownUser := uuid.NewString()
 
 	adminID := insertRole(t, ctx, "admin")
-	if err := repo.AssignRoleToUser(ctx, knownUser, adminID); err != nil {
-		t.Fatalf("AssignRoleToUser: %v", err)
-	}
+	seedUserRole(t, ctx, knownUser, adminID)
 
 	result, err := repo.ListByUserIDs(ctx, []string{knownUser, unknownUser})
 	if err != nil {

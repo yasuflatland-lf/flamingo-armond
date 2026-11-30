@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import {
   CardsByCardgroupConnectionQuery,
   cardsDefaultVars,
-} from "@/app/cardgroups/[id]/cards/queries";
+} from "@/app/cardgroups/[id]/edit/cards/queries";
 import { CardgroupQuery } from "@/app/cardgroups/queries";
 import type {
   CardgroupQuery as CardgroupQueryType,

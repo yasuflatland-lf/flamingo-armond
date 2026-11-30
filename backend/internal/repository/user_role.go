@@ -43,12 +43,6 @@ type UserRoleRepository interface {
 	// the read — and the guard is then skipped entirely.
 	HasRoleTx(ctx context.Context, tx *gorm.DB, userID string, roleName domain.RoleName) (bool, error)
 
-	// AssignRoleToUser inserts a (user_id, role_id) row. Idempotent: if the row
-	// already exists, returns nil without error. Returns ErrUserNotFound when
-	// the user is missing and ErrRoleNotFound when the role is missing; both
-	// also satisfy errors.Is(_, ErrNotFound) for backward-compatible matching.
-	AssignRoleToUser(ctx context.Context, userID, roleID string) error
-
 	// SetUserRolesTx replaces the user's role set inside the supplied
 	// transaction. roleIDs is the final declarative state; an empty slice
 	// removes every role assignment for the user.
@@ -120,14 +114,6 @@ func hasRoleOn(ctx context.Context, db *gorm.DB, userID string, roleName domain.
 	return count > 0, nil
 }
 
-// requireExists returns ErrUserNotFound / ErrRoleNotFound when no row matches
-// the given primary key. The wrap label feeds into the eris chain when the
-// underlying COUNT query itself fails. notFound is the sentinel returned for
-// the zero-count case.
-func (r *userRoleRepo) requireExists(ctx context.Context, table, id, wrap string, notFound error) error {
-	return requireExistsOn(ctx, r.db, table, id, wrap, notFound)
-}
-
 func requireExistsOn(ctx context.Context, db *gorm.DB, table, id, wrap string, notFound error) error {
 	var count int64
 	if err := db.WithContext(ctx).
@@ -145,30 +131,6 @@ func requireExistsOn(ctx context.Context, db *gorm.DB, table, id, wrap string, n
 	}
 	if count == 0 {
 		return notFound
-	}
-	return nil
-}
-
-// AssignRoleToUser inserts a user_roles row. Idempotent via ON CONFLICT DO NOTHING.
-// Validates that both the user and role exist before inserting; returns
-// ErrUserNotFound when the user is missing and ErrRoleNotFound when the role
-// is missing.
-func (r *userRoleRepo) AssignRoleToUser(ctx context.Context, userID, roleID string) error {
-	if err := r.requireExists(ctx, "users", userID, "repository: user role: assign: check user", ErrUserNotFound); err != nil {
-		return err
-	}
-	if err := r.requireExists(ctx, "roles", roleID, "repository: user role: assign: check role", ErrRoleNotFound); err != nil {
-		return err
-	}
-
-	row := gormUserRole{UserID: userID, RoleID: roleID}
-	if err := r.db.WithContext(ctx).
-		Clauses(clause.OnConflict{DoNothing: true}).
-		Create(&row).Error; err != nil {
-		if classified := classifyFKError(err); classified != nil {
-			return classified
-		}
-		return eris.Wrap(err, "repository: user role: assign to user")
 	}
 	return nil
 }

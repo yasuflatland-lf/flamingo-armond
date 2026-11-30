@@ -1,15 +1,9 @@
 import type { ApolloCache } from "@apollo/client";
-import type {
-  MyCardgroupsConnectionQuery,
-  MyCardgroupsConnectionQueryVariables,
-} from "@/generated/graphql";
-import { MyCardgroupsConnectionDocument } from "@/generated/graphql";
 import {
-  prependConnectionEdge,
-  type RemovedConnectionEdge,
-  reinsertConnectionEdge,
-  takeConnectionEdge,
-} from "@/lib/apollo/connection-cache";
+  MyCardgroupsConnectionDocument,
+  type MyCardgroupsConnectionQuery,
+} from "@/generated/graphql";
+import { prependConnectionEdge } from "@/lib/apollo/connection-cache";
 import { CARDGROUPS_DEFAULT_VARS } from "./queries";
 
 /**
@@ -58,55 +52,5 @@ export function prependMyCardgroupEdge(cache: ApolloCache, node: MyCardgroupNode
       },
       totalCount: 1,
     }),
-  });
-}
-
-/**
- * Optimistically remove a cardgroup edge from the cached `myCardgroupsConnection`
- * and decrement `totalCount` (clamped at 0). Return the removed edge and its
- * position for {@link reinsertMyCardgroupEdge} on Undo or a failed commit.
- *
- * Keep the normalized `Cardgroup:<id>` entity live during the undo window. The
- * delayed-delete flow evicts the entity and runs garbage collection only after
- * the `deleteCardgroup` mutation commits. An early eviction would change when
- * the entity disappears from other cache reads. Return `null` on a cold-cache
- * miss or missing row so the caller can surface a reload error.
- *
- * Pass the live `variables` object by reference so the cache key matches the
- * `useQuery`-keyed entry under any active search filter. See
- * `docs/pagination/optimistic-rollback-cache-key.md`. Resolve the edge by
- * `node.id` and treat `edge.cursor` as opaque per `.claude/rules/pagination.md`.
- */
-export function removeMyCardgroupEdge(
-  cache: ApolloCache,
-  id: string,
-  variables: MyCardgroupsConnectionQueryVariables,
-): RemovedConnectionEdge | null {
-  return takeConnectionEdge(cache, {
-    document: MyCardgroupsConnectionDocument,
-    variables,
-    connectionField: "myCardgroupsConnection",
-    id,
-  });
-}
-
-/**
- * Reinsert only the removed cardgroup edge into the current connection when its
- * `node.id` is absent. Replaying a whole-list snapshot could overwrite changes
- * from overlapping deletes or their rollbacks.
- *
- * `variables` MUST be the same object passed to {@link removeMyCardgroupEdge}
- * so the rollback targets the same cache key.
- */
-export function reinsertMyCardgroupEdge(
-  cache: ApolloCache,
-  removed: RemovedConnectionEdge,
-  variables: MyCardgroupsConnectionQueryVariables,
-): void {
-  reinsertConnectionEdge(cache, {
-    document: MyCardgroupsConnectionDocument,
-    variables,
-    connectionField: "myCardgroupsConnection",
-    removed,
   });
 }

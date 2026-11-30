@@ -23,7 +23,7 @@ import {
 // This suite exercises the GENERIC hook against a non-cards document
 // (MyCardgroupsConnection) to prove the generalisation is document-agnostic.
 // The cards-specific behaviour is covered separately by
-// app/cardgroups/[id]/cards/use-cards-connection.test.ts (the regression proof
+// app/cardgroups/[id]/edit/cards/use-cards-connection.test.ts (the regression proof
 // that the wrapper is behaviour-preserving).
 // ---------------------------------------------------------------------------
 

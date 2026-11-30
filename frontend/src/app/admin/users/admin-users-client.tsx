@@ -1,9 +1,9 @@
 "use client";
 
 import { NetworkStatus } from "@apollo/client";
-import { useLazyQuery, useQuery } from "@apollo/client/react";
+import { useQuery } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { PaginatedAdminListScreen } from "@/components/admin/paginated-admin-list-screen";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -21,10 +21,10 @@ import {
 import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
 import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
 import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
+import { useSheetEditTarget } from "@/lib/url/use-sheet-edit-target";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
-import { useSheetTargetLoading } from "@/lib/url/use-sheet-target-loading";
 import { AdminUserProfileSheet } from "./admin-user-profile-sheet";
-import { type AdminUserListItem, AdminUserRow } from "./admin-user-row";
+import { AdminUserRow } from "./admin-user-row";
 import { AdminUsersSkeleton } from "./admin-users-skeleton";
 import {
   ADMIN_USERS_PAGE_SIZE,
@@ -58,17 +58,7 @@ const mergeUsersConnection = makeMergeConnection<AdminUsersQueryResult>("users")
 function UserRowFromEdge({ edge, onEdit }: { edge: Edge; onEdit: (id: string) => void }) {
   const user = useFragment(AdminUserFieldsFragment, edge.node);
   const roles = useFragment(AdminRoleFieldsFragment, edge.node.roles);
-  const rowUser: AdminUserListItem = {
-    id: user.id,
-    version: 0,
-    displayName: user.displayName ?? null,
-    bio: user.bio ?? null,
-    avatarUrl: user.avatarUrl ?? null,
-    lastSignInAt: user.lastSignInAt ?? null,
-    roles: roles.map((role) => ({ id: role.id, name: role.name })),
-  };
-
-  return <AdminUserRow user={rowUser} onEdit={onEdit} />;
+  return <AdminUserRow user={{ ...user, roles }} onEdit={onEdit} />;
 }
 
 // Flatten the three-branch `classifyQueryError` result into a single banner
@@ -135,73 +125,36 @@ export function AdminUsersClient() {
   const { data: rolesData, error: rolesError } = useQuery(AdminRolesQuery, {
     fetchPolicy: "cache-first",
   });
-  const [
-    loadAdminUser,
-    {
-      data: editUserData,
-      loading: editUserLoading,
-      error: editUserError,
-      called: editUserCalled,
-      variables: editUserVariables,
-    },
-  ] = useLazyQuery(AdminUserQuery, {
-    fetchPolicy: "network-only",
-    notifyOnNetworkStatusChange: true,
-  });
-
   // Fan out into three render branches: forbidden, unauthenticated, banner.
   // See `classifyQueryError` for the source of the discriminated kinds.
   const queryErrorKind = classifyQueryError(queryError);
 
   const allRoles = useFragment(AdminRoleFieldsFragment, rolesData?.roles ?? []);
-  const roleOptions = useMemo(
-    () => allRoles.map((role) => ({ id: role.id, name: role.name })),
-    [allRoles],
-  );
   const rolesBannerError = getBackendErrorBanner(rolesError);
 
   const editUserId = sheet.state.mode === "edit" ? sheet.state.id : null;
-  const editUserFields = useFragment(
-    AdminUserProfileFieldsFragment,
-    editUserData?.adminUser ?? null,
-  );
-  const editUserRoles = useFragment(AdminRoleFieldsFragment, editUserData?.adminUser?.roles ?? []);
-  const editUser: AdminUserListItem | null = editUserFields
-    ? {
-        id: editUserFields.id,
-        version: editUserFields.version,
-        displayName: editUserFields.displayName ?? null,
-        bio: editUserFields.bio ?? null,
-        avatarUrl: editUserFields.avatarUrl ?? null,
-        // The edit sheet does not display last sign-in; the list path is the
-        // only consumer of AdminUserListItem.lastSignInAt.
-        lastSignInAt: null,
-        roles: editUserRoles.map((role) => ({ id: role.id, name: role.name })),
-      }
-    : null;
-  const sheetUser = editUser?.id === editUserId ? editUser : null;
-  const { loading: editUserSheetLoading } = useSheetTargetLoading(editUserId, {
-    called: editUserCalled,
-    variables: editUserVariables,
-    loading: editUserLoading,
+  const editTarget = useSheetEditTarget({
+    editId: editUserId,
+    document: AdminUserQuery,
+    fetchPolicy: "network-only",
+    select: (data) => data.adminUser,
+    logScope: "[admin/users]",
   });
-  const editUserErrorKind = classifyQueryError(editUserError);
+  const editUserFields = useFragment(AdminUserProfileFieldsFragment, editTarget.target);
+  const editUserRoles = useFragment(AdminRoleFieldsFragment, editTarget.target?.roles ?? []);
+  const sheetUser = editUserFields ? { ...editUserFields, roles: editUserRoles } : null;
+  const editUserErrorKind = classifyQueryError(editTarget.error);
   const editUserBannerError = formatEditUserBannerError(
     editUserErrorKind,
     t("editUserForbidden"),
     t("unauthenticated"),
   );
 
-  useEffect(() => {
-    if (!editUserId) return;
-    void loadAdminUser({ variables: { id: editUserId } });
-  }, [editUserId, loadAdminUser]);
-
+  const { reload } = editTarget;
   const reloadEditedUser = useCallback(() => {
     void refetch();
-    if (!editUserId) return;
-    void loadAdminUser({ variables: { id: editUserId } });
-  }, [editUserId, loadAdminUser, refetch]);
+    reload();
+  }, [refetch, reload]);
 
   const { deleteUser } = useAdminUserMutations();
 
@@ -278,8 +231,8 @@ export function AdminUsersClient() {
       <AdminUserProfileSheet
         open={editUserId !== null}
         user={sheetUser}
-        loading={editUserSheetLoading}
-        allRoles={roleOptions}
+        loading={editTarget.loading}
+        allRoles={allRoles}
         queryError={editUserBannerError}
         onDismiss={() => sheet.close()}
         onSaved={() => sheet.close({ refresh: true })}

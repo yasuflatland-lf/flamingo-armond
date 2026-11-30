@@ -38,8 +38,9 @@
  * Behavioral invariants (correct cursor on fetchMore, overlapping-fire dedup,
  * error halt gate) are NOT tested here. Those live in the behavioral companions:
  *   - src/lib/pagination/use-connection-pagination.test.tsx
- *   - src/app/cardgroups/[id]/cards/use-cards-connection.test.ts
+ *   - src/app/cardgroups/[id]/edit/cards/use-cards-connection.test.ts
  *   - src/app/cardgroups/cardgroups-client.test.tsx
+ *   - src/app/catalog/use-master-catalog-connection.test.tsx
  *   - src/app/catalog/catalog-client.test.tsx
  *   - src/app/admin/masters/admin-masters-client.test.tsx
  *   - src/app/admin/users/admin-users-client.test.tsx
@@ -67,8 +68,8 @@ const migratedSites = [
     sourcePath: "src/app/cardgroups/cardgroups-client.tsx",
   },
   {
-    name: "catalog gallery",
-    sourcePath: "src/app/catalog/catalog-client.tsx",
+    name: "master catalog connection hook",
+    sourcePath: "src/app/catalog/use-master-catalog-connection.ts",
   },
   {
     name: "entity cards connection factory",
@@ -81,10 +82,6 @@ const migratedSites = [
   {
     name: "admin users listing",
     sourcePath: "src/app/admin/users/admin-users-client.tsx",
-  },
-  {
-    name: "merge from catalog sheet",
-    sourcePath: "src/app/cardgroups/[id]/edit/_components/merge-from-catalog-sheet.tsx",
   },
 ];
 

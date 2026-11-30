@@ -5,12 +5,9 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-  type CardConnectionPageInfo,
-  type CardEdge,
-  CardsClient,
-} from "@/app/cardgroups/[id]/cards/cards-client";
 import { MergeFromCatalogSheet } from "@/app/cardgroups/[id]/edit/_components/merge-from-catalog-sheet";
+import { CardsClient } from "@/app/cardgroups/[id]/edit/cards/cards-client";
+import type { CardConnectionPageInfo, CardEdge } from "@/app/cardgroups/[id]/edit/cards/queries";
 import { Button } from "@/components/ui/button";
 import { SplitButtonMenu } from "@/components/ui/split-button-menu";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";

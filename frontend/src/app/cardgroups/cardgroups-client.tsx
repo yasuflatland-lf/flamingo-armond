@@ -1,7 +1,6 @@
 "use client";
 
 import { NetworkStatus } from "@apollo/client";
-import { useApolloClient, useMutation } from "@apollo/client/react";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -20,15 +19,16 @@ import {
 } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError, getBackendErrorBanner } from "@/lib/apollo/errors";
+import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
 import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
 import { useConnectionPagination } from "@/lib/pagination/use-connection-pagination";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { useUndoDelete } from "@/lib/undo-delete";
-import { reinsertMyCardgroupEdge, removeMyCardgroupEdge } from "./cache";
-import { CARDGROUPS_DEFAULT_VARS, DeleteCardgroupMutation } from "./queries";
+import { CARDGROUPS_DEFAULT_VARS } from "./queries";
 import { useCreateCardgroupForm } from "./use-create-cardgroup-form";
+import { useDeleteCardgroup } from "./use-delete-cardgroup";
 
 type Connection = MyCardgroupsConnectionQuery["myCardgroupsConnection"];
 type CardgroupEdge = Connection["edges"][number];
@@ -124,16 +124,13 @@ function CreateCardgroupSheetContent({
  *    a network round-trip.
  */
 export default function CardgroupsClient({ initialConnection }: CardgroupsClientProps) {
-  const apollo = useApolloClient();
   const t = useTranslations("Cardgroups");
   const tCommon = useTranslations("Common");
   const search = useHeaderTakeoverSearch();
   const searchQuery = search.query;
 
-  const [deleteCommitError, setDeleteCommitError] = useState<string | null>(null);
-
-  const { scheduleDelete } = useUndoDelete();
-  const [deleteCardgroup] = useMutation(DeleteCardgroupMutation);
+  const { isDeleting } = useUndoDelete();
+  const { deleteCardgroup } = useDeleteCardgroup();
 
   // Create-cardgroup drawer (FormSheet → bottom drawer on mobile, right panel
   // on desktop). Opened by the nav-header "+" button via the
@@ -155,9 +152,7 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
   // Translate the hook's structured error state to display copy. The drawer is
   // modal, so surface a banner for both an unparseable payload ("unexpected")
   // and a transport failure ("rejected") rather than failing silently.
-  const addLimitError = limitError
-    ? t("limitReached", { limit: limitError.limit, current: limitError.current })
-    : null;
+  const addLimitError = limitError ? formatCardgroupLimit(t, limitError) : null;
   const addUnexpectedError = unexpectedError ? tCommon("somethingWentWrong") : null;
 
   const openAddSheet = useCallback(() => {
@@ -186,13 +181,25 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
     }
   }
 
+  const [seedConnection] = useState(() => {
+    if (!initialConnection) return null;
+    const edges = initialConnection.edges.filter((edge) => !isDeleting(edge.node.id));
+    const removedCount = initialConnection.edges.length - edges.length;
+    if (removedCount === 0) return initialConnection;
+    return {
+      ...initialConnection,
+      edges,
+      totalCount: Math.max(0, initialConnection.totalCount - removedCount),
+    };
+  });
+
   // Seed the SSR connection into the cache synchronously before useQuery runs.
   // CARDGROUPS_DEFAULT_VARS keeps the cache key identical to the SSR seed and the
   // client useQuery — any mismatch silently splits the cache.
   useSeedConnectionCache({
     document: MyCardgroupsConnectionDocument,
     variables: CARDGROUPS_DEFAULT_VARS,
-    data: { myCardgroupsConnection: initialConnection },
+    data: { myCardgroupsConnection: seedConnection },
     warnScope: "cardgroups-client",
   });
 
@@ -242,39 +249,6 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
   });
   const hasNextPage = pageInfo.hasNextPage;
   const queryErrorKind = classifyQueryError(queryError);
-
-  function handleDelete(id: string, name: string) {
-    // Clear any stale delete-error banner so a new attempt starts clean.
-    setDeleteCommitError(null);
-    // Use queryVariables (the active search variables) so the cache key matches
-    // the currently rendered query. Using CARDGROUPS_DEFAULT_VARS here would
-    // silently read/write the wrong cache entry when a search is active.
-    const activeVars = queryVariables;
-    const removed = removeMyCardgroupEdge(apollo.cache, id, activeVars);
-    if (!removed) {
-      console.warn("[cardgroups] handleDelete: cardgroup edge missing from active connection", {
-        id,
-      });
-      setDeleteCommitError(t("deleteReloadError"));
-      return;
-    }
-
-    scheduleDelete({
-      id,
-      label: t("cardgroupDeleted", { name }),
-      optimisticRollback: () => {
-        reinsertMyCardgroupEdge(apollo.cache, removed, activeVars);
-      },
-      commitDelete: async () => {
-        await deleteCardgroup({ variables: { id } });
-        apollo.cache.evict({ id: apollo.cache.identify({ __typename: "Cardgroup", id }) });
-        apollo.cache.gc();
-      },
-      onCommitFailed: (err) => {
-        setDeleteCommitError(getBackendErrorBanner(err) ?? t("deleteReloadError"));
-      },
-    });
-  }
 
   const initialLoading = loading && edges.length === 0 && networkStatus !== NetworkStatus.fetchMore;
   const hasSearch = searchQuery !== null && searchQuery !== "";
@@ -359,16 +333,10 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
               id={edge.node.id}
               name={edge.node.name}
               updatedAt={edge.node.updatedAt as string}
-              onDelete={handleDelete}
+              onDelete={(id, name) => deleteCardgroup({ id, name })}
             />
           ))}
         </ul>
-      )}
-
-      {deleteCommitError && (
-        <ErrorBanner className="mt-3" data-testid="cardgroups-delete-error">
-          {deleteCommitError}
-        </ErrorBanner>
       )}
 
       <FormSheet

@@ -3,6 +3,7 @@
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
+import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/lib/cardgroups/quota";
 import { prependMyCardgroupEdge } from "./cache";
 import { CreateCardgroupMutation } from "./queries";
 
@@ -16,7 +17,7 @@ export type CreateCardgroupOutcome =
   | { status: "success"; cardgroupId: string }
   | { status: "validation"; field: string; message: string }
   | { status: "auth"; kind: "unauthenticated" | "forbidden" }
-  | { status: "limit"; limit: number; current: number }
+  | CardgroupLimitReached
   // The mutation resolved with an unparseable payload (unknown __typename or a
   // partial-response null bubble).
   | { status: "unexpected" }
@@ -57,7 +58,7 @@ export function useCreateCardgroup() {
           return { status: "validation", field: payload.field, message: payload.message };
         }
         if (payload?.__typename === "CardgroupLimitReachedError") {
-          return { status: "limit", limit: payload.limit, current: payload.current };
+          return toCardgroupLimitReached(payload);
         }
         if (payload?.__typename === "CreateCardgroupSuccess") {
           return { status: "success", cardgroupId: payload.cardgroup.id };

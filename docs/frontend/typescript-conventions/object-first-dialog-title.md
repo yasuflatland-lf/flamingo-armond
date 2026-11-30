@@ -35,6 +35,6 @@ The visible text is `cardgroupName` alone. The computed accessible name of the h
 
 **This is a deliberate, documented deviation from the verb-first convention used by the `"Add card"` and `"Edit card"` sheets.** It applies when: (a) the verb is a single, unambiguous action (import, copy, move), and (b) a single trigger can target multiple possible destination objects. If both conditions do not hold, prefer verb-first.
 
-The comment in `frontend/src/app/cardgroups/[id]/cards/cards-client.tsx` at the batch-import `<FormSheet>` call site records this decision inline so future readers do not normalize it back to verb-first without understanding the rationale.
+The comment in `frontend/src/app/cardgroups/[id]/edit/cards/cards-client.tsx` at the batch-import `<FormSheet>` call site records this decision inline so future readers do not normalize it back to verb-first without understanding the rationale.
 
 See also: [`sr-only-prefix-for-accessible-name.md`](./sr-only-prefix-for-accessible-name.md) for the `sr-only` span technique used to compose the title.

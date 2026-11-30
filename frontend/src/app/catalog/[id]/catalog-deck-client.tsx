@@ -19,6 +19,7 @@ import {
 } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { classifyQueryError } from "@/lib/apollo/errors";
+import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import type { CatalogDeck } from "./catalog-deck-header";
 import { CatalogDeckHeader } from "./catalog-deck-header";
@@ -148,9 +149,7 @@ export default function CatalogDeckClient({
           setImportError(t("importNotFound"));
           return;
         case "limit_reached":
-          setImportError(
-            tCardgroups("limitReached", { limit: outcome.limit, current: outcome.current }),
-          );
+          setImportError(formatCardgroupLimit(tCardgroups, outcome));
           return;
         case "auth":
           setImportAuthError(outcome.kind);

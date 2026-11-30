@@ -10,13 +10,16 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
+import { useFragment } from "@/generated/fragment-masking";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { isSystemRoleName } from "@/lib/auth/roles";
 import type { ValidationError } from "@/lib/forms/use-sheet-form";
 import { useUndoDelete } from "@/lib/undo-delete";
+import { useSheetEditTarget } from "@/lib/url/use-sheet-edit-target";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
-import { useSheetTargetLoading } from "@/lib/url/use-sheet-target-loading";
+import { AdminRoleFieldsFragment } from "../users/queries";
+import { AdminRoleQuery, type AdminRoleView } from "./queries";
 import { type AuthKind, useRoleMutations } from "./use-role-mutations";
 
 /** Collapsed create-sheet banner state — one of the typed outcomes the hook returns. */
@@ -31,9 +34,7 @@ type EditError =
   | { kind: "auth"; authError: AuthKind }
   | { kind: "unexpected" };
 
-export type RoleItem = { id: string; name: string };
-
-type Props = { initialRoles: RoleItem[] };
+type Props = { initialRoles: AdminRoleView[] };
 
 function CreateRoleSheetBody({
   submitting,
@@ -99,7 +100,7 @@ function EditRoleSheetBody({
   queryErrorBanner,
   submit,
 }: {
-  role: RoleItem | null;
+  role: AdminRoleView | null;
   loading: boolean;
   submitting: boolean;
   mutationError: unknown;
@@ -183,7 +184,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
   const t = useTranslations("Admin");
   const tCommon = useTranslations("Common");
   const tNav = useTranslations("Nav");
-  const [roles, setRoles] = useState<RoleItem[]>(initialRoles);
+  const [roles, setRoles] = useState<AdminRoleView[]>(initialRoles);
   const [createDirty, setCreateDirty] = useState(false);
   const [createError, setCreateError] = useState<CreateError | null>(null);
   const [editError, setEditError] = useState<EditError | null>(null);
@@ -193,12 +194,6 @@ export function AdminRolesClient({ initialRoles }: Props) {
     createRole,
     updateRole,
     deleteRole,
-    loadRole,
-    editRoleData,
-    loadingEditRole,
-    editRoleQueryError,
-    loadRoleCalled,
-    loadRoleVariables,
     updateMutationError,
     creating,
     updating,
@@ -210,6 +205,13 @@ export function AdminRolesClient({ initialRoles }: Props) {
   const { state, open, close } = useSheetSearchParam();
   const sheetMode = state.mode;
   const editId = state.mode === "edit" ? state.id : null;
+  const editTarget = useSheetEditTarget({
+    editId,
+    document: AdminRoleQuery,
+    fetchPolicy: "no-cache",
+    select: (data) => data.role,
+    logScope: "[admin/roles]",
+  });
 
   const resetCreateSheetState = useCallback(() => {
     setCreateError(null);
@@ -225,20 +227,6 @@ export function AdminRolesClient({ initialRoles }: Props) {
   useEffect(() => {
     setRoles(initialRoles);
   }, [initialRoles]);
-
-  useEffect(() => {
-    if (!editId) {
-      return;
-    }
-    void loadRole({ variables: { id: editId } }).catch((err) => {
-      const codes = liftGraphQLCodes(err);
-      console.warn("[admin/roles] loadRole rejected", {
-        roleId: editId,
-        name: err instanceof Error ? err.name : "unknown",
-        codes,
-      });
-    });
-  }, [editId, loadRole]);
 
   // Reset the create-sheet state on every sheet transition so a stale
   // validation banner from a previous attempt does not leak into the next open.
@@ -256,18 +244,8 @@ export function AdminRolesClient({ initialRoles }: Props) {
     resetEditSheetState();
   }, [editId, resetEditSheetState, sheetMode]);
 
-  const loadedEditRole = editRoleData?.role as unknown as RoleItem | undefined;
-  const editRole = state.mode === "edit" && loadedEditRole?.id === state.id ? loadedEditRole : null;
-  const editQueryErrorBanner = getBackendErrorBanner(editRoleQueryError);
-  // The lazy query is fired inside a `useEffect`, so on the first render after
-  // `?edit=<id>` lands, `loadingEditRole` is still false. `useSheetTargetLoading`
-  // treats that "called for the current id" gap as loading so the body does not
-  // flash its `Role not found` branch before the query is in flight.
-  const { loading: editRoleLoading } = useSheetTargetLoading(editId, {
-    called: loadRoleCalled,
-    variables: loadRoleVariables,
-    loading: loadingEditRole,
-  });
+  const editRole = useFragment(AdminRoleFieldsFragment, editTarget.target);
+  const editQueryErrorBanner = getBackendErrorBanner(editTarget.error);
 
   function handleDelete(id: string) {
     const index = roles.findIndex((r) => r.id === id);
@@ -456,14 +434,14 @@ export function AdminRolesClient({ initialRoles }: Props) {
             close();
           }
         }}
-        submitting={updating || loadingEditRole}
+        submitting={updating || editTarget.loading}
         confirmOnDismiss={false}
         size="sm"
       >
         {state.mode === "edit" ? (
           <EditRoleSheetBody
             role={editRole}
-            loading={editRoleLoading}
+            loading={editTarget.loading}
             submitting={updating}
             mutationError={updateMutationError}
             authError={editError?.kind === "auth" ? editError.authError : null}

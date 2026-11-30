@@ -70,4 +70,4 @@ The prefetch's `.then()` merges incoming cards into the existing queue by id (`s
 
 The swipe path, by contrast, is a client-authoritative local mutation — `handleSwipe` returns only an acknowledgement (`HandleSwipeSuccess { cardId }`), so the client owns its queue state and removes the just-swiped card directly without merging any server-supplied list. The two update strategies coexist in the same component: prefetch merges incoming cards by id, swipe mutates the local queue. The natural re-fire of the prefetch effect on the next `queue.length` change re-evaluates whether a top-up is still needed.
 
-Reference: `frontend/src/app/learn/[cardgroupId]/learn-client.tsx` (both the `setLastViewedCardgroup` persist effect and the background prefetch effect).
+References: `frontend/src/app/learn/use-mark-last-viewed-cardgroup.ts` for the `setLastViewedCardgroup` mutation and `frontend/src/app/learn/[cardgroupId]/use-learn-queue.ts` for the background prefetch effect.
