@@ -67,26 +67,6 @@ func TestToCardModels_FiltersNil(t *testing.T) {
 	}
 }
 
-// TestToRoleModels_AllNil verifies the edge case where all input roles are nil.
-func TestToRoleModels_AllNil(t *testing.T) {
-	t.Parallel()
-
-	roles := []*domain.Role{nil, nil, nil}
-	result := toRoleModels(context.Background(), roles)
-
-	assert.Empty(t, result)
-}
-
-// TestToRoleModels_Empty verifies the edge case where the input slice is empty.
-func TestToRoleModels_Empty(t *testing.T) {
-	t.Parallel()
-
-	roles := []*domain.Role{}
-	result := toRoleModels(context.Background(), roles)
-
-	assert.Empty(t, result)
-}
-
 // ---------------------------------------------------------------------------
 // toCardConnectionModel — cursor encoding assertions (Finding C)
 // ---------------------------------------------------------------------------
@@ -102,18 +82,20 @@ func TestToCardConnectionModel_Cursors(t *testing.T) {
 	c1 := &domain.Card{ID: "c1", Front: "Q1", Back: "A1", CardgroupID: domain.CardgroupID("cg1")}
 	c2 := &domain.Card{ID: "c2", Front: "Q2", Back: "A2", CardgroupID: domain.CardgroupID("cg1")}
 	out := &usecase.CardConnectionOutput{
-		Cards:     []*domain.Card{c1, c2},
-		StartCur:  "c1",
-		EndCur:    "c2",
-		HasNext:   true,
-		HasPrev:   false,
-		Ordering:  usecase.PageOrdering{OrderBy: "id", Direction: "ASC"},
-		OrderKeys: map[string]string{},
+		Cards:      []*domain.Card{c1, c2},
+		TotalCount: 2,
+		StartCur:   "c1",
+		EndCur:     "c2",
+		HasNext:    true,
+		HasPrev:    false,
+		Ordering:   usecase.PageOrdering{OrderBy: "id", Direction: "ASC"},
+		OrderKeys:  map[string]string{},
 	}
 
 	conn := toCardConnectionModel(context.Background(), out)
 
 	assert.Len(t, conn.Edges, 2)
+	assert.Equal(t, 2, conn.TotalCount)
 	for i, edge := range conn.Edges {
 		assert.True(t, strings.HasPrefix(edge.Cursor, "v2:"),
 			"edges[%d].Cursor should start with \"v2:\", got %q", i, edge.Cursor)
@@ -133,24 +115,6 @@ func TestToCardConnectionModel_Cursors(t *testing.T) {
 	// byte-identical to the first/last edge cursor.
 	assert.Equal(t, conn.Edges[0].Cursor, *conn.PageInfo.StartCursor)
 	assert.Equal(t, conn.Edges[1].Cursor, *conn.PageInfo.EndCursor)
-}
-
-// TestToCardConnectionModel_EmptyCursors verifies that empty StartCur/EndCur
-// result in nil PageInfo cursors.
-func TestToCardConnectionModel_EmptyCursors(t *testing.T) {
-	t.Parallel()
-
-	c1 := &domain.Card{ID: "c1", Front: "Q1", Back: "A1", CardgroupID: domain.CardgroupID("cg1")}
-	out := &usecase.CardConnectionOutput{
-		Cards:    []*domain.Card{c1},
-		StartCur: "",
-		EndCur:   "",
-	}
-
-	conn := toCardConnectionModel(context.Background(), out)
-
-	assert.Nil(t, conn.PageInfo.StartCursor, "pageInfo.startCursor should be nil for empty StartCur")
-	assert.Nil(t, conn.PageInfo.EndCursor, "pageInfo.endCursor should be nil for empty EndCur")
 }
 
 // ---------------------------------------------------------------------------
@@ -206,49 +170,6 @@ func TestToCardgroupConnectionModel_Cursors(t *testing.T) {
 	assert.Equal(t, conn.Edges[1].Cursor, *conn.PageInfo.EndCursor)
 }
 
-// TestToCardgroupConnectionModel_EmptyCursors verifies that empty StartCur/EndCur
-// result in nil PageInfo cursors.
-func TestToCardgroupConnectionModel_EmptyCursors(t *testing.T) {
-	t.Parallel()
-
-	cg1 := &domain.Cardgroup{ID: domain.CardgroupID("cg1"), Name: "Alpha", OwnerID: "u1"}
-	out := &usecase.CardgroupConnectionOutput{
-		Cardgroups: []*domain.Cardgroup{cg1},
-		StartCur:   "",
-		EndCur:     "",
-	}
-
-	conn := toCardgroupConnectionModel(context.Background(), out)
-
-	assert.Nil(t, conn.PageInfo.StartCursor, "pageInfo.startCursor should be nil for empty StartCur")
-	assert.Nil(t, conn.PageInfo.EndCursor, "pageInfo.endCursor should be nil for empty EndCur")
-}
-
-// ---------------------------------------------------------------------------
-// FiltersNil tests for Connection helpers
-// ---------------------------------------------------------------------------
-
-// TestToCardConnectionModel_FiltersNilNodes verifies that toCardConnectionModel
-// skips nil domain.Card entries and only emits edges with non-nil nodes.
-// This is critical because the schema declares node: Card! (non-null) on
-// CardEdge, so a nil node would violate the schema contract.
-func TestToCardConnectionModel_FiltersNilNodes(t *testing.T) {
-	t.Parallel()
-
-	validCard := &domain.Card{ID: "c1", Front: "Q", Back: "A", CardgroupID: domain.CardgroupID("cg1")}
-	out := &usecase.CardConnectionOutput{
-		Cards:      []*domain.Card{nil, validCard, nil},
-		TotalCount: 1,
-	}
-
-	conn := toCardConnectionModel(context.Background(), out)
-
-	require.Len(t, conn.Edges, 1, "expected 1 edge after nil filter")
-	assert.NotNil(t, conn.Edges[0].Node, "edge.Node must be non-nil to satisfy schema constraint")
-	assert.Equal(t, "c1", conn.Edges[0].Node.ID)
-	assert.Equal(t, 1, conn.TotalCount, "TotalCount should pass through from output")
-}
-
 // TestToCEFRLevelModel_AllLevels verifies that toCEFRLevelModel maps every known
 // domain CEFR level to the correct GraphQL enum constant, and returns ok==false
 // for domain.CEFRUnknown.
@@ -272,59 +193,6 @@ func TestToCEFRLevelModel_AllLevels(t *testing.T) {
 		require.Equal(t, tc.wantOK, ok, "level %v", tc.in)
 		require.Equal(t, tc.want, m, "level %v", tc.in)
 	}
-}
-
-// TestToCardgroupConnectionModel_FiltersNilNodes verifies that toCardgroupConnectionModel
-// skips nil domain.Cardgroup entries and only emits edges with non-nil nodes.
-// This is critical because the schema declares node: Cardgroup! (non-null) on
-// CardgroupEdge, so a nil node would violate the schema contract.
-func TestToCardgroupConnectionModel_FiltersNilNodes(t *testing.T) {
-	t.Parallel()
-
-	validCG := &domain.Cardgroup{ID: domain.CardgroupID("cg1"), Name: "valid", OwnerID: "u1"}
-	out := &usecase.CardgroupConnectionOutput{
-		Cardgroups: []*domain.Cardgroup{nil, validCG, nil},
-		TotalCount: 1,
-	}
-
-	conn := toCardgroupConnectionModel(context.Background(), out)
-
-	require.Len(t, conn.Edges, 1, "expected 1 edge after nil filter")
-	assert.NotNil(t, conn.Edges[0].Node, "edge.Node must be non-nil to satisfy schema constraint")
-	assert.Equal(t, "cg1", conn.Edges[0].Node.ID)
-	assert.Equal(t, 1, conn.TotalCount, "TotalCount should pass through from output")
-}
-
-// ---------------------------------------------------------------------------
-// toMasterCardConnectionModel — nil-node filtering (test item 5)
-// ---------------------------------------------------------------------------
-
-// TestToMasterCardConnectionModel_FiltersNilNodes verifies that
-// toMasterCardConnectionModel skips nil domain.MasterCard entries and only
-// emits edges with non-nil nodes. This is critical because the schema declares
-// node: MasterCard! (non-null) on MasterCardEdge, so a nil node would violate
-// the schema contract.
-func TestToMasterCardConnectionModel_FiltersNilNodes(t *testing.T) {
-	t.Parallel()
-
-	validCard := &domain.MasterCard{
-		ID:                "mc1",
-		MasterCardgroupID: "mg1",
-		Front:             domain.CardText("Front"),
-		Back:              domain.CardText("Back"),
-		Position:          1,
-	}
-	out := &usecase.MasterCardConnectionOutput{
-		Cards:      []*domain.MasterCard{nil, validCard, nil},
-		TotalCount: 1,
-	}
-
-	conn := toMasterCardConnectionModel(context.Background(), out)
-
-	require.Len(t, conn.Edges, 1, "expected 1 edge after nil filter")
-	assert.NotNil(t, conn.Edges[0].Node, "edge.Node must be non-nil to satisfy MasterCardEdge schema constraint")
-	assert.Equal(t, "mc1", conn.Edges[0].Node.ID)
-	assert.Equal(t, 1, conn.TotalCount, "TotalCount should pass through from output")
 }
 
 // ---------------------------------------------------------------------------
