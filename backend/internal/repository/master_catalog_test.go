@@ -298,8 +298,8 @@ func TestMasterCardgroupRepository_FindPublishedByIDTx_MatchesPooledVisibility(t
 
 // TestMasterCardgroupRepository_FindPublishedByIDTx_LocksRowForShare proves the
 // lock that closes the unpublish window: while the reading transaction is open,
-// a second transaction cannot take the exclusive lock an unpublish needs
-// (Unpublish loads the row FOR UPDATE), while another catalog-visibility read
+// a second transaction cannot take the exclusive lock UnpublishMaster needs,
+// while another catalog-visibility read
 // still proceeds because FOR SHARE is compatible with itself. Two concurrent
 // imports of the same deck therefore do not serialise against each other.
 func TestMasterCardgroupRepository_FindPublishedByIDTx_LocksRowForShare(t *testing.T) {

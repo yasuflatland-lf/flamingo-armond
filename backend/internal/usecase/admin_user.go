@@ -120,15 +120,12 @@ type adminUserUsecase struct {
 	adminGate *AdminGate
 }
 
-// NewAdminUser constructs an AdminUserUsecase. Pass production
-// repository.UserRepository / repository.RoleRepository /
-// repository.UserRoleRepository implementations; tests may pass narrower stubs
-// that satisfy the package-private interfaces.
+// NewAdminUser accepts the repository operations needed for managing users and their roles.
 func NewAdminUser(
 	db repository.Tx,
-	users repository.UserRepository,
-	roles repository.RoleRepository,
-	userRoles repository.UserRoleRepository,
+	users adminUserRepository,
+	roles adminRoleRepository,
+	userRoles adminUserRoleRepository,
 	adminGate *AdminGate,
 ) AdminUserUsecase {
 	if adminGate == nil {
@@ -137,21 +134,6 @@ func NewAdminUser(
 	uc := &adminUserUsecase{users: users, roles: roles, userRoles: userRoles, adminGate: adminGate}
 	uc.tx = newTxRunner(db)
 	return uc
-}
-
-// newAdminUserWithDeps is the test-time constructor that accepts the narrow
-// interface types. Production code must use NewAdminUser.
-func newAdminUserWithDeps(
-	users adminUserRepository,
-	roles adminRoleRepository,
-	userRoles adminUserRoleRepository,
-	tx txRunner,
-	adminGate *AdminGate,
-) AdminUserUsecase {
-	if adminGate == nil {
-		panic("usecase: admin user: adminGate is required")
-	}
-	return &adminUserUsecase{users: users, roles: roles, userRoles: userRoles, tx: tx, adminGate: adminGate}
 }
 
 // List paginates the users table with forward-only Relay-style cursors

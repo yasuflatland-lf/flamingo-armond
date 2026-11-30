@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { CardgroupRenameForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-rename-form";
-import { useDeleteCardgroup } from "@/app/cardgroups/[id]/edit/_components/use-delete-cardgroup";
+import { useDeleteCardgroup } from "@/app/cardgroups/use-delete-cardgroup";
 import { DetailPageHeader } from "@/components/nav/detail-page-header";
 import {
   AlertDialog,
@@ -25,9 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet } from "@/components/ui/form-sheet";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
 
 type Props = {
   cardgroup: { id: string; name: string };
@@ -40,20 +38,15 @@ export function CardgroupHeader({ cardgroup, totalCount }: Props) {
   const [renaming, setRenaming] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  const { deleteCardgroup, deleting, error: deleteError } = useDeleteCardgroup();
-
-  const deleteBannerError = getBackendErrorBanner(deleteError);
+  const { deleteCardgroup } = useDeleteCardgroup();
 
   const t = useTranslations("Cardgroups");
   const tCommon = useTranslations("Common");
 
-  async function handleDelete() {
-    const deleted = await deleteCardgroup(cardgroup.id);
-    if (deleted) {
-      setDeleteDialogOpen(false);
-      router.push("/cardgroups");
-      router.refresh();
-    }
+  function handleDelete() {
+    deleteCardgroup(cardgroup);
+    setDeleteDialogOpen(false);
+    router.push("/cardgroups");
   }
 
   const actions = (
@@ -134,16 +127,11 @@ export function CardgroupHeader({ cardgroup, totalCount }: Props) {
               {t("deleteCardgroupDesc", { name: cardgroup.name })}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {deleteBannerError && <ErrorBanner>{deleteBannerError}</ErrorBanner>}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>{tCommon("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: "destructive" })}
-              disabled={deleting}
-              onClick={(e) => {
-                e.preventDefault();
-                void handleDelete();
-              }}
+              onClick={handleDelete}
             >
               {tCommon("delete")}
             </AlertDialogAction>

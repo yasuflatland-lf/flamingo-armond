@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { GraphQLError } from "graphql";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeleteCardgroupDocument, UpdateCardgroupDocument } from "@/generated/graphql";
+import { UndoDeleteProvider } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { CardgroupHeader } from "./cardgroup-header";
 
@@ -13,17 +13,11 @@ const mockPush = vi.fn();
 const mockRefresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/cardgroups/cg-1/edit",
   useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
 }));
 
 const CARDGROUP = { id: "cg-1", name: "Spanish Vocab" };
-
-function makeDeleteMock(
-  variables: { id: string },
-  result: MockedResponse["result"],
-): MockedResponse {
-  return { request: { query: DeleteCardgroupDocument, variables }, result };
-}
 
 function makeUpdateMock(
   variables: { id: string; input: { name: string } },
@@ -36,7 +30,9 @@ function makeUpdateMock(
 function renderHeader(mocks: MockedResponse[] = [], totalCount = 5) {
   renderWithIntl(
     <MockedProvider mocks={mocks}>
-      <CardgroupHeader cardgroup={CARDGROUP} totalCount={totalCount} />
+      <UndoDeleteProvider>
+        <CardgroupHeader cardgroup={CARDGROUP} totalCount={totalCount} />
+      </UndoDeleteProvider>
     </MockedProvider>,
   );
 }
@@ -50,18 +46,14 @@ async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(screen.getByRole("alertdialog")).toBeInTheDocument());
 }
 
-async function clickDeleteConfirm(user: ReturnType<typeof userEvent.setup>) {
-  const confirmBtn = screen
-    .getAllByRole("button", { name: /^delete$/i })
-    .find((el) => el.closest("[role='alertdialog']"));
-  if (!confirmBtn) throw new Error("Delete confirm button not found in dialog");
-  await user.click(confirmBtn);
-}
-
 describe("<CardgroupHeader>", () => {
   beforeEach(() => {
     mockPush.mockClear();
     mockRefresh.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("renders the cardgroup name as h1", () => {
@@ -178,56 +170,32 @@ describe("<CardgroupHeader>", () => {
     expect(deleteCalled).not.toHaveBeenCalled();
   });
 
-  it("confirm fires DeleteCardgroupMutation and navigates to /cardgroups", async () => {
+  it("confirm navigates immediately and sends the delete after five seconds", async () => {
     const user = userEvent.setup();
-    const deleteCalled = vi.fn();
-    const mocks: MockedResponse[] = [
+    const deleteRequested = vi.fn((variables: { id: string }) => variables.id === CARDGROUP.id);
+    renderHeader([
       {
-        request: { query: DeleteCardgroupDocument, variables: { id: "cg-1" } },
-        result: () => {
-          deleteCalled();
-          return { data: { deleteCardgroup: true } };
-        },
+        request: { query: DeleteCardgroupDocument, variables: deleteRequested },
+        delay: 0,
+        result: { data: { deleteCardgroup: true } },
       },
-    ];
-    renderHeader(mocks);
-
+    ]);
     await openDeleteDialog(user);
-    await clickDeleteConfirm(user);
 
-    await waitFor(() => {
-      expect(deleteCalled).toHaveBeenCalledOnce();
-    });
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/cardgroups");
-    });
-    expect(mockRefresh).toHaveBeenCalledTimes(1);
-  });
+    vi.useFakeTimers();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: /^delete$/i }),
+    );
 
-  it("delete UNAUTHENTICATED shows banner error and dialog stays open", async () => {
-    const user = userEvent.setup();
-    const mocks = [
-      makeDeleteMock(
-        { id: "cg-1" },
-        {
-          errors: [
-            new GraphQLError("Unauthenticated", {
-              extensions: { code: "UNAUTHENTICATED" },
-            }),
-          ],
-        },
-      ),
-    ];
-    renderHeader(mocks);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mockPush).toHaveBeenCalledWith("/cardgroups");
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(deleteRequested).not.toHaveBeenCalled();
 
-    await openDeleteDialog(user);
-    await clickDeleteConfirm(user);
-
-    await waitFor(() => {
-      expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
-    });
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(mockPush).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(4999));
+    expect(deleteRequested).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(deleteRequested).toHaveBeenCalledOnce();
   });
 
   it("renders an inline back link to /cardgroups and count meta, no status", () => {
@@ -247,25 +215,5 @@ describe("<CardgroupHeader>", () => {
     expect(screen.getByTestId("cardgroup-rename-menuitem")).toBeInTheDocument();
     expect(screen.queryByTestId("cardgroup-import-menuitem")).not.toBeInTheDocument();
     expect(screen.queryByTestId("cardgroup-merge-menuitem-mobile")).not.toBeInTheDocument();
-  });
-
-  it("delete network rejection shows error banner and dialog stays open", async () => {
-    const user = userEvent.setup();
-    const mocks: MockedResponse[] = [
-      {
-        request: { query: DeleteCardgroupDocument, variables: { id: "cg-1" } },
-        error: new Error("Network error: failed to fetch"),
-      },
-    ];
-    renderHeader(mocks);
-
-    await openDeleteDialog(user);
-    await clickDeleteConfirm(user);
-
-    await waitFor(() => {
-      expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
-    });
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(mockPush).not.toHaveBeenCalled();
   });
 });
