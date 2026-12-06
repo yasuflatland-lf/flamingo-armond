@@ -62,7 +62,7 @@ require (
 	github.com/dop251/goja v0.0.0-20230122112309-96b1610dd4f7 // indirect
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/fatih/color v1.18.0 // indirect
-	github.com/fe3dback/go-arch-lint v1.19.2 // indirect
+	github.com/fe3dback/go-arch-lint v1.19.3 // indirect
 	github.com/fe3dback/go-yaml v1.14.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
