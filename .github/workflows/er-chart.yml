@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-26.04
     services:
       postgres:
-        image: postgres:18          # matches supabase config major_version = 15
+        image: postgres:19          # matches supabase config major_version = 15
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
