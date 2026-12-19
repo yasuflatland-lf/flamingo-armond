@@ -4,7 +4,6 @@ import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ComponentProps, useState } from "react";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 
 // Call-through spy on the encoder: every call runs the real implementation until
@@ -19,36 +18,15 @@ vi.mock("@/lib/encode-utf8-base64", async (importOriginal) => {
   return { ...actual, encodeUtf8Base64: encoderProbe.encode };
 });
 
-// Render-count probe: wrap next-intl's `useTranslations` (calling through to the
-// real impl, so translations still resolve) and count invocations. A component
-// calls `useTranslations` exactly once per render, so this counts renders.
-const intlProbe = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("next-intl", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("next-intl")>();
-  return {
-    ...actual,
-    useTranslations: (...args: Parameters<typeof actual.useTranslations>) => {
-      intlProbe.calls += 1;
-      return actual.useTranslations(...args);
-    },
-  };
-});
-
 import {
   CardsByCardgroupConnectionDocument,
   ValidateCardImportDocument,
 } from "@/generated/graphql";
 import { encodeUtf8Base64 } from "@/lib/encode-utf8-base64";
 import { renderWithIntl } from "@/test/render-with-intl";
-import {
-  BatchImportWizard,
-  ErrorList,
-  type ImportResult,
-  resolveStep1Button,
-  ValidateResult,
-} from "./batch-import-wizard";
+import { BatchImportWizard, type ImportResult } from "./batch-import-wizard";
 
-// Mirrors PREVIEW_ROW_CAP in batch-import-wizard.tsx. Kept as a local literal so
+// Mirrors PREVIEW_ROW_CAP in validate-result.tsx. Kept as a local literal so
 // the test pins the documented cap rather than importing an internal constant.
 const PREVIEW_ROW_CAP = 200;
 
@@ -184,74 +162,6 @@ async function advanceToStep2(user: ReturnType<typeof userEvent.setup>, text = T
   await waitFor(() => expect(importButton).toBeEnabled());
   await user.click(importButton);
 }
-
-describe("resolveStep1Button", () => {
-  it("empty: text blank -> validate, no action, disabled", () => {
-    expect(
-      resolveStep1Button({ hasText: false, validating: false, result: null, isStale: false }),
-    ).toEqual({ labelKey: "validate", action: null, disabled: true });
-  });
-
-  it("ready: text present, not yet validated -> validate, validate action, enabled", () => {
-    expect(
-      resolveStep1Button({ hasText: true, validating: false, result: null, isStale: false }),
-    ).toEqual({ labelKey: "validate", action: "validate", disabled: false });
-  });
-
-  it("validating: request in flight -> validating, no action, disabled", () => {
-    expect(
-      resolveStep1Button({ hasText: true, validating: true, result: null, isStale: false }),
-    ).toEqual({ labelKey: "validating", action: null, disabled: true });
-  });
-
-  it("valid + fresh: -> import, continue action, enabled", () => {
-    expect(
-      resolveStep1Button({
-        hasText: true,
-        validating: false,
-        result: {
-          __typename: "CardImportValidationResult",
-          valid: true,
-          parsedCards: [],
-          errors: [],
-        },
-        isStale: false,
-      }),
-    ).toEqual({ labelKey: "import", action: "continue", disabled: false });
-  });
-
-  it("valid but stale (edited since validate): -> validate, validate action, enabled", () => {
-    expect(
-      resolveStep1Button({
-        hasText: true,
-        validating: false,
-        result: {
-          __typename: "CardImportValidationResult",
-          valid: true,
-          parsedCards: [],
-          errors: [],
-        },
-        isStale: true,
-      }),
-    ).toEqual({ labelKey: "validate", action: "validate", disabled: false });
-  });
-
-  it("invalid: -> validate (re-run), validate action, enabled", () => {
-    expect(
-      resolveStep1Button({
-        hasText: true,
-        validating: false,
-        result: {
-          __typename: "CardImportValidationResult",
-          valid: false,
-          parsedCards: [],
-          errors: [{ __typename: "CardImportError", line: 1, message: "x", kind: "HARD" as const }],
-        },
-        isStale: false,
-      }),
-    ).toEqual({ labelKey: "validate", action: "validate", disabled: false });
-  });
-});
 
 describe("<BatchImportWizard>", () => {
   afterEach(() => {
@@ -722,76 +632,5 @@ describe("BatchImportWizard preview cap", () => {
     // Invalid result auto-opens the error list; it renders the cap plus one summary li.
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(PREVIEW_ROW_CAP + 1));
     expect(screen.getByText(/50 more rows/i)).toBeInTheDocument();
-  });
-});
-
-function Harness({
-  resultA,
-  resultB,
-}: {
-  resultA: ComponentProps<typeof ValidateResult>["result"];
-  resultB: ComponentProps<typeof ValidateResult>["result"];
-}) {
-  const [tick, setTick] = useState(0);
-  const [useB, setUseB] = useState(false);
-  return (
-    <>
-      <button type="button" data-testid="bump" onClick={() => setTick((t) => t + 1)}>
-        {tick}
-      </button>
-      <button type="button" data-testid="swap" onClick={() => setUseB(true)}>
-        swap
-      </button>
-      <ValidateResult result={useB ? resultB : resultA} />
-    </>
-  );
-}
-
-describe("BatchImportWizard result-table memoization", () => {
-  // Structural guard: the result tables are React.memo components, so a stable
-  // `result` / `errors` prop bails out of the wizard's per-keystroke re-renders.
-  it("wraps ValidateResult and ErrorList in React.memo", () => {
-    const memoTag = Symbol.for("react.memo");
-    expect((ValidateResult as unknown as { $$typeof: symbol }).$$typeof).toBe(memoTag);
-    expect((ErrorList as unknown as { $$typeof: symbol }).$$typeof).toBe(memoTag);
-  });
-
-  // Behavioral proof via a render-count probe: `ValidateResult` calls
-  // `useTranslations` exactly once per its own render (see the module mock at
-  // the top of this file), so `intlProbe.calls` tracks its render count in this
-  // isolated tree. An unrelated parent state change leaves it unchanged (memo
-  // bail-out); a changed `result` reference bumps it (real re-render), proving
-  // the bail-out is a genuine memo hit rather than a probe that never advances.
-  it("does not re-render the preview when unrelated parent state changes", async () => {
-    const user = userEvent.setup();
-    const resultA = {
-      __typename: "CardImportValidationResult" as const,
-      valid: true,
-      parsedCards: [
-        { __typename: "ParsedCard" as const, front: "apple", back: "red fruit", line: 1 },
-      ],
-      errors: [],
-    };
-    const resultB = {
-      __typename: "CardImportValidationResult" as const,
-      valid: true,
-      parsedCards: [
-        { __typename: "ParsedCard" as const, front: "banana", back: "yellow fruit", line: 1 },
-      ],
-      errors: [],
-    };
-
-    intlProbe.calls = 0;
-    renderWithIntl(<Harness resultA={resultA} resultB={resultB} />);
-    const baseline = intlProbe.calls;
-    expect(baseline).toBeGreaterThan(0);
-
-    // Unrelated parent state change: memoized child bails out, no extra render.
-    await user.click(screen.getByTestId("bump"));
-    expect(intlProbe.calls).toBe(baseline);
-
-    // A changed `result` reference re-renders the memoized child.
-    await user.click(screen.getByTestId("swap"));
-    await waitFor(() => expect(intlProbe.calls).toBeGreaterThan(baseline));
   });
 });

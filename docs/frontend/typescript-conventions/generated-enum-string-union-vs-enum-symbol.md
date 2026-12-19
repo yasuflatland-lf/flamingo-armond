@@ -91,7 +91,7 @@ needed. Choose by the default's safety, not by habit:
 - **Binary classification whose default is the conservative outcome → open positive predicate** (`k === "X"`); a new value degrades to the safe arm.
 
 The open predicate is still a *positive* allowlist (`=== "DUPLICATE"`), not a
-negative exclusion — see [`positive-allowlist-over-negative-exclusion.md`](positive-allowlist-over-negative-exclusion.md). Reference: `frontend/src/components/batch-import/batch-import-wizard.tsx` (`isWarningKind`).
+negative exclusion — see [`positive-allowlist-over-negative-exclusion.md`](positive-allowlist-over-negative-exclusion.md). Reference: `frontend/src/components/batch-import/validate-result.tsx` (`isWarningKind`).
 
 ## The `CefrLevel` casing origin
 

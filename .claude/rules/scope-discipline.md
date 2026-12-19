@@ -130,7 +130,7 @@ The render-gating gap above is a *prop*-wiring failure; the GraphQL data layer h
 
 The check is a selection-set grep, not a prop grep: confirm every field a consumer reads is in the query that feeds it. When you discover a missing field and add it to the selection set, two follow-on obligations fire (codegen re-run + MockedProvider mock sync) — see [`docs/frontend/codegen.md` § "Changing a `graphql()` selection set"](../../docs/frontend/codegen.md#changing-a-graphql-selection-set).
 
-Worked example (issue #685 frontend companion): `BatchImportWizard.isWarningKind` reads `err.kind`, but the validate-step `ValidateCardImportQuery` selected only `errors { line message }`, so on the preview path `kind` was always `undefined` and every error rendered with the blocking (default) styling — a fidelity gap no isolated wizard test caught (the import-result query already selected `kind`). The fix added `kind` to the validate selection.
+Worked example (issue #685 frontend companion): `isWarningKind` in `validate-result.tsx` reads `err.kind`, but the validate-step `ValidateCardImportQuery` selected only `errors { line message }`, so on the preview path `kind` was always `undefined` and every error rendered with the blocking (default) styling — a fidelity gap no isolated wizard test caught (the import-result query already selected `kind`). The fix added `kind` to the validate selection.
 
 ## Constructor-signature migration: include resolver-layer test files in the pre-flight grep
 
