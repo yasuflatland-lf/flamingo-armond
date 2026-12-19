@@ -38,18 +38,8 @@ const ALPHABET = [
 const APP_ORIGIN = "https://app.example";
 
 describe("sanitizeReturnTo", () => {
-  it("rejects undefined", () => {
-    expect(sanitizeReturnTo(undefined)).toBeNull();
-  });
-
-  it("rejects empty string", () => {
-    expect(sanitizeReturnTo("")).toBeNull();
-  });
-
-  it("rejects backslash-bypass /\\\\evil.com", () => {
-    // double-escaped to land "/\\evil.com" as the runtime string -- verify the helper
-    // when called with the raw form a browser may emit
-    expect(sanitizeReturnTo("/\\\\evil.com")).toBeNull();
+  it.each([[undefined], [""]])("rejects %j", (input) => {
+    expect(sanitizeReturnTo(input)).toBeNull();
   });
 
   it.each([
@@ -58,6 +48,7 @@ describe("sanitizeReturnTo", () => {
     ["/\r\\evil.com", null],
     ["//evil.com", null],
     ["/\\evil.com", null],
+    ["/\\\\evil.com", null],
     ["https://x", null],
     ["/..//evil.com", null],
     ["/.%2e//evil.com", null],

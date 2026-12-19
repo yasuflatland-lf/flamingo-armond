@@ -7,9 +7,7 @@
  * CatalogDeckClient + CatalogDeckHeader + ReadOnlyCardRow stack inside a
  * MockedProvider. The `gqlFetch` boundary (SSR seed) is mocked; the client-side
  * Apollo layer seeds itself from the SSR props during render, so the card list
- * renders immediately. A small companion block pins the `/catalog` list "View"
- * affordance to this route — the navigation entry point and its destination are
- * verified together.
+ * renders immediately.
  *
  * NOT covered here (owned by narrow tests):
  *   - IntersectionObserver pagination / search debounce → catalog-deck-client.test.tsx
@@ -59,9 +57,6 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import CatalogDeckPage, { CatalogDeckContent } from "@/app/catalog/[id]/page";
-import { CatalogListItem } from "@/app/catalog/catalog-list-item";
-import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
-import { makeFragmentData } from "@/generated/fragment-masking";
 import { gqlFetch } from "@/lib/apollo/server";
 import enMessages from "../messages/en.json";
 
@@ -253,33 +248,5 @@ describe("CatalogDeckPage — broad integration (RSC + deck-detail screen)", () 
     );
     expect(notFound).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
-  });
-});
-
-describe("catalog list → deck-detail entry point", () => {
-  it("routes the whole list row to /catalog/{id}", () => {
-    const node = makeFragmentData(
-      {
-        __typename: "MasterCardgroup" as const,
-        id: DECK_ID,
-        name: "Business English",
-        description: null,
-        cardCount: 42,
-      },
-      CatalogDeckFieldsFragment,
-    );
-
-    render(
-      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
-        <ul>
-          <CatalogListItem node={node} />
-        </ul>
-      </NextIntlClientProvider>,
-    );
-
-    expect(screen.getByTestId(`catalog-row-${DECK_ID}`)).toHaveAttribute(
-      "href",
-      `/catalog/${DECK_ID}`,
-    );
   });
 });

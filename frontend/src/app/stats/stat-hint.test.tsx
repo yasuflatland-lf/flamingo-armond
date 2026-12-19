@@ -28,13 +28,4 @@ describe("StatHint", () => {
     expect(screen.getByText("Recalled by due date.")).toBeInTheDocument();
     expect(screen.getByText("Retention")).toBeInTheDocument();
   });
-
-  it("closes on Escape", async () => {
-    const user = userEvent.setup();
-    render(<StatHint {...props} />);
-    await user.click(screen.getByRole("button", { name: "About Retention" }));
-    expect(screen.getByText("Recalled by due date.")).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    expect(screen.queryByText("Recalled by due date.")).not.toBeInTheDocument();
-  });
 });

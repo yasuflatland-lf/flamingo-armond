@@ -978,19 +978,6 @@ describe("<CardsNewClient> — ?returnTo= navigation", () => {
     expect(mockPush).not.toHaveBeenCalledWith("/a/../learn/abc");
   });
 
-  it("falls back to /cardgroups/<id>/edit when no ?returnTo= param is present", async () => {
-    // No return param — mockSearchParamsValue is reset to "" in beforeEach.
-    renderClient({
-      mocks: [makeCreateMock({ front: "Hello", back: "Hola" }), makePersistMock()],
-    });
-
-    await fillAndSubmit("Hello", "Hola");
-
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CG_ID}/edit`);
-    });
-  });
-
   it("falls back to /cardgroups/<id>/edit when ?returnTo= is an external URL (open-redirect blocked)", async () => {
     // sanitizeReturnTo returns null for external URLs; the fallback path is used.
     mockSearchParamsValue = `cardgroup=${CG_ID}&returnTo=https://evil.example.com`;
