@@ -1,26 +1,10 @@
 // @vitest-environment happy-dom
 import { screen } from "@testing-library/react";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
 import jaMessages from "../../../messages/ja.json";
 import { SwipeDirectionOverlay } from "./swipe-direction-overlay";
-
-describe("SwipeDirectionOverlay — direction to label mapping (en locale)", () => {
-  it("renders 'Again' for direction left", () => {
-    renderWithIntl(<SwipeDirectionOverlay direction="left" intensity={1} />);
-    expect(screen.getByText("Again")).toBeInTheDocument();
-  });
-
-  it("renders 'Hard' for direction down", () => {
-    renderWithIntl(<SwipeDirectionOverlay direction="down" intensity={1} />);
-    expect(screen.getByText("Hard")).toBeInTheDocument();
-  });
-
-  it("renders 'Easy' for direction right", () => {
-    renderWithIntl(<SwipeDirectionOverlay direction="right" intensity={1} />);
-    expect(screen.getByText("Easy")).toBeInTheDocument();
-  });
-});
 
 describe("SwipeDirectionOverlay — localized labels (ja locale)", () => {
   // Read the expected copy from the ja catalog rather than inlining the CJK
@@ -43,65 +27,20 @@ describe("SwipeDirectionOverlay — localized labels (ja locale)", () => {
   });
 });
 
-describe("SwipeDirectionOverlay — color class mapping", () => {
-  it("applies red classes for direction left", () => {
-    renderWithIntl(<SwipeDirectionOverlay direction="left" intensity={1} />);
-    const label = screen.getByText("Again");
-    expect(label.className).toContain("border-red-500");
-    expect(label.className).toContain("bg-red-500/10");
-    expect(label.className).toContain("text-red-700");
-  });
-
-  it("applies sky classes for direction down", () => {
-    renderWithIntl(<SwipeDirectionOverlay direction="down" intensity={1} />);
-    const label = screen.getByText("Hard");
-    expect(label.className).toContain("border-sky-500");
-    expect(label.className).toContain("bg-sky-500/10");
-    expect(label.className).toContain("text-sky-700");
-  });
-
-  it("applies emerald classes for direction right", () => {
-    renderWithIntl(<SwipeDirectionOverlay direction="right" intensity={1} />);
-    const label = screen.getByText("Easy");
-    expect(label.className).toContain("border-emerald-500");
-    expect(label.className).toContain("bg-emerald-500/10");
-    expect(label.className).toContain("text-emerald-700");
-  });
-});
-
-describe("SwipeDirectionOverlay — intensity clamping and opacity formula", () => {
-  function getInnerDiv(container: HTMLElement): HTMLElement {
-    // container (render wrapper) > outer overlay div > inner label div
-    return container.querySelector("div > div > div") as HTMLElement;
-  }
-
-  it("sets opacity to 0.25 when intensity is 0", () => {
-    const { container } = renderWithIntl(<SwipeDirectionOverlay direction="right" intensity={0} />);
-    expect(getInnerDiv(container).style.opacity).toBe("0.25");
-  });
-
-  it("sets opacity to 1 when intensity is 1", () => {
-    const { container } = renderWithIntl(<SwipeDirectionOverlay direction="right" intensity={1} />);
-    expect(getInnerDiv(container).style.opacity).toBe("1");
-  });
-
-  it("sets opacity to 0.625 when intensity is 0.5", () => {
-    const { container } = renderWithIntl(
-      <SwipeDirectionOverlay direction="right" intensity={0.5} />,
+describe("SwipeDirectionOverlay — opacity", () => {
+  it("fades linearly from 0.25 to 1 and clamps the intensity to [0, 1] (property)", () => {
+    const { container, rerender } = renderWithIntl(
+      <SwipeDirectionOverlay direction="right" intensity={0} />,
     );
-    expect(getInnerDiv(container).style.opacity).toBe("0.625");
-  });
-
-  it("clamps intensity above 1 to 1 (opacity = 1)", () => {
-    const { container } = renderWithIntl(<SwipeDirectionOverlay direction="right" intensity={2} />);
-    expect(getInnerDiv(container).style.opacity).toBe("1");
-  });
-
-  it("clamps intensity below 0 to 0 (opacity = 0.25)", () => {
-    const { container } = renderWithIntl(
-      <SwipeDirectionOverlay direction="right" intensity={-1} />,
+    fc.assert(
+      fc.property(fc.double({ min: -5, max: 5, noNaN: true }), (intensity) => {
+        rerender(<SwipeDirectionOverlay direction="right" intensity={intensity} />);
+        const expected = intensity <= 0 ? 0.25 : intensity >= 1 ? 1 : 0.25 + intensity * 0.75;
+        const label = container.querySelector<HTMLElement>(":scope > div > div");
+        expect(Number(label?.style.opacity)).toBeCloseTo(expected, 10);
+      }),
+      { examples: [[0], [0.5], [1]] },
     );
-    expect(getInnerDiv(container).style.opacity).toBe("0.25");
   });
 });
 

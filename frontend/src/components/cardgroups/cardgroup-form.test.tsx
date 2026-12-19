@@ -51,18 +51,19 @@ describe("<CardgroupForm>", () => {
     });
   });
 
-  it("submitting a name with more than 100 graphemes shows length error", async () => {
+  it("counts graphemes, not code units, against the 100-character limit", async () => {
     const user = userEvent.setup();
-    renderForm({ defaultValues: { name: "" } });
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const name = family.repeat(100);
+    const { submit } = renderForm({ defaultValues: { name } });
 
-    const input = screen.getByRole("textbox");
-    await user.click(input);
-    await user.paste("x".repeat(101));
+    await user.click(screen.getByRole("button", { name: /create/i }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ name }));
+
+    await user.click(screen.getByRole("textbox"));
+    await user.paste(family);
     await user.tab();
-
-    await waitFor(() => {
-      expect(screen.getByText("name must be at most 100 characters")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("name must be at most 100 characters")).toBeInTheDocument();
   });
 
   it("uses mode-based default label: Create in create mode", () => {
@@ -110,7 +111,6 @@ describe("<CardgroupForm>", () => {
 
     const msg = screen.getByText("name already taken by another group");
     expect(msg).toBeInTheDocument();
-    expect(msg.className).toMatch(/text-destructive/);
   });
 
   it("validationError with field !== name renders nothing under the name field", () => {

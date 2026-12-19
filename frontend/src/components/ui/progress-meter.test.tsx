@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { render, screen } from "@testing-library/react";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ProgressMeter } from "./progress-meter";
 
@@ -19,44 +20,34 @@ describe("ProgressMeter", () => {
     expect(fill.style.width).toBe("24%");
   });
 
-  it("reaches 100 when value equals max", () => {
-    render(<ProgressMeter value={210} max={210} label="progress" />);
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("100");
-  });
-
-  it("returns 0 and emits no NaN when max is 0", () => {
-    const { container } = render(<ProgressMeter value={5} max={0} label="progress" />);
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("0");
-    const fill = bar.firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe("0%");
-    expect(container.textContent ?? "").not.toContain("NaN");
-  });
-
-  it("clamps to 100 when value exceeds max", () => {
-    render(<ProgressMeter value={999} max={100} label="progress" />);
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("100");
-    const fill = bar.firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe("100%");
-  });
-
-  it("clamps a negative value to 0", () => {
-    render(<ProgressMeter value={-5} max={100} label="progress" />);
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("0");
-    const fill = bar.firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe("0%");
-  });
-
-  it("renders 0 (no NaN, no false full bar) when value is not finite", () => {
-    const { container } = render(<ProgressMeter value={Number.NaN} max={100} label="progress" />);
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("0");
-    const fill = bar.firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe("0%");
-    expect(container.textContent ?? "").not.toContain("NaN");
+  it("always exposes a whole percentage in [0, 100] and a fill width that matches it (property)", () => {
+    const input = fc.oneof(fc.integer({ min: -10, max: 2000 }), fc.constantFrom(NaN, Infinity));
+    const { rerender } = render(<ProgressMeter value={0} max={1} label="progress" />);
+    fc.assert(
+      fc.property(input, input, (value, max) => {
+        rerender(<ProgressMeter value={value} max={max} label="progress" />);
+        const bar = screen.getByRole("progressbar");
+        const now = Number(bar.getAttribute("aria-valuenow") ?? NaN);
+        expect(Number.isInteger(now)).toBe(true);
+        expect(now).toBeGreaterThanOrEqual(0);
+        expect(now).toBeLessThanOrEqual(100);
+        const fill = bar.firstElementChild as HTMLElement;
+        expect(fill.style.width).toMatch(/%$/);
+        expect(Math.abs(Number.parseFloat(fill.style.width) - now)).toBeLessThanOrEqual(0.5);
+        if (!Number.isFinite(value) || !Number.isFinite(max) || value <= 0 || max <= 0) {
+          expect(now).toBe(0);
+        } else if (value >= max) {
+          expect(now).toBe(100);
+        }
+      }),
+      {
+        examples: [
+          [-5, 100],
+          [5, 0],
+          [210, 210],
+        ],
+      },
+    );
   });
 
   it("forwards className onto the track element", () => {
