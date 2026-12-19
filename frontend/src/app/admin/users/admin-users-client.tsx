@@ -4,7 +4,8 @@ import { useQuery } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
 import { toast } from "sonner";
-import { PaginatedAdminListScreen } from "@/components/admin/paginated-admin-list-screen";
+import { AdminListSearch } from "@/components/admin/admin-list-search";
+import { PaginatedListScreen } from "@/components/layout/paginated-list-screen";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useFragment } from "@/generated/fragment-masking";
 import type { AdminUsersQuery as AdminUsersQueryResult } from "@/generated/graphql";
@@ -77,29 +78,17 @@ export function AdminUsersClient() {
   const searchQuery = search.query;
   const sheet = useSheetSearchParam();
 
-  const {
-    edges,
-    pageInfo,
-    totalCount,
-    initialLoading,
-    fetchingMore,
-    fetchMoreError,
-    retryFetchMore,
-    sentinelRef,
-    queryError,
-    refetch,
-  } = useSearchableConnection(ADMIN_USERS_CONNECTION_CONFIG, {
+  const connection = useSearchableConnection(ADMIN_USERS_CONNECTION_CONFIG, {
     searchQuery,
     fetchMoreErrorMessage: t("fetchMoreFailed"),
   });
-  const hasNextPage = pageInfo.hasNextPage;
+  const { edges, refetch } = connection;
 
   const { data: rolesData, error: rolesError } = useQuery(AdminRolesQuery, {
     fetchPolicy: "cache-first",
   });
   // Fan out into three render branches: forbidden, unauthenticated, banner.
   // See `classifyQueryError` for the source of the discriminated kinds.
-  const queryErrorKind = classifyQueryError(queryError);
 
   const allRoles = useFragment(AdminRoleFieldsFragment, rolesData?.roles ?? []);
   const rolesBannerError = getBackendErrorBanner(rolesError);
@@ -142,38 +131,30 @@ export function AdminUsersClient() {
     [deleteUser, t, sheet],
   );
 
+  const searchProps = { search, placeholder: t("searchPlaceholder"), ariaLabel: t("searchLabel") };
+  const emptyState = (
+    <p className="text-sm text-muted-foreground" data-testid="admin-users-empty">
+      {t("noUsersFound")}
+    </p>
+  );
+
   return (
-    <PaginatedAdminListScreen
-      search={{
-        search,
-        placeholder: t("searchPlaceholder"),
-        ariaLabel: t("searchLabel"),
-      }}
+    <PaginatedListScreen
+      search={searchProps}
+      desktopSearch={<AdminListSearch {...searchProps} />}
       title={tNav("users")}
-      count={totalCount}
-      countLabel={tCommon("totalCount", { count: totalCount })}
-      queryErrorKind={queryErrorKind}
-      errorCopy={{
+      connection={connection}
+      copy={{
+        loadingMore: t("loadingMore"),
         viewForbidden: t("viewForbidden"),
         sessionExpired: t("sessionExpired"),
         signInAgain: t("pleaseSignInAgain"),
         retry: tCommon("retry"),
       }}
-      onRetry={refetch}
       queryErrorClassName="mb-4"
-      isEmpty={edges.length === 0}
-      emptyLabel={t("noUsersFound")}
-      footer={{
-        sentinelRef,
-        fetchMoreError,
-        onRetry: retryFetchMore,
-        fetchingMore,
-        hasNextPage,
-        retryLabel: tCommon("retry"),
-        loadingMoreLabel: t("loadingMore"),
-      }}
-      initialLoading={initialLoading}
-      skeleton={<AdminUsersSkeleton />}
+      firstLoad={{ mode: "page", skeleton: <AdminUsersSkeleton /> }}
+      emptyState={emptyState}
+      emptySearchState={emptyState}
       testIdPrefix="admin-users"
     >
       {rolesBannerError && (
@@ -206,6 +187,6 @@ export function AdminUsersClient() {
         onReloadRequested={reloadEditedUser}
         onDelete={handleDeleteUser}
       />
-    </PaginatedAdminListScreen>
+    </PaginatedListScreen>
   );
 }

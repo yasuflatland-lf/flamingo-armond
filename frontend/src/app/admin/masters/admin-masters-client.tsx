@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
-import { PaginatedAdminListScreen } from "@/components/admin/paginated-admin-list-screen";
+import { AdminListSearch } from "@/components/admin/admin-list-search";
+import { PaginatedListScreen } from "@/components/layout/paginated-list-screen";
 import { Button } from "@/components/ui/button";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import { classifyQueryError } from "@/lib/apollo/errors";
 import {
   defineListConnectionConfig,
   useSearchableConnection,
@@ -44,24 +44,11 @@ export function AdminMastersClient() {
   } | null>(null);
   const sheet = useSheetSearchParam();
 
-  const {
-    edges,
-    pageInfo,
-    totalCount,
-    initialLoading,
-    fetchingMore,
-    fetchMoreError,
-    retryFetchMore,
-    sentinelRef,
-    queryError,
-    refetch,
-  } = useSearchableConnection(ADMIN_MASTERS_CONNECTION_CONFIG, {
+  const connection = useSearchableConnection(ADMIN_MASTERS_CONNECTION_CONFIG, {
     searchQuery,
     fetchMoreErrorMessage: t("fetchMoreFailed"),
   });
-  const hasNextPage = pageInfo.hasNextPage;
-
-  const queryErrorKind = classifyQueryError(queryError);
+  const { edges } = connection;
 
   const { createMaster, creating, resetCreate } = useMasterMutations();
 
@@ -88,16 +75,19 @@ export function AdminMastersClient() {
     [createMaster, router, t],
   );
 
+  const searchProps = { search, placeholder: t("searchPlaceholder"), ariaLabel: t("searchLabel") };
+  const emptyState = (
+    <p className="text-sm text-muted-foreground" data-testid="admin-masters-empty">
+      {t("noMastersFound")}
+    </p>
+  );
+
   return (
-    <PaginatedAdminListScreen
-      search={{
-        search,
-        placeholder: t("searchPlaceholder"),
-        ariaLabel: t("searchLabel"),
-      }}
+    <PaginatedListScreen
+      search={searchProps}
+      desktopSearch={<AdminListSearch {...searchProps} />}
       title={t("title")}
-      count={totalCount}
-      countLabel={tCommon("totalCount", { count: totalCount })}
+      connection={connection}
       primaryActions={
         <Button
           type="button"
@@ -110,27 +100,16 @@ export function AdminMastersClient() {
           <Plus aria-hidden="true" />
         </Button>
       }
-      queryErrorKind={queryErrorKind}
-      errorCopy={{
+      copy={{
+        loadingMore: t("loadingMore"),
         viewForbidden: t("viewForbidden"),
         sessionExpired: t("sessionExpired"),
         signInAgain: t("pleaseSignInAgain"),
         retry: tCommon("retry"),
       }}
-      onRetry={refetch}
-      isEmpty={edges.length === 0}
-      emptyLabel={t("noMastersFound")}
-      footer={{
-        sentinelRef,
-        fetchMoreError,
-        onRetry: retryFetchMore,
-        fetchingMore,
-        hasNextPage,
-        retryLabel: tCommon("retry"),
-        loadingMoreLabel: t("loadingMore"),
-      }}
-      initialLoading={initialLoading}
-      skeleton={<AdminMastersSkeleton />}
+      firstLoad={{ mode: "page", skeleton: <AdminMastersSkeleton /> }}
+      emptyState={emptyState}
+      emptySearchState={emptyState}
       testIdPrefix="admin-masters"
     >
       {edges.length > 0 && (
@@ -166,6 +145,6 @@ export function AdminMastersClient() {
           />
         ) : null}
       </FormSheet>
-    </PaginatedAdminListScreen>
+    </PaginatedListScreen>
   );
 }

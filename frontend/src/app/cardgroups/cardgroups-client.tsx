@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { CardgroupListItem } from "@/components/cardgroups/cardgroup-list-item";
 import { CardgroupsToolbar } from "@/components/cardgroups/cardgroups-toolbar";
-import { PaginatedPublicListScreen } from "@/components/layout/paginated-public-list-screen";
+import { PaginatedListScreen } from "@/components/layout/paginated-list-screen";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -17,7 +17,6 @@ import {
   type MyCardgroupsConnectionQuery,
 } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import { classifyQueryError } from "@/lib/apollo/errors";
 import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import {
@@ -194,28 +193,14 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
     warnScope: "cardgroups-client",
   });
 
-  const {
-    edges,
-    pageInfo,
-    totalCount,
-    initialLoading,
-    fetchingMore,
-    fetchMoreError,
-    retryFetchMore,
-    sentinelRef,
-    queryError,
-    refetch,
-  } = useSearchableConnection(CARDGROUPS_CONNECTION_CONFIG, {
+  const connection = useSearchableConnection(CARDGROUPS_CONNECTION_CONFIG, {
     searchQuery,
     fetchMoreErrorMessage: t("fetchMoreError"),
   });
-  const hasNextPage = pageInfo.hasNextPage;
-  const queryErrorKind = classifyQueryError(queryError);
-
-  const hasSearch = searchQuery !== null && searchQuery !== "";
+  const { edges } = connection;
 
   return (
-    <PaginatedPublicListScreen
+    <PaginatedListScreen
       search={{
         search,
         placeholder: t("filterPlaceholder"),
@@ -225,8 +210,7 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
         <CardgroupsToolbar searchInput={search.input} onSearchInputChange={search.setInput} />
       }
       title={t("myCardgroups")}
-      count={totalCount}
-      countLabel={tCommon("totalCount", { count: totalCount })}
+      connection={connection}
       primaryActions={
         <Button
           type="button"
@@ -239,18 +223,14 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
           <Plus aria-hidden="true" />
         </Button>
       }
-      queryErrorKind={queryErrorKind}
-      errorCopy={{
+      copy={{
+        loadingMore: t("loadingMore"),
         viewForbidden: tCommon("forbidden"),
         sessionExpired: t("sessionExpired"),
         signInAgain: t("signInAgain"),
         retry: tCommon("retry"),
       }}
-      onRetry={refetch}
-      initialLoading={initialLoading}
-      loadingLabel={tCommon("loading")}
-      isEmpty={edges.length === 0}
-      hasSearch={hasSearch}
+      firstLoad={{ mode: "inline", label: tCommon("loading") }}
       emptyState={
         <div
           className="flex flex-col items-center gap-3 py-8 text-center"
@@ -269,21 +249,10 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
         </div>
       }
       emptySearchState={
-        hasSearch ? (
-          <p className="text-sm text-muted-foreground" data-testid="cardgroups-empty-search">
-            {t("noMatch", { query: searchQuery })}
-          </p>
-        ) : null
+        <p className="text-sm text-muted-foreground" data-testid="cardgroups-empty-search">
+          {t("noMatch", { query: searchQuery ?? "" })}
+        </p>
       }
-      footer={{
-        sentinelRef,
-        fetchMoreError,
-        onRetry: retryFetchMore,
-        fetchingMore,
-        hasNextPage,
-        retryLabel: tCommon("retry"),
-        loadingMoreLabel: t("loadingMore"),
-      }}
       testIdPrefix="cardgroups"
     >
       {edges.length > 0 && (
@@ -325,6 +294,6 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
           onDirtyChange={setAddDirty}
         />
       </FormSheet>
-    </PaginatedPublicListScreen>
+    </PaginatedListScreen>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { PaginatedPublicListScreen } from "@/components/layout/paginated-public-list-screen";
+import { PaginatedListScreen } from "@/components/layout/paginated-list-screen";
 import { SearchInput } from "@/components/search/search-input";
 import { CATALOG_DEFAULT_VARS } from "@/features/catalog/documents";
 import {
@@ -10,7 +10,6 @@ import {
 } from "@/features/catalog/use-master-catalog-connection";
 import { MasterCatalogDocument } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import { classifyQueryError } from "@/lib/apollo/errors";
 import { useSeedConnectionCache } from "@/lib/pagination/use-seed-connection-cache";
 import { CatalogListItem } from "./catalog-list-item";
 
@@ -52,29 +51,15 @@ export default function CatalogClient({ initialConnection }: CatalogClientProps)
     warnScope: "catalog-client",
   });
 
-  const {
-    edges,
-    pageInfo,
-    totalCount,
-    initialLoading,
-    fetchingMore,
-    fetchMoreError,
-    retryFetchMore,
-    sentinelRef,
-    queryError,
-    refetch,
-  } = useMasterCatalogConnection({
+  const connection = useMasterCatalogConnection({
     searchQuery,
     fetchMoreErrorMessage: t("fetchMoreError"),
     logScope: "[catalog]",
   });
-  const hasNextPage = pageInfo.hasNextPage;
-  const queryErrorKind = classifyQueryError(queryError);
-
-  const hasSearch = searchQuery !== null && searchQuery !== "";
+  const { edges } = connection;
 
   return (
-    <PaginatedPublicListScreen
+    <PaginatedListScreen
       search={{
         search,
         placeholder: t("searchPlaceholder"),
@@ -92,41 +77,25 @@ export default function CatalogClient({ initialConnection }: CatalogClientProps)
         </div>
       }
       title={t("title")}
-      count={totalCount}
-      countLabel={tCommon("totalCount", { count: totalCount })}
-      queryErrorKind={queryErrorKind}
-      errorCopy={{
+      connection={connection}
+      copy={{
+        loadingMore: t("loadingMore"),
         viewForbidden: tCommon("forbidden"),
         sessionExpired: t("sessionExpired"),
         signInAgain: t("signInAgain"),
         retry: tCommon("retry"),
       }}
-      onRetry={refetch}
-      initialLoading={initialLoading}
-      loadingLabel={tCommon("loading")}
-      isEmpty={edges.length === 0}
-      hasSearch={hasSearch}
+      firstLoad={{ mode: "inline", label: tCommon("loading") }}
       emptyState={
         <p className="text-sm text-muted-foreground" data-testid="catalog-empty">
           {t("noDecks")}
         </p>
       }
       emptySearchState={
-        hasSearch ? (
-          <p className="text-sm text-muted-foreground" data-testid="catalog-empty-search">
-            {t("noMatch", { query: searchQuery })}
-          </p>
-        ) : null
+        <p className="text-sm text-muted-foreground" data-testid="catalog-empty-search">
+          {t("noMatch", { query: searchQuery ?? "" })}
+        </p>
       }
-      footer={{
-        sentinelRef,
-        fetchMoreError,
-        onRetry: retryFetchMore,
-        fetchingMore,
-        hasNextPage,
-        retryLabel: tCommon("retry"),
-        loadingMoreLabel: t("loadingMore"),
-      }}
       testIdPrefix="catalog"
     >
       {edges.length > 0 && (
@@ -136,6 +105,6 @@ export default function CatalogClient({ initialConnection }: CatalogClientProps)
           ))}
         </ul>
       )}
-    </PaginatedPublicListScreen>
+    </PaginatedListScreen>
   );
 }

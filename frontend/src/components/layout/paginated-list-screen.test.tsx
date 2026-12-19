@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { UseHeaderTakeoverSearchResult } from "@/hooks/use-header-takeover-search";
 import { renderWithIntl } from "@/test/render-with-intl";
-import { PaginatedPublicListScreen } from "./paginated-public-list-screen";
+import { PaginatedListScreen } from "./paginated-list-screen";
 
-// A minimal useHeaderTakeoverSearch stand-in — the shell only reads searchOpen /
+// A minimal useHeaderTakeoverSearch stand-in — the shell only reads query, searchOpen,
 // input and the three callbacks off it, so the fake covers the full shape.
 function makeSearch(
   overrides: Partial<UseHeaderTakeoverSearchResult> = {},
@@ -22,9 +23,13 @@ function makeSearch(
   };
 }
 
-type ShellProps = Parameters<typeof PaginatedPublicListScreen>[0];
+type ShellProps = Parameters<typeof PaginatedListScreen>[0];
 
-function renderShell(overrides: Partial<ShellProps> = {}) {
+function renderShell(
+  overrides: Partial<Omit<ShellProps, "connection">> & {
+    connection?: Partial<ShellProps["connection"]>;
+  } = {},
+) {
   const props: ShellProps = {
     search: {
       search: makeSearch(overrides.search?.search),
@@ -33,40 +38,42 @@ function renderShell(overrides: Partial<ShellProps> = {}) {
     },
     desktopSearch: <div data-testid="demo-desktop-search">desktop search</div>,
     title: "Demo title",
-    count: 7,
-    countLabel: "7 total",
-    queryErrorKind: null,
-    errorCopy: {
+    copy: {
+      loadingMore: "Loading more…",
       viewForbidden: "No permission",
       sessionExpired: "Session expired.",
       signInAgain: "Sign in again",
       retry: "Retry",
     },
-    onRetry: vi.fn(),
-    initialLoading: false,
-    loadingLabel: "Loading…",
-    isEmpty: false,
-    hasSearch: false,
+    firstLoad: { mode: "inline", label: "Loading…" },
     emptyState: <p data-testid="demo-empty">No items yet</p>,
     emptySearchState: <p data-testid="demo-empty-search">No matches</p>,
-    footer: {
-      sentinelRef: createRef<HTMLDivElement>(),
-      fetchMoreError: null,
-      onRetry: vi.fn(),
-      fetchingMore: false,
-      hasNextPage: true,
-      retryLabel: "Retry",
-      loadingMoreLabel: "Loading more…",
-    },
     testIdPrefix: "demo",
     children: <ul data-testid="demo-list">list</ul>,
     ...overrides,
+    connection: {
+      edges: [{}],
+      pageInfo: { hasNextPage: true },
+      totalCount: 7,
+      initialLoading: false,
+      sentinelRef: createRef<HTMLDivElement>(),
+      fetchMoreError: null,
+      retryFetchMore: vi.fn(),
+      fetchingMore: false,
+      queryError: undefined,
+      refetch: vi.fn(),
+      ...overrides.connection,
+    },
   };
-  renderWithIntl(<PaginatedPublicListScreen {...props} />);
-  return props;
+  const view = renderWithIntl(<PaginatedListScreen {...props} />);
+  return { ...view, props };
 }
 
-describe("<PaginatedPublicListScreen>", () => {
+function searchProps(query: string) {
+  return { search: makeSearch({ query }), placeholder: "Search decks", ariaLabel: "Search decks" };
+}
+
+describe("<PaginatedListScreen>", () => {
   it("renders the header title, count pill, and desktop search toolbar", () => {
     renderShell();
 
@@ -76,7 +83,7 @@ describe("<PaginatedPublicListScreen>", () => {
   });
 
   it("shows the first-load line and suppresses the empty branches while loading", () => {
-    renderShell({ initialLoading: true, isEmpty: true });
+    renderShell({ connection: { initialLoading: true, edges: [] } });
 
     const loading = screen.getByTestId("demo-loading");
     expect(loading).toBeInTheDocument();
@@ -86,7 +93,7 @@ describe("<PaginatedPublicListScreen>", () => {
   });
 
   it("shows the empty state when isEmpty and no active search", () => {
-    renderShell({ isEmpty: true, hasSearch: false });
+    renderShell({ connection: { edges: [] } });
 
     expect(screen.getByTestId("demo-empty")).toBeInTheDocument();
     expect(screen.queryByTestId("demo-empty-search")).not.toBeInTheDocument();
@@ -94,7 +101,7 @@ describe("<PaginatedPublicListScreen>", () => {
   });
 
   it("shows the no-match state when isEmpty and a search is active", () => {
-    renderShell({ isEmpty: true, hasSearch: true });
+    renderShell({ connection: { edges: [] }, search: searchProps("abc") });
 
     expect(screen.getByTestId("demo-empty-search")).toBeInTheDocument();
     expect(screen.queryByTestId("demo-empty")).not.toBeInTheDocument();
@@ -113,15 +120,7 @@ describe("<PaginatedPublicListScreen>", () => {
   it("wires the footer with the prefixed sentinel and attaches the ref", () => {
     const sentinelRef = createRef<HTMLDivElement>();
     renderShell({
-      footer: {
-        sentinelRef,
-        fetchMoreError: "boom",
-        onRetry: vi.fn(),
-        fetchingMore: false,
-        hasNextPage: true,
-        retryLabel: "Retry",
-        loadingMoreLabel: "Loading more…",
-      },
+      connection: { sentinelRef, fetchMoreError: "boom" },
     });
 
     const sentinel = screen.getByTestId("demo-sentinel");
@@ -133,9 +132,10 @@ describe("<PaginatedPublicListScreen>", () => {
 
   it("renders the query-error banner and suppresses the empty state when a query error is present", () => {
     renderShell({
-      isEmpty: true,
-      hasSearch: false,
-      queryErrorKind: { kind: "banner", message: "boom" },
+      connection: {
+        edges: [],
+        queryError: new CombinedGraphQLErrors({ errors: [{ message: "boom" }] }),
+      },
     });
 
     expect(screen.getByTestId("demo-query-error")).toHaveTextContent("boom");
@@ -143,7 +143,15 @@ describe("<PaginatedPublicListScreen>", () => {
   });
 
   it("suppresses the no-match state when a query error is present", () => {
-    renderShell({ isEmpty: true, hasSearch: true, queryErrorKind: { kind: "unauthenticated" } });
+    renderShell({
+      search: searchProps("abc"),
+      connection: {
+        edges: [],
+        queryError: new CombinedGraphQLErrors({
+          errors: [{ message: "Expired", extensions: { code: "UNAUTHENTICATED" } }],
+        }),
+      },
+    });
 
     expect(screen.getByTestId("demo-query-error")).toBeInTheDocument();
     expect(screen.queryByTestId("demo-empty-search")).toBeNull();
@@ -171,5 +179,33 @@ describe("<PaginatedPublicListScreen>", () => {
 
     expect(screen.getByTestId("search-takeover")).toBeInTheDocument();
     expect(screen.getByTestId("search-takeover-input")).toBeInTheDocument();
+  });
+
+  it("page mode renders only the skeleton during the first load", () => {
+    const { container } = renderShell({
+      firstLoad: { mode: "page", skeleton: <div data-testid="skeleton" /> },
+      connection: { initialLoading: true, edges: [] },
+    });
+    expect(container.childNodes).toHaveLength(1);
+    expect(container.firstChild).toBe(screen.getByTestId("skeleton"));
+  });
+
+  it("page mode keeps the children mounted during a refetch", () => {
+    const { props, rerender } = renderShell({
+      firstLoad: { mode: "page", skeleton: <div data-testid="skeleton" /> },
+    });
+    const list = screen.getByTestId("demo-list");
+    // During a refetch the hook can lose cached edges while initialLoading stays false.
+    rerender(<PaginatedListScreen {...props} connection={{ ...props.connection, edges: [] }} />);
+    expect(screen.getByTestId("demo-list")).toBe(list);
+    expect(screen.queryByTestId("skeleton")).toBeNull();
+  });
+
+  it("derives the empty-search branch from the search query", () => {
+    const { props, rerender } = renderShell({ connection: { edges: [] }, search: searchProps("") });
+    expect(screen.getByTestId("demo-empty")).toBeInTheDocument();
+    rerender(<PaginatedListScreen {...props} search={searchProps("deck")} />);
+    expect(screen.getByTestId("demo-empty-search")).toBeInTheDocument();
+    expect(screen.queryByTestId("demo-empty")).toBeNull();
   });
 });
