@@ -7,7 +7,7 @@ The backend exposes `POST /internal/notion-sync` for GitHub Actions or another t
 Required:
 
 - `NOTION_TOKEN`: Notion integration token. The backend only reads page content; it never writes to Notion.
-- `NOTION_PAGE_IDS`: comma-separated page IDs.
+- `NOTION_PAGE_IDS`: comma-separated page IDs. Use only page IDs. The backend does not validate whether an ID refers to a block or database.
 - `NOTION_MASTER_CARDGROUP_NAME`: destination master cardgroup name. The backend creates it when absent.
 - `NOTION_SYNC_TOKEN`: shared bearer token used by the scheduler.
 
@@ -88,7 +88,7 @@ All NOTION_* values are stored in the root `.env` file (gitignored). The Makefil
 | Key | Required | Notes |
 |---|---|---|
 | `NOTION_TOKEN` | yes | Notion integration token |
-| `NOTION_PAGE_IDS` | yes | Comma-separated page IDs |
+| `NOTION_PAGE_IDS` | yes | Comma-separated page IDs. Use only page IDs. The backend does not validate whether an ID refers to a block or database. |
 | `NOTION_MASTER_CARDGROUP_NAME` | yes | Destination master cardgroup name; created when absent. Owner-less — no owner email/UUID is required. |
 | `NOTION_SYNC_TOKEN` | yes | Shared bearer token — written to both Render env and the GHA secret (see note below) |
 | `NOTION_MAX_ATTEMPTS` | no | Defaults to `5` |
@@ -132,7 +132,7 @@ After running `sync-notion-secrets` or `setup-prod-postapply`, confirm the value
 
 ## Behavior
 
-The backend fetches every configured page, renders supported blocks to plain text, parses the existing text dictionary format, then upserts master cards into the destination master cardgroup (resolved by name via `MasterCardgroupRepository.EnsureByName`). Each card is assigned a `position` equal to its zero-based index in the deduped, document-order row list (page order, then line order within a page). `position` is an internal sync-metadata field with no GraphQL field. On upsert conflict, `back` and `position` are overwritten and the database trigger advances `updated_at`, so re-syncing reflects the latest Notion document order for surviving master cards. Cards whose `front` no longer appears in Notion are deleted from the master cardgroup. The master catalog is admin-only and never directly owned by an end user; per-user copies are created downstream from the published master deck.
+The backend fetches the child blocks of every configured page, renders supported blocks to plain text, parses the existing text dictionary format, then upserts master cards into the destination master cardgroup (resolved by name via `MasterCardgroupRepository.EnsureByName`). Each card is assigned a `position` equal to its zero-based index in the deduped, document-order row list (page order, then line order within a page). `position` is an internal sync-metadata field with no GraphQL field. On upsert conflict, `back` and `position` are overwritten and the database trigger advances `updated_at`, so re-syncing reflects the latest Notion document order for surviving master cards. Cards whose `front` no longer appears in Notion are deleted from the master cardgroup. The master catalog is admin-only and never directly owned by an end user; per-user copies are created downstream from the published master deck.
 
 Front matching on this path is case-**insensitive** (`master_cards.front` is `citext`), while a learner's own `cards.front` is plain `text` and remains case-sensitive for ordinary writes and imports. Catalog merge is the explicit reconciliation boundary: one matching user card is renamed in place to the catalog's stored casing before upsert, preserving progress through its card id. A case-only Notion edit (`drive` → `Drive`) still does not rewrite the master row's stored case because the catalog upsert omits `front`. The storage asymmetry, merge boundary, and migration hazards are recorded in [`docs/backend/ddd-patterns/catalog-user-deck-front-case-asymmetry.md` § "Merge reconciliation — one case variant follows the catalog casing"](backend/ddd-patterns/catalog-user-deck-front-case-asymmetry.md#merge-reconciliation--one-case-variant-follows-the-catalog-casing).
 

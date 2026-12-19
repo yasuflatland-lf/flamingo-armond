@@ -9,20 +9,6 @@ import (
 	"github.com/jomei/notionapi"
 )
 
-type stubPageService struct {
-	pages map[notionapi.PageID]*notionapi.Page
-	err   error
-	calls []notionapi.PageID
-}
-
-func (s *stubPageService) Get(_ context.Context, id notionapi.PageID) (*notionapi.Page, error) {
-	s.calls = append(s.calls, id)
-	if s.err != nil {
-		return nil, s.err
-	}
-	return s.pages[id], nil
-}
-
 type stubBlockService struct {
 	t         *testing.T
 	responses map[notionapi.BlockID][]*notionapi.GetChildrenResponse
@@ -46,16 +32,6 @@ func (s *stubBlockService) GetChildren(_ context.Context, id notionapi.BlockID, 
 func TestFetcherFetchPages(t *testing.T) {
 	t.Parallel()
 
-	pages := &stubPageService{pages: map[notionapi.PageID]*notionapi.Page{
-		"page-1": {
-			ID: "page-1",
-			Properties: notionapi.Properties{
-				"Name": &notionapi.TitleProperty{
-					Title: []notionapi.RichText{{PlainText: "English"}},
-				},
-			},
-		},
-	}}
 	blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
 		"page-1": {
 			{
@@ -83,15 +59,15 @@ func TestFetcherFetchPages(t *testing.T) {
 		},
 	}}
 
-	out, err := newFetcherFromServices(pages, blocks).FetchPages(context.Background(), []string{" page-1 "})
+	out, err := (&APIClientFetcher{blocks: blocks}).FetchPages(context.Background(), []string{" page-1 "})
 	if err != nil {
 		t.Fatalf("FetchPages: %v", err)
 	}
 	if len(out) != 1 {
 		t.Fatalf("len(out) = %d, want 1", len(out))
 	}
-	if out[0].ID != "page-1" || out[0].Title != "English" {
-		t.Fatalf("page metadata = %+v", out[0])
+	if out[0].ID != "page-1" {
+		t.Fatalf("ID = %q, want page-1", out[0].ID)
 	}
 	wantText := "ulcers \u6f70\u760d\nwayside \u8def\u7aef"
 	if out[0].Text != wantText {
@@ -105,14 +81,11 @@ func TestFetcherFetchPages(t *testing.T) {
 func TestFetcherFetchPagesEmptyAndWhitespaceSkipped(t *testing.T) {
 	t.Parallel()
 
-	pages := &stubPageService{pages: map[notionapi.PageID]*notionapi.Page{
-		"real-id": {ID: "real-id"},
-	}}
 	blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
 		"real-id": {{Results: nil}},
 	}}
 
-	out, err := newFetcherFromServices(pages, blocks).FetchPages(
+	out, err := (&APIClientFetcher{blocks: blocks}).FetchPages(
 		context.Background(),
 		[]string{"", "   ", "real-id"},
 	)
@@ -122,42 +95,38 @@ func TestFetcherFetchPagesEmptyAndWhitespaceSkipped(t *testing.T) {
 	if len(out) != 1 || out[0].ID != "real-id" {
 		t.Fatalf("out = %+v, want one page (real-id)", out)
 	}
-	if len(pages.calls) != 1 {
-		t.Fatalf("page calls = %d, want 1 — empty/whitespace ids must skip pages.Get", len(pages.calls))
+	if len(blocks.calls) != 1 {
+		t.Fatalf("block calls = %d, want 1 — empty/whitespace IDs must skip GetChildren", len(blocks.calls))
 	}
 }
 
 func TestFetcherFetchPagesEmptySliceShortCircuits(t *testing.T) {
 	t.Parallel()
 
-	pages := &stubPageService{}
 	blocks := &stubBlockService{t: t}
 
-	out, err := newFetcherFromServices(pages, blocks).FetchPages(context.Background(), nil)
+	out, err := (&APIClientFetcher{blocks: blocks}).FetchPages(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("FetchPages: %v", err)
 	}
 	if len(out) != 0 {
 		t.Fatalf("out = %+v, want empty", out)
 	}
-	if len(pages.calls) != 0 || len(blocks.calls) != 0 {
-		t.Fatalf("services called for empty ids: pages=%d blocks=%d", len(pages.calls), len(blocks.calls))
+	if len(blocks.calls) != 0 {
+		t.Fatalf("block calls = %d, want 0 for empty IDs", len(blocks.calls))
 	}
 }
 
 func TestFetcherAbortOnBlockChildrenError(t *testing.T) {
 	t.Parallel()
 
-	// Page lookup succeeds but block children fetch fails — the wrap must
+	// When block children fetch fails, the wrap must
 	// carry "fetch block children" so operators can locate the failure
 	// point in production logs.
 	boom := errors.New("blocks down")
-	pages := &stubPageService{pages: map[notionapi.PageID]*notionapi.Page{
-		"page-1": {ID: "page-1"},
-	}}
 	blocks := &stubBlockService{t: t, err: boom}
 
-	_, err := newFetcherFromServices(pages, blocks).FetchPages(context.Background(), []string{"page-1"})
+	_, err := (&APIClientFetcher{blocks: blocks}).FetchPages(context.Background(), []string{"page-1"})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want boom", err)
 	}
@@ -173,17 +142,16 @@ func TestFetcherAbortOnFetchError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("boom")
-	pages := &stubPageService{err: boom}
-	blocks := &stubBlockService{t: t}
+	blocks := &stubBlockService{t: t, err: boom}
 
-	_, err := newFetcherFromServices(pages, blocks).FetchPages(context.Background(), []string{"page-1", "page-2"})
+	_, err := (&APIClientFetcher{blocks: blocks}).FetchPages(context.Background(), []string{"page-1", "page-2"})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want boom", err)
 	}
-	if len(pages.calls) != 1 {
-		t.Fatalf("page calls = %d, want fail-fast after 1", len(pages.calls))
+	if len(blocks.calls) != 1 || blocks.calls[0] != "page-1" {
+		t.Fatalf("block calls = %v, want only page-1", blocks.calls)
 	}
-	if len(blocks.calls) != 0 {
-		t.Fatalf("block calls = %d, want 0", len(blocks.calls))
+	if got := err.Error(); !strings.Contains(got, "page-1") {
+		t.Fatalf("err = %q, want substring 'page-1'", got)
 	}
 }

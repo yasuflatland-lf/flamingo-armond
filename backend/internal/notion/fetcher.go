@@ -9,17 +9,12 @@ import (
 )
 
 type Page struct {
-	ID    string
-	Title string
-	Text  string
+	ID   string
+	Text string
 }
 
 type Fetcher interface {
 	FetchPages(ctx context.Context, pageIDs []string) ([]Page, error)
-}
-
-type pageService interface {
-	Get(context.Context, notionapi.PageID) (*notionapi.Page, error)
 }
 
 type blockService interface {
@@ -27,7 +22,6 @@ type blockService interface {
 }
 
 type APIClientFetcher struct {
-	pages  pageService
 	blocks blockService
 }
 
@@ -37,11 +31,7 @@ func NewFetcher(token string, cfg RetryConfig) *APIClientFetcher {
 		notionapi.WithHTTPClient(NewHTTPClient(cfg)),
 		notionapi.WithRetry(1),
 	)
-	return &APIClientFetcher{pages: client.Page, blocks: client.Block}
-}
-
-func newFetcherFromServices(pages pageService, blocks blockService) *APIClientFetcher {
-	return &APIClientFetcher{pages: pages, blocks: blocks}
+	return &APIClientFetcher{blocks: client.Block}
 }
 
 func (f *APIClientFetcher) FetchPages(ctx context.Context, pageIDs []string) ([]Page, error) {
@@ -55,18 +45,13 @@ func (f *APIClientFetcher) FetchPages(ctx context.Context, pageIDs []string) ([]
 		if pageID == "" {
 			continue
 		}
-		page, err := f.pages.Get(ctx, notionapi.PageID(pageID))
-		if err != nil {
-			return nil, eris.Wrapf(err, "notion: fetch page %s", pageID)
-		}
 		blocks, err := f.fetchBlockChildren(ctx, notionapi.BlockID(pageID))
 		if err != nil {
 			return nil, eris.Wrapf(err, "notion: fetch block children %s", pageID)
 		}
 		out = append(out, Page{
-			ID:    pageID,
-			Title: pageTitle(page),
-			Text:  RenderBlocks(blocks),
+			ID:   pageID,
+			Text: RenderBlocks(blocks),
 		})
 	}
 	return out, nil
@@ -89,41 +74,4 @@ func (f *APIClientFetcher) fetchBlockChildren(ctx context.Context, blockID notio
 		}
 		cursor = notionapi.Cursor(resp.NextCursor)
 	}
-}
-
-func pageTitle(page *notionapi.Page) string {
-	if page == nil {
-		return ""
-	}
-	for _, name := range []string{"title", "Title", "Name"} {
-		if title := titlePropertyText(page.Properties[name]); title != "" {
-			return title
-		}
-	}
-	for _, prop := range page.Properties {
-		if title := titlePropertyText(prop); title != "" {
-			return title
-		}
-	}
-	return page.ID.String()
-}
-
-func titlePropertyText(prop notionapi.Property) string {
-	if prop == nil {
-		return ""
-	}
-	var richText []notionapi.RichText
-	switch p := prop.(type) {
-	case *notionapi.TitleProperty:
-		richText = p.Title
-	case notionapi.TitleProperty:
-		richText = p.Title
-	default:
-		return ""
-	}
-	var b strings.Builder
-	for _, rt := range richText {
-		b.WriteString(rt.PlainText)
-	}
-	return strings.TrimSpace(b.String())
 }
