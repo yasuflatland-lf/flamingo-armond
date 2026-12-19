@@ -24,9 +24,8 @@ import { useCreateCardgroup } from "./use-create-cardgroup";
  * - `authError` → resolved to banner copy for `AuthErrorBanner`
  * - `limitError` → translated via `formatCardgroupLimit`
  * - `unexpectedError` → translated via i18n `tCommon("somethingWentWrong")`;
- *   the discriminant (`"unexpected"` vs `"rejected"`) lets each client decide
- *   whether a transport rejection surfaces a banner (the modal drawer does; the
- *   full-page route stays silent).
+ *   both the modal drawer and the full-page route display a banner for
+ *   `"unexpected"` and `"rejected"`.
  *
  * The underlying mutation carries no `optimisticResponse`: typed errors
  * (`InputValidationError`, `CardgroupLimitReachedError`, `FORBIDDEN`) can fail it

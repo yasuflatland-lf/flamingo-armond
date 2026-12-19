@@ -299,7 +299,7 @@ describe("<NewCardgroupPage> (client)", () => {
     }
   });
 
-  it("generic transport rejection — warns and shows no auth banner", async () => {
+  it("network failure — shows the generic banner, no navigation, and logs no message", async () => {
     const user = userEvent.setup();
 
     const networkError = new Error("network down");
@@ -325,9 +325,9 @@ describe("<NewCardgroupPage> (client)", () => {
       expect(mockPush).not.toHaveBeenCalled();
       expect(mockRefresh).not.toHaveBeenCalled();
       expect(screen.queryByTestId("cardgroup-new-auth-error")).not.toBeInTheDocument();
-      expect(
-        screen.queryByTestId("cardgroup-new-unexpected-payload-error"),
-      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("cardgroup-new-unexpected-payload-error")).toHaveTextContent(
+        "Something went wrong",
+      );
 
       // Warn payload MUST NOT include err.message — backend messages may echo user input.
       expect(warnSpy).not.toHaveBeenCalledWith(
