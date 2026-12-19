@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useRef, useState } from "react";
 import { LanguageSwitcher } from "@/components/settings/language-switcher";
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import type { LearnDisplayMode } from "@/generated/graphql";
 import { useSheetSearchParam } from "@/lib/url/use-sheet-search-param";
@@ -18,10 +19,8 @@ type Props = {
   email: string | null;
   initial: { displayName: string; bio: string };
   displayMode: LearnDisplayMode;
-  // Structural shape rather than a query-derived type: the ratio is fetched by a
-  // separate, admin-only, failure-tolerant query in page.tsx and falls back to a
-  // plain default object, so it is not tied to any single query's result type.
-  newCardRatio: { numerator: number; denominator: number };
+  // Null for non-admins or when the admin-only ratio query could not load a value.
+  newCardRatio: { numerator: number; denominator: number } | null;
   isAdmin: boolean;
 };
 
@@ -65,6 +64,7 @@ const PROFILE_SHEET_SENTINEL_ID = "self";
 
 export function ProfilePageClient({ email, initial, displayMode, newCardRatio, isAdmin }: Props) {
   const t = useTranslations("Profile");
+  const tCommon = useTranslations("Common");
   const tSettings = useTranslations("Settings");
   const router = useRouter();
   const sheet = useSheetSearchParam();
@@ -150,7 +150,14 @@ export function ProfilePageClient({ email, initial, displayMode, newCardRatio, i
           </div>
           <LanguageSwitcher />
           <DisplayModeSection initialMode={displayMode} />
-          {isAdmin ? <NewCardRatioSection initialRatio={newCardRatio} /> : null}
+          {isAdmin &&
+            (newCardRatio === null ? (
+              <ErrorBanner data-testid="new-card-ratio-unavailable">
+                {tCommon("somethingWentWrong")}
+              </ErrorBanner>
+            ) : (
+              <NewCardRatioSection initialRatio={newCardRatio} />
+            ))}
         </section>
 
         <DeleteAccountSection />

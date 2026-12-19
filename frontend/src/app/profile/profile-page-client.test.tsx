@@ -144,6 +144,45 @@ describe("<ProfilePageClient>", () => {
     // admins — proving the render-gating prop is threaded from the consumer.
     expect(screen.getByRole("slider", { name: /new card ratio/i })).toBeInTheDocument();
     expect(screen.getByTestId("new-card-ratio-slider")).toBeInTheDocument();
+    expect(screen.queryByTestId("new-card-ratio-unavailable")).not.toBeInTheDocument();
+  });
+
+  it("shows a banner instead of the slider when the ratio could not be loaded", () => {
+    renderWithIntl(
+      <MockedProvider mocks={[]}>
+        <ProfilePageClient
+          email="alice@example.com"
+          initial={initial}
+          displayMode="FLIP_TO_REVEAL"
+          newCardRatio={null}
+          isAdmin={true}
+        />
+      </MockedProvider>,
+    );
+
+    expect(screen.queryByRole("slider", { name: /new card ratio/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId("new-card-ratio-unavailable")).toHaveTextContent(
+      "Something went wrong. Please try again.",
+    );
+    expect(screen.getByText("Alice")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /language/i })).toBeInTheDocument();
+  });
+
+  it("shows neither the slider nor the banner to a non-admin", () => {
+    renderWithIntl(
+      <MockedProvider mocks={[]}>
+        <ProfilePageClient
+          email="alice@example.com"
+          initial={initial}
+          displayMode="FLIP_TO_REVEAL"
+          newCardRatio={null}
+          isAdmin={false}
+        />
+      </MockedProvider>,
+    );
+
+    expect(screen.queryByRole("slider", { name: /new card ratio/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("new-card-ratio-unavailable")).not.toBeInTheDocument();
   });
 
   it("does not render the new-card-ratio section for non-admins", () => {
@@ -163,6 +202,7 @@ describe("<ProfilePageClient>", () => {
 
     expect(screen.queryByRole("slider", { name: /new card ratio/i })).not.toBeInTheDocument();
     expect(screen.queryByTestId("new-card-ratio-slider")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("new-card-ratio-unavailable")).not.toBeInTheDocument();
   });
 
   it("opens the sheet when ?edit=self (singleton sentinel) is present in the query", () => {

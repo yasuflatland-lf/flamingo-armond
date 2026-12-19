@@ -26,8 +26,8 @@ const MeQuery = graphql(`
 // newCardRatio backs the admin-only new-card-ratio slider. It is fetched
 // separately, and only for admins, so a backend that cannot yet serve the field
 // — e.g. during a rolling deploy where the frontend ships this query before the
-// backend serves it — degrades the slider to its default instead of crashing
-// the whole /profile page for every user.
+// backend serves it — leaves the ratio unavailable while the rest of the
+// profile remains usable.
 const MeNewCardRatioQuery = graphql(`
   query MeNewCardRatio {
     me {
@@ -39,10 +39,6 @@ const MeNewCardRatioQuery = graphql(`
     }
   }
 `);
-
-// Mirrors domain.DefaultNewCardRatio on the backend: 1/5 = 20% new cards. Used
-// when the caller is an admin but the ratio fetch fails.
-const DEFAULT_NEW_CARD_RATIO = { numerator: 1, denominator: 5 };
 
 export default async function ProfilePage() {
   const auth = await requireAuthenticated("/login");
@@ -65,18 +61,16 @@ export default async function ProfilePage() {
   // UNAUTHENTICATED (session expired between the two fetches) still redirects to
   // /login, keeping the repo-wide auth-gated-RSC invariant. Any OTHER failure —
   // notably a backend that cannot serve the field yet (schema desync raises a
-  // validation error, not UNAUTHENTICATED) — degrades the slider to the default
-  // so the core profile above stays up instead of crashing for every user.
-  let newCardRatio: { numerator: number; denominator: number } = DEFAULT_NEW_CARD_RATIO;
+  // validation error, not UNAUTHENTICATED) — leaves the ratio unavailable so
+  // the core profile stays up. The backend supplies the default for unset ratios.
+  let newCardRatio: { numerator: number; denominator: number } | null = null;
   if (auth.isAdmin) {
     try {
       const ratioData = await gqlFetch(MeNewCardRatioQuery, { revalidate: 0 });
-      if (ratioData.me?.newCardRatio) {
-        newCardRatio = ratioData.me.newCardRatio;
-      }
+      newCardRatio = ratioData.me?.newCardRatio ?? null;
     } catch (err) {
       redirectIfAuthError(err, "/login");
-      console.error("[profile] newCardRatio fetch failed; using default:", {
+      console.error("[profile] newCardRatio fetch failed", {
         name: err instanceof Error ? err.name : "unknown",
       });
     }

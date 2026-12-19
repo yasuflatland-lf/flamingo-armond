@@ -253,7 +253,7 @@ describe("ProfilePage — happy path", () => {
 // ---------------------------------------------------------------------------
 
 describe("ProfilePage — newCardRatio (admin-only, failure-tolerant)", () => {
-  test("non-admin → newCardRatio is not fetched; only the core query runs", async () => {
+  test("non-admin → newCardRatio is null and is not fetched", async () => {
     // Default beforeEach headers are authenticated but NOT admin.
     vi.mocked(gqlFetch).mockResolvedValueOnce(makeMeData() as never);
 
@@ -263,6 +263,7 @@ describe("ProfilePage — newCardRatio (admin-only, failure-tolerant)", () => {
     expect(gqlFetch).toHaveBeenCalledTimes(1);
     const el = findProfileFormElement(result);
     expect(el?.props.isAdmin).toBe(false);
+    expect(el?.props.newCardRatio).toBeNull();
   });
 
   test("admin → newCardRatio fetched via a second query and forwarded", async () => {
@@ -279,7 +280,7 @@ describe("ProfilePage — newCardRatio (admin-only, failure-tolerant)", () => {
     expect(el?.props.newCardRatio).toEqual({ numerator: 3, denominator: 4 });
   });
 
-  test("admin → newCardRatio fetch failure degrades to the default; profile still renders", async () => {
+  test("admin → newCardRatio fetch failure passes null; profile still renders", async () => {
     setAdminAuthHeaders();
     vi.mocked(gqlFetch)
       .mockResolvedValueOnce(makeMeData() as never) // core Me query succeeds
@@ -297,13 +298,27 @@ describe("ProfilePage — newCardRatio (admin-only, failure-tolerant)", () => {
     // The page does NOT throw and does NOT redirect — the failure is swallowed.
     expect(redirect).not.toHaveBeenCalled();
     const el = findProfileFormElement(result);
-    // Falls back to the backend default ratio (1/5).
-    expect(el?.props.newCardRatio).toEqual({ numerator: 1, denominator: 5 });
+    expect(el?.props.newCardRatio).toBeNull();
+    expect(el?.props.initial).toEqual({ displayName: "Test User", bio: "My bio" });
     // The degradation is logged for operator triage, name-only (PII redaction).
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining("[profile] newCardRatio fetch failed"),
-      { name: "Error" },
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith("[profile] newCardRatio fetch failed", {
+      name: "Error",
+    });
+  });
+
+  test("admin → me missing from the ratio response passes null", async () => {
+    setAdminAuthHeaders();
+    vi.mocked(gqlFetch)
+      .mockResolvedValueOnce(makeMeData() as never)
+      .mockResolvedValueOnce({ me: null } as never);
+
+    const result = await ProfilePage();
+
+    expect(redirect).not.toHaveBeenCalled();
+    const el = findProfileFormElement(result);
+    expect(el?.props.isAdmin).toBe(true);
+    expect(el?.props.newCardRatio).toBeNull();
+    expect(el?.props.initial).toEqual({ displayName: "Test User", bio: "My bio" });
   });
 
   test("admin → newCardRatio UNAUTHENTICATED redirects to /login (session expired mid-request)", async () => {
@@ -334,7 +349,7 @@ type ProfileFormProps = {
   email: string | null;
   initial: { displayName: string; bio: string };
   isAdmin: boolean;
-  newCardRatio: { numerator: number; denominator: number };
+  newCardRatio: { numerator: number; denominator: number } | null;
 };
 
 /**
