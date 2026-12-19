@@ -46,12 +46,13 @@ function firstPage(variables: MasterCatalogQueryVariables): MockLink.MockedRespo
 function renderCatalog(options: UseMasterCatalogConnectionInput, mocks: MockLink.MockedResponse[]) {
   const link = new MockLink(mocks);
   const request = vi.spyOn(link, "request");
-  const { result } = renderHook(() => useMasterCatalogConnection(options), {
+  const { result, rerender } = renderHook(useMasterCatalogConnection, {
+    initialProps: options,
     wrapper: ({ children }: { children: ReactNode }) => (
       <MockedProvider link={link}>{children}</MockedProvider>
     ),
   });
-  return { result, request };
+  return { result, request, rerender };
 }
 
 describe("useMasterCatalogConnection", () => {
@@ -67,26 +68,22 @@ describe("useMasterCatalogConnection", () => {
     await waitFor(() => expect(result.current.totalCount).toBe(1));
   });
 
-  it("shows the supplied fetchMore message for a backend field error", async () => {
-    const fieldError = vi.fn(() => ({
-      errors: [
-        new GraphQLError("Unknown cursor", {
-          extensions: { code: "BAD_USER_INPUT", field: "after" },
-        }),
-      ],
+  it("shows the supplied fetchMore message instead of the backend message", async () => {
+    const backendError = vi.fn(() => ({
+      errors: [new GraphQLError("backend detail", { extensions: { code: "INTERNAL" } })],
     }));
     const { result } = renderCatalog(input, [
       firstPage(CATALOG_DEFAULT_VARS),
       {
         request: { query: MasterCatalogDocument, variables: nextVariables },
         delay: 0,
-        result: fieldError,
+        result: backendError,
       },
     ]);
     await waitFor(() => expect(result.current.pageInfo.hasNextPage).toBe(true));
     act(() => result.current.retryFetchMore());
     await waitFor(() => expect(result.current.fetchMoreError).toBe(input.fetchMoreErrorMessage));
-    expect(fieldError).toHaveBeenCalledOnce();
+    expect(backendError).toHaveBeenCalledOnce();
   });
 
   it("skips the query when inactive", async () => {
@@ -95,15 +92,16 @@ describe("useMasterCatalogConnection", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it("reports initial loading only during the first request", async () => {
-    const { result } = renderCatalog(input, [
+  it("shows the skeleton again while a new search loads", async () => {
+    const { result, rerender } = renderCatalog(input, [
       firstPage(CATALOG_DEFAULT_VARS),
-      { request: { query: MasterCatalogDocument, variables: nextVariables }, delay: Infinity },
+      { ...firstPage({ ...CATALOG_DEFAULT_VARS, search: "x" }), delay: Infinity },
     ]);
-    expect(result.current.initialLoading).toBe(true);
-    await waitFor(() => expect(result.current.pageInfo.hasNextPage).toBe(true));
-    act(() => result.current.retryFetchMore());
-    await waitFor(() => expect(result.current.networkStatus).toBe(NetworkStatus.fetchMore));
+    await waitFor(() => expect(result.current.totalCount).toBe(1));
     expect(result.current.initialLoading).toBe(false);
+
+    rerender({ ...input, searchQuery: "x" });
+    await waitFor(() => expect(result.current.networkStatus).toBe(NetworkStatus.setVariables));
+    expect(result.current.initialLoading).toBe(true);
   });
 });
