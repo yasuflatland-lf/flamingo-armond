@@ -7,7 +7,7 @@ import {
 import { newRequestId, REQUEST_ID_HEADER } from "@/lib/observability/request-id";
 
 /** Where the gate sends a signed-in caller whose display name is still empty. */
-export const ONBOARDING_ENTRY_PATH = "/onboarding";
+const ONBOARDING_ENTRY_PATH = "/onboarding";
 
 /**
  * Paths the gate must never redirect, matched on the exact path or a `/`-bounded
@@ -54,7 +54,7 @@ const GATE_EXEMPT_PATHS = [
   "/manifest.webmanifest",
 ] as const;
 
-export function isOnboardingGateExempt(pathname: string): boolean {
+function isOnboardingGateExempt(pathname: string): boolean {
   if (GATE_EXEMPT_PATHS.some((path) => pathname === path)) return true;
   return GATE_EXEMPT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
@@ -67,7 +67,7 @@ export function isOnboardingGateExempt(pathname: string): boolean {
  * into that bundle for one three-field query. `onboarding-gate.test.ts` validates
  * this string against `schema/*.graphql`, so it cannot silently drift.
  */
-export const ONBOARDING_GATE_QUERY = "query OnboardingGateMe { me { id displayName } }";
+const ONBOARDING_GATE_QUERY = "query OnboardingGateMe { me { id displayName } }";
 
 /**
  * Authoritative lookup. Returns `null` — deliberately distinct from `false` —

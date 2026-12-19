@@ -3,8 +3,7 @@
 import { setContext } from "@apollo/client/link/context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-// Exported separately so tests can call it directly without going through the Apollo link machinery.
-export async function buildAuthHeaders(
+async function buildAuthHeaders(
   headers: Record<string, string> = {},
 ): Promise<Record<string, string>> {
   try {

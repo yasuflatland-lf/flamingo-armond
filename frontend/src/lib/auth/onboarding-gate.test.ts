@@ -4,12 +4,7 @@ import { fileURLToPath } from "node:url";
 import { buildSchema, parse, validate } from "graphql";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signOnboardingCookie } from "./onboarding-cookie";
-import {
-  isOnboardingGateExempt,
-  ONBOARDING_ENTRY_PATH,
-  ONBOARDING_GATE_QUERY,
-  resolveOnboardingGate,
-} from "./onboarding-gate";
+import { resolveOnboardingGate } from "./onboarding-gate";
 
 const SECRET = "test-secret-that-is-at-least-32-characters";
 const SUB = "11111111-1111-4111-8111-111111111111";
@@ -48,7 +43,20 @@ function gateInput(overrides: Partial<Parameters<typeof resolveOnboardingGate>[0
   };
 }
 
-describe("isOnboardingGateExempt", () => {
+describe("resolveOnboardingGate", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    fetchMock.mockReset();
+  });
+
   it.each([
     "/onboarding",
     "/onboarding/start",
@@ -66,45 +74,36 @@ describe("isOnboardingGateExempt", () => {
     "/sw.js",
     "/offline.html",
     "/manifest.webmanifest",
-  ])("exempts %s so the gate cannot loop or break a probe", (pathname) => {
-    expect(isOnboardingGateExempt(pathname)).toBe(true);
+  ])("leaves a signed-in user with an empty display name free to reach %s", async (pathname) => {
+    fetchMock.mockResolvedValue(meResponse(""));
+    const result = await resolveOnboardingGate(gateInput({ pathname }));
+    expect(result.redirectTo).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each(PROTECTED_PATHS)("does not exempt %s", (pathname) => {
-    expect(isOnboardingGateExempt(pathname)).toBe(false);
-  });
+  it.each(["/loginate", "/onboardingx"])(
+    "redirects an un-onboarded user from %s",
+    async (pathname) => {
+      fetchMock.mockResolvedValue(meResponse(""));
+      const result = await resolveOnboardingGate(gateInput({ pathname }));
+      expect(result.redirectTo).toBe("/onboarding");
+    },
+  );
 
-  it("matches on a path boundary, not a bare prefix", () => {
-    expect(isOnboardingGateExempt("/loginate")).toBe(false);
-    expect(isOnboardingGateExempt("/onboardingx")).toBe(false);
-  });
-});
-
-describe("ONBOARDING_GATE_QUERY", () => {
-  it("is a valid operation against the shared schema", () => {
+  it("is a valid operation against the shared schema", async () => {
+    fetchMock.mockResolvedValue(meResponse(""));
+    await resolveOnboardingGate(gateInput());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const { query } = JSON.parse(String(init?.body)) as { query: string };
     const schemaDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../schema");
     const sdl = readdirSync(schemaDir)
       .filter((file) => file.endsWith(".graphql"))
       .sort()
       .map((file) => readFileSync(join(schemaDir, file), "utf8"))
       .join("\n");
-    const errors = validate(buildSchema(sdl), parse(ONBOARDING_GATE_QUERY));
+    const errors = validate(buildSchema(sdl), parse(query));
     expect(errors).toEqual([]);
-  });
-});
-
-describe("resolveOnboardingGate", () => {
-  const fetchMock = vi.fn<typeof fetch>();
-
-  beforeEach(() => {
-    vi.stubGlobal("fetch", fetchMock);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-    fetchMock.mockReset();
   });
 
   it.each(PROTECTED_PATHS)(
@@ -112,18 +111,9 @@ describe("resolveOnboardingGate", () => {
     async (pathname) => {
       fetchMock.mockResolvedValue(meResponse(""));
       const result = await resolveOnboardingGate(gateInput({ pathname }));
-      expect(result.redirectTo).toBe(ONBOARDING_ENTRY_PATH);
+      expect(result.redirectTo).toBe("/onboarding");
       expect(result.clearCookie).toBe(true);
       expect(result.setCookie).toBeNull();
-    },
-  );
-
-  it.each(["/onboarding", "/onboarding/start", "/login"])(
-    "leaves the same user free to reach %s",
-    async (pathname) => {
-      const result = await resolveOnboardingGate(gateInput({ pathname }));
-      expect(result.redirectTo).toBeNull();
-      expect(fetchMock).not.toHaveBeenCalled();
     },
   );
 
@@ -138,7 +128,7 @@ describe("resolveOnboardingGate", () => {
   it("treats a whitespace-only display name as not onboarded (shares isUserOnboarded)", async () => {
     fetchMock.mockResolvedValue(meResponse("   "));
     const result = await resolveOnboardingGate(gateInput());
-    expect(result.redirectTo).toBe(ONBOARDING_ENTRY_PATH);
+    expect(result.redirectTo).toBe("/onboarding");
   });
 
   it("issues a cookie the next request can verify, skipping the lookup", async () => {
@@ -158,7 +148,7 @@ describe("resolveOnboardingGate", () => {
     fetchMock.mockResolvedValue(meResponse(""));
     const result = await resolveOnboardingGate(gateInput({ cookieValue: foreign }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(result.redirectTo).toBe(ONBOARDING_ENTRY_PATH);
+    expect(result.redirectTo).toBe("/onboarding");
   });
 
   it("sends the caller's bearer token and the gate query to the backend", async () => {
@@ -182,7 +172,7 @@ describe("resolveOnboardingGate", () => {
   it("still redirects an un-onboarded user when no secret is configured", async () => {
     fetchMock.mockResolvedValue(meResponse(null));
     const result = await resolveOnboardingGate(gateInput({ secret: undefined }));
-    expect(result.redirectTo).toBe(ONBOARDING_ENTRY_PATH);
+    expect(result.redirectTo).toBe("/onboarding");
   });
 
   it("fails open when the backend is unreachable", async () => {
