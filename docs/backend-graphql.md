@@ -448,6 +448,11 @@ The batch function receives `[]string` keys and must return
 `[]*dataloader.Result[*domain.T]` with the **same length and index order**
 as the input keys. dataloader/v7 enforces this 1:1 invariant at runtime.
 
+All production loaders use `newBatchedLoader` with a shared `batchWait` of
+2 ms. This is the time spent collecting keys after the first `Load`. Concurrent
+gqlgen field resolvers typically submit their keys well within this window.
+Keys arriving later can trigger another batch without changing the results.
+
 **Adding a new entity (five touch points):**
 
 1. Add `FindByIDs(ctx context.Context, ids []string) (map[string]*domain.X, error)` to the repository interface.
@@ -457,6 +462,13 @@ as the input keys. dataloader/v7 enforces this 1:1 invariant at runtime.
 5. Add the new repository parameter to `newGraphQLTestServer` (and any test-server variants) in `cmd/server/main_test.go`.
 
 **Loader test contract:** A loader test must verify both (a) the batch function was called exactly once (dedup working) AND (b) it received the expected number of distinct keys. Without (b), key collisions or dedup bugs can go undetected. The mock must also **record the actual batch keys it received** (not just a call counter); a loader test that asserts only "called once" cannot distinguish a correct batch of N from a bug that fans out N single-key calls when the underlying batcher coincidentally collapses them.
+
+Run batch call-count tests inside `testing/synctest`'s `synctest.Test` to avoid
+depending on real-time scheduling. Construct the loader and run the concurrent
+`Load` calls, wait for their results, and assert the call counts inside the
+callback. The virtual clock advances only when all goroutines in the bubble
+are durably blocked, so every concurrent `Load` can submit its key before the
+batch timer expires. Keep `t.Parallel()` in the outer test.
 
 **Key → slice loaders for one-to-many.** A user-to-roles relation has many roles per user, so the loader signature is `dataloader.Loader[string, []*domain.Role]` — the value type is a **slice**, not a pointer-to-entity. Two non-obvious rules follow:
 

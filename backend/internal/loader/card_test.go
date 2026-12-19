@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"backend/internal/domain"
 	"backend/internal/loader"
@@ -31,36 +32,38 @@ func loadAllCards(ctx context.Context, l *loader.Loaders, ids []string) ([]*doma
 func TestCardLoader_BatchesNCallsIntoOne(t *testing.T) {
 	t.Parallel()
 
-	var batchCalls atomic.Int32
-	cardRepo := &countingCardRepo{
-		findByIDs: func(_ context.Context, ids []string) (map[string]*domain.Card, error) {
-			batchCalls.Add(1)
-			out := make(map[string]*domain.Card, len(ids))
-			for _, id := range ids {
-				out[id] = &domain.Card{ID: id}
+	synctest.Test(t, func(t *testing.T) {
+		var batchCalls atomic.Int32
+		cardRepo := &countingCardRepo{
+			findByIDs: func(_ context.Context, ids []string) (map[string]*domain.Card, error) {
+				batchCalls.Add(1)
+				out := make(map[string]*domain.Card, len(ids))
+				for _, id := range ids {
+					out[id] = &domain.Card{ID: id}
+				}
+				return out, nil
+			},
+		}
+		emptyUser := &countingRepo{}
+
+		ids := make([]string, 100)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("card-%03d", i)
+		}
+		results, errs := loadAllCards(context.Background(), loader.New(emptyUser, emptyUserRoleRepo(), emptyCardgroupRepo(), cardRepo, emptyUserPreferenceRepo()), ids)
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("load %d: unexpected error: %v", i, err)
 			}
-			return out, nil
-		},
-	}
-	emptyUser := &countingRepo{}
-
-	ids := make([]string, 100)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("card-%03d", i)
-	}
-	results, errs := loadAllCards(context.Background(), loader.New(emptyUser, emptyUserRoleRepo(), emptyCardgroupRepo(), cardRepo, emptyUserPreferenceRepo()), ids)
-
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("load %d: unexpected error: %v", i, err)
+			if results[i] == nil || results[i].ID != ids[i] {
+				t.Fatalf("load %d: bad result %+v", i, results[i])
+			}
 		}
-		if results[i] == nil || results[i].ID != ids[i] {
-			t.Fatalf("load %d: bad result %+v", i, results[i])
+		if got := batchCalls.Load(); got != 1 {
+			t.Fatalf("card BatchFunc should run exactly once, ran %d times", got)
 		}
-	}
-	if got := batchCalls.Load(); got != 1 {
-		t.Fatalf("card BatchFunc should run exactly once, ran %d times", got)
-	}
+	})
 }
 
 func TestCardLoader_PartialNotFound(t *testing.T) {

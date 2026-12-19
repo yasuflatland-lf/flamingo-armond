@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"backend/internal/domain"
@@ -51,49 +52,51 @@ func loadAllUserCardFSRS(ctx context.Context, l *loader.Loaders, ids []string) (
 func TestUserCardFSRSLoader_BatchesNCallsIntoOne(t *testing.T) {
 	t.Parallel()
 
-	viewerID := "user-1"
-	var batchCalls atomic.Int32
-	var receivedUserID string
-	var receivedKeys []string
-	ucsRepo := &countingUserCardFSRSRepo{
-		findByUserAndCardIDs: func(_ context.Context, userID string, ids []string) (map[string]*domain.UserCardFSRS, error) {
-			batchCalls.Add(1)
-			receivedUserID = userID
-			receivedKeys = ids
-			out := make(map[string]*domain.UserCardFSRS, len(ids))
-			now := time.Now().UTC()
-			for _, id := range ids {
-				out[id] = domain.NewUserCardFSRSForNewCard(domain.UserID(userID), id, now)
+	synctest.Test(t, func(t *testing.T) {
+		viewerID := "user-1"
+		var batchCalls atomic.Int32
+		var receivedUserID string
+		var receivedKeys []string
+		ucsRepo := &countingUserCardFSRSRepo{
+			findByUserAndCardIDs: func(_ context.Context, userID string, ids []string) (map[string]*domain.UserCardFSRS, error) {
+				batchCalls.Add(1)
+				receivedUserID = userID
+				receivedKeys = ids
+				out := make(map[string]*domain.UserCardFSRS, len(ids))
+				now := time.Now().UTC()
+				for _, id := range ids {
+					out[id] = domain.NewUserCardFSRSForNewCard(domain.UserID(userID), id, now)
+				}
+				return out, nil
+			},
+		}
+
+		ids := make([]string, 100)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("card-%03d", i)
+		}
+		results, errs := loadAllUserCardFSRS(context.Background(), loader.NewWithUserCardFSRS(
+			emptyUserRepo(), emptyUserRoleRepo(), emptyCardgroupRepo(), emptyCardRepo(), emptyUserPreferenceRepo(), ucsRepo, viewerID,
+		), ids)
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("load %d: unexpected error: %v", i, err)
 			}
-			return out, nil
-		},
-	}
-
-	ids := make([]string, 100)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("card-%03d", i)
-	}
-	results, errs := loadAllUserCardFSRS(context.Background(), loader.NewWithUserCardFSRS(
-		emptyUserRepo(), emptyUserRoleRepo(), emptyCardgroupRepo(), emptyCardRepo(), emptyUserPreferenceRepo(), ucsRepo, viewerID,
-	), ids)
-
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("load %d: unexpected error: %v", i, err)
+			if results[i] == nil || results[i].CardID != ids[i] || string(results[i].UserID) != viewerID {
+				t.Fatalf("load %d: bad result %+v", i, results[i])
+			}
 		}
-		if results[i] == nil || results[i].CardID != ids[i] || string(results[i].UserID) != viewerID {
-			t.Fatalf("load %d: bad result %+v", i, results[i])
+		if got := batchCalls.Load(); got != 1 {
+			t.Fatalf("user-card-fsrs BatchFunc should run exactly once, ran %d times", got)
 		}
-	}
-	if got := batchCalls.Load(); got != 1 {
-		t.Fatalf("user-card-fsrs BatchFunc should run exactly once, ran %d times", got)
-	}
-	if receivedUserID != viewerID {
-		t.Fatalf("batch userID = %q, want %q", receivedUserID, viewerID)
-	}
-	if got := len(receivedKeys); got != len(ids) {
-		t.Fatalf("batch should receive %d keys, got %d", len(ids), got)
-	}
+		if receivedUserID != viewerID {
+			t.Fatalf("batch userID = %q, want %q", receivedUserID, viewerID)
+		}
+		if got := len(receivedKeys); got != len(ids) {
+			t.Fatalf("batch should receive %d keys, got %d", len(ids), got)
+		}
+	})
 }
 
 func TestUserCardFSRSLoader_MissingRowsReturnNilData(t *testing.T) {

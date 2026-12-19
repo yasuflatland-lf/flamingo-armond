@@ -3,6 +3,7 @@ package loader
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/graph-gophers/dataloader/v7"
 	"github.com/labstack/echo/v5"
@@ -12,6 +13,13 @@ import (
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
+
+// batchWait is how long a loader collects keys after the first Load.
+const batchWait = 2 * time.Millisecond
+
+func newBatchedLoader[V any](fn dataloader.BatchFunc[string, V]) *dataloader.Loader[string, V] {
+	return dataloader.NewBatchedLoader(fn, dataloader.WithWait[string, V](batchWait))
+}
 
 // ErrNotFound is the loader-layer sentinel wrapped for a key absent from a batch
 // result. It lets the presentation layer (resolver) branch on a missing key via
@@ -86,10 +94,10 @@ type Loaders struct {
 
 func New(userRepo repository.UserRepository, userRoleRepo repository.UserRoleRepository, cardgroupRepo repository.CardgroupRepository, cardRepo repository.CardReadRepository, userPreferenceRepo repository.UserPreferenceRepository) *Loaders {
 	return &Loaders{
-		RoleByUserID:       dataloader.NewBatchedLoader(roleByUserIDBatchFunc(userRoleRepo)),
-		LastSignInByUserID: dataloader.NewBatchedLoader(lastSignInByUserIDBatchFunc(userRepo)),
-		Cardgroup:          dataloader.NewBatchedLoader(cardgroupBatchFunc(cardgroupRepo)),
-		Card:               dataloader.NewBatchedLoader(cardBatchFunc(cardRepo)),
+		RoleByUserID:       newBatchedLoader(roleByUserIDBatchFunc(userRoleRepo)),
+		LastSignInByUserID: newBatchedLoader(lastSignInByUserIDBatchFunc(userRepo)),
+		Cardgroup:          newBatchedLoader(cardgroupBatchFunc(cardgroupRepo)),
+		Card:               newBatchedLoader(cardBatchFunc(cardRepo)),
 		UserPreference:     NewUserPreferenceLoader(userPreferenceRepo),
 	}
 }
@@ -105,7 +113,7 @@ func NewWithUserCardFSRS(
 ) *Loaders {
 	loaders := New(userRepo, userRoleRepo, cardgroupRepo, cardRepo, userPreferenceRepo)
 	if userCardFSRSRepo != nil && viewer != "" {
-		loaders.UserCardFSRS = dataloader.NewBatchedLoader(userCardFSRSBatchFunc(userCardFSRSRepo, viewer))
+		loaders.UserCardFSRS = newBatchedLoader(userCardFSRSBatchFunc(userCardFSRSRepo, viewer))
 	}
 	return loaders
 }

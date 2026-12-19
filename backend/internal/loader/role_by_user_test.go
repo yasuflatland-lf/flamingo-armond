@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"gorm.io/gorm"
 
@@ -103,55 +104,57 @@ func TestRoleByUserIDLoader_SingleUserMultipleRolesNameAsc(t *testing.T) {
 func TestRoleByUserIDLoader_BatchesNCallsIntoOne(t *testing.T) {
 	t.Parallel()
 
-	var batchCalls atomic.Int32
-	var seenKeys [][]string
-	var mu sync.Mutex
+	synctest.Test(t, func(t *testing.T) {
+		var batchCalls atomic.Int32
+		var seenKeys [][]string
+		var mu sync.Mutex
 
-	repo := &roleBatchRepoStub{
-		listByUserIDs: func(_ context.Context, userIDs []string) (map[string][]*domain.Role, error) {
-			batchCalls.Add(1)
-			mu.Lock()
-			cp := append([]string(nil), userIDs...)
-			seenKeys = append(seenKeys, cp)
-			mu.Unlock()
-			out := make(map[string][]*domain.Role, len(userIDs))
-			for _, id := range userIDs {
-				out[id] = []*domain.Role{{ID: "role-for-" + id, Name: domain.RoleName("n-" + id)}}
+		repo := &roleBatchRepoStub{
+			listByUserIDs: func(_ context.Context, userIDs []string) (map[string][]*domain.Role, error) {
+				batchCalls.Add(1)
+				mu.Lock()
+				cp := append([]string(nil), userIDs...)
+				seenKeys = append(seenKeys, cp)
+				mu.Unlock()
+				out := make(map[string][]*domain.Role, len(userIDs))
+				for _, id := range userIDs {
+					out[id] = []*domain.Role{{ID: "role-for-" + id, Name: domain.RoleName("n-" + id)}}
+				}
+				return out, nil
+			},
+		}
+
+		l := newLoadersForRoleByUser(repo)
+		if l.RoleByUserID == nil {
+			t.Fatal("RoleByUserID loader was not wired")
+		}
+
+		ids := []string{"u1", "u2", "u3"}
+		results := make([][]*domain.Role, len(ids))
+		errs := make([]error, len(ids))
+
+		var wg sync.WaitGroup
+		for i, id := range ids {
+			wg.Add(1)
+			go func(i int, id string) {
+				defer wg.Done()
+				results[i], errs[i] = l.RoleByUserID.Load(context.Background(), id)()
+			}(i, id)
+		}
+		wg.Wait()
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("load %d: %v", i, err)
 			}
-			return out, nil
-		},
-	}
-
-	l := newLoadersForRoleByUser(repo)
-	if l.RoleByUserID == nil {
-		t.Fatal("RoleByUserID loader was not wired")
-	}
-
-	ids := []string{"u1", "u2", "u3"}
-	results := make([][]*domain.Role, len(ids))
-	errs := make([]error, len(ids))
-
-	var wg sync.WaitGroup
-	for i, id := range ids {
-		wg.Add(1)
-		go func(i int, id string) {
-			defer wg.Done()
-			results[i], errs[i] = l.RoleByUserID.Load(context.Background(), id)()
-		}(i, id)
-	}
-	wg.Wait()
-
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("load %d: %v", i, err)
+			if len(results[i]) != 1 || results[i][0].ID != "role-for-"+ids[i] {
+				t.Fatalf("load %d: unexpected roles %+v", i, results[i])
+			}
 		}
-		if len(results[i]) != 1 || results[i][0].ID != "role-for-"+ids[i] {
-			t.Fatalf("load %d: unexpected roles %+v", i, results[i])
+		if got := batchCalls.Load(); got != 1 {
+			t.Fatalf("BatchFunc should run exactly once, ran %d times (keys seen: %v)", got, seenKeys)
 		}
-	}
-	if got := batchCalls.Load(); got != 1 {
-		t.Fatalf("BatchFunc should run exactly once, ran %d times (keys seen: %v)", got, seenKeys)
-	}
+	})
 }
 
 func TestRoleByUserIDLoader_UserWithNoRolesReturnsEmptySlice(t *testing.T) {

@@ -22,7 +22,7 @@ type userPreferenceReader interface {
 // NewUserPreferenceLoader constructs a batched UserPreferenceLoader backed by
 // the given repository.
 func NewUserPreferenceLoader(repo userPreferenceReader) *UserPreferenceLoader {
-	return dataloader.NewBatchedLoader(userPreferenceBatchFunc(repo))
+	return newBatchedLoader(userPreferenceBatchFunc(repo))
 }
 
 func userPreferenceBatchFunc(repo userPreferenceReader) dataloader.BatchFunc[string, *domain.UserPreference] {

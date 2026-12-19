@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"backend/internal/domain"
 	"backend/internal/loader"
@@ -33,42 +34,44 @@ func loadAllUserPreferences(ctx context.Context, l *loader.Loaders, userIDs []st
 func TestUserPreferenceLoader_BatchesNCallsIntoOne(t *testing.T) {
 	t.Parallel()
 
-	var batchCalls atomic.Int32
-	var receivedIDs []string
+	synctest.Test(t, func(t *testing.T) {
+		var batchCalls atomic.Int32
+		var receivedIDs []string
 
-	prefRepo := &countingUserPreferenceRepo{
-		findByUserIDs: func(_ context.Context, userIDs []string) ([]*domain.UserPreference, error) {
-			batchCalls.Add(1)
-			receivedIDs = userIDs
-			out := make([]*domain.UserPreference, len(userIDs))
-			for i, id := range userIDs {
-				out[i] = &domain.UserPreference{UserID: domain.UserID(id)}
+		prefRepo := &countingUserPreferenceRepo{
+			findByUserIDs: func(_ context.Context, userIDs []string) ([]*domain.UserPreference, error) {
+				batchCalls.Add(1)
+				receivedIDs = userIDs
+				out := make([]*domain.UserPreference, len(userIDs))
+				for i, id := range userIDs {
+					out[i] = &domain.UserPreference{UserID: domain.UserID(id)}
+				}
+				return out, nil
+			},
+		}
+
+		ids := []string{"u1", "u2", "u3", "u4", "u5"}
+		l := loader.New(emptyUserRepo(), emptyUserRoleRepo(), emptyCardgroupRepo(), emptyCardRepo(), prefRepo)
+		results, errs := loadAllUserPreferences(context.Background(), l, ids)
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("load %d: unexpected error: %v", i, err)
 			}
-			return out, nil
-		},
-	}
-
-	ids := []string{"u1", "u2", "u3", "u4", "u5"}
-	l := loader.New(emptyUserRepo(), emptyUserRoleRepo(), emptyCardgroupRepo(), emptyCardRepo(), prefRepo)
-	results, errs := loadAllUserPreferences(context.Background(), l, ids)
-
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("load %d: unexpected error: %v", i, err)
+			if results[i] == nil {
+				t.Fatalf("load %d: nil result", i)
+			}
+			if string(results[i].UserID) != ids[i] {
+				t.Fatalf("load %d: UserID mismatch: got %q want %q", i, results[i].UserID, ids[i])
+			}
 		}
-		if results[i] == nil {
-			t.Fatalf("load %d: nil result", i)
+		if got := batchCalls.Load(); got != 1 {
+			t.Fatalf("FindByUserIDs should be called exactly once, called %d times", got)
 		}
-		if string(results[i].UserID) != ids[i] {
-			t.Fatalf("load %d: UserID mismatch: got %q want %q", i, results[i].UserID, ids[i])
+		if got := len(receivedIDs); got != len(ids) {
+			t.Fatalf("batch should receive %d keys, got %d", len(ids), got)
 		}
-	}
-	if got := batchCalls.Load(); got != 1 {
-		t.Fatalf("FindByUserIDs should be called exactly once, called %d times", got)
-	}
-	if got := len(receivedIDs); got != len(ids) {
-		t.Fatalf("batch should receive %d keys, got %d", len(ids), got)
-	}
+	})
 }
 
 // TestUserPreferenceLoader_EmptyKeySliceShortCircuits verifies that the batch

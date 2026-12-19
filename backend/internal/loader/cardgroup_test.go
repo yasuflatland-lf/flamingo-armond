@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"backend/internal/domain"
 	"backend/internal/loader"
@@ -33,47 +34,49 @@ func loadAllCardgroups(ctx context.Context, l *loader.Loaders, ids []string) ([]
 func TestCardgroupLoader_BatchesNCallsIntoOne(t *testing.T) {
 	t.Parallel()
 
-	var batchCalls atomic.Int32
-	var receivedKeys []string
-	cgRepo := &countingCardgroupRepo{
-		findByIDs: func(_ context.Context, ids []string) (map[string]*domain.Cardgroup, error) {
-			batchCalls.Add(1)
-			receivedKeys = ids
-			out := make(map[string]*domain.Cardgroup, len(ids))
-			for _, id := range ids {
-				out[id] = &domain.Cardgroup{ID: domain.CardgroupID(id), Name: domain.CardgroupName("cg-" + id)}
+	synctest.Test(t, func(t *testing.T) {
+		var batchCalls atomic.Int32
+		var receivedKeys []string
+		cgRepo := &countingCardgroupRepo{
+			findByIDs: func(_ context.Context, ids []string) (map[string]*domain.Cardgroup, error) {
+				batchCalls.Add(1)
+				receivedKeys = ids
+				out := make(map[string]*domain.Cardgroup, len(ids))
+				for _, id := range ids {
+					out[id] = &domain.Cardgroup{ID: domain.CardgroupID(id), Name: domain.CardgroupName("cg-" + id)}
+				}
+				return out, nil
+			},
+		}
+
+		// Build 100 distinct keys to exercise a single large batch.
+		ids := make([]string, 100)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("cg-%03d", i)
+		}
+
+		emptyUser := &countingRepo{}
+
+		results, errs := loadAllCardgroups(context.Background(), loader.New(emptyUser, emptyUserRoleRepo(), cgRepo, emptyCardRepo(), emptyUserPreferenceRepo()), ids)
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("load %d: unexpected error: %v", i, err)
 			}
-			return out, nil
-		},
-	}
-
-	// Build 100 distinct keys to maximise the chance the loader collapses them.
-	ids := make([]string, 100)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("cg-%03d", i)
-	}
-
-	emptyUser := &countingRepo{}
-
-	results, errs := loadAllCardgroups(context.Background(), loader.New(emptyUser, emptyUserRoleRepo(), cgRepo, emptyCardRepo(), emptyUserPreferenceRepo()), ids)
-
-	for i, err := range errs {
-		if err != nil {
-			t.Fatalf("load %d: unexpected error: %v", i, err)
+			if results[i] == nil {
+				t.Fatalf("load %d: nil result", i)
+			}
+			if results[i].ID != domain.CardgroupID(ids[i]) {
+				t.Fatalf("load %d: ID mismatch: got %q want %q", i, results[i].ID, ids[i])
+			}
 		}
-		if results[i] == nil {
-			t.Fatalf("load %d: nil result", i)
+		if got := batchCalls.Load(); got != 1 {
+			t.Fatalf("cardgroup BatchFunc should run exactly once, ran %d times", got)
 		}
-		if results[i].ID != domain.CardgroupID(ids[i]) {
-			t.Fatalf("load %d: ID mismatch: got %q want %q", i, results[i].ID, ids[i])
+		if got := len(receivedKeys); got != 100 {
+			t.Fatalf("batch should receive 100 keys, got %d", got)
 		}
-	}
-	if got := batchCalls.Load(); got != 1 {
-		t.Fatalf("cardgroup BatchFunc should run exactly once, ran %d times", got)
-	}
-	if got := len(receivedKeys); got != 100 {
-		t.Fatalf("batch should receive 100 keys, got %d", got)
-	}
+	})
 }
 
 func TestCardgroupLoader_PartialNotFound(t *testing.T) {
