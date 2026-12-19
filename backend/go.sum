@@ -103,8 +103,8 @@ github.com/envoyproxy/protoc-gen-validate v0.1.0/go.mod h1:iSmxcyjqTsJpI2R4NaDN7
 github.com/fatih/color v1.13.0/go.mod h1:kLAiJbzzSOZDVNGyDpeOxJ47H46qBXwg5ILebYFFOfk=
 github.com/fatih/color v1.18.0 h1:S8gINlzdQ840/4pfAwic/ZE0djQEH3wM94VfqLTZcOM=
 github.com/fatih/color v1.18.0/go.mod h1:4FelSpRwEGDpQ12mAdzqdOukCy4u8WUtOY6lkT/6HfU=
-github.com/fe3dback/go-arch-lint v1.19.2 h1:2PB130m0Uc0SLrvVU9y2qCx8dP+q4nMyVxyx74jvzf4=
-github.com/fe3dback/go-arch-lint v1.19.2/go.mod h1:2qlm3GUwyRFENdsI3wpgC8B4RubmZEnaD0z0yUAqy5c=
+github.com/fe3dback/go-arch-lint v1.19.3 h1:lJnhJAlyNq0hLFfyss9guYegxnOp3Cac1DaHbHZs094=
+github.com/fe3dback/go-arch-lint v1.19.3/go.mod h1:2qlm3GUwyRFENdsI3wpgC8B4RubmZEnaD0z0yUAqy5c=
 github.com/fe3dback/go-yaml v1.14.0 h1:Y7pJDsfTvhFc9Pte5UV+aJZIejHA4+0rWiayKjlzHm4=
 github.com/fe3dback/go-yaml v1.14.0/go.mod h1:iv1sfq7jLe8lr1vgPQwg9AE7wNz7K9o+EEwfp/MV4l8=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
