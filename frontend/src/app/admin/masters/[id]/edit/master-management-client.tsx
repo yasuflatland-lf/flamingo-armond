@@ -1,23 +1,16 @@
 "use client";
 
-import type { MasterCardConnectionPageInfo, MasterCardEdge } from "./cards/master-cards-client";
+import type { AdminMasterCardsConnectionQuery } from "@/generated/graphql";
 import { MasterCardsSection } from "./master-cards-section";
 import { MasterEditHeader } from "./master-edit-header";
 import type { AdminMasterDeck } from "./queries";
 
 type Props = {
   master: AdminMasterDeck;
-  initialEdges: MasterCardEdge[];
-  initialPageInfo: MasterCardConnectionPageInfo;
-  initialTotalCount: number;
+  initialConnection: AdminMasterCardsConnectionQuery["adminMasterCardsConnection"] | null;
 };
 
-export function MasterManagementClient({
-  master,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
-}: Props) {
+export function MasterManagementClient({ master, initialConnection }: Props) {
   return (
     <main className="p-8">
       {/* The header is rendered inside the cards section via the render-prop so
@@ -26,9 +19,7 @@ export function MasterManagementClient({
       <MasterCardsSection
         masterId={master.id}
         deckName={master.name}
-        initialEdges={initialEdges}
-        initialPageInfo={initialPageInfo}
-        initialTotalCount={initialTotalCount}
+        initialConnection={initialConnection}
         renderPageHeader={({ totalCount }) => (
           <MasterEditHeader master={master} cardCount={totalCount} />
         )}

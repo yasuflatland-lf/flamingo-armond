@@ -42,23 +42,10 @@ export default async function EditMasterPage({ params }: Props) {
 
   if (!deckData?.adminMaster) notFound();
 
-  const conn = connectionData?.adminMasterCardsConnection;
-  const initialEdges = conn?.edges ?? [];
-  const initialPageInfo = conn?.pageInfo ?? {
-    __typename: "PageInfo" as const,
-    hasNextPage: false,
-    hasPreviousPage: false,
-    startCursor: null,
-    endCursor: null,
-  };
-  const initialTotalCount = conn?.totalCount ?? 0;
-
   return (
     <MasterManagementClient
       master={deckData.adminMaster}
-      initialEdges={initialEdges}
-      initialPageInfo={initialPageInfo}
-      initialTotalCount={initialTotalCount}
+      initialConnection={connectionData?.adminMasterCardsConnection ?? null}
     />
   );
 }

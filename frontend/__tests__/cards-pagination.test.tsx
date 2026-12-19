@@ -145,15 +145,18 @@ describe("CardsClient pagination via IntersectionObserver", () => {
   it("fetchMore error stops the observer and shows the retry banner", async () => {
     const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
 
-    const initialEdges = firstBatch.map(makeEdge);
-    const initialPageInfo = {
-      __typename: "PageInfo" as const,
-      hasNextPage: true,
-      hasPreviousPage: false,
-      startCursor: "c-1",
-      endCursor: "c-20",
+    const initialConnection = {
+      __typename: "CardConnection" as const,
+      edges: firstBatch.map(makeEdge),
+      pageInfo: {
+        __typename: "PageInfo" as const,
+        hasNextPage: true,
+        hasPreviousPage: false,
+        startCursor: "c-1",
+        endCursor: "c-20",
+      },
+      totalCount: 40,
     };
-    const initialTotalCount = 40;
 
     // Counter: assert the next-page request is consumed at most once even if the
     // observer fires multiple times after the failure.
@@ -198,9 +201,7 @@ describe("CardsClient pagination via IntersectionObserver", () => {
             <CardsClient
               cardgroupId={CG_ID}
               cardgroupName="Test Cardgroup"
-              initialEdges={initialEdges}
-              initialPageInfo={initialPageInfo}
-              initialTotalCount={initialTotalCount}
+              initialConnection={initialConnection}
             />
           </UndoDeleteProvider>
         </NextIntlClientProvider>
@@ -228,15 +229,18 @@ describe("CardsClient pagination via IntersectionObserver", () => {
     const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
     const secondBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 21));
 
-    const initialEdges = firstBatch.map(makeEdge);
-    const initialPageInfo = {
-      __typename: "PageInfo" as const,
-      hasNextPage: true,
-      hasPreviousPage: false,
-      startCursor: "c-1",
-      endCursor: "c-20",
+    const initialConnection = {
+      __typename: "CardConnection" as const,
+      edges: firstBatch.map(makeEdge),
+      pageInfo: {
+        __typename: "PageInfo" as const,
+        hasNextPage: true,
+        hasPreviousPage: false,
+        startCursor: "c-1",
+        endCursor: "c-20",
+      },
+      totalCount: 40,
     };
-    const initialTotalCount = 40;
 
     const mocks = [
       {
@@ -284,9 +288,7 @@ describe("CardsClient pagination via IntersectionObserver", () => {
             <CardsClient
               cardgroupId={CG_ID}
               cardgroupName="Test Cardgroup"
-              initialEdges={initialEdges}
-              initialPageInfo={initialPageInfo}
-              initialTotalCount={initialTotalCount}
+              initialConnection={initialConnection}
             />
           </UndoDeleteProvider>
         </NextIntlClientProvider>
@@ -313,15 +315,18 @@ describe("CardsClient pagination via IntersectionObserver", () => {
     const user = userEvent.setup();
     const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
 
-    const initialEdges = firstBatch.map(makeEdge);
-    const initialPageInfo = {
-      __typename: "PageInfo" as const,
-      hasNextPage: true,
-      hasPreviousPage: false,
-      startCursor: "c-1",
-      endCursor: "c-20",
+    const initialConnection = {
+      __typename: "CardConnection" as const,
+      edges: firstBatch.map(makeEdge),
+      pageInfo: {
+        __typename: "PageInfo" as const,
+        hasNextPage: true,
+        hasPreviousPage: false,
+        startCursor: "c-1",
+        endCursor: "c-20",
+      },
+      totalCount: 40,
     };
-    const initialTotalCount = 40;
 
     const mocks = [
       {
@@ -367,9 +372,7 @@ describe("CardsClient pagination via IntersectionObserver", () => {
             <CardsClient
               cardgroupId={CG_ID}
               cardgroupName="Test Cardgroup"
-              initialEdges={initialEdges}
-              initialPageInfo={initialPageInfo}
-              initialTotalCount={initialTotalCount}
+              initialConnection={initialConnection}
             />
           </UndoDeleteProvider>
         </NextIntlClientProvider>

@@ -126,9 +126,7 @@ function renderCardsClient(cards: Card[], mocks: object[]) {
           <CardsClient
             cardgroupId={CG_ID}
             cardgroupName="Test Cardgroup"
-            initialEdges={connection.edges}
-            initialPageInfo={connection.pageInfo}
-            initialTotalCount={connection.totalCount}
+            initialConnection={connection}
           />
         </UndoDeleteProvider>
       </NextIntlClientProvider>
@@ -301,9 +299,7 @@ describe("CardsClient — bulk delete", () => {
             <CardsClient
               cardgroupId={CG_ID}
               cardgroupName="Test Cardgroup"
-              initialEdges={connection.edges}
-              initialPageInfo={connection.pageInfo}
-              initialTotalCount={connection.totalCount}
+              initialConnection={connection}
             />
           </UndoDeleteProvider>
         </NextIntlClientProvider>
@@ -341,7 +337,7 @@ describe("CardsClient — bulk delete", () => {
     const cards = [makeCard(1), makeCard(2), makeCard(3)];
 
     // Build a cache without seeding the connection query — only the SSR-seeded
-    // initialEdges/initialPageInfo props back the UI on first paint.
+    // initialConnection prop back the UI on first paint.
     const cache = new InMemoryCache();
     const connection = makeConnection(cards);
 
@@ -363,9 +359,7 @@ describe("CardsClient — bulk delete", () => {
             <CardsClient
               cardgroupId={CG_ID}
               cardgroupName="Test Cardgroup"
-              initialEdges={connection.edges}
-              initialPageInfo={connection.pageInfo}
-              initialTotalCount={connection.totalCount}
+              initialConnection={connection}
             />
           </UndoDeleteProvider>
         </NextIntlClientProvider>

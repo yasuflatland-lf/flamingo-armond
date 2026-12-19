@@ -79,21 +79,13 @@ export async function CatalogDeckContent({ id }: { id: string }) {
   // Guard the partial-response null bubble: the schema declares
   // `masterCardsConnection: MasterCardConnection!`, but a partial response
   // (GraphQL over HTTP §5.2) delivers it as null while codegen types it
-  // non-null. `gqlFetch` returns that data with only a console.warn, so without
-  // this guard the dereference below would crash inside Suspense with no
-  // field-level signal. Mirrors `app/cardgroups/page.tsx` and `app/catalog/page.tsx`.
+  // non-null. `gqlFetch` returns that data with only a console.warn. Throw here
+  // with a field-level signal before passing the required connection to the
+  // client cache seed. Mirrors `app/cardgroups/page.tsx` and `app/catalog/page.tsx`.
   if (connection == null) {
     console.error("[catalog/:id] masterCardsConnection is null — partial response from backend");
     throw new Error("masterCardsConnection missing from catalog deck data");
   }
 
-  return (
-    <CatalogDeckClient
-      id={id}
-      initialDeck={deck}
-      initialEdges={connection.edges}
-      initialPageInfo={connection.pageInfo}
-      initialTotalCount={connection.totalCount}
-    />
-  );
+  return <CatalogDeckClient id={id} initialDeck={deck} initialConnection={connection} />;
 }

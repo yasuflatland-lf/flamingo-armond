@@ -8,7 +8,7 @@ import { useQuery } from "@apollo/client/react";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { getBackendFieldErrors } from "@/lib/apollo/errors";
-import type { FetchNextPageInput } from "@/lib/pagination/types";
+import type { ConnectionShape, FetchNextPageInput, PageInfoLike } from "@/lib/pagination/types";
 
 /** The connection arguments a backend cursor-not-found error can be keyed on. */
 const CURSOR_ARGUMENT_FIELDS = ["after"] as const;
@@ -26,19 +26,6 @@ const CURSOR_ARGUMENT_FIELDS = ["after"] as const;
 function isDeadCursorError(err: unknown): boolean {
   const fields = getBackendFieldErrors(err);
   return CURSOR_ARGUMENT_FIELDS.some((field) => field in fields);
-}
-
-/** Minimal `pageInfo` shape the IO loop reads: the next-page flag and the cursor. */
-interface PageInfoLike {
-  hasNextPage: boolean;
-  endCursor?: string | null;
-}
-
-/** The Relay connection slice the hook renders and advances. */
-interface ConnectionShape<TEdge, TPageInfo> {
-  edges: TEdge[];
-  pageInfo: TPageInfo;
-  totalCount: number;
 }
 
 export interface UseConnectionPaginationInput<

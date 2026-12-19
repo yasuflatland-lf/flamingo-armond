@@ -5,18 +5,13 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { SplitButtonMenu } from "@/components/ui/split-button-menu";
-import {
-  type MasterCardConnectionPageInfo,
-  type MasterCardEdge,
-  MasterCardsClient,
-} from "./cards/master-cards-client";
+import type { AdminMasterCardsConnectionQuery } from "@/generated/graphql";
+import { MasterCardsClient } from "./cards/master-cards-client";
 
 type MasterCardsSectionProps = {
   masterId: string;
   deckName: string;
-  initialEdges: MasterCardEdge[];
-  initialPageInfo: MasterCardConnectionPageInfo;
-  initialTotalCount: number;
+  initialConnection: AdminMasterCardsConnectionQuery["adminMasterCardsConnection"] | null;
   /**
    * Renders the deck-level page header (title / status badge / overflow menu)
    * with the live `totalCount`. Omitted → no page header.
@@ -27,9 +22,7 @@ type MasterCardsSectionProps = {
 export function MasterCardsSection({
   masterId,
   deckName,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
+  initialConnection,
   renderPageHeader,
 }: MasterCardsSectionProps) {
   const tCards = useTranslations("Cards");
@@ -94,9 +87,7 @@ export function MasterCardsSection({
       <MasterCardsClient
         masterId={masterId}
         deckName={deckName}
-        initialEdges={initialEdges}
-        initialPageInfo={initialPageInfo}
-        initialTotalCount={initialTotalCount}
+        initialConnection={initialConnection}
         sectionHeader={renderHeader}
       />
     </section>

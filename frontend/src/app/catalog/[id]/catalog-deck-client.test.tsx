@@ -124,13 +124,7 @@ function renderClient(
 ) {
   renderWithIntl(
     <MockedProvider mocks={mocks as never} cache={cache}>
-      <CatalogDeckClient
-        id={DECK.id}
-        initialDeck={DECK}
-        initialEdges={connection.edges}
-        initialPageInfo={connection.pageInfo}
-        initialTotalCount={connection.totalCount}
-      />
+      <CatalogDeckClient id={DECK.id} initialDeck={DECK} initialConnection={connection} />
     </MockedProvider>,
   );
 }

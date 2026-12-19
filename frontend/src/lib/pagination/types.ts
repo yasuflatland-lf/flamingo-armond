@@ -9,3 +9,16 @@ export interface FetchNextPageInput {
 export type EdgeOf<TConn> = TConn extends { edges: readonly (infer TEdge)[] } ? TEdge : never;
 /** Infers the pageInfo type from a connection slice. */
 export type PageInfoOf<TConn> = TConn extends { pageInfo: infer TPageInfo } ? TPageInfo : never;
+
+/** The next-page flag + cursor the shared IO loop reads off `pageInfo`. */
+export interface PageInfoLike {
+  hasNextPage: boolean;
+  endCursor?: string | null;
+}
+
+/** The Relay connection slice the shared hook renders and advances. */
+export interface ConnectionShape<TEdge, TPageInfo> {
+  edges: TEdge[];
+  pageInfo: TPageInfo;
+  totalCount: number;
+}

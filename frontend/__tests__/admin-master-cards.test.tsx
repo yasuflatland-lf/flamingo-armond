@@ -155,9 +155,12 @@ function renderClient(mocks: object[] = [connMock]) {
         <UndoDeleteProvider>
           <MasterManagementClient
             master={DECK}
-            initialEdges={[INITIAL_EDGE]}
-            initialPageInfo={INITIAL_PAGE_INFO}
-            initialTotalCount={1}
+            initialConnection={{
+              __typename: "MasterCardConnection",
+              edges: [INITIAL_EDGE],
+              pageInfo: INITIAL_PAGE_INFO,
+              totalCount: 1,
+            }}
           />
         </UndoDeleteProvider>
       </NextIntlClientProvider>

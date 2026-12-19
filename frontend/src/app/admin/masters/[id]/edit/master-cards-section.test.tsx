@@ -65,9 +65,12 @@ it("renders MasterCardsClient with the seed and exposes the live count to render
         <MasterCardsSection
           masterId={MASTER_ID}
           deckName="Deck One"
-          initialEdges={[{ __typename: "MasterCardEdge", cursor: "c-1", node }]}
-          initialPageInfo={pageInfo}
-          initialTotalCount={1}
+          initialConnection={{
+            __typename: "MasterCardConnection",
+            edges: [{ __typename: "MasterCardEdge", cursor: "c-1", node }],
+            pageInfo: pageInfo,
+            totalCount: 1,
+          }}
           renderPageHeader={({ totalCount }) => <span data-testid="hdr-count">{totalCount}</span>}
         />
       </UndoDeleteProvider>

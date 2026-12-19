@@ -84,7 +84,7 @@ const PAGE_INFO = {
 
 function renderSection(
   cardgroupId = "cg-1",
-  initialTotalCount = 7,
+  totalCount = 7,
   renderPageHeader?: (args: { totalCount: number }) => ReactNode,
   extraMocks: MockedResponse[] = [],
 ) {
@@ -93,9 +93,12 @@ function renderSection(
       <CardgroupCardsSection
         cardgroupId={cardgroupId}
         cardgroupName="Test Cardgroup"
-        initialEdges={[]}
-        initialPageInfo={PAGE_INFO}
-        initialTotalCount={initialTotalCount}
+        initialConnection={{
+          __typename: "CardConnection",
+          edges: [],
+          pageInfo: PAGE_INFO,
+          totalCount,
+        }}
         renderPageHeader={renderPageHeader}
       />
     </MockedProvider>,

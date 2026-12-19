@@ -52,21 +52,11 @@ export default async function EditCardgroupPage({ params }: Props) {
   if (!cardgroupData?.cardgroup) redirect("/cardgroups");
 
   const cardgroup = cardgroupData.cardgroup;
-  const initialEdges = connectionData?.cardsByCardgroupConnection.edges ?? [];
-  const initialPageInfo = connectionData?.cardsByCardgroupConnection.pageInfo ?? {
-    hasNextPage: false,
-    hasPreviousPage: false,
-    startCursor: null,
-    endCursor: null,
-  };
-  const initialTotalCount = connectionData?.cardsByCardgroupConnection.totalCount ?? 0;
 
   return (
     <CardgroupManagementClient
       cardgroup={{ id: cardgroup.id, name: cardgroup.name }}
-      initialEdges={initialEdges}
-      initialPageInfo={initialPageInfo}
-      initialTotalCount={initialTotalCount}
+      initialConnection={connectionData?.cardsByCardgroupConnection ?? null}
     />
   );
 }

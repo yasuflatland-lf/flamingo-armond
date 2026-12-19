@@ -15,19 +15,12 @@ import {
   useEntityCardsConnection,
 } from "@/lib/pagination/use-entity-cards-connection";
 
-export interface UseCardsConnectionInput {
-  cardgroupId: string;
-  searchQuery: string | null;
-  initialEdges: CardEdge[];
-  initialPageInfo: CardConnectionPageInfo;
-  initialTotalCount: number;
-  /**
-   * Localized fallback banner for a fetchMore failure with no backend-mapped
-   * message. The hook is not a component and cannot call `useTranslations`, so
-   * the client passes the localized string in.
-   */
-  fetchMoreErrorMessage: string;
-}
+type CardsConnection = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"];
+
+export type UseCardsConnectionInput = Omit<
+  UseEntityCardsConnectionInput<CardsConnection>,
+  "ownerId"
+> & { cardgroupId: string };
 
 export type UseCardsConnectionResult = UseConnectionPaginationResult<
   CardsByCardgroupConnectionQuery,
@@ -48,13 +41,5 @@ const CARDS_CONNECTION_CONFIG = defineEntityCardsConnectionConfig({
 // route's `cardgroupId` to the factory's `ownerId`.
 export function useCardsConnection(input: UseCardsConnectionInput): UseCardsConnectionResult {
   const { cardgroupId, ...rest } = input;
-  const factoryInput: UseEntityCardsConnectionInput<CardEdge, CardConnectionPageInfo> = {
-    ownerId: cardgroupId,
-    ...rest,
-  };
-  return useEntityCardsConnection<
-    CardsByCardgroupConnectionQuery,
-    CardsByCardgroupConnectionQueryVariables,
-    "cardsByCardgroupConnection"
-  >(CARDS_CONNECTION_CONFIG, factoryInput);
+  return useEntityCardsConnection(CARDS_CONNECTION_CONFIG, { ownerId: cardgroupId, ...rest });
 }

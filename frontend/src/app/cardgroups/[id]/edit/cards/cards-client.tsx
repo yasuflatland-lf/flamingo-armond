@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { CardgroupBatchImportForm } from "@/app/cardgroups/[id]/edit/_components/cardgroup-batch-import-form";
 import { CardListScreen, type SectionHeaderArgs } from "@/components/cardgroups/card-list-screen";
-import type { CardConnectionPageInfo, CardEdge } from "@/features/cards/documents";
 import { useCardMutations } from "@/features/cards/use-card-mutations";
+import type { CardsByCardgroupConnectionQuery } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import { type AddCardDetail, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
 import { useCardsConnection } from "./use-cards-connection";
@@ -13,9 +13,7 @@ import { useCardsConnection } from "./use-cards-connection";
 type Props = {
   cardgroupId: string;
   cardgroupName: string;
-  initialEdges: CardEdge[];
-  initialPageInfo: CardConnectionPageInfo;
-  initialTotalCount: number;
+  initialConnection: CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"] | null;
   /**
    * Optional section header. When `undefined`, the default `<h2>Cards (n)</h2>`
    * is rendered. Pass a `ReactNode` to replace the header, `null` to suppress
@@ -28,9 +26,7 @@ type Props = {
 export function CardsClient({
   cardgroupId,
   cardgroupName,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
+  initialConnection,
   sectionHeader,
 }: Props) {
   const t = useTranslations("Cards");
@@ -39,9 +35,7 @@ export function CardsClient({
   const connection = useCardsConnection({
     cardgroupId,
     searchQuery: search.query,
-    initialEdges,
-    initialPageInfo,
-    initialTotalCount,
+    initialConnection,
     fetchMoreErrorMessage: t("fetchMoreFailed"),
   });
 

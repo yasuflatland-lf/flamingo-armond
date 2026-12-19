@@ -71,9 +71,12 @@ describe("useMasterCardsConnection", () => {
         useMasterCardsConnection({
           masterId: MASTER_ID,
           searchQuery: null,
-          initialEdges: [edge("c-1")],
-          initialPageInfo: seedPageInfo,
-          initialTotalCount: 1,
+          initialConnection: {
+            __typename: "MasterCardConnection",
+            edges: [edge("c-1")],
+            pageInfo: seedPageInfo,
+            totalCount: 1,
+          },
           fetchMoreErrorMessage: "fetch-more-failed",
         }),
       { wrapper },
@@ -88,9 +91,12 @@ describe("useMasterCardsConnection", () => {
         useMasterCardsConnection({
           masterId: MASTER_ID,
           searchQuery: "apple",
-          initialEdges: [],
-          initialPageInfo: seedPageInfo,
-          initialTotalCount: 0,
+          initialConnection: {
+            __typename: "MasterCardConnection",
+            edges: [],
+            pageInfo: seedPageInfo,
+            totalCount: 0,
+          },
           fetchMoreErrorMessage: "fetch-more-failed",
         }),
       { wrapper },

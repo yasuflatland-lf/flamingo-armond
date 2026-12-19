@@ -9,16 +9,14 @@ import { MergeFromCatalogSheet } from "@/app/cardgroups/[id]/edit/_components/me
 import { CardsClient } from "@/app/cardgroups/[id]/edit/cards/cards-client";
 import { Button } from "@/components/ui/button";
 import { SplitButtonMenu } from "@/components/ui/split-button-menu";
-import type { CardConnectionPageInfo, CardEdge } from "@/features/cards/documents";
+import type { CardsByCardgroupConnectionQuery } from "@/generated/graphql";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import { learnPath } from "@/lib/routes";
 
 type Props = {
   cardgroupId: string;
   cardgroupName: string;
-  initialEdges: CardEdge[];
-  initialPageInfo: CardConnectionPageInfo;
-  initialTotalCount: number;
+  initialConnection: CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"] | null;
   /**
    * Optional render prop that lets the parent render a page-level header with
    * the live totalCount sourced from the Apollo cache. When provided, the
@@ -34,9 +32,7 @@ type Props = {
 export function CardgroupCardsSection({
   cardgroupId,
   cardgroupName,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
+  initialConnection,
   renderPageHeader,
 }: Props) {
   const learnHref = learnPath(cardgroupId);
@@ -128,9 +124,7 @@ export function CardgroupCardsSection({
       <CardsClient
         cardgroupId={cardgroupId}
         cardgroupName={cardgroupName}
-        initialEdges={initialEdges}
-        initialPageInfo={initialPageInfo}
-        initialTotalCount={initialTotalCount}
+        initialConnection={initialConnection}
         sectionHeader={renderHeader}
       />
       <MergeFromCatalogSheet

@@ -3,8 +3,9 @@
 import type { OperationVariables, TypedDocumentNode } from "@apollo/client";
 import { useCallback, useMemo } from "react";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
 import { makeMergeConnection } from "@/lib/pagination/make-merge-connection";
-import type { EdgeOf, PageInfoOf } from "@/lib/pagination/types";
+import type { ConnectionShape, EdgeOf, PageInfoLike, PageInfoOf } from "@/lib/pagination/types";
 import {
   type UseConnectionPaginationResult,
   useConnectionPagination,
@@ -20,19 +21,6 @@ type CardsConnectionVariables = OperationVariables & {
   after?: string | number | null;
   search?: string | null;
 };
-
-/** The next-page flag + cursor the shared IO loop reads off `pageInfo`. */
-interface PageInfoLike {
-  hasNextPage: boolean;
-  endCursor?: string | null;
-}
-
-/** The Relay connection slice the shared hook renders and advances. */
-interface ConnectionShape<TEdge, TPageInfo> {
-  edges: TEdge[];
-  pageInfo: TPageInfo;
-  totalCount: number;
-}
 
 /**
  * Static, per-entity binding for {@link useEntityCardsConnection}: the connection
@@ -75,13 +63,12 @@ export function defineEntityCardsConnectionConfig<
   return config;
 }
 
-export interface UseEntityCardsConnectionInput<TEdge, TPageInfo> {
+export interface UseEntityCardsConnectionInput<TConnection> {
   /** The owner id the connection is scoped to (cardgroup / master deck). */
   ownerId: string;
   searchQuery: string | null;
-  initialEdges: TEdge[];
-  initialPageInfo: TPageInfo;
-  initialTotalCount: number;
+  /** The RSC-fetched first page, or null when the server response carried none. */
+  initialConnection: TConnection | null;
   /**
    * Localized fallback banner for a fetchMore failure with no backend-mapped
    * message. The hook is not a component and cannot call `useTranslations`, so
@@ -107,7 +94,7 @@ export function useEntityCardsConnection<
   TConnKey extends keyof TData,
 >(
   config: EntityCardsConnectionConfig<TData, TVars, TConnKey>,
-  input: UseEntityCardsConnectionInput<EdgeOf<TData[TConnKey]>, PageInfoOf<TData[TConnKey]>>,
+  input: UseEntityCardsConnectionInput<TData[TConnKey]>,
 ): UseConnectionPaginationResult<
   TData,
   EdgeOf<TData[TConnKey]>,
@@ -118,14 +105,7 @@ export function useEntityCardsConnection<
   type TPageInfo = PageInfoOf<TData[TConnKey]>;
 
   const { document, connectionField, defaultVars, logScope } = config;
-  const {
-    ownerId,
-    searchQuery,
-    initialEdges,
-    initialPageInfo,
-    initialTotalCount,
-    fetchMoreErrorMessage,
-  } = input;
+  const { ownerId, searchQuery, initialConnection, fetchMoreErrorMessage } = input;
 
   // When searchQuery is null we use defaultVars verbatim so the cache key
   // matches the SSR seed exactly. For non-null searches we spread and override
@@ -163,11 +143,11 @@ export function useEntityCardsConnection<
         : (data[connectionField] as unknown as ConnectionShape<TEdge, TPageInfo & PageInfoLike>),
     buildFetchMoreVariables,
     mergeConnection,
-    initial: {
-      edges: initialEdges,
-      pageInfo: initialPageInfo as unknown as TPageInfo & PageInfoLike,
-      totalCount: initialTotalCount,
-    },
+    initial: (initialConnection ?? {
+      edges: [],
+      pageInfo: EMPTY_PAGE_INFO,
+      totalCount: 0,
+    }) as unknown as ConnectionShape<TEdge, TPageInfo & PageInfoLike>,
     resolveFetchMoreError: (err) => getBackendErrorBanner(err) ?? fetchMoreErrorMessage,
     logScope,
   });

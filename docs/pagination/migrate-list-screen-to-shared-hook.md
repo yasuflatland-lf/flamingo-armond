@@ -61,7 +61,11 @@ both the designated hook and the absence of inline observer logic.
    fetch-more error and skeleton policies for the screen and pass its debounced
    search and localized fallback to `useSearchableConnection`. For cards,
    bind the owner-scoped defaults with `defineEntityCardsConnectionConfig`
-   and pass the owner ID and initial connection to `useEntityCardsConnection`.
+   and pass the owner ID and the complete RSC-fetched `initialConnection` to
+   `useEntityCardsConnection`. Edit pages pass `null` when the connection is
+   missing. The shared hook supplies the empty-page fallback using
+   `EMPTY_PAGE_INFO`. Catalog deck detail requires a connection and seeds the
+   Apollo cache directly with the fetched value.
 2. Wire the screen's Retry buttons to the hook's `retryFetchMore` (the fetchMore
    banner) and `refetch` (the initial-query-error banner). See
    [`hook-expose-actions-not-setters.md`](../frontend/typescript-conventions/hook-expose-actions-not-setters.md).

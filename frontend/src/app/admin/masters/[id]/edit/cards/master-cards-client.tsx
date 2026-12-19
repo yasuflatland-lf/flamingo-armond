@@ -10,16 +10,10 @@ import { MasterBatchImportForm } from "./master-batch-import-form";
 import { useMasterCardMutations } from "./use-master-card-mutations";
 import { useMasterCardsConnection } from "./use-master-cards-connection";
 
-type Connection = AdminMasterCardsConnectionQuery["adminMasterCardsConnection"];
-export type MasterCardEdge = Connection["edges"][number];
-export type MasterCardConnectionPageInfo = Connection["pageInfo"];
-
 type Props = {
   masterId: string;
   deckName: string;
-  initialEdges: MasterCardEdge[];
-  initialPageInfo: MasterCardConnectionPageInfo;
-  initialTotalCount: number;
+  initialConnection: AdminMasterCardsConnectionQuery["adminMasterCardsConnection"] | null;
   /**
    * Page-level header rendered above the search box. Pass a render function to
    * receive the live `totalCount` (sourced from the Apollo cache, kept in sync
@@ -29,23 +23,14 @@ type Props = {
   sectionHeader?: ReactNode | ((args: SectionHeaderArgs) => ReactNode);
 };
 
-export function MasterCardsClient({
-  masterId,
-  deckName,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
-  sectionHeader,
-}: Props) {
+export function MasterCardsClient({ masterId, deckName, initialConnection, sectionHeader }: Props) {
   const t = useTranslations("Cards");
   const search = useHeaderTakeoverSearch();
 
   const connection = useMasterCardsConnection({
     masterId,
     searchQuery: search.query,
-    initialEdges,
-    initialPageInfo,
-    initialTotalCount,
+    initialConnection,
     fetchMoreErrorMessage: t("fetchMoreFailed"),
   });
 

@@ -14,19 +14,12 @@ import { catalogCardsDefaultVars } from "./queries";
 type CatalogCardEdge = CatalogMasterCardsConnectionQuery["masterCardsConnection"]["edges"][number];
 type CatalogCardPageInfo = CatalogMasterCardsConnectionQuery["masterCardsConnection"]["pageInfo"];
 
-export interface UseCatalogCardsConnectionInput {
-  masterCardgroupId: string;
-  searchQuery: string | null;
-  initialEdges: CatalogCardEdge[];
-  initialPageInfo: CatalogCardPageInfo;
-  initialTotalCount: number;
-  /**
-   * Localized fallback banner for a fetchMore failure with no backend-mapped
-   * message. The hook is not a component and cannot call `useTranslations`, so
-   * the client passes the localized string in.
-   */
-  fetchMoreErrorMessage: string;
-}
+type CatalogCardsConnection = CatalogMasterCardsConnectionQuery["masterCardsConnection"];
+
+export type UseCatalogCardsConnectionInput = Omit<
+  UseEntityCardsConnectionInput<CatalogCardsConnection>,
+  "ownerId"
+> & { masterCardgroupId: string };
 
 export type UseCatalogCardsConnectionResult = UseConnectionPaginationResult<
   CatalogMasterCardsConnectionQuery,
@@ -50,13 +43,8 @@ export function useCatalogCardsConnection(
   input: UseCatalogCardsConnectionInput,
 ): UseCatalogCardsConnectionResult {
   const { masterCardgroupId, ...rest } = input;
-  const factoryInput: UseEntityCardsConnectionInput<CatalogCardEdge, CatalogCardPageInfo> = {
+  return useEntityCardsConnection(CATALOG_CARDS_CONNECTION_CONFIG, {
     ownerId: masterCardgroupId,
     ...rest,
-  };
-  return useEntityCardsConnection<
-    CatalogMasterCardsConnectionQuery,
-    CatalogMasterCardsConnectionQueryVariables,
-    "masterCardsConnection"
-  >(CATALOG_CARDS_CONNECTION_CONFIG, factoryInput);
+  });
 }

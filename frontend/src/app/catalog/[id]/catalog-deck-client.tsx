@@ -26,15 +26,11 @@ import { catalogCardsDefaultVars } from "./queries";
 import { useCatalogCardsConnection } from "./use-catalog-cards-connection";
 
 type Connection = CatalogMasterCardsConnectionQuery["masterCardsConnection"];
-type CatalogCardEdge = Connection["edges"][number];
-type CatalogCardPageInfo = Connection["pageInfo"];
 
 interface CatalogDeckClientProps {
   id: string;
   initialDeck: CatalogDeck;
-  initialEdges: CatalogCardEdge[];
-  initialPageInfo: CatalogCardPageInfo;
-  initialTotalCount: number;
+  initialConnection: Connection;
 }
 
 /**
@@ -58,9 +54,7 @@ interface CatalogDeckClientProps {
 export default function CatalogDeckClient({
   id,
   initialDeck,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
+  initialConnection,
 }: CatalogDeckClientProps) {
   const t = useTranslations("Catalog");
   const tCards = useTranslations("Cards");
@@ -71,19 +65,11 @@ export default function CatalogDeckClient({
   // Seed the SSR master-cards connection into the cache synchronously before
   // useQuery runs. catalogCardsDefaultVars(id) keeps the cache key identical to
   // the SSR seed and the client useQuery — any mismatch silently splits the
-  // cache. The connection object is built here (where __typename is assembled);
-  // initial props are required, so no warnScope/null-skip is needed.
+  // cache. The server-fetched connection already includes __typename.
   useSeedConnectionCache({
     document: CatalogMasterCardsConnectionDocument,
     variables: catalogCardsDefaultVars(id),
-    data: {
-      masterCardsConnection: {
-        __typename: "MasterCardConnection",
-        edges: initialEdges,
-        pageInfo: initialPageInfo,
-        totalCount: initialTotalCount,
-      },
-    },
+    data: { masterCardsConnection: initialConnection },
   });
 
   const {
@@ -100,9 +86,7 @@ export default function CatalogDeckClient({
   } = useCatalogCardsConnection({
     masterCardgroupId: id,
     searchQuery: search.query,
-    initialEdges,
-    initialPageInfo,
-    initialTotalCount,
+    initialConnection,
     // The deck-detail list loads CARDS, so reuse the Cards namespace ("load
     // more cards"), not Catalog.fetchMoreError ("load more cardgroups").
     fetchMoreErrorMessage: tCards("fetchMoreFailed"),

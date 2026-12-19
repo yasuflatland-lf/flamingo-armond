@@ -20,14 +20,14 @@ vi.mock("@/lib/apollo/server", () => ({
 vi.mock("./cardgroup-management-client", () => ({
   CardgroupManagementClient: ({
     cardgroup,
-    initialTotalCount,
+    initialConnection,
   }: {
     cardgroup: { id: string; name: string };
-    initialTotalCount: number;
+    initialConnection: { totalCount: number } | null;
   }) => (
     <div data-testid="management-client">
       <span data-testid="management-name">{cardgroup.name}</span>
-      <span data-testid="management-total">{initialTotalCount}</span>
+      <span data-testid="management-total">{initialConnection?.totalCount ?? 0}</span>
     </div>
   ),
 }));
@@ -126,4 +126,19 @@ describe("EditCardgroupPage", () => {
     expect(screen.getByTestId("management-name")).toHaveTextContent("Spanish Vocab");
     expect(screen.getByTestId("management-total")).toHaveTextContent("7");
   });
+
+  it.each([null, { cardsByCardgroupConnection: null }])(
+    "passes a null initial connection when the server response is %j",
+    async (connectionData) => {
+      vi.mocked(headers).mockResolvedValue(
+        new Headers({ "x-auth-status": "authenticated" }) as never,
+      );
+      vi.mocked(gqlFetch)
+        .mockResolvedValueOnce(cardgroupResult as never)
+        .mockResolvedValueOnce(connectionData as never);
+
+      const jsx = await EditCardgroupPage(makeParams("cg-1"));
+      expect(jsx.props.initialConnection).toBeNull();
+    },
+  );
 });

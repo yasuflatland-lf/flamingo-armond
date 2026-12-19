@@ -160,9 +160,7 @@ afterEach(() => {
 type HookProps = {
   cardgroupId: string;
   searchQuery: string | null;
-  initialEdges: ReturnType<typeof connection>["edges"];
-  initialPageInfo: ReturnType<typeof connection>["pageInfo"];
-  initialTotalCount: number;
+  initialConnection: ReturnType<typeof connection> | null;
   fetchMoreErrorMessage: string;
 };
 
@@ -217,9 +215,7 @@ function renderUseCardsConnection(opts: HarnessOptions) {
   const initialProps: HookProps = {
     cardgroupId: CG_ID,
     searchQuery: opts.initialSearchQuery ?? null,
-    initialEdges: seed.edges,
-    initialPageInfo: seed.pageInfo,
-    initialTotalCount: seed.totalCount,
+    initialConnection: seed,
     fetchMoreErrorMessage: FETCH_MORE_MSG,
   };
 
@@ -349,13 +345,11 @@ describe("useCardsConnection", () => {
 
     // Change searchQuery — Apollo switches variables (networkStatus=setVariables,
     // loading=true). No cache entry exists for `search: "hello"`, so
-    // `data=undefined` and `edges` falls back to `initialEdges` (length > 0).
+    // `data=undefined` and `edges` falls back to `initialConnection.edges` (length > 0).
     rerender({
       cardgroupId: CG_ID,
       searchQuery: "hello",
-      initialEdges: page1.edges,
-      initialPageInfo: page1.pageInfo,
-      initialTotalCount: page1.totalCount,
+      initialConnection: page1,
       fetchMoreErrorMessage: FETCH_MORE_MSG,
     });
 
@@ -377,7 +371,7 @@ describe("useCardsConnection", () => {
 
   it("fetchingMore stays false during initial load when no edges are cached yet", async () => {
     // Complementary case: loading=true but edges.length === 0 (cold cache, no
-    // initialEdges). The `loading && edges.length > 0` branch must NOT fire.
+    // initialConnection.edges). The `loading && edges.length > 0` branch must NOT fire.
     const coldCache = new InMemoryCache();
 
     const initialLoadMock = {
@@ -387,7 +381,7 @@ describe("useCardsConnection", () => {
     };
 
     // seedCards=[] so the harness writes an empty connection to the cache and
-    // passes empty initialEdges to the hook. No SSR seed → Apollo fires a
+    // passes an initial connection with no edges to the hook. No SSR seed → Apollo fires a
     // network fetch (networkStatus=loading), and edges.length === 0.
     const { result } = renderUseCardsConnection({
       mocks: [initialLoadMock],

@@ -16,19 +16,12 @@ type MasterCardEdge =
 type MasterCardConnectionPageInfo =
   AdminMasterCardsConnectionQuery["adminMasterCardsConnection"]["pageInfo"];
 
-export interface UseMasterCardsConnectionInput {
-  masterId: string;
-  searchQuery: string | null;
-  initialEdges: MasterCardEdge[];
-  initialPageInfo: MasterCardConnectionPageInfo;
-  initialTotalCount: number;
-  /**
-   * Localized banner copy shown when a load-more page fails with no backend
-   * banner of its own. The hook has no `useTranslations`, so the caller passes
-   * the resolved `t("fetchMoreFailed")` string in.
-   */
-  fetchMoreErrorMessage: string;
-}
+type MasterCardsConnection = AdminMasterCardsConnectionQuery["adminMasterCardsConnection"];
+
+export type UseMasterCardsConnectionInput = Omit<
+  UseEntityCardsConnectionInput<MasterCardsConnection>,
+  "ownerId"
+> & { masterId: string };
 
 export type UseMasterCardsConnectionResult = UseConnectionPaginationResult<
   AdminMasterCardsConnectionQuery,
@@ -51,14 +44,5 @@ export function useMasterCardsConnection(
   input: UseMasterCardsConnectionInput,
 ): UseMasterCardsConnectionResult {
   const { masterId, ...rest } = input;
-  const factoryInput: UseEntityCardsConnectionInput<MasterCardEdge, MasterCardConnectionPageInfo> =
-    {
-      ownerId: masterId,
-      ...rest,
-    };
-  return useEntityCardsConnection<
-    AdminMasterCardsConnectionQuery,
-    AdminMasterCardsConnectionQueryVariables,
-    "adminMasterCardsConnection"
-  >(MASTER_CARDS_CONNECTION_CONFIG, factoryInput);
+  return useEntityCardsConnection(MASTER_CARDS_CONNECTION_CONFIG, { ownerId: masterId, ...rest });
 }

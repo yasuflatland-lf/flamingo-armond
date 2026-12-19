@@ -17,12 +17,15 @@ vi.mock("@/lib/apollo/server", () => ({ gqlFetch: vi.fn() }));
 vi.mock("./master-management-client", () => ({
   MasterManagementClient: ({
     master,
-    initialTotalCount,
+    initialConnection,
   }: {
     master: { name: string };
-    initialTotalCount: number;
+    initialConnection: { totalCount: number } | null;
   }) => (
-    <div data-testid="master-management-client" data-initial-total-count={initialTotalCount}>
+    <div
+      data-testid="master-management-client"
+      data-initial-total-count={initialConnection?.totalCount ?? 0}
+    >
       {master.name}
     </div>
   ),
@@ -96,4 +99,24 @@ describe("EditMasterPage — gate", () => {
     expect(el).toHaveTextContent("Spanish A1");
     expect(el).toHaveAttribute("data-initial-total-count", "1");
   });
+
+  it.each([null, { adminMasterCardsConnection: null }])(
+    "passes a null initial connection when the server response is %j",
+    async (connectionData) => {
+      vi.mocked(gqlFetch)
+        .mockResolvedValueOnce({
+          adminMaster: {
+            __typename: "MasterCardgroup",
+            id: ID,
+            name: "Spanish A1",
+            status: "DRAFT",
+            cardCount: 3,
+          },
+        } as never)
+        .mockResolvedValueOnce(connectionData as never);
+
+      const jsx = await EditMasterPage({ params: params() });
+      expect(jsx.props.initialConnection).toBeNull();
+    },
+  );
 });

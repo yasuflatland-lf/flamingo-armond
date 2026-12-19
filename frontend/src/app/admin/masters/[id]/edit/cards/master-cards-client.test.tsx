@@ -113,9 +113,12 @@ function renderClient(sectionHeader?: SectionHeader, extraMocks: object[] = []) 
         <MasterCardsClient
           masterId={MASTER_ID}
           deckName="Deck One"
-          initialEdges={[edge("c-1", "apple")]}
-          initialPageInfo={seed.result.data.adminMasterCardsConnection.pageInfo}
-          initialTotalCount={1}
+          initialConnection={{
+            __typename: "MasterCardConnection",
+            edges: [edge("c-1", "apple")],
+            pageInfo: seed.result.data.adminMasterCardsConnection.pageInfo,
+            totalCount: 1,
+          }}
           sectionHeader={sectionHeader}
         />
       </UndoDeleteProvider>
@@ -283,9 +286,12 @@ describe("<MasterCardsClient>", () => {
           <MasterCardsClient
             masterId={MASTER_ID}
             deckName="Deck One"
-            initialEdges={[edge("c-1", "apple")]}
-            initialPageInfo={pageInfoWithNext}
-            initialTotalCount={1}
+            initialConnection={{
+              __typename: "MasterCardConnection",
+              edges: [edge("c-1", "apple")],
+              pageInfo: pageInfoWithNext,
+              totalCount: 1,
+            }}
           />
         </UndoDeleteProvider>
       </MockedProvider>,

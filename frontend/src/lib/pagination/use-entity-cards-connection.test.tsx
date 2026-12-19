@@ -87,9 +87,12 @@ describe("useEntityCardsConnection", () => {
         useEntityCardsConnection(CONFIG, {
           ownerId: CARDGROUP_ID,
           searchQuery: null,
-          initialEdges: [edge("c-1")],
-          initialPageInfo: seedPageInfo,
-          initialTotalCount: 1,
+          initialConnection: {
+            __typename: "CardConnection",
+            edges: [edge("c-1")],
+            pageInfo: seedPageInfo,
+            totalCount: 1,
+          },
           fetchMoreErrorMessage: "fetch-more-failed",
         }),
       { wrapper },
@@ -99,15 +102,34 @@ describe("useEntityCardsConnection", () => {
     expect(result.current.queryVariables).toEqual(cardsDefaultVars(CARDGROUP_ID));
   });
 
+  it("treats a null initial connection as an empty page", () => {
+    const { result } = renderHook(
+      () =>
+        useEntityCardsConnection(CONFIG, {
+          ownerId: CARDGROUP_ID,
+          searchQuery: null,
+          initialConnection: null,
+          fetchMoreErrorMessage: "fetch-more-failed",
+        }),
+      { wrapper },
+    );
+    expect(result.current.edges).toEqual([]);
+    expect(result.current.totalCount).toBe(0);
+    expect(result.current.pageInfo.hasNextPage).toBe(false);
+  });
+
   it("reads edges out of the config's connection field once the query resolves", async () => {
     const { result } = renderHook(
       () =>
         useEntityCardsConnection(CONFIG, {
           ownerId: CARDGROUP_ID,
           searchQuery: null,
-          initialEdges: [],
-          initialPageInfo: seedPageInfo,
-          initialTotalCount: 0,
+          initialConnection: {
+            __typename: "CardConnection",
+            edges: [],
+            pageInfo: seedPageInfo,
+            totalCount: 0,
+          },
           fetchMoreErrorMessage: "fetch-more-failed",
         }),
       { wrapper },
@@ -125,9 +147,12 @@ describe("useEntityCardsConnection", () => {
         useEntityCardsConnection(CONFIG, {
           ownerId: CARDGROUP_ID,
           searchQuery: "apple",
-          initialEdges: [],
-          initialPageInfo: seedPageInfo,
-          initialTotalCount: 0,
+          initialConnection: {
+            __typename: "CardConnection",
+            edges: [],
+            pageInfo: seedPageInfo,
+            totalCount: 0,
+          },
           fetchMoreErrorMessage: "fetch-more-failed",
         }),
       { wrapper },

@@ -108,7 +108,7 @@ async function renderPage(
     query: CardsByCardgroupConnectionDocument,
     // Variables shape MUST match cardsDefaultVars(cgId) — cardgroupId, first,
     // and `search: null`. Omitting `search` silently splits the cache key and
-    // the CardsClient's useQuery returns undefined (falling back to initialEdges).
+    // the CardsClient's useQuery returns undefined (falling back to initialConnection.edges).
     variables: cardsDefaultVars(cgId),
     data: { cardsByCardgroupConnection: connection },
   });

@@ -2,29 +2,20 @@
 
 import { CardgroupCardsSection } from "@/app/cardgroups/[id]/edit/_components/cardgroup-cards-section";
 import { CardgroupHeader } from "@/app/cardgroups/[id]/edit/_components/cardgroup-header";
-import type { CardConnectionPageInfo, CardEdge } from "@/features/cards/documents";
+import type { CardsByCardgroupConnectionQuery } from "@/generated/graphql";
 
 type Props = {
   cardgroup: { id: string; name: string };
-  initialEdges: CardEdge[];
-  initialPageInfo: CardConnectionPageInfo;
-  initialTotalCount: number;
+  initialConnection: CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"] | null;
 };
 
-export function CardgroupManagementClient({
-  cardgroup,
-  initialEdges,
-  initialPageInfo,
-  initialTotalCount,
-}: Props) {
+export function CardgroupManagementClient({ cardgroup, initialConnection }: Props) {
   return (
     <main className="p-8">
       <CardgroupCardsSection
         cardgroupId={cardgroup.id}
         cardgroupName={cardgroup.name}
-        initialEdges={initialEdges}
-        initialPageInfo={initialPageInfo}
-        initialTotalCount={initialTotalCount}
+        initialConnection={initialConnection}
         renderPageHeader={({ totalCount }) => (
           <CardgroupHeader cardgroup={cardgroup} totalCount={totalCount} />
         )}

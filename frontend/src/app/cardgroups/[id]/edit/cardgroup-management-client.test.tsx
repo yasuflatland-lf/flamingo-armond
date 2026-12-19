@@ -24,17 +24,19 @@ vi.mock("@/app/cardgroups/[id]/edit/_components/cardgroup-header", () => ({
 vi.mock("@/app/cardgroups/[id]/edit/_components/cardgroup-cards-section", () => ({
   CardgroupCardsSection: ({
     cardgroupId,
-    initialTotalCount,
+    initialConnection,
     renderPageHeader,
   }: {
     cardgroupId: string;
-    initialTotalCount: number;
+    initialConnection: { totalCount: number } | null;
     renderPageHeader?: (args: { totalCount: number }) => React.ReactNode;
   }) => (
     <div data-testid="cards-section-stub">
-      {renderPageHeader ? renderPageHeader({ totalCount: initialTotalCount }) : null}
+      {renderPageHeader
+        ? renderPageHeader({ totalCount: initialConnection?.totalCount ?? 0 })
+        : null}
       <span data-testid="cards-section-id">{cardgroupId}</span>
-      <span data-testid="cards-section-total">{initialTotalCount}</span>
+      <span data-testid="cards-section-total">{initialConnection?.totalCount ?? 0}</span>
     </div>
   ),
 }));
@@ -53,9 +55,12 @@ describe("<CardgroupManagementClient>", () => {
     renderWithIntl(
       <CardgroupManagementClient
         cardgroup={CARDGROUP}
-        initialEdges={[]}
-        initialPageInfo={PAGE_INFO}
-        initialTotalCount={0}
+        initialConnection={{
+          __typename: "CardConnection",
+          edges: [],
+          pageInfo: PAGE_INFO,
+          totalCount: 0,
+        }}
       />,
     );
     expect(screen.getByRole("heading", { level: 1, name: /spanish vocab/i })).toBeInTheDocument();
@@ -65,12 +70,15 @@ describe("<CardgroupManagementClient>", () => {
     renderWithIntl(
       <CardgroupManagementClient
         cardgroup={CARDGROUP}
-        initialEdges={[]}
-        initialPageInfo={PAGE_INFO}
-        initialTotalCount={5}
+        initialConnection={{
+          __typename: "CardConnection",
+          edges: [],
+          pageInfo: PAGE_INFO,
+          totalCount: 5,
+        }}
       />,
     );
-    // The stub invokes renderPageHeader with the initialTotalCount value,
+    // The stub invokes renderPageHeader with the initial connection count,
     // and the CardgroupHeader stub renders it as data-testid="header-total".
     expect(screen.getByTestId("header-total")).toHaveTextContent("5");
     expect(screen.getByTestId("cards-section-id")).toHaveTextContent("cg-1");
@@ -80,9 +88,12 @@ describe("<CardgroupManagementClient>", () => {
     renderWithIntl(
       <CardgroupManagementClient
         cardgroup={CARDGROUP}
-        initialEdges={[]}
-        initialPageInfo={PAGE_INFO}
-        initialTotalCount={0}
+        initialConnection={{
+          __typename: "CardConnection",
+          edges: [],
+          pageInfo: PAGE_INFO,
+          totalCount: 0,
+        }}
       />,
     );
     expect(screen.getAllByRole("main")).toHaveLength(1);

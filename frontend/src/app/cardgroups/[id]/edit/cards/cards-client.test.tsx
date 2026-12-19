@@ -260,9 +260,7 @@ function renderClient(
         <CardsClient
           cardgroupId={CG_ID}
           cardgroupName="Test Cardgroup"
-          initialEdges={initialConn.edges}
-          initialPageInfo={initialConn.pageInfo}
-          initialTotalCount={initialConn.totalCount}
+          initialConnection={initialConn}
           sectionHeader={options.sectionHeader}
         />
       </UndoDeleteProvider>
@@ -343,9 +341,7 @@ function Harness({ initialConn }: { initialConn: ReturnType<typeof connection> }
     <CardsClient
       cardgroupId={CG_ID}
       cardgroupName="Test Cardgroup"
-      initialEdges={initialConn.edges}
-      initialPageInfo={initialConn.pageInfo}
-      initialTotalCount={initialConn.totalCount}
+      initialConnection={initialConn}
     />
   );
 }
@@ -1608,9 +1604,7 @@ describe("<CardsClient>", () => {
           <CardsClient
             cardgroupId={CG_ID}
             cardgroupName="Test Cardgroup"
-            initialEdges={page1.edges}
-            initialPageInfo={page1.pageInfo}
-            initialTotalCount={page1.totalCount}
+            initialConnection={page1}
           />
         </UndoDeleteProvider>
       </MockedProvider>,
