@@ -74,9 +74,19 @@ func TestParseNewCardRatio_AcceptsEveryFrontendSelectableShare(t *testing.T) {
 	}
 }
 
-func TestDefaultNewCardRatio_IsOneFifth(t *testing.T) {
+func TestParseNewCardRatio_Property_AcceptedPercentsAreTheFivePointGrid(t *testing.T) {
+	t.Parallel()
+	for p := 1; p < 100; p++ {
+		_, err := ParseNewCardRatio(p, 100)
+		want := p >= 5 && p <= 80 && p%5 == 0
+		require.Equal(t, want, err == nil, "percent=%d, err=%v", p, err)
+	}
+}
+
+func TestLearnSettingDefaults_MatchFrontend(t *testing.T) {
 	t.Parallel()
 
+	require.Equal(t, "flip_to_reveal", DefaultLearnDisplayMode.String())
 	require.Equal(t, 1, DefaultNewCardRatio.Numerator())
 	require.Equal(t, 5, DefaultNewCardRatio.Denominator())
 	require.Equal(t, 4, DefaultNewCardRatio.ReviewShare())

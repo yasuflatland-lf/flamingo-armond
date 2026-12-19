@@ -7,7 +7,6 @@ package resolver
 
 import (
 	"backend/graph/model"
-	"backend/internal/domain"
 	"backend/internal/gqlerr"
 	"context"
 
@@ -43,9 +42,5 @@ func (r *userResolver) LearnDisplayMode(ctx context.Context, obj *model.User) (m
 	if err != nil {
 		return "", classifyLoaderErr(ctx, err, "resolver: user preference")
 	}
-	mode := domain.DefaultLearnDisplayMode
-	if pref != nil {
-		mode = pref.LearnDisplayMode
-	}
-	return toLearnDisplayModeModel(mode), nil
+	return toLearnDisplayModeModel(pref.EffectiveLearnDisplayMode()), nil
 }

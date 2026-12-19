@@ -1,27 +1,28 @@
 package domain
 
-import "time"
-
-// UserPreference is the per-user UI continuity bundle. A row exists only
-// after the user has set at least one preference; absence means "all defaults".
+// UserPreference holds a user's UI and learn settings. A nil preference means
+// there is no stored row. A zero NewCardRatio or LearnDisplayMode is unset.
 type UserPreference struct {
 	UserID                UserID
 	LastViewedCardgroupID *string
 	LearnDisplayMode      LearnDisplayMode
-	NewCardRatio          NewCardRatio // zero value means "use DefaultNewCardRatio"; read via EffectiveNewCardRatio
-	UpdatedAt             time.Time
+	NewCardRatio          NewCardRatio
 }
 
-// EffectiveNewCardRatio resolves the stored NewCardRatio to the ratio a read
-// path should apply, substituting DefaultNewCardRatio for the invalid zero
-// value. This method is the single home of the "zero means default" rule; read
-// sites (the learn usecase and the newCardRatio resolver) call it instead of
-// re-checking NewCardRatio.IsZero() themselves. The repository mapper's own
-// pre-defaulting in toDomainUserPreference is a DB-read normalization of
-// out-of-bounds or legacy-zero column values, not a second owner of this rule.
-func (p UserPreference) EffectiveNewCardRatio() NewCardRatio {
-	if p.NewCardRatio.IsZero() {
+// EffectiveNewCardRatio returns the ratio to apply. A nil preference (no
+// row) and an unset ratio both resolve to DefaultNewCardRatio.
+func (p *UserPreference) EffectiveNewCardRatio() NewCardRatio {
+	if p == nil || p.NewCardRatio.IsZero() {
 		return DefaultNewCardRatio
 	}
 	return p.NewCardRatio
+}
+
+// EffectiveLearnDisplayMode returns the mode to apply. A nil preference (no
+// row) and an unset mode both resolve to DefaultLearnDisplayMode.
+func (p *UserPreference) EffectiveLearnDisplayMode() LearnDisplayMode {
+	if p == nil || p.LearnDisplayMode == "" {
+		return DefaultLearnDisplayMode
+	}
+	return p.LearnDisplayMode
 }

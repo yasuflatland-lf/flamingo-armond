@@ -19,6 +19,7 @@ const (
 )
 
 // DefaultLearnDisplayMode is applied when a user has no stored preference.
+// This matches the frontend constant. Change both together.
 const DefaultLearnDisplayMode = LearnDisplayFlipToReveal
 
 // ParseLearnDisplayMode trims and validates s. An empty or unknown value is a

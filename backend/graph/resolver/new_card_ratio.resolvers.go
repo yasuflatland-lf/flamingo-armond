@@ -7,7 +7,6 @@ package resolver
 
 import (
 	"backend/graph/model"
-	"backend/internal/domain"
 	"backend/internal/gqlerr"
 	"context"
 )
@@ -32,9 +31,5 @@ func (r *userResolver) NewCardRatio(ctx context.Context, obj *model.User) (*mode
 	if err != nil {
 		return nil, classifyLoaderErr(ctx, err, "resolver: user preference")
 	}
-	ratio := domain.DefaultNewCardRatio
-	if pref != nil {
-		ratio = pref.EffectiveNewCardRatio()
-	}
-	return toNewCardRatioModel(ratio), nil
+	return toNewCardRatioModel(pref.EffectiveNewCardRatio()), nil
 }

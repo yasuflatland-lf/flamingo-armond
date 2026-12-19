@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/domain"
 )
@@ -84,7 +85,8 @@ func TestClassifyUserPreferenceCardgroupFKError_UnknownConstraint(t *testing.T) 
 
 // TestToDomainUserPreference_LearnDisplayMode verifies that toDomainUserPreference
 // maps a stored learn_display_mode string to the correct domain constant, and that
-// an empty or unknown column value falls back to DefaultLearnDisplayMode.
+// an empty or unknown column value leaves the mode unset so that
+// EffectiveLearnDisplayMode returns DefaultLearnDisplayMode.
 // No live DB required — only the mapping function is exercised.
 func TestToDomainUserPreference_LearnDisplayMode(t *testing.T) {
 	t.Parallel()
@@ -97,33 +99,25 @@ func TestToDomainUserPreference_LearnDisplayMode(t *testing.T) {
 		t.Fatalf("got %q, want always_visible", got.LearnDisplayMode)
 	}
 	gotEmpty := toDomainUserPreference(context.Background(), discard, gormUserPreference{UserID: "u1"})
-	if gotEmpty.LearnDisplayMode != domain.DefaultLearnDisplayMode {
-		t.Fatalf("empty column: got %q, want default", gotEmpty.LearnDisplayMode)
-	}
+	require.Equal(t, domain.LearnDisplayMode(""), gotEmpty.LearnDisplayMode)
+	require.Equal(t, domain.DefaultLearnDisplayMode, gotEmpty.EffectiveLearnDisplayMode())
 }
 
-// TestToDomainUserPreference_NewCardRatioAboveCapFallsBackToDefault pins the
+// TestToDomainUserPreference_NewCardRatioAboveCapStaysUnset pins the
 // read-path normalization of ratios above the 80% cap. Such ratios could pass
 // the previous loose CHECK but ParseNewCardRatio rejects them, so the mapper
-// falls back to DefaultNewCardRatio. Accepted stored ratios remain unchanged.
-func TestToDomainUserPreference_NewCardRatioAboveCapFallsBackToDefault(t *testing.T) {
+// leaves the ratio unset. Accepted stored ratios remain unchanged.
+func TestToDomainUserPreference_NewCardRatioAboveCapStaysUnset(t *testing.T) {
 	t.Parallel()
 
 	discard := slog.New(slog.DiscardHandler)
-	healed := toDomainUserPreference(context.Background(), discard, gormUserPreference{
+	got := toDomainUserPreference(context.Background(), discard, gormUserPreference{
 		UserID:          "u1",
 		NewCardRatioNum: 19,
 		NewCardRatioDen: 20,
 	})
-	if healed.NewCardRatio != domain.DefaultNewCardRatio {
-		t.Fatalf("stored 19/20 (95%% new): got %d/%d, want default %d/%d",
-			healed.NewCardRatio.Numerator(), healed.NewCardRatio.Denominator(),
-			domain.DefaultNewCardRatio.Numerator(), domain.DefaultNewCardRatio.Denominator())
-	}
-	if healed.EffectiveNewCardRatio() != domain.DefaultNewCardRatio {
-		t.Fatalf("EffectiveNewCardRatio after auto-heal: got %d/%d, want default",
-			healed.EffectiveNewCardRatio().Numerator(), healed.EffectiveNewCardRatio().Denominator())
-	}
+	require.True(t, got.NewCardRatio.IsZero())
+	require.Equal(t, domain.DefaultNewCardRatio, got.EffectiveNewCardRatio())
 
 	kept := toDomainUserPreference(context.Background(), discard, gormUserPreference{
 		UserID:          "u1",
@@ -136,29 +130,45 @@ func TestToDomainUserPreference_NewCardRatioAboveCapFallsBackToDefault(t *testin
 	}
 }
 
-// TestToDomainUserPreference_NewCardRatioNonDivisibleDenominatorFallsBackToDefault
-// pins the read-path auto-heal for the divisibility rule: a legacy row storing 3/7
-// could pass the previous loose column CHECK but is rejected by
-// domain.ParseNewCardRatio, so toDomainUserPreference normalizes it to
-// DefaultNewCardRatio on read rather than failing the read.
-func TestToDomainUserPreference_NewCardRatioNonDivisibleDenominatorFallsBackToDefault(t *testing.T) {
+func TestToDomainUserPreference_RejectedDisplayModeLogsWarn(t *testing.T) {
 	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	got := toDomainUserPreference(context.Background(), logger, gormUserPreference{UserID: "u1", LearnDisplayMode: "unknown"})
+	line := buf.String()
+	require.Contains(t, line, `"msg":"repository: user preference: stored learn display mode rejected"`)
+	require.Equal(t, 1, strings.Count(line, "\n"))
+	require.Contains(t, line, `"level":"WARN"`)
+	require.Contains(t, line, `"user_id":"u1"`)
+	require.Contains(t, line, `"learn_display_mode":"unknown"`)
+	require.Empty(t, got.LearnDisplayMode)
+	require.Equal(t, domain.DefaultLearnDisplayMode, got.EffectiveLearnDisplayMode())
+}
 
-	discard := slog.New(slog.DiscardHandler)
-	healed := toDomainUserPreference(context.Background(), discard, gormUserPreference{
-		UserID:          "u1",
-		NewCardRatioNum: 3,
-		NewCardRatioDen: 7,
-	})
-	if healed.NewCardRatio != domain.DefaultNewCardRatio {
-		t.Fatalf("stored 3/7 (denominator does not divide the default session): got %d/%d, want default %d/%d",
-			healed.NewCardRatio.Numerator(), healed.NewCardRatio.Denominator(),
-			domain.DefaultNewCardRatio.Numerator(), domain.DefaultNewCardRatio.Denominator())
-	}
+func TestToDomainUserPreference_UnsetDisplayModeLogsNothing(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	got := toDomainUserPreference(context.Background(), logger, gormUserPreference{UserID: "u1", NewCardRatioNum: 3, NewCardRatioDen: 10})
+	require.Empty(t, buf.String())
+	require.Empty(t, got.LearnDisplayMode)
+	require.Equal(t, domain.DefaultLearnDisplayMode, got.EffectiveLearnDisplayMode())
+}
+
+// TestToDomainUserPreference_NewCardRatioNonDivisibleDenominator
+// pins the read-path behavior for the divisibility rule: a legacy row storing 3/7
+// could pass the previous loose column CHECK but is rejected by
+// domain.ParseNewCardRatio, so toDomainUserPreference leaves the ratio unset
+// and EffectiveNewCardRatio returns DefaultNewCardRatio.
+func TestToDomainUserPreference_NewCardRatioNonDivisibleDenominator(t *testing.T) {
+	t.Parallel()
+	got := toDomainUserPreference(context.Background(), slog.New(slog.DiscardHandler), gormUserPreference{UserID: "u1", NewCardRatioNum: 3, NewCardRatioDen: 7})
+	require.True(t, got.NewCardRatio.IsZero())
+	require.Equal(t, domain.DefaultNewCardRatio, got.EffectiveNewCardRatio())
 }
 
 // TestToDomainUserPreference_RejectedRatioLogsWarn pins the read-path WARN: a
-// stored ratio the value object rejects still degrades to DefaultNewCardRatio,
+// stored ratio the value object rejects stays unset and resolves to DefaultNewCardRatio,
 // but the offending pair now appears in the log instead of vanishing silently.
 func TestToDomainUserPreference_RejectedRatioLogsWarn(t *testing.T) {
 	t.Parallel()
@@ -171,10 +181,8 @@ func TestToDomainUserPreference_RejectedRatioLogsWarn(t *testing.T) {
 		NewCardRatioNum: 19,
 		NewCardRatioDen: 20,
 	})
-	if got.NewCardRatio != domain.DefaultNewCardRatio {
-		t.Fatalf("fallback: got %d/%d, want default",
-			got.NewCardRatio.Numerator(), got.NewCardRatio.Denominator())
-	}
+	require.True(t, got.NewCardRatio.IsZero())
+	require.Equal(t, domain.DefaultNewCardRatio, got.EffectiveNewCardRatio())
 
 	line := buf.String()
 	if gotLines := strings.Split(strings.TrimSpace(line), "\n"); len(gotLines) != 1 {
@@ -226,10 +234,8 @@ func TestToDomainUserPreference_UnsetRatioLogsNothing(t *testing.T) {
 	got := toDomainUserPreference(context.Background(), logger, gormUserPreference{
 		UserID: "33333333-3333-3333-3333-333333333333",
 	})
-	if got.NewCardRatio != domain.DefaultNewCardRatio {
-		t.Fatalf("fallback: got %d/%d, want default",
-			got.NewCardRatio.Numerator(), got.NewCardRatio.Denominator())
-	}
+	require.True(t, got.NewCardRatio.IsZero())
+	require.Equal(t, domain.DefaultNewCardRatio, got.EffectiveNewCardRatio())
 	if buf.Len() != 0 {
 		t.Fatalf("expected no log output for an unset ratio, got: %s", buf.String())
 	}

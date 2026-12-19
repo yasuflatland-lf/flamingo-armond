@@ -34,8 +34,8 @@ type CardgroupRepoForLearn interface {
 
 // UserPrefsForLearn is the narrow consumer interface for reading the caller's
 // stored preferences (the per-user new-card ratio). Satisfied by
-// repository.UserPreferenceRepository. ErrNotFound (no row) and a nil pref fall
-// back to domain.DefaultNewCardRatio at the read site.
+// repository.UserPreferenceRepository. UserPreference.EffectiveNewCardRatio
+// determines the default when the row or ratio is missing.
 type UserPrefsForLearn interface {
 	FindByUserID(ctx context.Context, userID string) (*domain.UserPreference, error)
 }
@@ -148,19 +148,13 @@ func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, lim
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: learn: find due cards")
 	}
-	// Load the caller's per-user new-vs-review ratio. A missing preference row
-	// (ErrNotFound), a nil pref, or a zero-value ratio all fall back to the
-	// default; a real infrastructure error propagates (context-done unwrapped).
-	// EffectiveNewCardRatio owns the zero-to-default resolution.
-	ratio := domain.DefaultNewCardRatio
 	pref, err := u.userPrefs.FindByUserID(ctx, user.Sub)
-	switch {
-	case err == nil && pref != nil:
-		ratio = pref.EffectiveNewCardRatio()
-	case err != nil && !errors.Is(err, repository.ErrNotFound):
+	if errors.Is(err, repository.ErrNotFound) {
+		pref = nil
+	} else if err != nil {
 		return nil, wrapInfraErr(err, "usecase: learn: load user preference")
 	}
-	ordered := u.ordering.Apply(due, ratio)
+	ordered := u.ordering.Apply(due, pref.EffectiveNewCardRatio())
 	if len(ordered) > n {
 		ordered = ordered[:n]
 	}

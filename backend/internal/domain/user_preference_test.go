@@ -6,21 +6,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestUserPreference_EffectiveNewCardRatio_ZeroFallsBackToDefault(t *testing.T) {
+func TestUserPreference_EffectiveSettings(t *testing.T) {
 	t.Parallel()
-
-	// The zero value is never produced by ParseNewCardRatio; a UserPreference
-	// carrying it (a freshly built value, or a legacy row) resolves to the default.
-	p := UserPreference{}
-	require.True(t, p.NewCardRatio.IsZero())
-	require.Equal(t, DefaultNewCardRatio, p.EffectiveNewCardRatio())
-}
-
-func TestUserPreference_EffectiveNewCardRatio_SetValueIsReturned(t *testing.T) {
-	t.Parallel()
-
-	set, err := ParseNewCardRatio(3, 4)
+	ratio, err := ParseNewCardRatio(3, 4)
 	require.NoError(t, err)
-	p := UserPreference{NewCardRatio: set}
-	require.Equal(t, set, p.EffectiveNewCardRatio())
+	for _, tc := range []struct {
+		name      string
+		pref      *UserPreference
+		wantRatio NewCardRatio
+		wantMode  LearnDisplayMode
+	}{
+		{"nil", nil, DefaultNewCardRatio, DefaultLearnDisplayMode},
+		{"unset", &UserPreference{}, DefaultNewCardRatio, DefaultLearnDisplayMode},
+		{"set", &UserPreference{NewCardRatio: ratio, LearnDisplayMode: LearnDisplayAlwaysVisible}, ratio, LearnDisplayAlwaysVisible},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.wantRatio, tc.pref.EffectiveNewCardRatio())
+			require.Equal(t, tc.wantMode, tc.pref.EffectiveLearnDisplayMode())
+		})
+	}
 }

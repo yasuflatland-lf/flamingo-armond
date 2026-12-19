@@ -182,36 +182,20 @@ SET new_card_ratio_num = EXCLUDED.new_card_ratio_num,
 }
 
 // toDomainUserPreference converts a raw database row to a domain.UserPreference.
-// An empty or unrecognised learn_display_mode column value silently falls back
-// to domain.DefaultLearnDisplayMode — the one deliberate exception to
-// ParseLearnDisplayMode's "unknown value is a caller error" contract. The
-// silent fallback keeps reads non-fatal during rolling deploys and for legacy
-// rows written before the column existed; a corrupt value in production is
-// surfaced only as the safe default, not a load error.
-//
-// new_card_ratio_num / new_card_ratio_den follow the same non-fatal posture:
-// an out-of-bounds or legacy zero value falls back to domain.DefaultNewCardRatio
-// rather than failing the read. This is a DB-read normalization, not the owner
-// of the "zero means default" business rule — that rule lives in
-// domain.UserPreference.EffectiveNewCardRatio, which read paths call. Keeping
-// the normalization here means a corrupt or legacy stored value never leaves
-// the repository as an invalid zero; the domain method is the backstop for any
-// UserPreference not constructed through this mapper.
-//
-// A rejected ratio is now logged at WARN with the offending num/den pair through
-// the injected logger, so a corrupt or out-of-range row is discoverable in logs
-// instead of vanishing into the default.
+// Unset and rejected settings retain their zero values. Log each rejected
+// setting once so operators can identify the affected row.
 func toDomainUserPreference(ctx context.Context, logger *slog.Logger, g gormUserPreference) *domain.UserPreference {
-	mode := domain.DefaultLearnDisplayMode
-	if parsed, err := domain.ParseLearnDisplayMode(g.LearnDisplayMode); err == nil {
-		mode = parsed
+	mode, err := domain.ParseLearnDisplayMode(g.LearnDisplayMode)
+	if err != nil && g.LearnDisplayMode != "" {
+		logging.LogWarn(ctx, logger,
+			"repository: user preference: stored learn display mode rejected",
+			err,
+			slog.String("user_id", g.UserID),
+			slog.String("learn_display_mode", g.LearnDisplayMode),
+		)
 	}
-	ratio := domain.DefaultNewCardRatio
-	if parsed, err := domain.ParseNewCardRatio(g.NewCardRatioNum, g.NewCardRatioDen); err == nil {
-		ratio = parsed
-	} else if g.NewCardRatioNum != 0 || g.NewCardRatioDen != 0 {
-		// Zero is the legacy "unset" sentinel, absorbed silently; anything else is a row
-		// the CHECK should have rejected and is worth surfacing.
+	ratio, err := domain.ParseNewCardRatio(g.NewCardRatioNum, g.NewCardRatioDen)
+	if err != nil && (g.NewCardRatioNum != 0 || g.NewCardRatioDen != 0) {
 		logging.LogWarn(ctx, logger,
 			"repository: user preference: stored new card ratio rejected",
 			err,
@@ -225,6 +209,5 @@ func toDomainUserPreference(ctx context.Context, logger *slog.Logger, g gormUser
 		LastViewedCardgroupID: g.LastViewedCardgroupID,
 		LearnDisplayMode:      mode,
 		NewCardRatio:          ratio,
-		UpdatedAt:             g.UpdatedAt,
 	}
 }

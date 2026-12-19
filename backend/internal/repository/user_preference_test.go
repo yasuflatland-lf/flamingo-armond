@@ -211,8 +211,8 @@ func TestUserPreferenceRepository_FindByUserID_Found(t *testing.T) {
 	if got.LastViewedCardgroupID == nil || *got.LastViewedCardgroupID != cgID {
 		t.Fatalf("LastViewedCardgroupID = %v, want %q", got.LastViewedCardgroupID, cgID)
 	}
-	if got.UpdatedAt.IsZero() {
-		t.Fatal("UpdatedAt must be non-zero")
+	if prefUpdatedAt(t, ctx, userID).IsZero() {
+		t.Fatal("updated_at must be non-zero")
 	}
 }
 

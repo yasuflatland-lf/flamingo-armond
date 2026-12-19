@@ -31,9 +31,8 @@ const DefaultLearnSessionSize = 20
 const NewCardRatioDenMax = DefaultLearnSessionSize
 
 // NewCardRatioMaxNewShareNum / NewCardRatioMaxNewShareDen cap the new-card
-// share at 4/5 (80%) so the review share stays >= 20% — the discovery-first
-// floor. Above it review slots starve and the backlog grows unbounded; proven in
-// docs/backend/ddd-patterns/learn-queue-ordering.md and the formal study.
+// share at 4/5 (80%) so the review share stays at or above 20% while
+// review cards remain.
 const (
 	NewCardRatioMaxNewShareNum = 4
 	NewCardRatioMaxNewShareDen = 5
@@ -66,6 +65,7 @@ var (
 // New share 1, review share 4 → interleave 1:4. Anki's guidance of roughly
 // ten reviews per new card per day is the reference; 1/5 is the nearest default
 // that keeps the 5-card denominator.
+// This matches the frontend constant. Change both together.
 var DefaultNewCardRatio = mustNewCardRatio(1, 5)
 
 // ParseNewCardRatio reduces num/den and validates each bound in check order.

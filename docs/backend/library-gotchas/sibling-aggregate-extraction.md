@@ -13,7 +13,7 @@ When two or more of these hold, extract the field into a sibling aggregate (own 
 ```
 domain
 ├── user.go               (slim)  ID / DisplayName / Bio / AvatarURL / timestamps
-└── user_preference.go    (new)   UserID / LastViewedCardgroupID *string / UpdatedAt
+└── user_preference.go    (new)   UserID / LastViewedCardgroupID *string
 
 repository
 ├── user.go               (slim)  no cardgroups SQL, no pgconn import
