@@ -19,6 +19,11 @@ import (
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestLearnDisplayModeDownUpRoundtrip(t *testing.T) {
+	const (
+		beforeLearnDisplayMode uint = 20260614000000
+		afterLearnDisplayMode  uint = 20260615000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -54,26 +59,9 @@ func TestLearnDisplayModeDownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// Step back twenty-three migrations newest-first:
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index,
-	// drop_redundant_fk_indexes, drop_user_card_fsrs_last_rating,
-	// drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes,
-	// lower_new_card_ratio_default, tighten_new_card_ratio_check,
-	// realign_fsrs_snapshot_columns_to_v4,
-	// widen_updated_at_triggers_to_insert, widen_text_length_checks,
-	// add_cardgroup_fk_to_swipe_records, add_stability_before_to_swipe_records,
-	// add_last_rating_to_user_card_fsrs, add_pre_swipe_snapshot_to_swipe_records,
-	// add_new_card_ratio_to_user_preferences, index_hygiene_users_swipe_records,
-	// drop_master_cardgroup_metadata_columns, master_cards_front_citext,
-	// add_user_card_fsrs_card_id_index,
-	// then add_learn_display_mode_to_user_preferences (the target). The Steps(1)
-	// below re-applies add_learn_display_mode, and the t.Cleanup restores the
-	// rest. Bump this count when adding migrations after
-	// add_learn_display_mode_to_user_preferences.
-	if err := m.Steps(-23); err != nil {
-		t.Fatalf("migrate down to before add_learn_display_mode_to_user_preferences: %v", err)
+	// Reapply only learn_display_mode below; t.Cleanup restores the rest.
+	if err := m.Migrate(beforeLearnDisplayMode); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeLearnDisplayMode, err)
 	}
 
 	requireColumnMissing(t, ctx, sqlDB, "user_preferences", "learn_display_mode")
@@ -90,8 +78,8 @@ func TestLearnDisplayModeDownUpRoundtrip(t *testing.T) {
 	}
 
 	// Re-apply the up migration.
-	if err := m.Steps(1); err != nil {
-		t.Fatalf("migrate up one step: %v", err)
+	if err := m.Migrate(afterLearnDisplayMode); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterLearnDisplayMode, err)
 	}
 
 	requireColumnExists(t, ctx, sqlDB, "user_preferences", "learn_display_mode")

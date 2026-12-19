@@ -68,6 +68,11 @@ var widenedTextLengthChecks = []struct {
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestWidenTextLengthChecksDownUpRoundtrip(t *testing.T) {
+	const (
+		beforeTextLengthChecks uint = 20260721000000
+		afterTextLengthChecks  uint = 20260722000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -92,23 +97,15 @@ func TestWidenTextLengthChecksDownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes,
-	// lower_new_card_ratio_default, tighten_new_card_ratio_check,
-	// realign_fsrs_snapshot_columns_to_v4 and widen_updated_at_triggers_to_insert
-	// sit above widen_text_length_checks, so thirteen steps reach the target.
-	// Bump this count when adding later migrations.
-	if err := m.Steps(-13); err != nil {
-		t.Fatalf("migrate down widen_text_length_checks: %v", err)
+	if err := m.Migrate(beforeTextLengthChecks); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeTextLengthChecks, err)
 	}
 	for _, c := range widenedTextLengthChecks {
 		requireCheckUpperBound(t, ctx, sqlDB, c.table, c.constraint, c.wantLegacy)
 	}
 
-	if err := m.Steps(1); err != nil {
-		t.Fatalf("migrate up widen_text_length_checks: %v", err)
+	if err := m.Migrate(afterTextLengthChecks); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterTextLengthChecks, err)
 	}
 	for _, c := range widenedTextLengthChecks {
 		requireCheckUpperBound(t, ctx, sqlDB, c.table, c.constraint, c.wantUpper)

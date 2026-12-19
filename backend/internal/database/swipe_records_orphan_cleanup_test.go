@@ -76,6 +76,11 @@ func countSwipeRecordsByID(t *testing.T, ctx context.Context, sqlDB *sql.DB, id 
 // t.Parallel() is intentionally absent: the test runs a global migration down/up
 // that would race other tests in the package.
 func TestSwipeRecordsCardgroupOrphanCleanupRoundtrip(t *testing.T) {
+	const (
+		beforeCardgroupFK      uint = 20260720000000
+		afterUpdatedAtTriggers uint = 20260723000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	// Cleanups run last-in-first-out, so registering the restore first makes it
@@ -115,17 +120,8 @@ func TestSwipeRecordsCardgroupOrphanCleanupRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// Fourteen steps reach add_cardgroup_fk_to_swipe_records:
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes,
-	// lower_new_card_ratio_default, tighten_new_card_ratio_check,
-	// realign_fsrs_snapshot_columns_to_v4, widen_updated_at_triggers_to_insert,
-	// and widen_text_length_checks sit above it. Bump this count when adding
-	// migrations after any of them.
-	if err := m.Steps(-14); err != nil {
-		t.Fatalf("migrate down cardgroup fk migration: %v", err)
+	if err := m.Migrate(beforeCardgroupFK); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeCardgroupFK, err)
 	}
 	if got := countSwipeRecordsByID(t, ctx, sqlDB, keepID); got != 1 {
 		t.Fatalf("legitimate swipe record count after down migration = %d, want 1", got)
@@ -141,8 +137,8 @@ func TestSwipeRecordsCardgroupOrphanCleanupRoundtrip(t *testing.T) {
 		t.Fatalf("orphan swipe record count before up migration = %d, want 1", got)
 	}
 
-	if err := m.Steps(3); err != nil {
-		t.Fatalf("migrate up cardgroup fk migration: %v", err)
+	if err := m.Migrate(afterUpdatedAtTriggers); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterUpdatedAtTriggers, err)
 	}
 	if got := countSwipeRecordsByID(t, ctx, sqlDB, keepID); got != 1 {
 		t.Fatalf("legitimate swipe record count after up migration = %d, want 1 (orphan cleanup deleted a non-orphan row)", got)

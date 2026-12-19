@@ -97,6 +97,11 @@ func requireWithinDatabaseWindow(t *testing.T, got, before, after time.Time) {
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestUpdatedAtTriggersDownUpRoundtrip(t *testing.T) {
+	const (
+		beforeUpdatedAtTriggers uint = 20260722000000
+		afterUpdatedAtTriggers  uint = 20260723000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -136,18 +141,12 @@ func TestUpdatedAtTriggersDownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes,
-	// lower_new_card_ratio_default, tighten_new_card_ratio_check, and
-	// realign_fsrs_snapshot_columns_to_v4 sit above the trigger migration.
-	require.NoError(t, m.Steps(-12))
+	require.NoError(t, m.Migrate(beforeUpdatedAtTriggers), "migrate to version %d", beforeUpdatedAtTriggers)
 	requireUpdatedAtTriggerEvents(t, ctx, sqlDB, false)
 	_, legacyInsertedAt := insertCardgroupWithUpdatedAt(t, ctx, sqlDB, ownerID, sentinel)
 	require.True(t, sentinel.Equal(legacyInsertedAt), "down migration must preserve supplied updated_at")
 
-	require.NoError(t, m.Steps(1))
+	require.NoError(t, m.Migrate(afterUpdatedAtTriggers), "migrate to version %d", afterUpdatedAtTriggers)
 	requireUpdatedAtTriggerEvents(t, ctx, sqlDB, true)
 	beforeReappliedInsert := databaseNow(t, ctx, sqlDB)
 	_, reappliedInsertedAt := insertCardgroupWithUpdatedAt(t, ctx, sqlDB, ownerID, sentinel)

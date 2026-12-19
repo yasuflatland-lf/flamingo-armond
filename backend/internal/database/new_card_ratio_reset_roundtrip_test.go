@@ -20,6 +20,11 @@ var seedUpdatedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestResetLegacyNewCardRatio_DownUpRoundtrip(t *testing.T) {
+	const (
+		beforeReset uint = 20260927000001
+		afterReset  uint = 20260927000002
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -59,19 +64,15 @@ func TestResetLegacyNewCardRatio_DownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating and drop_swipe_records_user_cardgroup_index
-	// sit above reset_legacy_new_card_ratio, so seven steps reach it.
-	if err := m.Steps(-7); err != nil {
-		t.Fatalf("migrate down reset_legacy_new_card_ratio: %v", err)
+	if err := m.Migrate(beforeReset); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeReset, err)
 	}
 	for _, r := range rows {
 		requireStoredRatio(t, ctx, sqlDB, r.userID, r.num, r.den, true)
 	}
 
-	if err := m.Steps(1); err != nil {
-		t.Fatalf("migrate up reset_legacy_new_card_ratio: %v", err)
+	if err := m.Migrate(afterReset); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterReset, err)
 	}
 	for _, r := range rows {
 		if r.reset {
@@ -91,6 +92,8 @@ func TestResetLegacyNewCardRatio_DownUpRoundtrip(t *testing.T) {
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestResetLegacyNewCardRatio_RewritesLegacyUnreducedRow(t *testing.T) {
+	const beforeTightenCheck uint = 20260727000000
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -112,16 +115,9 @@ func TestResetLegacyNewCardRatio_RewritesLegacyUnreducedRow(t *testing.T) {
 		}
 	}()
 
-	// Step back ten migrations newest-first:
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes,
-	// lower_new_card_ratio_default, then tighten_new_card_ratio_check, so the
-	// looser den <= 100 CHECK is in force. Bump this count when adding
-	// migrations after tighten_new_card_ratio_check.
-	if err := m.Steps(-10); err != nil {
-		t.Fatalf("migrate down to before tighten_new_card_ratio_check: %v", err)
+	// Restore the looser den <= 100 CHECK before seeding legacy rows.
+	if err := m.Migrate(beforeTightenCheck); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeTightenCheck, err)
 	}
 
 	legacy12of15 := seedRatioRow(t, ctx, sqlDB, 12, 15)

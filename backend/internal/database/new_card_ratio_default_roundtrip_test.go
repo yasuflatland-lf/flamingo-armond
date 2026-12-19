@@ -12,6 +12,11 @@ import (
 // 1/5 at head, 4/5 after rollback, and 1/5 after reapplying the target.
 // Pre-existing row survival is not asserted.
 func TestNewCardRatioDefaultDownUpRoundtrip(t *testing.T) {
+	const (
+		beforeLowerDefault uint = 20260802000000
+		afterLowerDefault  uint = 20260913000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -34,18 +39,13 @@ func TestNewCardRatioDefaultDownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, and revoke_client_writes sit above
-	// lower_new_card_ratio_default, so nine steps reach it.
-	if err := m.Steps(-9); err != nil {
-		t.Fatalf("migrate down lower_new_card_ratio_default: %v", err)
+	if err := m.Migrate(beforeLowerDefault); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeLowerDefault, err)
 	}
 	requireDefaultRatio(t, ctx, sqlDB, 4, 5)
 
-	if err := m.Steps(1); err != nil {
-		t.Fatalf("migrate up lower_new_card_ratio_default: %v", err)
+	if err := m.Migrate(afterLowerDefault); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterLowerDefault, err)
 	}
 	requireDefaultRatio(t, ctx, sqlDB, 1, 5)
 }

@@ -18,6 +18,11 @@ import (
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestFSRSSnapshotRealignDownUpRoundtrip(t *testing.T) {
+	const (
+		beforeRealignment uint = 20260723000000
+		afterRealignment  uint = 20260727000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -71,14 +76,8 @@ func TestFSRSSnapshotRealignDownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes,
-	// lower_new_card_ratio_default and tighten_new_card_ratio_check sit above
-	// realign_fsrs_snapshot_columns_to_v4, so eleven steps reach the target.
-	if err := m.Steps(-11); err != nil {
-		t.Fatalf("migrate down FSRS snapshot realignment: %v", err)
+	if err := m.Migrate(beforeRealignment); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeRealignment, err)
 	}
 	requireColumnExists(t, ctx, sqlDB, "swipe_records", "elapsed_days")
 	requireColumnExists(t, ctx, sqlDB, "swipe_records", "scheduled_days_before")
@@ -89,8 +88,8 @@ func TestFSRSSnapshotRealignDownUpRoundtrip(t *testing.T) {
 	requireUserCardFSRSRowCount(t, ctx, sqlDB, userID, cardID, 1)
 	requireSwipeRecordRowCount(t, ctx, sqlDB, swipeID, 1)
 
-	if err := m.Steps(1); err != nil {
-		t.Fatalf("migrate up FSRS snapshot realignment: %v", err)
+	if err := m.Migrate(afterRealignment); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterRealignment, err)
 	}
 	requireColumnExists(t, ctx, sqlDB, "swipe_records", "due_before")
 	requireColumnMissing(t, ctx, sqlDB, "swipe_records", "elapsed_days")

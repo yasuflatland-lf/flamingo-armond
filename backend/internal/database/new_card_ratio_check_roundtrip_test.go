@@ -15,6 +15,11 @@ import (
 // t.Parallel() is intentionally absent: the test runs a global migration
 // down/up that would race other tests in the package.
 func TestNewCardRatioCheckDownUpRoundtrip(t *testing.T) {
+	const (
+		beforeTightenCheck uint = 20260727000000
+		afterTightenCheck  uint = 20260802000000
+	)
+
 	ctx := context.Background()
 	db := openMigratedDB(t)
 	defer db.Close()
@@ -49,22 +54,17 @@ func TestNewCardRatioCheckDownUpRoundtrip(t *testing.T) {
 		}
 	}()
 
-	// drop_swipe_records_after_state, drop_ping_records_updated_at,
-	// cardgroups_owner_updated_at_index, drop_redundant_fk_indexes,
-	// drop_user_card_fsrs_last_rating, drop_swipe_records_user_cardgroup_index,
-	// reset_legacy_new_card_ratio, revoke_client_writes and
-	// lower_new_card_ratio_default sit above tighten_new_card_ratio_check, so ten
-	// steps restore the looser CHECK.
-	if err := m.Steps(-10); err != nil {
-		t.Fatalf("migrate down tighten_new_card_ratio_check: %v", err)
+	// Restore the looser CHECK.
+	if err := m.Migrate(beforeTightenCheck); err != nil {
+		t.Fatalf("migrate to version %d: %v", beforeTightenCheck, err)
 	}
 	requireRatioAccepted(t, ctx, sqlDB, 1, 3)
 	requireRatioAccepted(t, ctx, sqlDB, 19, 20)
 	requireRatioAccepted(t, ctx, sqlDB, 20, 21)
 	requireRatioRejected(t, ctx, sqlDB, 1, 101)
 
-	if err := m.Steps(1); err != nil {
-		t.Fatalf("migrate up tighten_new_card_ratio_check: %v", err)
+	if err := m.Migrate(afterTightenCheck); err != nil {
+		t.Fatalf("migrate to version %d: %v", afterTightenCheck, err)
 	}
 	requireRatioRejected(t, ctx, sqlDB, 1, 3)
 	requireRatioRejected(t, ctx, sqlDB, 20, 21)
