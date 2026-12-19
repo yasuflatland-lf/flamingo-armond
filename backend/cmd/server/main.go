@@ -44,6 +44,8 @@ import (
 	"backend/internal/usecase"
 )
 
+const queryTimeout = 30 * time.Second
+const httpWriteTimeout = 35 * time.Second
 const defaultShutdownTimeout = 25 * time.Second
 
 // queryBodyLimitBytes caps the request body at ~2 MiB. It is the single source
@@ -308,7 +310,7 @@ func newRouter(
 			return r.Method + " " + r.URL.Path
 		}),
 	)
-	q := e.Group("/query", authMW, loader.Middleware(ld.user, ld.userRole, ld.cardgroup, ld.card, ld.userPreference, ld.userCardFSRS))
+	q := e.Group("/query", internalmw.RequestTimeout(queryTimeout), authMW, loader.Middleware(ld.user, ld.userRole, ld.cardgroup, ld.card, ld.userPreference, ld.userCardFSRS))
 	q.POST("", echo.WrapHandler(otelGQLHandler))
 
 	// Gate the Playground UI on the same single introspectionEnabled flag as the
@@ -422,7 +424,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		Handler:           e,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      httpWriteTimeout,
 		IdleTimeout:       120 * time.Second,
 	}
 

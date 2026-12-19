@@ -42,6 +42,10 @@ Running `http.Server` with no timeouts is a **Slowloris DoS surface** (gosec G11
 - `ReadTimeout` / `WriteTimeout` — whole-request / whole-response bounds.
 - `IdleTimeout` — keep-alive dwell bound (Render's load balancer reuses keep-alive).
 
+The server allows 30s to read the request and 35s to write the response. On `/query`, `queryTimeout` starts before authentication and cancels the request context after 30s. The 5s gap gives resolvers time to return a GraphQL error. The Notion sync handler has its own 25s deadline (`defaultSyncTimeout`).
+
+The [graceful shutdown period](#graceful-shutdown-contract) defaults to 25s (`SHUTDOWN_TIMEOUT`). A deployment can interrupt a query before its deadline if the shutdown period expires first.
+
 These values target a public API on Render. Revisit if the threat model or deployment target changes.
 
 ## Environment variables
@@ -64,7 +68,7 @@ These values target a public API on Render. Revisit if the threat model or deplo
 | `NOTION_MASTER_CARDGROUP_NAME` | no\* | — | Name of the master cardgroup in the `master_cardgroups` table that the sync job targets. |
 | `NOTION_SYNC_TOKEN` | no\* | — | Bearer token for `POST /internal/notion-sync`. |
 | `NOTION_MAX_ATTEMPTS` | no | `5` | Retry attempt cap for Notion 429/5xx responses. Must be positive when set. |
-| `NOTION_MAX_ELAPSED` | no | `20s` | Maximum cumulative Notion retry wait per request. Kept below the server's 30s `WriteTimeout`; must be a positive Go duration when set. |
+| `NOTION_MAX_ELAPSED` | no | `20s` | Maximum cumulative Notion retry wait per request. Kept below the server's 35s `WriteTimeout`; must be a positive Go duration when set. |
 
 `PORT`, `SHUTDOWN_TIMEOUT`, `NOTION_MAX_ATTEMPTS`, and `NOTION_MAX_ELAPSED` are optional with safe defaults. The three `SUPABASE_JWT_*` variables, `SUPABASE_DB_URL`, and `PING_TOKEN` are strictly required — the server refuses to start if any is missing.
 

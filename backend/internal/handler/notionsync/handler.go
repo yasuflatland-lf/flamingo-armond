@@ -28,7 +28,7 @@ type Config struct {
 }
 
 // defaultSyncTimeout bounds the whole sync (fetch + parse + persist) so the
-// handler writes a deliverable error response before the server's 30s
+// handler writes a deliverable error response before the server's 35s
 // WriteTimeout expires. Without this cap, a sync slower than the write deadline
 // still commits on the backend, but the deferred response write fails against
 // the expired connection deadline: the caller sees a connection reset for work

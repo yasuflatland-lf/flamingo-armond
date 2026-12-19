@@ -18,7 +18,7 @@ var (
 )
 
 // defaultMaxElapsed bounds the cumulative Notion retry wait per request. It is
-// deliberately kept below the server's 30s WriteTimeout so a slow sync surfaces
+// deliberately kept below the server's 35s WriteTimeout so a slow sync surfaces
 // a deliverable error response instead of a write-deadline connection reset.
 // Operators may raise it via NOTION_MAX_ELAPSED, but the notion-sync handler
 // independently caps the whole sync with a request-context deadline below the
