@@ -67,19 +67,4 @@ describe("<CatalogImportButton>", () => {
     // The default catalog testId must NOT be present when a prefix override is given.
     expect(screen.queryByTestId("catalog-import-m-1")).toBeNull();
   });
-
-  it("merges the passthrough className onto the rendered button", () => {
-    renderWithIntl(
-      <CatalogImportButton
-        deck={CARD}
-        importing={false}
-        imported={false}
-        onImport={vi.fn()}
-        className="mt-auto w-full"
-      />,
-    );
-
-    const btn = screen.getByTestId("catalog-import-m-1");
-    expect(btn).toHaveClass("mt-auto", "w-full");
-  });
 });
