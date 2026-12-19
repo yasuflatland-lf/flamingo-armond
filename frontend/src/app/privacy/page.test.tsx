@@ -7,6 +7,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { getLocale } from "next-intl/server";
+import { PRIVACY_EN } from "./content";
 import PrivacyPage, { generateMetadata } from "./page";
 
 describe("PrivacyPage", () => {
@@ -24,14 +25,13 @@ describe("PrivacyPage", () => {
     expect(screen.getByText(/your privacy is important to us/i)).toBeInTheDocument();
   });
 
-  it("en locale: renders all 9 section headings", async () => {
+  it("en locale: renders every section heading in order", async () => {
     const jsx = await PrivacyPage();
     render(jsx);
 
     expect(
-      screen.getByRole("heading", { level: 2, name: "1. Information We Collect" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "9. Contact" })).toBeInTheDocument();
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(PRIVACY_EN.sections.map((section) => section.title));
   });
 
   it("en locale: renders back-to-login link pointing to /login", async () => {

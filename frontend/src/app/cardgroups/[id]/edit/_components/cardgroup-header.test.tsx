@@ -208,12 +208,13 @@ describe("<CardgroupHeader>", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("overflow contains only Rename and Delete (no import/merge)", async () => {
+  it("overflow contains only Rename and Delete", async () => {
     const user = userEvent.setup();
     renderHeader();
     await user.click(screen.getByRole("button", { name: /cardgroup options/i }));
-    expect(screen.getByTestId("cardgroup-rename-menuitem")).toBeInTheDocument();
-    expect(screen.queryByTestId("cardgroup-import-menuitem")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("cardgroup-merge-menuitem-mobile")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Rename",
+      "Delete cardgroup",
+    ]);
   });
 });

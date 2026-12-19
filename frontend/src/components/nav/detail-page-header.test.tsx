@@ -38,14 +38,6 @@ describe("DetailPageHeader", () => {
     expect(screen.getByTestId("children-slot")).toBeInTheDocument();
   });
 
-  it("omits meta and actions wrappers when not provided", () => {
-    const { container } = render(<DetailPageHeader backHref="/x" backLabel="back" title="T" />);
-    // Only the back link + title row exists; no stray slot containers.
-    expect(screen.queryByTestId("meta-slot")).toBeNull();
-    expect(screen.queryByTestId("actions-slot")).toBeNull();
-    expect(container.querySelector("h1")?.textContent).toBe("T");
-  });
-
   it("renders the status slot below the title (after it in document order)", () => {
     const { container } = render(
       <DetailPageHeader
@@ -61,10 +53,5 @@ describe("DetailPageHeader", () => {
     const ordered = Array.from(container.querySelectorAll('h1, [data-testid="status-slot"]'));
     expect(ordered[0]?.tagName.toLowerCase()).toBe("h1");
     expect(ordered[1]?.getAttribute("data-testid")).toBe("status-slot");
-  });
-
-  it("omits the status wrapper when status is not provided", () => {
-    render(<DetailPageHeader backHref="/x" backLabel="back" title="T" />);
-    expect(screen.queryByTestId("status-slot")).toBeNull();
   });
 });

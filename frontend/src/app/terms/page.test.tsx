@@ -7,6 +7,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { getLocale } from "next-intl/server";
+import { TERMS_EN } from "./content";
 import TermsPage, { generateMetadata } from "./page";
 
 describe("TermsPage", () => {
@@ -17,20 +18,13 @@ describe("TermsPage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Terms of Service" })).toBeInTheDocument();
   });
 
-  it("en locale: renders all 12 section headings", async () => {
+  it("en locale: renders every section heading in order", async () => {
     const jsx = await TermsPage();
     render(jsx);
 
     expect(
-      screen.getByRole("heading", { level: 2, name: "1. Acceptance of Terms" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", {
-        level: 2,
-        name: "3. Beta Service, No Support, and No Data Guarantee",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "12. Contact" })).toBeInTheDocument();
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(TERMS_EN.sections.map((section) => section.title));
   });
 
   it("en locale: beta section discloses no support and no data guarantee", async () => {

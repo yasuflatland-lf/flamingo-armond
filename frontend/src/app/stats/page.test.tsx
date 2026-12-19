@@ -172,12 +172,13 @@ describe("StatsPage — data guard + happy path", () => {
   });
 
   test("authenticated + populated → forwards the fetched stats to StatsClient", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeStatsData() as never);
+    const data = makeStatsData();
+    vi.mocked(gqlFetch).mockResolvedValueOnce(data as never);
     const result = await StatsPage();
     expect(redirect).not.toHaveBeenCalled();
     const el = findStatsClientElement(result);
     expect(el).not.toBeNull();
-    expect(el?.props.stats).not.toBeNull();
+    expect(el?.props.stats).toBe(data.myLearningStats);
   });
 });
 

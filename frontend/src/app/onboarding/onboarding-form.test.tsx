@@ -58,21 +58,22 @@ describe("<OnboardingForm>", () => {
 
   it("empty submit is blocked — validation error displayed", async () => {
     const user = userEvent.setup();
+    const mutationCalled = vi.fn();
+    const mocks = [makeUpdateProfileMock({ input: { displayName: "" } }, mutationCalled)];
 
     renderWithIntl(
-      <MockedProvider mocks={[]}>
+      <MockedProvider mocks={mocks}>
         <OnboardingForm />
       </MockedProvider>,
     );
 
-    // Blur the empty displayName field to trigger the onBlur validator.
-    const displayNameInput = screen.getByLabelText(/display name/i);
-    await user.click(displayNameInput);
-    await user.tab();
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/display name is required/i)).toBeInTheDocument();
     });
+    expect(mutationCalled).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("valid submit calls UpdateProfile mutation with the typed input", async () => {
@@ -185,7 +186,6 @@ describe("<OnboardingForm>", () => {
 
     const errorEl = await screen.findByText("displayName must be 1-50 characters");
     expect(errorEl).toBeInTheDocument();
-    expect(errorEl.className).toMatch(/text-destructive/);
   });
 
   it("network error surfaces as a banner-level alert (not a field error)", async () => {

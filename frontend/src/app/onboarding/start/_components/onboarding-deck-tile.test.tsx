@@ -42,10 +42,13 @@ describe("<OnboardingDeckTile>", () => {
   });
 
   it("omits the description when it is null", () => {
-    renderWithIntl(<OnboardingDeckTile node={BARE_NODE} importing={false} onImport={vi.fn()} />);
+    const { container } = renderWithIntl(
+      <OnboardingDeckTile node={BARE_NODE} importing={false} onImport={vi.fn()} />,
+    );
 
     expect(screen.getByText("JLPT N3 Kanji")).toBeInTheDocument();
     expect(screen.getByText("100 cards")).toBeInTheDocument();
+    expect(container.querySelector("p")).toBeNull();
   });
 
   it("disables the button and shows the in-flight label while importing", () => {

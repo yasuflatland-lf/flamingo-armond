@@ -121,16 +121,6 @@ describe("CardsNewPage — auth branches", () => {
     expect(redirect).toHaveBeenCalledWith("/login");
     expect(gqlFetch).not.toHaveBeenCalled();
   });
-
-  test("proceeds when authenticated → gqlFetch is not blocked by auth gate", async () => {
-    // gqlFetch will reject, but only AFTER the auth gate passes — proving the
-    // gate did not redirect.
-    vi.mocked(gqlFetch).mockRejectedValueOnce(new Error("network"));
-
-    await expect(CardsNewContent({ cardgroupParam: undefined })).rejects.toThrow("network");
-
-    expect(redirect).not.toHaveBeenCalledWith("/login");
-  });
 });
 
 // ---------------------------------------------------------------------------

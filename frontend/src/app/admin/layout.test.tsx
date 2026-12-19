@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // next/navigation mock — redirect throws so the RSC aborts the same way
@@ -211,24 +213,16 @@ describe("AdminLayout — Step 2: GraphQL role check", () => {
     expect(redirect).toHaveBeenCalledWith("/");
   });
 
-  test("user with admin role → renders children", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeAdminLayoutData(["admin"]) as never);
+  test.each([{ roles: ["admin"] }, { roles: ["viewer", "admin", "editor"] }])(
+    "roles $roles → renders children",
+    async ({ roles }) => {
+      vi.mocked(gqlFetch).mockResolvedValueOnce(makeAdminLayoutData(roles) as never);
 
-    const result = await AdminLayout({ children: <span data-testid="child" /> });
+      const result = await AdminLayout({ children: <span data-testid="child" /> });
+      render(result);
 
-    expect(redirect).not.toHaveBeenCalled();
-    // The layout wraps children in a React fragment; confirm it returns a node.
-    expect(result).not.toBeNull();
-  });
-
-  test("user with multiple roles including admin → renders children", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(
-      makeAdminLayoutData(["viewer", "admin", "editor"]) as never,
-    );
-
-    const result = await AdminLayout({ children: <span data-testid="child" /> });
-
-    expect(redirect).not.toHaveBeenCalled();
-    expect(result).not.toBeNull();
-  });
+      expect(redirect).not.toHaveBeenCalled();
+      expect(screen.getByTestId("child")).toBeInTheDocument();
+    },
+  );
 });

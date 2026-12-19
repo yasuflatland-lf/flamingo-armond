@@ -23,6 +23,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import OnboardingStartPage from "@/app/onboarding/start/page";
 import { gqlFetch } from "@/lib/apollo/server";
+import { OnboardingStartClient } from "./onboarding-start-client";
 
 type DeckNode = {
   __typename: "MasterCardgroup";
@@ -139,11 +140,33 @@ describe("OnboardingStartPage — guards & fallback", () => {
 
 describe("OnboardingStartPage — render", () => {
   test("populated catalog renders the client inside a <main> landmark", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeData({ displayName: "Alice" }) as never);
+    const data = makeData({
+      nodes: [
+        {
+          __typename: "MasterCardgroup",
+          id: "m-1",
+          name: "Business English",
+          description: null,
+          cardCount: 42,
+        },
+        {
+          __typename: "MasterCardgroup",
+          id: "m-2",
+          name: "Spanish Vocab",
+          description: "Common words",
+          cardCount: 100,
+        },
+      ],
+    });
+    vi.mocked(gqlFetch).mockResolvedValueOnce(data as never);
 
     const result = await OnboardingStartPage();
 
     expect(redirect).not.toHaveBeenCalled();
-    expect((result as { type?: unknown }).type).toBe("main");
+    expect(result).toEqual(
+      <main>
+        <OnboardingStartClient cardgroups={data.masterCatalog.edges.map((edge) => edge.node)} />
+      </main>,
+    );
   });
 });
