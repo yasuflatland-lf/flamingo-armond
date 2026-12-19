@@ -278,6 +278,34 @@ describe("<PracticeClient>", () => {
     leakSpy.assertNoLeaks();
   });
 
+  it("re-queues the card on Hard so the round does not complete", async () => {
+    const user = userEvent.setup();
+    const { mock } = makePracticeMock([
+      makeCard("c-1", "Hello", "Hola"),
+      makeCard("c-2", "Bye", "Adios"),
+    ]);
+    renderPractice([mock]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Hello")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rate as Hard" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Bye")).toBeInTheDocument();
+    });
+
+    // Retire the next card so the re-queued card becomes active again.
+    await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
+    await waitFor(() => {
+      expect(screen.getByText("Hello")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("heading", { name: "Practice complete" })).not.toBeInTheDocument();
+    expect(screen.getByText("Practice — swipes aren't recorded")).toBeInTheDocument();
+    leakSpy.assertNoLeaks();
+  });
+
   it("restarts the round and re-fetches a fresh pool when Study again is clicked", async () => {
     const user = userEvent.setup();
     const first = makePracticeMock([makeCard("c-1", "Hello", "Hola")]);

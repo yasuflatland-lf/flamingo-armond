@@ -1,11 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  advancePracticeQueue,
-  outcomeFromDirection,
-  PRACTICE_REQUEUE_OFFSET,
-  type PracticeOutcome,
-} from "./practice-queue";
+import type { RatingTone } from "@/components/learn/types";
+import { advancePracticeQueue, PRACTICE_REQUEUE_OFFSET } from "./practice-queue";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -21,24 +17,6 @@ function makeCards(count: number): Card[] {
 }
 
 // ---------------------------------------------------------------------------
-// outcomeFromDirection
-// ---------------------------------------------------------------------------
-
-describe("outcomeFromDirection", () => {
-  it('maps "left" to "again"', () => {
-    expect(outcomeFromDirection("left")).toBe("again");
-  });
-
-  it('maps "down" to "hard"', () => {
-    expect(outcomeFromDirection("down")).toBe("hard");
-  });
-
-  it('maps "right" to "easy"', () => {
-    expect(outcomeFromDirection("right")).toBe("easy");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // advancePracticeQueue — laws (property)
 // ---------------------------------------------------------------------------
 
@@ -52,7 +30,7 @@ const others = (cards: readonly Card[], id: string) => ids(cards).filter((x) => 
 
 describe("advancePracticeQueue laws (property)", () => {
   it("again/hard moves the card to min(PRACTICE_REQUEUE_OFFSET, length - 1) and keeps the others' order", () => {
-    const requeue = fc.constantFrom<PracticeOutcome>("again", "hard");
+    const requeue = fc.constantFrom<RatingTone>("again", "hard");
     fc.assert(
       fc.property(queueWithTarget, requeue, ({ queue, cardId }, outcome) => {
         const result = advancePracticeQueue(queue, cardId, outcome);
@@ -74,7 +52,7 @@ describe("advancePracticeQueue laws (property)", () => {
   });
 
   it("never mutates its input and returns a new array; an absent id yields an equal copy", () => {
-    const outcome = fc.constantFrom<PracticeOutcome>("again", "hard", "easy");
+    const outcome = fc.constantFrom<RatingTone>("again", "hard", "easy");
     fc.assert(
       fc.property(queueWithTarget, outcome, fc.boolean(), ({ queue, cardId }, o, absent) => {
         const before = ids(queue);

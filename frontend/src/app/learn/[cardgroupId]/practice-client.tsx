@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
 import { SwipeSession } from "@/components/learn/swipe-session";
-import type { SwipeDirection } from "@/components/learn/types";
+import { RATING_META, type SwipeDirection } from "@/components/learn/types";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { PracticeTodaysCardsQuery } from "@/generated/graphql";
@@ -13,7 +13,7 @@ import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { PracticeTodaysCardsQuery as PracticeTodaysCardsDocument } from "../queries";
 import { LearnSkeleton } from "./_components/learn-skeleton";
-import { advancePracticeQueue, outcomeFromDirection } from "./practice-queue";
+import { advancePracticeQueue } from "./practice-queue";
 
 type PracticeCard = PracticeTodaysCardsQuery["practiceTodaysCards"][number];
 
@@ -90,7 +90,7 @@ export function PracticeClient({ cardgroupId }: { cardgroupId: string }) {
     // The ONLY effect of a practice swipe: re-arrange the local queue. No
     // mutation, no network. again/hard re-queue the card a few positions later;
     // easy retires it for the round.
-    setQueue((current) => advancePracticeQueue(current, card.id, outcomeFromDirection(direction)));
+    setQueue((current) => advancePracticeQueue(current, card.id, RATING_META[direction].tone));
   }, []);
 
   const studyAgain = useCallback(() => {

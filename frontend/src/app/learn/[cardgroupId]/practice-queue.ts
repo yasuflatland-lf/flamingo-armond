@@ -1,10 +1,4 @@
-import type { SwipeDirection } from "@/components/learn/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-export type PracticeOutcome = "again" | "hard" | "easy";
+import type { RatingTone } from "@/components/learn/types";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -17,29 +11,6 @@ export type PracticeOutcome = "again" | "hard" | "easy";
  * enough that the repetition still happens within the same short session.
  */
 export const PRACTICE_REQUEUE_OFFSET = 5;
-
-// ---------------------------------------------------------------------------
-// outcomeFromDirection
-// ---------------------------------------------------------------------------
-
-/**
- * Converts a swipe direction into a practice outcome.
- *
- * Mapping:
- *   "left"  → "again"  (swiped left = didn't know it)
- *   "down"  → "hard"   (swiped down = knew it but struggled)
- *   "right" → "easy"   (swiped right = knew it confidently)
- */
-export function outcomeFromDirection(direction: SwipeDirection): PracticeOutcome {
-  switch (direction) {
-    case "left":
-      return "again";
-    case "down":
-      return "hard";
-    case "right":
-      return "easy";
-  }
-}
 
 // ---------------------------------------------------------------------------
 // advancePracticeQueue
@@ -71,7 +42,7 @@ export function outcomeFromDirection(direction: SwipeDirection): PracticeOutcome
 export function advancePracticeQueue<T extends { id: string }>(
   queue: readonly T[],
   cardId: string,
-  outcome: PracticeOutcome,
+  outcome: RatingTone,
 ): T[] {
   const idx = queue.findIndex((c) => c.id === cardId);
 
