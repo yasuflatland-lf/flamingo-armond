@@ -161,7 +161,7 @@ go build ./...                                                    # names each n
 
 Enumerate all implementers before writing the change, not after the first build failure: a fake hidden in a resolver test is in scope for the same change that adds the method.
 
-The gqlgen-generated-interface variant has the same fan-out but a different trigger: a `.graphql` edit, not a Go interface edit. Adding a `Query` or `Mutation` field to `schema/schema.graphql` makes gqlgen regenerate `generated.QueryResolver` (or `generated.MutationResolver`) with the new method, widening the interface. Every hand-written fake that implements it then stops compiling until it gains a matching stub. The discovery tool is the same compiler (`go build ./...`), but you must remember to run it after the schema-driven `codegen` step, not just after editing Go. Worked example: adding the `practiceTodaysCards` query field forced `panicQueryResolver` in `backend/cmd/server/main_test.go` to grow a `PracticeTodaysCards` stub — the test fake implements `generated.QueryResolver`, so the regenerated interface fanned the new method out to it.
+Adding a GraphQL root field also changes the [server integration tests](../../docs/backend-graphql.md#integration-tests). Add one row to the table in [`TestWiring_EveryRootFieldSucceeds`](../../backend/cmd/server/wiring_test.go) for each new `Query` or `Mutation` field. CI reports missing rows by comparing the table with the executable schema.
 
 ### Frontend page-behavior changes: pre-flight grep BOTH frontend test trees
 

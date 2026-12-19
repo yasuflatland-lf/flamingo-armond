@@ -35,11 +35,9 @@ follows the spec.
 
 ## Where to set it
 
-Set it once in the server constructor, not per-request. For this project that is
-`newGraphQLServer` in `backend/cmd/server/main.go`. Tests that spin up a minimal server
-for panic-recovery or content-type checks must mirror the same field so the production
-configuration stays authoritative (see `newPanicGraphQLServer` in
-`backend/cmd/server/main_test.go`).
+Set the header in [`newGraphQLServer`](../../../backend/cmd/server/main.go).
+Use that production constructor for panic recovery and content-type tests so
+both exercise the same POST transport configuration as the running server.
 
 ## Integration test assertion
 

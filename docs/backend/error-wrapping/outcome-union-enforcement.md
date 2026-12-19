@@ -198,7 +198,7 @@ after step 7 pass their respective verifications.
 
    - Add `__typename` plus inline fragments to every mutation selection set
      referencing the promoted mutation.
-   - Replace the legacy `gqlErrCode(resp) == "BAD_USER_INPUT"` assertion with
+   - Replace the assertion on `errors[0].extensions.code` with
      `payload["__typename"] == "InputValidationError"` plus a `payload["field"]`
      check, since field-level validation now flows through the union variant
      rather than the top-level `errors` array.

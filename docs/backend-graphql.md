@@ -314,7 +314,9 @@ An authenticated caller can still tell a missing cardgroup (`BAD_USER_INPUT`) fr
 
 ### Integration tests
 
-`backend/cmd/server/main_test.go` contains `TestGraphQL_Me_Anonymous`, `TestGraphQL_Me_Authenticated`, and `TestGraphQL_UpdateProfile_Authenticated`. These tests use the testcontainer Postgres, a local JWKS HTTP server (`jwtFixture`), and ECDSA-signed JWTs. Future GraphQL integration tests should reuse the same `jwtFixture` + `startServer` helpers rather than re-inventing the JWKS mock.
+[Server integration tests](../backend/cmd/server/main_test.go) such as `TestGraphQL_Me_Authenticated` and `TestGraphQL_UpdateProfile_Authenticated` use `newJWTFixture` for a local JWKS endpoint and signed JWTs. Use [`newGraphQLTestServer`](../backend/cmd/server/wiring_test.go) to run the production router, resolvers, and loaders against a disposable PostgreSQL container. Admin access comes from rows in `user_roles`.
+
+When adding a `Query` or `Mutation` field, add one successful operation to the ordered table in [`TestWiring_EveryRootFieldSucceeds`](../backend/cmd/server/wiring_test.go). The test compares the table with the executable schema, checks each response for errors and the expected `__typename`, and passes IDs to later operations.
 
 ### Card import parser (`textdic`)
 
@@ -454,7 +456,7 @@ as the input keys. dataloader/v7 enforces this 1:1 invariant at runtime.
 2. Create `backend/internal/loader/<entity>.go` with an `<entity>BatchFunc(repo)` that maps the result map back to the ordered output slice (see `cardgroup.go` for the pattern).
 3. Add `<Entity> *dataloader.Loader[string, *domain.<Entity>]` to `Loaders`.
 4. Initialise it in `loader.New(...)` and pass its repository through `loader.Middleware(...)`.
-5. Add the new repository parameter to `newGraphQLTestServer` (and any test-server variants) in `cmd/server/main_test.go`.
+5. Add the repository to `appRepos`, initialize it in `newAppRepos`, and expose it through `loaderDeps()` in [the server entry point](../backend/cmd/server/main.go). Pass it to `loader.Middleware` in `newRouter`.
 
 **Loader test contract:** A loader test must verify both (a) the batch function was called exactly once (dedup working) AND (b) it received the expected number of distinct keys. Without (b), key collisions or dedup bugs can go undetected. The mock must also **record the actual batch keys it received** (not just a call counter); a loader test that asserts only "called once" cannot distinguish a correct batch of N from a bug that fans out N single-key calls when the underlying batcher coincidentally collapses them.
 

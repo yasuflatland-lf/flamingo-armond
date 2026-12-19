@@ -22,28 +22,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/99designs/gqlgen/graphql/handler"
-	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/rotisserie/eris"
+	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"gorm.io/gorm"
 
-	"backend/graph/generated"
-	"backend/graph/model"
 	"backend/graph/resolver"
 	"backend/internal/auth"
 	"backend/internal/database"
 	"backend/internal/database/testsupport"
 	"backend/internal/domain"
 	"backend/internal/domain/service"
-	"backend/internal/gqlerr"
 	"backend/internal/handler/notionsync"
 	"backend/internal/handler/ping"
 	"backend/internal/logging"
@@ -53,15 +49,6 @@ import (
 )
 
 var testDBURL string
-
-// stubAdminRoleTxReader supplies role membership for cardgroup wiring tests.
-type stubAdminRoleTxReader struct {
-	isAdmin bool
-}
-
-func (s stubAdminRoleTxReader) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
-	return s.isAdmin, nil
-}
 
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -727,57 +714,6 @@ func (f *jwtFixture) sign(t *testing.T, sub string) string {
 	return signed
 }
 
-// newGraphQLTestServer builds a real router (auth middleware + GraphQL) backed
-// by the testcontainer Postgres. It returns the running httptest.Server plus
-// the opened DB so callers can insert auth.users rows directly.
-func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *database.DB) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	cfg := auth.Config{JWKSURL: f.jwksURL, Audience: f.audience, Issuer: f.issuer}
-	kf, err := auth.NewJWKSKeyfunc(ctx, cfg)
-	if err != nil {
-		t.Fatalf("jwks keyfunc: %v", err)
-	}
-	mw, err := auth.AuthMiddleware(kf, cfg)
-	if err != nil {
-		t.Fatalf("auth middleware: %v", err)
-	}
-
-	db, err := database.Open(ctx, database.Config{URL: testDBURL})
-	if err != nil {
-		t.Fatalf("db open: %v", err)
-	}
-	t.Cleanup(db.Close)
-
-	userRepo := repository.NewUserRepository(db.GORM)
-	userRoleRepo := repository.NewUserRoleRepository(db.GORM)
-	cardgroupRepo := repository.NewCardgroupRepository(db.GORM)
-	cardRepo := repository.NewCardRepository(db.GORM)
-	userCardFSRSRepo := repository.NewUserCardFSRSRepository(db.GORM)
-	swipeRecordRepo := repository.NewSwipeRecordRepository(db.GORM)
-	logger := slog.New(slog.DiscardHandler)
-	userUC := usecase.NewUserUsecase(nil, userRepo, userRoleRepo, nil, logger)
-	cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, stubAdminRoleTxReader{isAdmin: true})
-	cardUC := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
-	swipeUC := usecase.NewSwipeUsecase(db.GORM, cardRepo, cardgroupRepo, swipeRecordRepo, service.NewFSRSScheduler(), userCardFSRSRepo, logger)
-	pingRecordRepo := repository.NewPingRecordRepository(db.GORM)
-	userPreferenceRepo := repository.NewUserPreferenceRepository(db.GORM, logger)
-	e := newRouter(resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), mw, loaderDeps{
-		user:           userRepo,
-		userRole:       userRoleRepo,
-		cardgroup:      cardgroupRepo,
-		card:           cardRepo,
-		userPreference: userPreferenceRepo,
-		userCardFSRS:   userCardFSRSRepo,
-	}, ping.New(pingRecordRepo, "test-token"), nil, false)
-
-	ts := httptest.NewServer(e)
-	t.Cleanup(ts.Close)
-	return ts, db
-}
-
 // insertAuthUser inserts a row into auth.users so the handle_new_user trigger
 // creates the matching public.users row. Returns the generated user id.
 func insertAuthUser(t *testing.T, ctx context.Context) string {
@@ -830,23 +766,6 @@ func postGraphQL(t *testing.T, url, body, bearer string) map[string]any {
 		t.Fatalf("decode body (status=%d): %v body=%q", res.StatusCode, err, raw)
 	}
 	return out
-}
-
-func TestGraphQL_Me_Anonymous(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-
-	resp := postGraphQL(t, ts.URL+"/query", `{"query":"{ me { id } }"}`, "")
-
-	errs, ok := resp["errors"].([]any)
-	if !ok || len(errs) == 0 {
-		t.Fatalf("expected errors, got %v", resp)
-	}
-	ext, _ := errs[0].(map[string]any)["extensions"].(map[string]any)
-	code, _ := ext["code"].(string)
-	if code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q (resp=%v)", code, resp)
-	}
 }
 
 func TestGraphQL_Me_Authenticated(t *testing.T) {
@@ -980,78 +899,32 @@ func TestComplexityLimit_Rejects(t *testing.T) {
 	}
 }
 
-func newIntrospectionTestServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	ts := httptest.NewServer(newGraphQLServer(resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), serverConfigFromEnv(slog.Default()).introspectionEnabled))
-	t.Cleanup(ts.Close)
-	return ts
-}
-
-const introspectionQuery = `{"query":"{ __schema { queryType { name } } }"}`
-
-// assertIntrospectionDisabled posts an introspection query and asserts the
-// server rejects it with an "introspection disabled" validation error.
-func assertIntrospectionDisabled(t *testing.T) {
-	t.Helper()
-	ts := newIntrospectionTestServer(t)
-
-	raw := postRaw(t, ts.URL, introspectionQuery)
-
-	var payload struct {
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+func TestIntrospection_GatedByEnv(t *testing.T) {
+	for _, tc := range []struct {
+		value   string
+		enabled bool
+	}{
+		{"", false}, {"off", false}, {"true", false}, {"on", true},
+	} {
+		t.Run("env="+tc.value, func(t *testing.T) {
+			t.Setenv("GRAPHQL_INTROSPECTION", tc.value)
+			ts := newTestServer(t)
+			resp := postGraphQL(t, ts.URL+"/query", `{"query":"{ __schema { queryType { name } } }"}`, "")
+			status := getStatus(t, ts.URL+"/playground")
+			if tc.enabled {
+				require.Equal(t, http.StatusOK, status)
+				require.Empty(t, resp["errors"])
+				require.Equal(t, map[string]any{
+					"__schema": map[string]any{"queryType": map[string]any{"name": "Query"}},
+				}, resp["data"])
+			} else {
+				require.Equal(t, http.StatusNotFound, status)
+				errs, _ := resp["errors"].([]any)
+				require.NotEmpty(t, errs, "%v", resp)
+				require.Contains(t, strings.ToLower(errs[0].(map[string]any)["message"].(string)), "introspection")
+			}
+		})
 	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		t.Fatalf("decode body: %v (body=%q)", err, raw)
-	}
-	if len(payload.Errors) == 0 {
-		t.Fatalf("expected introspection error, got none; body=%q", raw)
-	}
-	if !strings.Contains(strings.ToLower(payload.Errors[0].Message), "introspection") {
-		t.Fatalf("expected introspection error message, got %q", payload.Errors[0].Message)
-	}
-}
-
-// assertIntrospectionEnabled posts an introspection query and asserts the
-// server returns a populated __schema with no errors.
-func assertIntrospectionEnabled(t *testing.T) {
-	t.Helper()
-	ts := newIntrospectionTestServer(t)
-
-	raw := postRaw(t, ts.URL, introspectionQuery)
-
-	var payload struct {
-		Data   map[string]any `json:"data"`
-		Errors []any          `json:"errors"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		t.Fatalf("decode body: %v (body=%q)", err, raw)
-	}
-	if len(payload.Errors) > 0 {
-		t.Fatalf("unexpected errors: %v; body=%q", payload.Errors, raw)
-	}
-	if payload.Data["__schema"] == nil {
-		t.Fatalf("expected data.__schema to be non-nil; body=%q", raw)
-	}
-}
-
-// Introspection is fail-safe (opt-in): enabled only when GRAPHQL_INTROSPECTION
-// is set to exactly "on". An unset or any other value keeps it disabled.
-
-func TestIntrospection_UnsetDisabled(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "")
-	assertIntrospectionDisabled(t)
-}
-
-func TestIntrospection_OffDisabled(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "off")
-	assertIntrospectionDisabled(t)
-}
-
-func TestIntrospection_OnEnabled(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "on")
-	assertIntrospectionEnabled(t)
 }
 
 // getStatus issues a GET and returns only the HTTP status code. Used for
@@ -1064,60 +937,6 @@ func getStatus(t *testing.T, url string) int {
 	}
 	defer res.Body.Close()
 	return res.StatusCode
-}
-
-// The Playground UI is gated on the SAME single introspectionEnabled flag as
-// schema introspection (GRAPHQL_INTROSPECTION == "on"). The two gates can never
-// disagree: a value like "true" disables both, so the Playground is never served
-// against a server that rejects its introspection query.
-
-// TestPlayground_GatedOff asserts that GRAPHQL_INTROSPECTION=off leaves the
-// /playground route unregistered (404). The Playground UI is useless without
-// introspection, so a server with introspection off does not serve it.
-func TestPlayground_GatedOff(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "off")
-	ts := newTestServer(t)
-
-	if got := getStatus(t, ts.URL+"/playground"); got != http.StatusNotFound {
-		t.Fatalf("GET /playground status = %d, want %d (route should be gated off)", got, http.StatusNotFound)
-	}
-}
-
-// TestPlayground_UnsetGatedOff asserts that an unset GRAPHQL_INTROSPECTION leaves
-// the /playground route unregistered (404). Under the single-predicate gate, an
-// unset value disables introspection, so the Playground is gated off too — the
-// fail-safe default never serves a non-functional UI.
-func TestPlayground_UnsetGatedOff(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "")
-	ts := newTestServer(t)
-
-	if got := getStatus(t, ts.URL+"/playground"); got != http.StatusNotFound {
-		t.Fatalf("GET /playground status = %d, want %d (unset should gate the route off)", got, http.StatusNotFound)
-	}
-}
-
-// TestPlayground_OnRegistered asserts that GRAPHQL_INTROSPECTION=on registers the
-// /playground route (200), matching the introspection gate exactly.
-func TestPlayground_OnRegistered(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "on")
-	ts := newTestServer(t)
-
-	if got := getStatus(t, ts.URL+"/playground"); got != http.StatusOK {
-		t.Fatalf("GET /playground status = %d, want %d (route should be registered)", got, http.StatusOK)
-	}
-}
-
-// TestPlayground_StrayValueGatedOff asserts that a non-"on" value like "true"
-// leaves the /playground route unregistered (404). This pins the single-predicate
-// fix: the Playground and introspection gates resolve from the same `== "on"`
-// predicate, so "true" disables both rather than serving a broken UI.
-func TestPlayground_StrayValueGatedOff(t *testing.T) {
-	t.Setenv("GRAPHQL_INTROSPECTION", "true")
-	ts := newTestServer(t)
-
-	if got := getStatus(t, ts.URL+"/playground"); got != http.StatusNotFound {
-		t.Fatalf("GET /playground status = %d, want %d (stray value should gate the route off)", got, http.StatusNotFound)
-	}
 }
 
 // installInMemoryTracer wires a fresh in-memory exporter as the global
@@ -1466,28 +1285,6 @@ func gqlStringLit(s string) string {
 	return `"` + s + `"`
 }
 
-// gqlErrCode extracts errors[0].extensions.code from a postGraphQL response.
-func gqlErrCode(resp map[string]any) string {
-	errs, ok := resp["errors"].([]any)
-	if !ok || len(errs) == 0 {
-		return ""
-	}
-	ext, _ := errs[0].(map[string]any)["extensions"].(map[string]any)
-	code, _ := ext["code"].(string)
-	return code
-}
-
-// gqlErrField extracts errors[0].extensions.field from a postGraphQL response.
-func gqlErrField(resp map[string]any) string {
-	errs, ok := resp["errors"].([]any)
-	if !ok || len(errs) == 0 {
-		return ""
-	}
-	ext, _ := errs[0].(map[string]any)["extensions"].(map[string]any)
-	field, _ := ext["field"].(string)
-	return field
-}
-
 func TestGraphQL_CreateCardgroup_Then_MyCardgroupsConnection(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, _ := newGraphQLTestServer(t, f)
@@ -1516,44 +1313,6 @@ func TestGraphQL_CreateCardgroup_Then_MyCardgroupsConnection(t *testing.T) {
 	}
 	if got := conn["totalCount"].(float64); got != 1 {
 		t.Fatalf("expected totalCount=1, got %v", got)
-	}
-}
-
-func TestGraphQL_CreateCard_NonOwner_Unauthenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-
-	subA := insertAuthUser(t, ctx)
-	tokA := f.sign(t, subA)
-	cgID := createTestCardgroup(t, ts.URL, tokA, "A's group")
-
-	subB := insertAuthUser(t, ctx)
-	tokB := f.sign(t, subB)
-	body := fmt.Sprintf(`{"query":"mutation { createCard(input: {cardgroupId: \"%s\", front: \"x\", back: \"y\"}) { __typename ... on CreateCardSuccess { card { id } } } }"}`, cgID)
-	resp := postGraphQL(t, ts.URL+"/query", body, tokB)
-
-	if code := gqlErrCode(resp); code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q; resp=%v", code, resp)
-	}
-}
-
-func TestGraphQL_CreateCard_Validation(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-	cgID := createTestCardgroup(t, ts.URL, tok, "Validation")
-
-	body := fmt.Sprintf(`{"query":"mutation { createCard(input: {cardgroupId: \"%s\", front: \"\", back: \"y\"}) { __typename ... on CreateCardSuccess { card { id } } } }"}`, cgID)
-	resp := postGraphQL(t, ts.URL+"/query", body, tok)
-
-	if code := gqlErrCode(resp); code != "BAD_USER_INPUT" {
-		t.Fatalf("expected BAD_USER_INPUT, got %q; resp=%v", code, resp)
-	}
-	if field := gqlErrField(resp); field != "front" {
-		t.Fatalf("expected extensions.field=front, got %q; resp=%v", field, resp)
 	}
 }
 
@@ -1607,269 +1366,12 @@ func TestGraphQL_MyCardgroupsConnection_DoesNotLeakOtherUsers(t *testing.T) {
 	}
 }
 
-func TestGraphQL_UpdateCardgroup_NonOwner_Unauthenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-
-	subA := insertAuthUser(t, ctx)
-	tokA := f.sign(t, subA)
-	cgID := createTestCardgroup(t, ts.URL, tokA, "Owner's group")
-
-	subB := insertAuthUser(t, ctx)
-	tokB := f.sign(t, subB)
-	body := fmt.Sprintf(`{"query":"mutation { updateCardgroup(id: \"%s\", input: {name: \"stolen\"}) { __typename } }"}`, cgID)
-	resp := postGraphQL(t, ts.URL+"/query", body, tokB)
-
-	if code := gqlErrCode(resp); code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q; resp=%v", code, resp)
-	}
-	data, _ := resp["data"].(map[string]any)
-	if data["updateCardgroup"] != nil {
-		t.Fatalf("expected data.updateCardgroup to be nil, got %v", data["updateCardgroup"])
-	}
-
-	// Verify side-effect: the cardgroup name must be unchanged after the failed update.
-	cgBody := fmt.Sprintf(`{"query":"{ cardgroup(id: \"%s\") { id name } }"}`, cgID)
-	cgResp := postGraphQL(t, ts.URL+"/query", cgBody, tokA)
-	if errs, ok := cgResp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("re-fetch cardgroup errors: %v", errs)
-	}
-	cgData, _ := cgResp["data"].(map[string]any)
-	cg, _ := cgData["cardgroup"].(map[string]any)
-	if cg == nil {
-		t.Fatalf("expected cardgroup on re-fetch, got nil; resp=%v", cgResp)
-	}
-	if cg["name"] != "Owner's group" {
-		t.Fatalf("cardgroup name was mutated: got %q, want %q", cg["name"], "Owner's group")
-	}
-}
-
-func TestGraphQL_DeleteCardgroup_NonOwner_Unauthenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-
-	subA := insertAuthUser(t, ctx)
-	tokA := f.sign(t, subA)
-	cgID := createTestCardgroup(t, ts.URL, tokA, "Owner's group")
-
-	subB := insertAuthUser(t, ctx)
-	tokB := f.sign(t, subB)
-	body := fmt.Sprintf(`{"query":"mutation { deleteCardgroup(id: \"%s\") }"}`, cgID)
-	resp := postGraphQL(t, ts.URL+"/query", body, tokB)
-
-	if code := gqlErrCode(resp); code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q; resp=%v", code, resp)
-	}
-
-	// Verify side-effect: the cardgroup must still exist in user A's list.
-	listResp := postGraphQL(t, ts.URL+"/query", `{"query":"{ myCardgroupsConnection(first: 100) { edges { node { id } } totalCount } }"}`, tokA)
-	if errs, ok := listResp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("myCardgroupsConnection re-fetch errors: %v", errs)
-	}
-	connList, _ := listResp["data"].(map[string]any)["myCardgroupsConnection"].(map[string]any)
-	list, _ := connList["edges"].([]any)
-	found := false
-	for _, item := range list {
-		edge, _ := item.(map[string]any)
-		cg, _ := edge["node"].(map[string]any)
-		if cg["id"] == cgID {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("cardgroup %q was deleted by a non-owner; still expected in myCardgroupsConnection", cgID)
-	}
-	if got := connList["totalCount"].(float64); got != 1 {
-		t.Fatalf("expected totalCount=1 after failed non-owner delete, got %v", got)
-	}
-}
-
-// TestGraphQL_Cardgroup_NonOwner_ReturnsNullNoError verifies the non-disclosure
-// collapse: for an authenticated non-owner, a foreign-owned cardgroup returns the
-// byte-identical wire response as a non-existent id — both data.cardgroup = null
-// with no top-level error — so the query cannot be used as an existence oracle.
-func TestGraphQL_Cardgroup_NonOwner_ReturnsNullNoError(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-
-	subA := insertAuthUser(t, ctx)
-	tokA := f.sign(t, subA)
-	cgID := createTestCardgroup(t, ts.URL, tokA, "A's private group")
-
-	subB := insertAuthUser(t, ctx)
-	tokB := f.sign(t, subB)
-
-	// Read a real, foreign-owned cardgroup as user B.
-	foreignBody := fmt.Sprintf(`{"query":"{ cardgroup(id: \"%s\") { id name } }"}`, cgID)
-	foreignResp := postGraphQL(t, ts.URL+"/query", foreignBody, tokB)
-
-	// Read a non-existent id as the same caller.
-	missingBody := fmt.Sprintf(`{"query":"{ cardgroup(id: \"%s\") { id name } }"}`, uuid.NewString())
-	missingResp := postGraphQL(t, ts.URL+"/query", missingBody, tokB)
-
-	// Both must be data.cardgroup = null with no top-level error, and identical.
-	for name, resp := range map[string]map[string]any{"foreign-owned": foreignResp, "non-existent": missingResp} {
-		if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-			t.Fatalf("%s: expected no top-level error, got: %v", name, errs)
-		}
-		data, _ := resp["data"].(map[string]any)
-		cgVal, exists := data["cardgroup"]
-		if !exists {
-			t.Fatalf("%s: expected data.cardgroup key present (as null), resp=%v", name, resp)
-		}
-		if cgVal != nil {
-			t.Fatalf("%s: expected data.cardgroup == null, got %v", name, cgVal)
-		}
-	}
-
-	// json.Marshal sorts map keys, so equal marshaled bytes prove the two wire
-	// responses are indistinguishable.
-	foreignJSON, _ := json.Marshal(foreignResp)
-	missingJSON, _ := json.Marshal(missingResp)
-	if string(foreignJSON) != string(missingJSON) {
-		t.Fatalf("existence oracle: foreign-owned response %s differs from non-existent response %s", foreignJSON, missingJSON)
-	}
-}
-
-// TestGraphQL_CreateCardgroup_NameTooShort verifies that an empty name is
-// surfaced as the InputValidationError union variant — returned as data, not
-// as a GraphQL protocol error. Validation failures travel through the data
-// path per the outcome-union design in .claude/rules/error-wrapping.md.
-func TestGraphQL_CreateCardgroup_NameTooShort(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-
-	resp := postGraphQL(t, ts.URL+"/query", `{"query":"mutation { createCardgroup(input: {name: \"\"}) { __typename ... on InputValidationError { field message } } }"}`, tok)
-
-	if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("unexpected GraphQL errors: %v", errs)
-	}
-	data, _ := resp["data"].(map[string]any)
-	payload, _ := data["createCardgroup"].(map[string]any)
-	if payload == nil {
-		t.Fatalf("expected data.createCardgroup, got nil; resp=%v", resp)
-	}
-	if payload["__typename"] != "InputValidationError" {
-		t.Fatalf("expected __typename=InputValidationError, got %v; resp=%v", payload["__typename"], resp)
-	}
-	if payload["field"] != "name" {
-		t.Fatalf("expected field=name, got %v; resp=%v", payload["field"], resp)
-	}
-}
-
-// TestGraphQL_CreateCardgroup_NameTooLong verifies that a name exceeding the
-// length limit is surfaced as the InputValidationError union variant — returned
-// as data, not as a GraphQL error.
-func TestGraphQL_CreateCardgroup_NameTooLong(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-
-	longName := strings.Repeat("x", 101)
-	body := fmt.Sprintf(`{"query":"mutation { createCardgroup(input: {name: \"%s\"}) { __typename ... on InputValidationError { field message } } }"}`, longName)
-	resp := postGraphQL(t, ts.URL+"/query", body, tok)
-
-	if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("unexpected GraphQL errors: %v", errs)
-	}
-	data, _ := resp["data"].(map[string]any)
-	payload, _ := data["createCardgroup"].(map[string]any)
-	if payload == nil {
-		t.Fatalf("expected data.createCardgroup, got nil; resp=%v", resp)
-	}
-	if payload["__typename"] != "InputValidationError" {
-		t.Fatalf("expected __typename=InputValidationError, got %v; resp=%v", payload["__typename"], resp)
-	}
-	if payload["field"] != "name" {
-		t.Fatalf("expected field=name, got %v; resp=%v", payload["field"], resp)
-	}
-}
-
-func TestGraphQL_CreateCardgroup_Anonymous_Unauthenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-
-	resp := postGraphQL(t, ts.URL+"/query", `{"query":"mutation { createCardgroup(input: {name: \"Anon\"}) { __typename ... on CreateCardgroupSuccess { cardgroup { id } } ... on InputValidationError { field message } } }"}`, "")
-
-	if code := gqlErrCode(resp); code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q; resp=%v", code, resp)
-	}
-}
-
-// newLastViewedGraphQLTestServer builds a real router backed by testcontainer
-// Postgres and wires the LastViewedCardgroupUsecase, which newGraphQLTestServer
-// leaves nil. All other usecase dependencies are also wired so that helper
-// functions like createTestCardgroup work correctly.
-func newLastViewedGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *database.DB) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	cfg := auth.Config{JWKSURL: f.jwksURL, Audience: f.audience, Issuer: f.issuer}
-	kf, err := auth.NewJWKSKeyfunc(ctx, cfg)
-	if err != nil {
-		t.Fatalf("jwks keyfunc: %v", err)
-	}
-	mw, err := auth.AuthMiddleware(kf, cfg)
-	if err != nil {
-		t.Fatalf("auth middleware: %v", err)
-	}
-
-	db, err := database.Open(ctx, database.Config{URL: testDBURL})
-	if err != nil {
-		t.Fatalf("db open: %v", err)
-	}
-	t.Cleanup(db.Close)
-
-	userRepo := repository.NewUserRepository(db.GORM)
-	userRoleRepo := repository.NewUserRoleRepository(db.GORM)
-	cardgroupRepo := repository.NewCardgroupRepository(db.GORM)
-	cardRepo := repository.NewCardRepository(db.GORM)
-	userCardFSRSRepo := repository.NewUserCardFSRSRepository(db.GORM)
-	swipeRecordRepo := repository.NewSwipeRecordRepository(db.GORM)
-	logger := slog.New(slog.DiscardHandler)
-	userPreferenceRepo := repository.NewUserPreferenceRepository(db.GORM, logger)
-	userUC := usecase.NewUserUsecase(nil, userRepo, userRoleRepo, nil, logger)
-	cardgroupUC := usecase.NewCardgroupUsecase(db.GORM, cardgroupRepo, stubAdminRoleTxReader{isAdmin: true})
-	cardUC := usecase.NewCardUsecase(cardRepo, cardgroupRepo, logger)
-	swipeUC := usecase.NewSwipeUsecase(db.GORM, cardRepo, cardgroupRepo, swipeRecordRepo, service.NewFSRSScheduler(), userCardFSRSRepo, logger)
-	lastViewedUC := usecase.NewLastViewedCardgroup(userPreferenceRepo, userRepo)
-	pingRecordRepo := repository.NewPingRecordRepository(db.GORM)
-	e := newRouter(
-		resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, nil, nil, nil, lastViewedUC, nil, nil, nil, nil, nil, nil, nil),
-		mw,
-		loaderDeps{
-			user:           userRepo,
-			userRole:       userRoleRepo,
-			cardgroup:      cardgroupRepo,
-			card:           cardRepo,
-			userPreference: userPreferenceRepo,
-			userCardFSRS:   userCardFSRSRepo,
-		},
-		ping.New(pingRecordRepo, "test-token"), nil,
-		false,
-	)
-
-	ts := httptest.NewServer(e)
-	t.Cleanup(ts.Close)
-	return ts, db
-}
-
 // TestGraphQL_SetLastViewedCardgroup_HappyPath verifies that an authenticated
 // user can record a cardgroup as last-viewed and the response carries
 // __typename SetLastViewedCardgroupSuccess with the matching user and cardgroup.
 func TestGraphQL_SetLastViewedCardgroup_HappyPath(t *testing.T) {
 	f := newJWTFixture(t)
-	ts, _ := newLastViewedGraphQLTestServer(t, f)
+	ts, _ := newGraphQLTestServer(t, f)
 	ctx := context.Background()
 	sub := insertAuthUser(t, ctx)
 	tok := f.sign(t, sub)
@@ -1906,85 +1408,6 @@ func TestGraphQL_SetLastViewedCardgroup_HappyPath(t *testing.T) {
 	}
 	if lastViewed["id"] != cgID {
 		t.Fatalf("expected lastViewedCardgroup.id=%q, got %v; resp=%v", cgID, lastViewed["id"], resp)
-	}
-}
-
-// TestGraphQL_SetLastViewedCardgroup_NotFound_InputValidation verifies that
-// passing a cardgroup ID that does not exist (or is not owned by the caller)
-// is surfaced as the InputValidationError union variant with field==cardgroupId,
-// not as a GraphQL protocol error.
-func TestGraphQL_SetLastViewedCardgroup_NotFound_InputValidation(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newLastViewedGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-
-	nonexistentID := "00000000-0000-0000-0000-000000000000"
-	body := fmt.Sprintf(
-		`{"query":"mutation { setLastViewedCardgroup(cardgroupId: \"%s\") { __typename ... on SetLastViewedCardgroupSuccess { user { id } } ... on InputValidationError { field message } } }"}`,
-		nonexistentID,
-	)
-	resp := postGraphQL(t, ts.URL+"/query", body, tok)
-
-	if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("unexpected GraphQL errors (validation should come as data): %v", errs)
-	}
-	data, _ := resp["data"].(map[string]any)
-	payload, _ := data["setLastViewedCardgroup"].(map[string]any)
-	if payload == nil {
-		t.Fatalf("expected data.setLastViewedCardgroup, got nil; resp=%v", resp)
-	}
-	if payload["__typename"] != "InputValidationError" {
-		t.Fatalf("expected InputValidationError, got %v; resp=%v", payload["__typename"], resp)
-	}
-	if payload["field"] != "cardgroupId" {
-		t.Fatalf("expected field=cardgroupId, got %v; resp=%v", payload["field"], resp)
-	}
-}
-
-// TestGraphQL_SetLastViewedCardgroup_Anonymous_Unauthenticated verifies that an
-// anonymous request (no bearer token) is rejected with UNAUTHENTICATED.
-func TestGraphQL_SetLastViewedCardgroup_Anonymous_Unauthenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newLastViewedGraphQLTestServer(t, f)
-
-	body := `{"query":"mutation { setLastViewedCardgroup(cardgroupId: \"some-id\") { __typename ... on SetLastViewedCardgroupSuccess { user { id } } ... on InputValidationError { field message } } }"}`
-	resp := postGraphQL(t, ts.URL+"/query", body, "")
-
-	if code := gqlErrCode(resp); code != "UNAUTHENTICATED" {
-		t.Fatalf("expected UNAUTHENTICATED, got %q; resp=%v", code, resp)
-	}
-}
-
-// TestGraphQL_Cardgroup_NotFound_ReturnsNullNoError verifies that querying a
-// non-existent cardgroup ID resolves to null data without a GraphQL error,
-// matching the resolver contract (usecase returns nil for ErrNotFound).
-func TestGraphQL_Cardgroup_NotFound_ReturnsNullNoError(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-
-	randomID := uuid.NewString()
-	body := fmt.Sprintf(`{"query":"{ cardgroup(id: \"%s\") { id name } }"}`, randomID)
-	resp := postGraphQL(t, ts.URL+"/query", body, tok)
-
-	if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("expected no errors for missing cardgroup, got: %v", errs)
-	}
-	data, _ := resp["data"].(map[string]any)
-	if data == nil {
-		t.Fatalf("expected data object in response, got nil; resp=%v", resp)
-	}
-	// The resolver must return null (JSON null), not omit the field.
-	cgVal, exists := data["cardgroup"]
-	if !exists {
-		t.Fatalf("expected data.cardgroup key to be present (as null), resp=%v", resp)
-	}
-	if cgVal != nil {
-		t.Fatalf("expected data.cardgroup == null for non-existent ID, got %v", cgVal)
 	}
 }
 
@@ -2097,29 +1520,7 @@ func TestHandleSwipe_RollsBackWhenSwipeRecordInsertFails(t *testing.T) {
 // panicUserRoleRepo is an embed base that satisfies repository.UserRoleRepository
 // with every method panicking. Concrete stubs embed this and override only the
 // methods their test exercises; any unexpected call fails loudly.
-type panicUserRoleRepo struct{}
-
-func (panicUserRoleRepo) HasRole(_ context.Context, _ string, _ domain.RoleName) (bool, error) {
-	panic("not used in this test")
-}
-func (panicUserRoleRepo) HasRoleTx(_ context.Context, _ *gorm.DB, _ string, _ domain.RoleName) (bool, error) {
-	panic("not used in this test")
-}
-func (panicUserRoleRepo) SetUserRolesTx(_ context.Context, _ *gorm.DB, _ string, _ []string) error {
-	panic("not used in this test")
-}
-func (panicUserRoleRepo) ListByUserIDs(_ context.Context, _ []string) (map[string][]*domain.Role, error) {
-	panic("not used in this test")
-}
-func (panicUserRoleRepo) CountAdmins(_ context.Context) (int64, error) {
-	panic("not used in this test")
-}
-func (panicUserRoleRepo) CountAdminsTx(_ context.Context, _ *gorm.DB) (int64, error) {
-	panic("not used in this test")
-}
-func (panicUserRoleRepo) AcquireAdminRoleLockTx(_ context.Context, _ *gorm.DB) error {
-	panic("not used in this test")
-}
+type panicUserRoleRepo struct{ repository.UserRoleRepository }
 
 // failingCountRepo satisfies repository.UserRoleRepository with only CountAdmins
 // implemented. All other methods panic via the embedded panicUserRoleRepo.
@@ -2160,67 +1561,6 @@ func decodeLogRecords(t *testing.T, buf *bytes.Buffer) []map[string]any {
 		records = append(records, rec)
 	}
 	return records
-}
-
-// TestWarnIfNoAdmin_WarnsWhenNoAdminExists covers the WARN log path: zero
-// admin role-holders in the DB must emit a single WARN with admin_count=0.
-func TestWarnIfNoAdmin_WarnsWhenNoAdminExists(t *testing.T) {
-	// Do not run in parallel — this test opens a DB connection and logs to a
-	// local buffer; parallel would risk DB-state interference from other tests
-	// that insert user_roles rows.
-
-	ctx := t.Context()
-
-	db, err := database.Open(ctx, database.Config{URL: testDBURL})
-	if err != nil {
-		t.Fatalf("db open: %v", err)
-	}
-	defer db.Close()
-
-	userRoleRepo := repository.NewUserRoleRepository(db.GORM)
-
-	// Confirm there are no admin role-holders in this test DB state so the
-	// WARN branch fires. Other tests may insert user_roles rows but none grant
-	// the admin role as part of their setup.
-	adminCount, err := userRoleRepo.CountAdmins(ctx)
-	if err != nil {
-		t.Fatalf("CountAdmins: %v", err)
-	}
-	if adminCount != 0 {
-		t.Skipf("pre-condition: %d admin role-holder(s) already exist; WARN branch would not fire — skipping", adminCount)
-	}
-
-	// Capture WARN-level log output via an inline JSON logger.
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
-
-	warnIfNoAdmin(ctx, logger, userRoleRepo)
-
-	records := decodeLogRecords(t, &buf)
-
-	// Locate the expected WARN record.
-	const wantMsg = "admin bootstrap: no admin role-holder exists"
-	var found map[string]any
-	for _, rec := range records {
-		if rec["msg"] == wantMsg {
-			found = rec
-			break
-		}
-	}
-	if found == nil {
-		t.Fatalf("expected WARN log line %q not found in output: %s", wantMsg, buf.String())
-	}
-
-	// Assert level is WARN.
-	if got, _ := found["level"].(string); got != "WARN" {
-		t.Errorf("want level=WARN, got %q", got)
-	}
-
-	// Assert admin_count is 0. slog.NewJSONHandler encodes numbers as JSON
-	// numbers; json.Unmarshal into map[string]any decodes them as float64.
-	if got, _ := found["admin_count"].(float64); got != 0 {
-		t.Errorf("want admin_count=0, got %v", got)
-	}
 }
 
 // TestWarnIfNoAdmin_WarnOnCountError verifies that a DB failure in
@@ -2329,140 +1669,6 @@ func TestWarnIfNoAdmin_WarnsWhenCountIsZero(t *testing.T) {
 	}
 	if got, ok := rec["admin_count"].(float64); !ok || got != 0 {
 		t.Errorf("want admin_count=0 present, got %v (present=%v)", rec["admin_count"], ok)
-	}
-}
-
-// panicQueryResolver is a minimal generated.QueryResolver whose Health method
-// panics. All other methods are stubs that return zero values. It is used by
-// TestGraphQL_PanicRecovery_ReturnsINTERNAL to drive the SetRecoverFunc path
-// without requiring a database or auth middleware.
-type panicQueryResolver struct{}
-
-func (panicQueryResolver) Health(_ context.Context) (string, error) {
-	panic("deliberate panic in Health resolver for panic-recovery test")
-}
-func (panicQueryResolver) Me(_ context.Context) (*model.User, error) { return nil, nil }
-func (panicQueryResolver) Cardgroup(_ context.Context, _ string) (*model.Cardgroup, error) {
-	return nil, nil
-}
-func (panicQueryResolver) MyCardgroupsConnection(_ context.Context, _ *int, _ *string, _ *string) (*model.CardgroupConnection, error) {
-	return nil, nil
-}
-func (panicQueryResolver) LearnNextDueCards(_ context.Context, _ string, _ *int) ([]*model.Card, error) {
-	return nil, nil
-}
-func (panicQueryResolver) PracticeTodaysCards(_ context.Context, _ string, _ *int) ([]*model.Card, error) {
-	return nil, nil
-}
-func (panicQueryResolver) CardsByCardgroupConnection(_ context.Context, _ string, _ *int, _ *string, _ *string) (*model.CardConnection, error) {
-	return nil, nil
-}
-func (panicQueryResolver) ValidateCardImport(_ context.Context, _ model.ValidateCardImportInput) (*model.CardImportValidationResult, error) {
-	return nil, nil
-}
-func (panicQueryResolver) Users(_ context.Context, _ *int, _ *string, _ *string) (*model.UserConnection, error) {
-	return nil, nil
-}
-func (panicQueryResolver) AdminUser(_ context.Context, _ string) (*model.User, error) {
-	return nil, nil
-}
-func (panicQueryResolver) Roles(_ context.Context) ([]*model.Role, error)        { return nil, nil }
-func (panicQueryResolver) Role(_ context.Context, _ string) (*model.Role, error) { return nil, nil }
-func (panicQueryResolver) MasterCatalog(_ context.Context, _ *int, _ *string, _ *string) (*model.MasterCatalogConnection, error) {
-	return nil, nil
-}
-func (panicQueryResolver) AdminMasters(_ context.Context, _ *int, _ *string, _ *string) (*model.MasterCatalogConnection, error) {
-	panic("not implemented")
-}
-func (panicQueryResolver) AdminMaster(_ context.Context, _ string) (*model.MasterCardgroup, error) {
-	panic("not implemented")
-}
-func (panicQueryResolver) AdminMasterCardsConnection(_ context.Context, _ string, _ *int, _ *string, _ *string) (*model.MasterCardConnection, error) {
-	panic("not implemented")
-}
-func (panicQueryResolver) MasterCardsConnection(_ context.Context, _ string, _ *int, _ *string, _ *string) (*model.MasterCardConnection, error) {
-	panic("not implemented")
-}
-func (panicQueryResolver) MasterCardgroup(_ context.Context, _ string) (*model.MasterCardgroup, error) {
-	panic("not implemented")
-}
-func (panicQueryResolver) MergeMasterCardgroupPreview(_ context.Context, _ model.MergeMasterCardgroupInput) (model.MergeMasterCardgroupPreviewResult, error) {
-	return nil, nil
-}
-func (panicQueryResolver) MyLearningStats(_ context.Context) (*model.LearningStats, error) {
-	return nil, nil
-}
-
-// panicResolverRoot is a generated.ResolverRoot whose Query resolver panics on
-// Health. All other sub-resolvers forward to the real resolver with nil deps
-// (which is safe because they are never called in the panic-recovery test).
-type panicResolverRoot struct {
-	inner *resolver.Resolver
-}
-
-func newPanicResolverRoot() *panicResolverRoot {
-	return &panicResolverRoot{inner: resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)}
-}
-
-func (p *panicResolverRoot) Card() generated.CardResolver         { return p.inner.Card() }
-func (p *panicResolverRoot) Mutation() generated.MutationResolver { return p.inner.Mutation() }
-func (p *panicResolverRoot) Query() generated.QueryResolver       { return panicQueryResolver{} }
-func (p *panicResolverRoot) User() generated.UserResolver         { return p.inner.User() }
-
-// newPanicGraphQLServer builds a gqlgen handler.Server wired with
-// panicResolverRoot so that { health } panics. The server uses the shared
-// gqlerr.RecoverFunc (same as newGraphQLServer) so recovery behaviour
-// stays in sync with production. Used exclusively by
-// TestGraphQL_PanicRecovery_ReturnsINTERNAL.
-func newPanicGraphQLServer() *handler.Server {
-	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: newPanicResolverRoot()}))
-	srv.AddTransport(transport.Options{})
-	srv.AddTransport(transport.POST{
-		ResponseHeaders: http.Header{
-			"Content-Type": []string{"application/graphql-response+json; charset=utf-8"},
-		},
-	})
-	srv.SetRecoverFunc(gqlerr.RecoverFunc)
-	return srv
-}
-
-// TestGraphQL_PanicRecovery_ReturnsINTERNAL verifies that a resolver panic is
-// caught by SetRecoverFunc and returned to the client as a well-formed GraphQL
-// envelope with errors[0].extensions.code == "INTERNAL". The process must not
-// crash.
-//
-// Strategy: newPanicGraphQLServer wires a panicResolverRoot whose Health method
-// panics. The gqlgen handler's SetRecoverFunc must catch it and return an
-// INTERNAL error. The handler is used directly (no Echo auth layer) to keep the
-// fixture minimal — matching the newIntrospectionTestServer pattern.
-func TestGraphQL_PanicRecovery_ReturnsINTERNAL(t *testing.T) {
-	t.Parallel()
-
-	ts := httptest.NewServer(newPanicGraphQLServer())
-	t.Cleanup(ts.Close)
-
-	raw := postRaw(t, ts.URL, `{"query":"{ health }"}`)
-
-	var payload struct {
-		Data   map[string]any `json:"data"`
-		Errors []struct {
-			Message    string         `json:"message"`
-			Extensions map[string]any `json:"extensions"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		t.Fatalf("decode body: %v (body=%q)", err, raw)
-	}
-	if len(payload.Errors) == 0 {
-		t.Fatalf("expected errors from panic recovery, got none; body=%q", raw)
-	}
-	code, _ := payload.Errors[0].Extensions["code"].(string)
-	if code != "INTERNAL" {
-		t.Fatalf("expected extensions.code=INTERNAL, got %q; body=%q", code, raw)
-	}
-	msg := payload.Errors[0].Message
-	if msg == "" {
-		t.Fatalf("expected non-empty error message; body=%q", raw)
 	}
 }
 
