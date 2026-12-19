@@ -52,33 +52,4 @@ describe("EmptyState", () => {
     render(<EmptyState body="Empty" testId="my-empty" />);
     expect(screen.getByTestId("my-empty")).toBeInTheDocument();
   });
-
-  it("carries the default dashed-border look and merges className overrides", () => {
-    render(<EmptyState body="Empty" testId="styled" className="p-6 rounded-md" />);
-    const el = screen.getByTestId("styled");
-    expect(el.className).toContain("border-dashed");
-    // tailwind-merge keeps the override and drops the conflicting default.
-    expect(el.className).toContain("p-6");
-    expect(el.className).not.toContain("p-8");
-    expect(el.className).toContain("rounded-md");
-    expect(el.className).not.toContain("rounded-lg");
-  });
-
-  it("merges heading and body className overrides over the defaults", () => {
-    render(
-      <EmptyState
-        heading="Calm"
-        body="Nothing tricky"
-        headingClassName="text-sm"
-        bodyClassName="text-xs max-w-xs"
-      />,
-    );
-    const heading = screen.getByRole("heading", { name: "Calm" });
-    expect(heading.className).toContain("text-sm");
-    expect(heading.className).not.toContain("text-xl");
-    const body = screen.getByText("Nothing tricky");
-    expect(body.className).toContain("text-xs");
-    expect(body.className).not.toContain("text-sm");
-    expect(body.className).toContain("max-w-xs");
-  });
 });

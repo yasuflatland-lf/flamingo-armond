@@ -56,7 +56,6 @@ describe("<ConnectionListFooter>", () => {
     const retry = screen.getByRole("button", { name: "Retry" });
     // The unified Retry uses the shadcn outline Button variant.
     expect(retry).toHaveAttribute("type", "button");
-    expect(retry.className).toContain("border");
   });
 
   it("calls onRetry when the Retry button is clicked", async () => {

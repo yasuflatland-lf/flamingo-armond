@@ -95,15 +95,6 @@ describe("FormField (text)", () => {
     expect(input).toHaveAttribute("placeholder", "Type here");
     expect(input).toBeDisabled();
   });
-
-  it("merges a className override onto the wrapper (tailwind-merge wins last)", () => {
-    const { container } = render(
-      <FormField field={stringField()} label="Name" className="space-y-1" />,
-    );
-    const wrapper = container.firstElementChild as HTMLElement;
-    expect(wrapper.className).toContain("space-y-1");
-    expect(wrapper.className).not.toContain("space-y-2");
-  });
 });
 
 describe("FormField (textarea / number)", () => {

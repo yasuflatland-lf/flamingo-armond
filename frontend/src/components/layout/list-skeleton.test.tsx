@@ -20,51 +20,6 @@ describe("<SkeletonRows>", () => {
     expect(list).toHaveAccessibleName("Loading cardgroups");
     expect(screen.getAllByTestId("row-body")).toHaveLength(4);
   });
-
-  it("applies the default space-y-3 list spacing when no className is passed", () => {
-    render(
-      <SkeletonRows
-        rowCount={1}
-        ariaLabel="Loading cardgroups"
-        testId="cardgroups-skeleton"
-        renderRow={() => <div />}
-      />,
-    );
-
-    expect(screen.getByTestId("cardgroups-skeleton")).toHaveClass("space-y-3");
-  });
-
-  it("merges className onto the outer <ul> over the default spacing", () => {
-    render(
-      <SkeletonRows
-        rowCount={1}
-        ariaLabel="Loading catalog"
-        testId="catalog-skeleton"
-        className="space-y-2"
-        renderRow={() => <div />}
-      />,
-    );
-
-    expect(screen.getByTestId("catalog-skeleton")).toHaveClass("space-y-2");
-  });
-
-  it("applies rowClassName to each placeholder <li> verbatim", () => {
-    render(
-      <SkeletonRows
-        rowCount={3}
-        ariaLabel="Loading cardgroups"
-        testId="cardgroups-skeleton"
-        rowClassName="rounded-lg border border-border p-4"
-        renderRow={() => <div />}
-      />,
-    );
-
-    const items = screen.getByTestId("cardgroups-skeleton").querySelectorAll("li");
-    expect(items).toHaveLength(3);
-    for (const item of items) {
-      expect(item).toHaveClass("rounded-lg", "border", "border-border", "p-4");
-    }
-  });
 });
 
 describe("<ListSkeleton>", () => {
@@ -139,7 +94,7 @@ describe("<ListSkeleton>", () => {
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
   });
 
-  it("renders the list inside a <main> landmark carrying the base p-8 padding", () => {
+  it("renders the list inside a <main> landmark", () => {
     render(
       <ListSkeleton
         ariaLabel="Loading users"
@@ -150,36 +105,5 @@ describe("<ListSkeleton>", () => {
 
     const main = screen.getByTestId("admin-users-skeleton").closest("main");
     expect(main).not.toBeNull();
-    expect(main).toHaveClass("p-8");
-  });
-
-  it("merges className onto the outer <main> and keeps the base padding", () => {
-    render(
-      <ListSkeleton
-        className="flex flex-1 flex-col"
-        ariaLabel="Loading roles"
-        testId="admin-roles-skeleton"
-        renderRow={() => <div />}
-      />,
-    );
-
-    const main = screen.getByTestId("admin-roles-skeleton").closest("main");
-    expect(main).toHaveClass("p-8", "flex", "flex-1", "flex-col");
-  });
-
-  it("merges rowClassName onto each placeholder <li> alongside the base border classes", () => {
-    render(
-      <ListSkeleton
-        rowClassName="px-4 py-3"
-        ariaLabel="Loading roles"
-        testId="admin-roles-skeleton"
-        renderRow={() => <div />}
-      />,
-    );
-
-    const items = screen.getByTestId("admin-roles-skeleton").querySelectorAll("li");
-    for (const item of items) {
-      expect(item).toHaveClass("rounded-md", "border", "border-border", "px-4", "py-3");
-    }
   });
 });

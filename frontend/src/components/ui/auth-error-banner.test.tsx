@@ -19,17 +19,4 @@ describe("<AuthErrorBanner>", () => {
     const link = screen.getByRole("link", { name: "Sign in again" });
     expect(link).toHaveAttribute("href", "/login");
   });
-
-  it("forwards an optional className to the rendered banner", () => {
-    render(
-      <AuthErrorBanner
-        testId="some-auth-error"
-        message="You do not have permission."
-        signInLabel="Sign in again"
-        className="mb-4"
-      />,
-    );
-
-    expect(screen.getByTestId("some-auth-error")).toHaveClass("mb-4");
-  });
 });

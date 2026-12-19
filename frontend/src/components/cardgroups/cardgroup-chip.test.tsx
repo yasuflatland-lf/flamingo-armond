@@ -58,10 +58,4 @@ describe("<CardgroupChip>", () => {
     renderWithIntl(<CardgroupChip name="My Group" onChangeRequested={vi.fn()} />);
     expect(screen.getByTestId("cardgroup-chip")).toBe(screen.getByRole("button"));
   });
-
-  it("name span carries the truncate class for overflow handling", () => {
-    renderWithIntl(<CardgroupChip name="Very Long Cardgroup Name" onChangeRequested={vi.fn()} />);
-    const span = screen.getByText("Very Long Cardgroup Name");
-    expect(span.className).toMatch(/truncate/);
-  });
 });

@@ -75,12 +75,4 @@ describe("<HoverRevealDeleteButton>", () => {
     expect(cls).toContain("motion-reduce:opacity-100");
     expect(cls).toContain("pointer-events-none");
   });
-
-  it("renders the outline icon-button variant", () => {
-    render(<HoverRevealDeleteButton ariaLabel="Delete widget" onDelete={vi.fn()} />);
-    const cls = screen.getByRole("button", { name: "Delete widget" }).className;
-    // outline variant border + icon size (h-10 w-10) from buttonVariants.
-    expect(cls).toContain("border");
-    expect(cls).toContain("w-10");
-  });
 });

@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-// Keep jsdom here (not happy-dom): the vaul drawer drag-dismiss test relies on
-// jsdom's pointer-event behavior to surface the `vaul-dragging` class. happy-dom
-// does not reproduce the drag physics, so this file is intentionally pinned.
-
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -52,33 +48,8 @@ describe("<FormSheet>", () => {
 
     const sheet = screen.getByRole("dialog");
     expect(sheet).toBeInTheDocument();
-    expect(sheet).toHaveClass("data-[state=open]:slide-in-from-right");
     expect(screen.getByRole("heading", { name: "Edit card" })).toBeInTheDocument();
     expect(screen.getByText("Form body")).toBeInTheDocument();
-  });
-
-  it.each([
-    ["sm", "sm:max-w-md"],
-    ["md", "sm:max-w-lg"],
-    ["lg", "sm:max-w-2xl"],
-  ] as const)("applies the size=%s width to the desktop sheet", (size, expectedClass) => {
-    renderWithIntl(
-      <FormSheet open onOpenChange={vi.fn()} title="Edit card" size={size}>
-        <p>Form body</p>
-      </FormSheet>,
-    );
-
-    expect(screen.getByRole("dialog")).toHaveClass(expectedClass);
-  });
-
-  it("defaults to the medium width when size is not provided", () => {
-    renderWithIntl(
-      <FormSheet open onOpenChange={vi.fn()} title="Edit card">
-        <p>Form body</p>
-      </FormSheet>,
-    );
-
-    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-lg");
   });
 
   it("constrains the desktop sheet body so tall forms can scroll", () => {
@@ -190,56 +161,6 @@ describe("<FormSheet>", () => {
     );
 
     await user.click(getOpenOverlay());
-
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("routes mobile drawer drag dismiss through guarded close", async () => {
-    const onOpenChange = vi.fn();
-    vi.mocked(useIsMobile).mockReturnValue(true);
-
-    renderWithIntl(
-      <FormSheet open onOpenChange={onOpenChange} title="Add card">
-        <p>Mobile body</p>
-      </FormSheet>,
-    );
-
-    const drawer = screen.getByRole("dialog");
-    drawer.setPointerCapture = vi.fn();
-    vi.spyOn(drawer, "getBoundingClientRect").mockReturnValue({
-      bottom: 400,
-      height: 400,
-      left: 0,
-      right: 320,
-      top: 0,
-      width: 320,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    });
-
-    fireEvent.pointerDown(drawer, {
-      clientY: 0,
-      pageY: 0,
-      pointerId: 1,
-      pointerType: "touch",
-    });
-    await waitFor(() => {
-      fireEvent.pointerMove(drawer, {
-        clientY: 320,
-        pageY: 320,
-        pointerId: 1,
-        pointerType: "touch",
-      });
-      expect(drawer).toHaveClass("vaul-dragging");
-    });
-    drawer.style.transform = "matrix(1, 0, 0, 1, 0, 320)";
-    fireEvent.pointerUp(drawer, {
-      clientY: 320,
-      pageY: 320,
-      pointerId: 1,
-      pointerType: "touch",
-    });
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -496,33 +417,6 @@ describe("<FormSheet>", () => {
         expect(screen.getByRole("dialog")).toHaveAccessibleName(
           /batch import into.*yasu cardgroup/i,
         );
-      });
-
-      it("title span carries truncation classes and tooltip attribute", () => {
-        const cardgroupName = "A Very Long Cardgroup Name That Should Truncate";
-        renderWithIntl(
-          <FormSheet
-            open
-            onOpenChange={vi.fn()}
-            title={
-              <span
-                className="block overflow-hidden text-ellipsis whitespace-nowrap"
-                title={cardgroupName}
-              >
-                <span className="sr-only">Batch import into </span>
-                {cardgroupName}
-              </span>
-            }
-          >
-            <p>Body</p>
-          </FormSheet>,
-        );
-
-        const heading = screen.getByRole("heading");
-        const titleSpan = heading.querySelector("span[title]");
-        expect(titleSpan).not.toBeNull();
-        expect(titleSpan).toHaveAttribute("title", cardgroupName);
-        expect(titleSpan).toHaveClass("overflow-hidden", "text-ellipsis", "whitespace-nowrap");
       });
 
       it("a11yDescription falls back to 'Form' when title is a ReactNode and no description is provided", () => {

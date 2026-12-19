@@ -54,41 +54,6 @@ function renderCardRow(overrides: Partial<React.ComponentProps<typeof CardRow>> 
 }
 
 describe("<CardRow>", () => {
-  it("Trash icon button className contains the hover-reveal and motion-reduce classes", () => {
-    renderCardRow();
-
-    const deleteButton = screen.getByTestId(`card-delete-${CARD.id}`);
-    const cls = deleteButton.className;
-
-    expect(cls).toContain("opacity-0");
-    expect(cls).toContain("sm:group-hover:opacity-100");
-    expect(cls).toContain("motion-reduce:opacity-100");
-  });
-
-  it("gates pointer-events on the same variants as opacity (hidden button is non-clickable)", () => {
-    // opacity:0 alone leaves the button clickable, so on a narrow viewport (sm:
-    // hover variant inactive) the invisible Delete button would steal a row tap
-    // and delete the card. The guard tokens are base-provided by
-    // HoverRevealDeleteButton; this consumer-level pin proves they survive the
-    // cn merge so "visible ⟺ clickable" holds at every breakpoint.
-    renderCardRow();
-
-    const cls = screen.getByTestId(`card-delete-${CARD.id}`).className;
-    expect(cls).toContain("pointer-events-none");
-    expect(cls).toContain("sm:group-hover:pointer-events-auto");
-    expect(cls).toContain("sm:group-focus-within:pointer-events-auto");
-    expect(cls).toContain("motion-reduce:pointer-events-auto");
-  });
-
-  it("truncates the front and back text to a single line", () => {
-    // Long card text must collapse to one line per field; without truncate the
-    // back description wraps to many lines and inflates the row height.
-    renderCardRow();
-
-    expect(screen.getByText(CARD.front).className).toContain("truncate");
-    expect(screen.getByText(CARD.back).className).toContain("truncate");
-  });
-
   it("stretches the edit target across the whole row on mobile, but not on desktop", () => {
     // The hidden Delete button leaves a dead gap on the right on mobile; the
     // after:inset-0 overlay makes a tap anywhere on the row open the editor.

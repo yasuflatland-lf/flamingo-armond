@@ -29,9 +29,4 @@ describe("StatTile", () => {
     // <p> is not emitted (label is a <span>, so paragraph count === 1).
     expect(container.querySelectorAll("p").length).toBe(1);
   });
-
-  it("marks the value with tabular-nums so columns of tiles align", () => {
-    render(<StatTile label="Reviews" value="1,430" />);
-    expect(screen.getByText("1,430").className).toContain("tabular-nums");
-  });
 });

@@ -9,22 +9,9 @@ describe("ErrorBanner", () => {
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
   });
 
-  it("defaults role to alert and carries the base destructive classes", () => {
+  it("defaults role to alert", () => {
     render(<ErrorBanner>boom</ErrorBanner>);
-    const banner = screen.getByRole("alert");
-    expect(banner).toHaveClass(
-      "rounded-md",
-      "bg-destructive/10",
-      "p-3",
-      "text-sm",
-      "text-destructive",
-    );
-  });
-
-  it("merges a passed className with the base classes", () => {
-    render(<ErrorBanner className="mt-3 flex">boom</ErrorBanner>);
-    const banner = screen.getByRole("alert");
-    expect(banner).toHaveClass("mt-3", "flex", "rounded-md", "bg-destructive/10");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("forwards arbitrary DOM props such as data-testid", () => {

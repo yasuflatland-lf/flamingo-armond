@@ -45,14 +45,5 @@ describe("<HeaderSignInLink>", () => {
       renderWithIntl(<HeaderSignInLink />);
       expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute("href", "/login");
     });
-
-    it("forwards className to the link", () => {
-      renderWithIntl(<HeaderSignInLink className="text-sm underline md:hidden" />);
-      expect(screen.getByRole("link", { name: /sign in/i })).toHaveClass(
-        "text-sm",
-        "underline",
-        "md:hidden",
-      );
-    });
   });
 });

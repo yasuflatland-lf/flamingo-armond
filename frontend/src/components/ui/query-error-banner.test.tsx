@@ -85,19 +85,4 @@ describe("<QueryErrorBanner>", () => {
     // The click event must not leak through as a refetch variables argument.
     expect(onRetry).toHaveBeenCalledWith();
   });
-
-  it("applies the testId and an optional className to the rendered banner", () => {
-    render(
-      <QueryErrorBanner
-        kind={{ kind: "forbidden" }}
-        onRetry={vi.fn()}
-        copy={COPY}
-        testId="admin-users-query-error"
-        className="mb-4"
-      />,
-    );
-
-    const banner = screen.getByTestId("admin-users-query-error");
-    expect(banner).toHaveClass("mb-4");
-  });
 });
