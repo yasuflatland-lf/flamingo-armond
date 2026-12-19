@@ -3,7 +3,6 @@
 package textdic_test
 
 import (
-	"strings"
 	"testing"
 
 	"backend/internal/textdic"
@@ -60,32 +59,21 @@ func TestGrammar_FrontOnlyLineIsSkippedInPlace(t *testing.T) {
 	}
 }
 
-func TestGrammar_OnlyWhitespace(t *testing.T) {
+func TestProcess_WhitespaceOnlyIsEmptyPayload(t *testing.T) {
 	t.Parallel()
 
-	// Whitespace-only input is non-empty so the early "empty payload" path
-	// is bypassed. The grammar consumes the spaces/tabs without producing
-	// any nodes; modern behaviour does not emit a "no nodes were parsed"
-	// error in this case.
-	input := "   \n  \t  \n  "
-
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
-	if len(words) != 0 {
-		t.Errorf("expected 0 words, got %d (%+v)", len(words), words)
-	}
-
-	for _, e := range errs {
-		// The legacy "no nodes were parsed" diagnostic is not part of the
-		// current contract for whitespace-only input.
-		if strings.Contains(e.Message, "no nodes were parsed") {
-			t.Errorf("unexpected legacy error message: %+v", e)
+	want := textdic.ValidationError{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard}
+	for _, input := range []string{" ", "\t", "\n", "\r", "\u3000", "   \n  \t  \n  "} {
+		words, errs, err := textdic.Process(input)
+		if err != nil {
+			t.Errorf("Process(%q): unexpected fatal error: %v", input, err)
+			continue
 		}
-		// And the empty-payload guard should not trigger either.
-		if e.Message == "empty payload" {
-			t.Errorf("empty-payload guard should not fire for whitespace-only input: %+v", e)
+		if len(words) != 0 {
+			t.Errorf("Process(%q): expected 0 words, got %+v", input, words)
+		}
+		if len(errs) != 1 || errs[0] != want {
+			t.Errorf("Process(%q): expected exactly one diagnostic %+v, got %+v", input, want, errs)
 		}
 	}
 }

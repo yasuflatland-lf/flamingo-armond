@@ -70,6 +70,30 @@ func TestProcess_EmptyPayload(t *testing.T) {
 	}
 }
 
+func TestProcess_BareCRSeparatesLines(t *testing.T) {
+	t.Parallel()
+
+	words, errs, err := textdic.Process("cat \u732b\rdog \u72ac")
+	if err != nil {
+		t.Fatalf("unexpected fatal error: %v", err)
+	}
+	if len(errs) != 0 {
+		t.Errorf("expected no validation errors, got %+v", errs)
+	}
+	want := []textdic.ParsedWord{
+		{Front: "cat", Back: "\u732b", Line: 1},
+		{Front: "dog", Back: "\u72ac", Line: 2},
+	}
+	if len(words) != len(want) {
+		t.Fatalf("expected 2 words, got %d (%+v)", len(words), words)
+	}
+	for i, w := range want {
+		if words[i] != w {
+			t.Errorf("words[%d]: got %+v want %+v", i, words[i], w)
+		}
+	}
+}
+
 func TestProcess_RecoversFromUnrecognizedLineWithCRLF(t *testing.T) {
 	t.Parallel()
 

@@ -53,7 +53,7 @@ func (l *lexer) Peek() rune {
 }
 
 func (l *lexer) isNewLine(r rune) bool {
-	return r == '\n' || (r == '\r' && l.Peek() == '\n')
+	return r == '\n' || r == '\r'
 }
 
 // IsWhitespace reports whether r is regular Unicode whitespace or the
@@ -105,9 +105,9 @@ func (l *lexer) Lex(lval *yySymType) int {
 	if l.isNewLine(r) {
 		// Record the line that this NEWLINE terminates so a syntax error
 		// attributed to it points at the correct source line, then advance.
-		// isNewLine only reports '\r' when the next rune is '\n'; consume it so a
-		// blank CRLF line counts once, as recoverLineForUnrecognized does.
-		if r == '\r' {
+		// Consume the LF of a CRLF pair so the pair counts as one line break,
+		// as recoverLineForUnrecognized does. A lone CR also ends a line.
+		if r == '\r' && l.Peek() == '\n' {
 			l.input.ReadRune() //nolint:errcheck
 		}
 		l.tokenLine = l.lineNo
@@ -211,10 +211,8 @@ func (l *lexer) recoverLineForUnrecognized(first rune) (string, int) {
 			return b.String(), NEWLINE
 		}
 		if l.isNewLine(r) {
-			if r == '\r' {
-				// Consume the `\n` of a `\r\n` pair. If the `\n` is missing or
-				// ReadRune returns io.EOF, the next Lex call will see EOF and
-				// return 0 cleanly, so ignoring the error here is safe.
+			if r == '\r' && l.Peek() == '\n' {
+				// Consume the LF of a CRLF pair as part of the same line break.
 				l.input.ReadRune() //nolint:errcheck
 			}
 			l.tokenLine = l.lineNo

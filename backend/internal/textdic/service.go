@@ -7,6 +7,7 @@ package textdic
 import (
 	"runtime"
 	"runtime/debug"
+	"strings"
 
 	"github.com/rotisserie/eris"
 )
@@ -81,7 +82,7 @@ type ValidationError struct {
 //   - errs:  per-line structured validation errors.
 //   - err:   fatal parser failures (recovered panics).
 //
-// Empty input is not fatal; callers receive a single "empty payload"
+// Empty or whitespace-only input yields a single hard "empty payload"
 // ValidationError on line 1. Concurrency is handled by parserExecMutex
 // inside runParse, so Process takes no additional lock.
 func Process(input string) (words []ParsedWord, errs []ValidationError, err error) {
@@ -97,7 +98,7 @@ func Process(input string) (words []ParsedWord, errs []ValidationError, err erro
 		}
 	}()
 
-	if len(input) == 0 {
+	if strings.TrimSpace(input) == "" {
 		return []ParsedWord{}, []ValidationError{{Line: 1, Message: "empty payload", Kind: SkipKindHard, Snippet: ""}}, nil
 	}
 

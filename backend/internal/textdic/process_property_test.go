@@ -55,14 +55,14 @@ func genBack() *rapid.Generator[string] {
 }
 
 // TestProcess_Property_SerializeParseRoundTrip: serialize 1-6 (front, back) pairs
-// as front + separator (space, tab, double space, or U+3000) + back + LF or CRLF.
+// as front + separator (space, tab, double space, or U+3000) + back + LF, CRLF, or CR.
 // The final terminator is optional. Process returns exactly the pairs in order
 // with Line == index+1, no error, and no diagnostics.
 func TestProcess_Property_SerializeParseRoundTrip(t *testing.T) {
 	t.Parallel()
 	front, back := genFront(), genBack()
 	sep := rapid.SampledFrom([]string{" ", "\t", "  ", "\u3000"})
-	eol := rapid.SampledFrom([]string{"\n", "\r\n"})
+	eol := rapid.SampledFrom([]string{"\n", "\r\n", "\r"})
 	rapid.Check(t, func(t *rapid.T) {
 		n := rapid.IntRange(1, 6).Draw(t, "entries")
 		want := make([]textdic.ParsedWord, n)
@@ -86,7 +86,7 @@ func TestProcess_Property_SerializeParseRoundTrip(t *testing.T) {
 }
 
 // TestProcess_Property_LinesInRange: for a document of n lines joined by any mix
-// of "\n" and "\r\n" (optionally terminated), Process never returns a fatal
+// of "\n", "\r\n", and "\r" (optionally terminated), Process never returns a fatal
 // error, every word and every diagnostic points at a line in [1, n], every
 // word has a non-empty trimmed front and back, and no diagnostic has the
 // Unknown kind.
@@ -98,7 +98,7 @@ func TestProcess_Property_LinesInRange(t *testing.T) {
 		for i, l := range lines {
 			b.WriteString(l)
 			if i < len(lines)-1 || rapid.Bool().Draw(t, "terminated") {
-				b.WriteString(rapid.SampledFrom([]string{"\n", "\r\n"}).Draw(t, "eol"))
+				b.WriteString(rapid.SampledFrom([]string{"\n", "\r\n", "\r"}).Draw(t, "eol"))
 			}
 		}
 		doc := b.String()
@@ -121,9 +121,9 @@ func TestProcess_Property_LinesInRange(t *testing.T) {
 }
 
 // skips drops HARD diagnostics and orders the rest by line. HARD errors are
-// not line-local: a whitespace-only payload with no terminator yields a
-// grammar-level syntax error that the same line inside a larger document does
-// not. Process appends lexer and grammar diagnostics to separate lists, so
+// not line-local: a whitespace-only payload yields an empty-payload diagnostic
+// that the same line inside a larger document does not. Process appends lexer
+// and grammar diagnostics to separate lists, so
 // only the per-line order is a contract.
 func skips(es []textdic.ValidationError) []textdic.ValidationError {
 	out := []textdic.ValidationError{}
@@ -143,9 +143,9 @@ func TestProcess_Property_LineLocality(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		lines := rapid.SliceOfN(genLine(), 1, 6).Draw(t, "lines")
-		eol := rapid.SampledFrom([]string{"\n", "\r\n"}).Draw(t, "eol")
+		eol := rapid.SampledFrom([]string{"\n", "\r\n", "\r"}).Draw(t, "eol")
 		doc := strings.Join(lines, eol)
-		if doc == "" {
+		if strings.TrimSpace(doc) == "" {
 			return // the empty payload has its own pinned diagnostic
 		}
 		words, errs, err := textdic.Process(doc)
@@ -173,10 +173,10 @@ func TestProcess_Property_LineLocality(t *testing.T) {
 	})
 }
 
-// FuzzProcess: arbitrary bytes never produce a fatal error or an Unknown-kind
-// diagnostic, and every word carries both sides.
+// FuzzProcess: arbitrary bytes never produce a fatal error, an Unknown-kind
+// diagnostic, or a syntax error, and every word carries both sides.
 func FuzzProcess(f *testing.F) {
-	for _, s := range []string{"", "apple \u308a\u3093\u3054", "a \u732b\r\n\r\nb \u72ac", "@broken\n", "orphan", "\r\n[", "\xff\xfe", "one \uff11\u3064\n", "\u3007"} {
+	for _, s := range []string{"", "apple \u308a\u3093\u3054", "a \u732b\r\n\r\nb \u72ac", "a \u732b\rb \u72ac", "@x\ry \u72ac", "@broken\n", "orphan", "\r\n[", "\xff\xfe", "one \uff11\u3064\n", "\u3007"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -188,6 +188,7 @@ func FuzzProcess(f *testing.F) {
 		}
 		for _, e := range errs {
 			require.NotEqual(t, textdic.SkipKindUnknown, e.Kind)
+			require.False(t, strings.HasPrefix(e.Message, "syntax error"), "unexpected syntax error: %+v", e)
 		}
 	})
 }

@@ -4,7 +4,7 @@
 
 ## What
 
-The `textdic` grammar has no `error` production. Every token the lexer emits (`WORD`, `DEFINITION`, `NEWLINE`) is accepted by one of the `entry` alternatives, so the parser never enters goyacc's error-recovery mode on non-empty input; the only syntax error left is `$end` on a token-less stream. Recovery from malformed text happens one layer down, in the lexer.
+The `textdic` grammar has no `error` production. Every token the lexer emits (`WORD`, `DEFINITION`, `NEWLINE`) is accepted by one of the `entry` alternatives. `Process` returns an `empty payload` diagnostic for empty or whitespace-only input before calling the parser, so a token-less stream never reaches it. Recovery from malformed text happens one layer down, in the lexer.
 
 In the `textdic` grammar, all parser-level "expected this, got that" cases the design cares about — a lone WORD without a paired DEFINITION, and a lone DEFINITION without a preceding WORD — are handled by explicit skip productions:
 
@@ -47,7 +47,7 @@ func (l *lexer) recoverLineForUnrecognized(first rune) (string, int) {
         }
         if l.isNewLine(r) {
             // consume \n of a \r\n pair explicitly (see CRLF note below)
-            if r == '\r' {
+            if r == '\r' && l.Peek() == '\n' {
                 l.input.ReadRune() //nolint:errcheck
             }
             l.tokenLine = l.lineNo
@@ -78,7 +78,7 @@ The live implementation is `(*lexer).recoverLineForUnrecognized` in `backend/int
 
 ## CRLF subtlety
 
-`isNewLine('\r')` peeks at the next byte to detect a `\r\n` pair but does not consume it, so every path that turns a `\r` into a line break must read the `\n` half explicitly: the recovery helper and the `NEWLINE` branch of `(*lexer).Lex`, which a blank `\r\n` line reaches through `skipWhiteSpace`. Otherwise the next `Lex` call sees a stray `\n`, emits a spurious `NEWLINE` token, and shifts subsequent line numbers by one. `TestProcess_BlankCRLFLineCountsOnce` in `backend/internal/textdic/service_test.go` pins the blank-line case, and `TestProcess_Property_LinesInRange` checks that every line number stays inside the document for any mix of `\n` and `\r\n`.
+`isNewLine` recognises both `\n` and `\r`. The recovery helper and the `NEWLINE` branch of `(*lexer).Lex` each consume a second rune only when a `\r` is immediately followed by `\n`. This preserves the first rune of the next line after a lone `\r` and ensures a `\r\n` pair counts as one line break. The sequence `\r\r\n` counts as two line breaks. `TestProcess_BlankCRLFLineCountsOnce` in `backend/internal/textdic/service_test.go` pins the blank-line case, and `TestProcess_Property_LinesInRange` checks that every line number stays inside the document for any mix of `\n`, `\r\n`, and `\r`.
 
 ## Partial nodes on EOF
 
