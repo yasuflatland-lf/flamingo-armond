@@ -39,10 +39,10 @@ func (r Role) IsSystem() bool {
 }
 ```
 
-`Role.Rename` checks `IsSystem()` before assigning the parsed name. For a system
-role it returns `ErrSystemRoleImmutable` and preserves the current name.
-`Role.CanDelete` returns `!r.IsSystem()`. The admin role usecase calls these
-methods to decide whether to persist the rename or delete the role.
+`Role.EnsureMutable` checks `IsSystem()` and returns `ErrSystemRoleImmutable`
+for a system role or `nil` otherwise. `Role.Rename` calls `EnsureMutable` before
+assigning the parsed name and preserves the current name on error. The admin
+role usecase calls `EnsureMutable` before deleting a role.
 
 ### `Rating.IsValid()` (issue #182 item #16)
 

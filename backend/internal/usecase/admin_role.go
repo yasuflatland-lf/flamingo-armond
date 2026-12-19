@@ -209,7 +209,10 @@ func (u *adminRoleUsecase) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return lowerValidationInfo(mapAdminRoleError(err, "id", "usecase: admin role delete: find"))
 	}
-	if !existing.CanDelete() {
+	if err := existing.EnsureMutable(); err != nil {
+		if !errors.Is(err, domain.ErrSystemRoleImmutable) {
+			return wrapInfraErr(err, "usecase: admin role delete: guard")
+		}
 		return ucerr.NewForbiddenError(fmt.Sprintf("cannot delete system role %q", existing.Name))
 	}
 

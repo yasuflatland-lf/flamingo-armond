@@ -99,11 +99,11 @@ func TestRole_Rename(t *testing.T) {
 	}
 }
 
-func TestRole_CanDelete(t *testing.T) {
+func TestRole_EnsureMutable(t *testing.T) {
 	t.Parallel()
-	require.False(t, Role{Name: AdminRoleName}.CanDelete())
-	require.False(t, Role{Name: GeneralRoleName}.CanDelete())
-	require.True(t, Role{Name: "editor"}.CanDelete())
+	require.ErrorIs(t, Role{Name: AdminRoleName}.EnsureMutable(), ErrSystemRoleImmutable)
+	require.ErrorIs(t, Role{Name: GeneralRoleName}.EnsureMutable(), ErrSystemRoleImmutable)
+	require.NoError(t, Role{Name: "editor"}.EnsureMutable())
 }
 
 func TestRole_RenameAndDeleteProperties(t *testing.T) {
@@ -117,12 +117,14 @@ func TestRole_RenameAndDeleteProperties(t *testing.T) {
 		b := RoleName(names.Draw(t, "requested"))
 		role := Role{Name: a}
 		system := role.IsSystem()
-		require.Equal(t, !system, role.CanDelete())
+		guardErr := role.EnsureMutable()
 		err := role.Rename(b)
 		if system {
-			require.ErrorIs(t, err, ErrSystemRoleImmutable)
+			require.ErrorIs(t, guardErr, ErrSystemRoleImmutable)
+			require.ErrorIs(t, err, guardErr)
 			require.Equal(t, a, role.Name)
 		} else {
+			require.NoError(t, guardErr)
 			require.NoError(t, err)
 			require.Equal(t, b, role.Name)
 		}

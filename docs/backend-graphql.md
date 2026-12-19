@@ -246,6 +246,7 @@ The DB side of the same check is `private.is_admin(uid uuid) RETURNS boolean`, c
 ### System-role guard reads the persisted name, not the input
 
 `AdminRoleUsecase.Update` loads the role with `FindByID` and calls `Role.Rename` with the parsed name. If the persisted name is `"admin"` or `"general"`, the method leaves it unchanged and returns `domain.ErrSystemRoleImmutable`. The usecase returns the existing ID and name in `SystemRoleConflict`.
+`AdminRoleUsecase.Delete` calls the same `Role.EnsureMutable` guard used by `Role.Rename` and maps `domain.ErrSystemRoleImmutable` to `FORBIDDEN`.
 
 Renaming a custom role to either built-in name reaches the repository. The unique constraint on `roles.name` produces `ErrRoleDuplicate`, which the usecase maps to a validation error on `name`.
 

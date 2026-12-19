@@ -6,7 +6,7 @@ import (
 	"github.com/rotisserie/eris"
 )
 
-// ErrSystemRoleImmutable is returned when a system role would be renamed.
+// ErrSystemRoleImmutable is returned when a system role would be renamed or deleted.
 var ErrSystemRoleImmutable = errors.New("role: system roles cannot be renamed or deleted")
 
 // Role is an application role. User-role membership stays outside the domain
@@ -27,16 +27,20 @@ func NewRole(name RoleName) (*Role, error) {
 
 // Rename changes the name of a non-system role.
 func (r *Role) Rename(name RoleName) error {
-	if r.IsSystem() {
-		return ErrSystemRoleImmutable
+	if err := r.EnsureMutable(); err != nil {
+		return err
 	}
 	r.Name = name
 	return nil
 }
 
-// CanDelete reports whether the role may be deleted.
-func (r Role) CanDelete() bool {
-	return !r.IsSystem()
+// EnsureMutable returns ErrSystemRoleImmutable when r is a built-in system
+// role. Renaming and deleting share this rule.
+func (r Role) EnsureMutable() error {
+	if r.IsSystem() {
+		return ErrSystemRoleImmutable
+	}
+	return nil
 }
 
 // AdminRoleName and GeneralRoleName are the two built-in system role names.
