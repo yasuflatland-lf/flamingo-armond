@@ -1,25 +1,26 @@
 import { z } from "zod";
 import { trimLikeGo } from "./go-text";
 import { graphemeCount } from "./grapheme";
+import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
 
-// Mirrors the backend master name rule: trimmed, 1-100 grapheme clusters.
+// Mirrors the backend master name rule: trimmed and bounded like a cardgroup name.
 // Exported (non-optional, input: string) so the form consumes it as a per-field
 // TanStack Form validator, which requires a StandardSchema over `string`.
 export const masterNameSchema = z
   .string()
   .transform(trimLikeGo)
   .refine((s) => graphemeCount(s) >= 1, { message: "name is required" })
-  .refine((s) => graphemeCount(s) <= 100, {
-    message: "name must be at most 100 characters",
+  .refine((s) => graphemeCount(s) <= CARDGROUP_NAME_MAX, {
+    message: `name must be at most ${CARDGROUP_NAME_MAX} characters`,
   });
 
 // Mirrors the backend Description value object (domain.DescriptionMax): trimmed,
-// optional, at most 500 grapheme clusters. Empty collapses to "no description".
+// optional, measured in grapheme clusters. Empty collapses to "no description".
 export const masterDescriptionSchema = z
   .string()
   .transform(trimLikeGo)
-  .refine((s) => graphemeCount(s) <= 500, {
-    message: "description must be at most 500 characters",
+  .refine((s) => graphemeCount(s) <= DESCRIPTION_MAX, {
+    message: `description must be at most ${DESCRIPTION_MAX} characters`,
   });
 
 // Allow empty (null on submit); otherwise require plain base-10 digits because

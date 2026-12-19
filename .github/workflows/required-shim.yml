@@ -38,6 +38,7 @@ jobs:
               - '.github/workflows/backend.yml'
             frontend:
               - 'frontend/**'
+              - 'backend/internal/domain/**'
               - 'schema/**'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'

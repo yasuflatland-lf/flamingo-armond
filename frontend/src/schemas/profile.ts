@@ -2,12 +2,11 @@ import { z } from "zod";
 import { ADMIN_ROLE_NAME, GENERAL_ROLE_NAME } from "@/lib/auth/roles";
 import { toLowerLikeGo, trimLikeGo } from "./go-text";
 import { graphemeCount } from "./grapheme";
+import { BIO_MAX, DISPLAY_NAME_MAX } from "./limits";
 
 // Mirrors UpdateProfileInput in schema/schema.graphql; bio: undefined = unchanged, "" = explicit clear.
 // UAX #29 grapheme cluster counting keeps FE and BE length rules in sync.
 // Native JS trimming and lowercasing differ from domain.ParseDisplayName / domain.ParseBio; use ./go-text.
-const DISPLAY_NAME_MAX = 50;
-const BIO_MAX = 500;
 
 // Advisory mirror of backend/internal/domain/display_name.go `reservedDisplayNames`.
 // The backend (`domain.ParseDisplayName`) remains the sole authority; this set only
@@ -15,7 +14,7 @@ const BIO_MAX = 500;
 // Exact lowercased equality only — no substring matching. Includes the lowercased
 // role-name constants ADMIN_ROLE_NAME and GENERAL_ROLE_NAME, mirroring backend
 // AdminRoleName and GeneralRoleName.
-const reservedDisplayNames = new Set<string>([
+export const reservedDisplayNames: ReadonlySet<string> = new Set<string>([
   ADMIN_ROLE_NAME,
   "administrator",
   "root",

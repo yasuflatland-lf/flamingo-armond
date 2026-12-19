@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { assertBoundedTextLaw } from "@/test/text-arbitraries";
 import { cardgroupSchema } from "./cardgroup";
+import { CARDGROUP_NAME_MAX } from "./limits";
 
 describe("cardgroupSchema", () => {
-  it("accepts 1..100 graphemes after Go TrimSpace and outputs the trimmed name (property)", () => {
+  it(`accepts 1..${CARDGROUP_NAME_MAX} graphemes after Go TrimSpace and outputs the trimmed name (property)`, () => {
     assertBoundedTextLaw(
       (name) => cardgroupSchema.safeParse({ name }),
       (d: { name: string }) => d.name,
-      { max: 100, required: "name is required", tooLong: "name must be at most 100 characters" },
+      {
+        max: CARDGROUP_NAME_MAX,
+        required: "name is required",
+        tooLong: `name must be at most ${CARDGROUP_NAME_MAX} characters`,
+      },
     );
   });
 

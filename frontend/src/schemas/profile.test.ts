@@ -1,31 +1,34 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { assertBoundedTextLaw, boundedTextExamples, paddedText } from "@/test/text-arbitraries";
+import { BIO_MAX, DISPLAY_NAME_MAX } from "./limits";
 import { updateProfileSchema } from "./profile";
 
 describe("updateProfileSchema", () => {
-  it("displayName: accepts 1..50 graphemes after Go TrimSpace and outputs the trimmed name (property)", () => {
+  it(`displayName: accepts 1..${DISPLAY_NAME_MAX} graphemes after Go TrimSpace and outputs the trimmed name (property)`, () => {
     assertBoundedTextLaw(
       (displayName) => updateProfileSchema.safeParse({ displayName }),
       (d: { displayName: string }) => d.displayName,
       {
-        max: 50,
+        max: DISPLAY_NAME_MAX,
         required: "Display name is required",
-        tooLong: "Display name must be 50 characters or fewer",
+        tooLong: `Display name must be ${DISPLAY_NAME_MAX} characters or fewer`,
       },
     );
   });
 
-  it("bio: accepts iff at most 500 graphemes after Go TrimSpace and passes the raw value through (property)", () => {
+  it(`bio: accepts iff at most ${BIO_MAX} graphemes after Go TrimSpace and passes the raw value through (property)`, () => {
     fc.assert(
-      fc.property(paddedText(500), ({ raw, graphemes }) => {
+      fc.property(paddedText(BIO_MAX), ({ raw, graphemes }) => {
         const r = updateProfileSchema.safeParse({ displayName: "Alice", bio: raw });
-        return graphemes <= 500
+        return graphemes <= BIO_MAX
           ? r.success && r.data.bio === raw
           : !r.success &&
-              r.error.issues.some((i) => i.message === "Bio must be 500 characters or fewer");
+              r.error.issues.some(
+                (i) => i.message === `Bio must be ${BIO_MAX} characters or fewer`,
+              );
       }),
-      { examples: boundedTextExamples(500) },
+      { examples: boundedTextExamples(BIO_MAX) },
     );
   });
 
@@ -47,10 +50,10 @@ describe("updateProfileSchema", () => {
     }
   });
 
-  it("rejects a 500-grapheme bio followed by U+FEFF (not trimmed by Go)", () => {
+  it(`rejects a ${BIO_MAX}-grapheme bio followed by U+FEFF (not trimmed by Go)`, () => {
     const result = updateProfileSchema.safeParse({
       displayName: "Alice",
-      bio: `${"x".repeat(500)}\uFEFF`,
+      bio: `${"x".repeat(BIO_MAX)}\uFEFF`,
     });
     expect(result.success).toBe(false);
   });

@@ -1,17 +1,22 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { assertBoundedTextLaw, GO_SPACES } from "@/test/text-arbitraries";
+import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
 import { masterDescriptionSchema, masterNameSchema, masterSortOrderSchema } from "./master";
 
 const INT32_MIN = -(2n ** 31n);
 const INT32_MAX = 2n ** 31n - 1n;
 
 describe("masterNameSchema", () => {
-  it("accepts 1..100 graphemes after Go TrimSpace and outputs the trimmed name (property)", () => {
+  it(`accepts 1..${CARDGROUP_NAME_MAX} graphemes after Go TrimSpace and outputs the trimmed name (property)`, () => {
     assertBoundedTextLaw(
       (name) => masterNameSchema.safeParse(name),
       (d: string) => d,
-      { max: 100, required: "name is required", tooLong: "name must be at most 100 characters" },
+      {
+        max: CARDGROUP_NAME_MAX,
+        required: "name is required",
+        tooLong: `name must be at most ${CARDGROUP_NAME_MAX} characters`,
+      },
     );
   });
 
@@ -27,17 +32,20 @@ describe("masterNameSchema", () => {
 });
 
 describe("masterDescriptionSchema", () => {
-  it("accepts 0..500 graphemes after Go TrimSpace and outputs the trimmed text (property)", () => {
+  it(`accepts 0..${DESCRIPTION_MAX} graphemes after Go TrimSpace and outputs the trimmed text (property)`, () => {
     assertBoundedTextLaw(
       (description) => masterDescriptionSchema.safeParse(description),
       (d: string) => d,
-      { max: 500, tooLong: "description must be at most 500 characters" },
+      {
+        max: DESCRIPTION_MAX,
+        tooLong: `description must be at most ${DESCRIPTION_MAX} characters`,
+      },
     );
   });
 
   it("counts description graphemes after Go trim", () => {
-    const trailingNel = `${"a".repeat(500)}\u0085`;
-    const trailingBom = `${"a".repeat(500)}\uFEFF`;
+    const trailingNel = `${"a".repeat(DESCRIPTION_MAX)}\u0085`;
+    const trailingBom = `${"a".repeat(DESCRIPTION_MAX)}\uFEFF`;
     expect(masterDescriptionSchema.safeParse(trailingNel).success).toBe(true);
     expect(masterDescriptionSchema.safeParse(trailingBom).success).toBe(false);
   });

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'backend/internal/domain/**'
       - 'schema/**'
       - 'eslint.config.mjs'
       - 'pnpm-lock.yaml'
@@ -16,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'backend/internal/domain/**'
       - 'schema/**'
       - 'eslint.config.mjs'
       - 'pnpm-lock.yaml'

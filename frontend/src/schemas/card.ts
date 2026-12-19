@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { trimLikeGo } from "./go-text";
 import { graphemeCount } from "./grapheme";
+import { CARD_TEXT_MAX } from "./limits";
 
 // Mirrors NewCardInput / UpdateCardInput in schema/schema.graphql.
 const cardSideSchema = (fieldName: string) =>
@@ -8,8 +9,8 @@ const cardSideSchema = (fieldName: string) =>
     .string()
     .overwrite(trimLikeGo)
     .refine((s) => graphemeCount(s) >= 1, { message: `${fieldName} is required` })
-    .refine((s) => graphemeCount(s) <= 500, {
-      message: `${fieldName} must be at most 500 characters`,
+    .refine((s) => graphemeCount(s) <= CARD_TEXT_MAX, {
+      message: `${fieldName} must be at most ${CARD_TEXT_MAX} characters`,
     });
 
 // Both front and back are required in the form even for updates;
