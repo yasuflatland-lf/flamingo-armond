@@ -270,7 +270,7 @@ type capViolation struct {
 
 // validatedCard bundles the trimmed, grapheme-bounded CardText VOs that
 // validateImportRows parses for one import row. Returning them lets Import build the
-// Card via domain.NewCardFromValidated instead of re-running domain.ParseCardText
+// Card via domain.NewCardFromValidated instead of re-running both parsers
 // on the same strings — one grapheme scan per row rather than two.
 type validatedCard struct {
 	front domain.CardText
@@ -303,8 +303,8 @@ func validateImportPayloadSize(decodedBytes int) *capViolation {
 // nil VO slice and only the row-cap violation (the caller must cut rows before any
 // per-row error is actionable), mirroring Import's "row cap is a top-level reject"
 // ordering. Below the row cap, every row's front and back are parsed via
-// domain.ParseCardText and the resulting VOs are returned parallel to words. When
-// the returned violation slice is empty every row passed and validated[i] holds
+// domain.ParseCardFront and domain.ParseCardBack. The returned values align with
+// words. If there are no violations, every row passed and validated[i] holds
 // row i's front/back VOs for reuse; when it is non-empty the caller aborts the
 // whole batch, so the VO slice is unused.
 func validateImportRows(words []textdic.ParsedWord) ([]validatedCard, []capViolation) {
@@ -314,11 +314,11 @@ func validateImportRows(words []textdic.ParsedWord) ([]validatedCard, []capViola
 	validated := make([]validatedCard, len(words))
 	var out []capViolation
 	for i, w := range words {
-		front, ferr := domain.ParseCardText(w.Front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong)
+		front, ferr := domain.ParseCardFront(w.Front)
 		if errors.Is(ferr, domain.ErrCardFrontTooLong) {
 			out = append(out, capViolation{Line: w.Line, Field: "front", Message: fmt.Sprintf("front must be at most %d characters", domain.CardTextMax)})
 		}
-		back, berr := domain.ParseCardText(w.Back, domain.ErrCardBackRequired, domain.ErrCardBackTooLong)
+		back, berr := domain.ParseCardBack(w.Back)
 		if errors.Is(berr, domain.ErrCardBackTooLong) {
 			out = append(out, capViolation{Line: w.Line, Field: "back", Message: fmt.Sprintf("back must be at most %d characters", domain.CardTextMax)})
 		}

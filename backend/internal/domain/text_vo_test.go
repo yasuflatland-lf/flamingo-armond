@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -15,14 +14,13 @@ func TestRequiredTextVO_ZWJGraphemeCapPins(t *testing.T) {
 	t.Parallel()
 
 	const zwjEmoji = "\U0001F468\u200d\U0001F469\u200d\U0001F467\u200d\U0001F466"
-	errReq, errLong := errors.New("required"), errors.New("too long")
 	cases := []struct {
 		name    string
 		max     int
 		tooLong error
 		parse   func(string) error
 	}{
-		{"CardText", CardTextMax, errLong, func(s string) error { _, err := ParseCardText(s, errReq, errLong); return err }},
+		{"CardText", CardTextMax, ErrCardFrontTooLong, func(s string) error { _, err := ParseCardFront(s); return err }},
 		{"CardgroupName", CardgroupNameMax, ErrCardgroupNameTooLong, func(s string) error { _, err := ParseCardgroupName(s); return err }},
 		{"DisplayName", DisplayNameMax, ErrDisplayNameTooLong, func(s string) error { _, err := ParseDisplayName(s); return err }},
 	}

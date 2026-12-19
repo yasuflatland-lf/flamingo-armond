@@ -1,17 +1,11 @@
 package domain
 
-import "strings"
-
 // trinaryText is the shared value object behind the optional, trimmed,
 // grapheme-bounded text fields Bio and Description. It encodes a trinary via a
 // private *string:
 //   - nil          — no value ("no change" in a patch context; NULL column in a read context)
 //   - &""          — an explicit empty value ("explicit clear" / empty stored)
 //   - &"non-empty" — a populated value ("set" / populated stored)
-//
-// The VO is field-agnostic: parseTrinaryText takes the caller-supplied cap and
-// too-long sentinel, mirroring ParseCardText's caller-supplied sentinels. Bio and
-// Description embed it so the trim + grapheme-cap + trinary rule is single-sourced.
 type trinaryText struct {
 	value *string
 }
@@ -20,20 +14,13 @@ type trinaryText struct {
 // nil means "no change"; a pointer to "" means "explicit clear"; a pointer to a
 // non-empty string means "set". Surrounding whitespace is trimmed; whitespace-only
 // inputs collapse to the explicit-clear case (Ptr() returns a pointer to "").
-// Returns tooLongErr if the trimmed value exceeds max graphemes. It panics on a
-// nil tooLongErr sentinel, mirroring ParseCardText's construction-boundary guard:
-// a nil sentinel would return a nil error on a too-long input, which the caller
-// would misread as "valid".
-func parseTrinaryText(s *string, max int, tooLongErr error) (trinaryText, error) {
-	if tooLongErr == nil {
-		panic("domain: parseTrinaryText requires a non-nil tooLongErr sentinel")
-	}
+func parseTrinaryText(s *string, rule textRule) (trinaryText, error) {
 	if s == nil {
 		return trinaryText{}, nil
 	}
-	trimmed := strings.TrimSpace(*s)
-	if GraphemeCount(trimmed) > max {
-		return trinaryText{}, tooLongErr
+	trimmed, err := rule.parse(*s)
+	if err != nil {
+		return trinaryText{}, err
 	}
 	return trinaryText{value: &trimmed}, nil
 }

@@ -19,9 +19,9 @@ independently — the flag can say "set" while the pointer says `nil`, or vice v
 ## What
 
 The trinary is single-sourced in one field-agnostic value object, `trinaryText`,
-that carries a private `*string`. Its parser mirrors `ParseCardText`: the caller
-supplies the grapheme cap and the too-long sentinel, so the VO stays field-agnostic
-(see [`caller-supplied-sentinels-in-parser.md`](caller-supplied-sentinels-in-parser.md)).
+that carries a private `*string`. For non-nil inputs, `parseTrinaryText` calls
+`rule.parse` to trim whitespace and check the grapheme cap. The usecase
+layer [translates the field-specific sentinel](caller-supplied-sentinels-in-parser.md).
 
 ```go
 // domain/trinary_text.go
@@ -30,16 +30,13 @@ type trinaryText struct {
     value *string
 }
 
-func parseTrinaryText(s *string, max int, tooLongErr error) (trinaryText, error) {
-    if tooLongErr == nil {
-        panic("domain: parseTrinaryText requires a non-nil tooLongErr sentinel")
-    }
+func parseTrinaryText(s *string, rule textRule) (trinaryText, error) {
     if s == nil {
-        return trinaryText{}, nil        // no change
+        return trinaryText{}, nil
     }
-    trimmed := strings.TrimSpace(*s)
-    if GraphemeCount(trimmed) > max {
-        return trinaryText{}, tooLongErr
+    trimmed, err := rule.parse(*s)
+    if err != nil {
+        return trinaryText{}, err
     }
     return trinaryText{value: &trimmed}, nil
 }
@@ -63,15 +60,17 @@ points stay stable so consumers do not churn:
 
 type Bio struct{ trinaryText }
 
+var bioRule = textRule{max: BioMax, tooLong: ErrBioTooLong}
+
 func ParseBio(s *string) (Bio, error) {
-    t, err := parseTrinaryText(s, BioMax, ErrBioTooLong)
+    t, err := parseTrinaryText(s, bioRule)
     return Bio{t}, err
 }
 
 func BioFromPtr(p *string) Bio { return Bio{trinaryTextFromPtr(p)} }
 
 // domain/description.go — Description embeds the same trinaryText, passing
-// DescriptionMax / ErrDescriptionTooLong to the same parseTrinaryText body.
+// descriptionRule to parseTrinaryText.
 ```
 
 - `ParseBio(nil)` → `Bio{}` (no change): `Ptr()` returns `nil`.

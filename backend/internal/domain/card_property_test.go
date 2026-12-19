@@ -9,23 +9,23 @@ import (
 )
 
 // cardSideOracle is the aggregate law: the front sentinel wins, then the back
-// sentinel, else both sides are the ParseCardText values.
+// sentinel, else both sides are the parsed values.
 func cardSideOracle(front, back string) (CardText, CardText, error) {
-	f, err := ParseCardText(front, ErrCardFrontRequired, ErrCardFrontTooLong)
+	f, err := ParseCardFront(front)
 	if err != nil {
 		return "", "", err
 	}
-	b, err := ParseCardText(back, ErrCardBackRequired, ErrCardBackTooLong)
+	b, err := ParseCardBack(back)
 	if err != nil {
 		return "", "", err
 	}
 	return f, b, nil
 }
 
-// TestCardConstructors_Property_MatchParseCardText: NewCard and NewMasterCard
+// TestCardConstructors_Property_MatchSideParsers: NewCard and NewMasterCard
 // accept (front, back) iff both sides parse, report the front sentinel first,
 // and store the parsed values with CreatedAt == UpdatedAt == now.
-func TestCardConstructors_Property_MatchParseCardText(t *testing.T) {
+func TestCardConstructors_Property_MatchSideParsers(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 4, 26, 0, 0, 0, 0, time.UTC)
 	rapid.Check(t, func(t *rapid.T) {

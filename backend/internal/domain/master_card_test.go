@@ -37,7 +37,7 @@ func TestNewMasterCard(t *testing.T) {
 }
 
 // TestNewMasterCard_IDFailure pins the id-generation failure path through the
-// newV7 test seam; ParseCardText runs first, so valid text reaches NewID.
+// newV7 test seam; NewCardFace runs first, so valid text reaches NewID.
 func TestNewMasterCard_IDFailure(t *testing.T) {
 	orig := newV7
 	newV7 = func() (uuid.UUID, error) { return uuid.UUID{}, errors.New("crypto/rand unavailable") }

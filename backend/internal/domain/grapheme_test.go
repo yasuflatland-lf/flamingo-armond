@@ -41,11 +41,11 @@ func TestGraphemeCount_Property_AdditiveOverASCII(t *testing.T) {
 	})
 }
 
-func TestParseCardText_IndicConjunctAtLimit(t *testing.T) {
+func TestParseCardFront_IndicConjunctAtLimit(t *testing.T) {
 	t.Parallel()
-	_, err := ParseCardText(strings.Repeat(kssa, CardTextMax), ErrCardFrontRequired, ErrCardFrontTooLong)
+	_, err := ParseCardFront(strings.Repeat(kssa, CardTextMax))
 	require.NoError(t, err)
-	_, err = ParseCardText(strings.Repeat(kssa, CardTextMax+1), ErrCardFrontRequired, ErrCardFrontTooLong)
+	_, err = ParseCardFront(strings.Repeat(kssa, CardTextMax+1))
 	require.ErrorIs(t, err, ErrCardFrontTooLong)
 }
 

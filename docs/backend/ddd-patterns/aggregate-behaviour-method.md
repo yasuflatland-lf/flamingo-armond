@@ -141,7 +141,7 @@ updated, err := u.repo.Update(ctx, id, repository.CardgroupUpdate{Name: &nameStr
 
 ```go
 // backend/internal/usecase/card_write_helpers.go, stageCardFacePatch excerpt
-frontPatch, info, err = stageCardText(front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
+frontPatch, info, err = stageCardText(front, domain.ParseCardFront,
     func(text domain.CardText) (string, error) {
         if err := target.UpdateFront(text); err != nil {
             return "", wrapInfraErr(err, wrapPrefix+": update front")
@@ -177,7 +177,7 @@ func (f *CardFace) UpdateFront(front CardText) error {
 ```
 
 The guard is defense-in-depth: production callers parse the input through
-`ParseCardText` before reaching the method. The guard fires only if a future caller
+`ParseCardFront` or `ParseCardBack` before reaching the method. The guard fires only if a future caller
 bypasses the parser, which is a programmer error that classifies as `INTERNAL`, not
 `BAD_USER_INPUT`. See
 [`docs/backend/error-wrapping/defense-in-depth-classification-internal.md`](../error-wrapping/defense-in-depth-classification-internal.md).

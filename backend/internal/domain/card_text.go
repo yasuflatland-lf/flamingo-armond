@@ -3,9 +3,8 @@ package domain
 import "strings"
 
 // CardText is the trimmed, grapheme-bounded text used for both Card.Front and
-// Card.Back. Caller passes its own field-specific sentinels — VO stays
-// field-agnostic (1..CardTextMax graphemes).
-// The zero value (CardText("")) is invalid; use ParseCardText to construct.
+// Card.Back (1..CardTextMax graphemes).
+// The zero value (CardText("")) is invalid. Use ParseCardFront or ParseCardBack.
 type CardText string
 
 // String returns the underlying string value.
@@ -17,23 +16,21 @@ func (c CardText) String() string { return string(c) }
 // POSIX). TestCardTextMatchKey_AgreesWithPostgresFold pins this parity.
 //
 // MatchKey accepts any string converted to CardText. Use unvalidated input only
-// for comparison and validate it with ParseCardText before persistence.
+// for comparison and validate it with the appropriate side parser before persistence.
 func (c CardText) MatchKey() string { return strings.ToLower(string(c)) }
 
-// ParseCardText trims s, counts grapheme clusters, and returns a validated
-// CardText. It returns requiredErr when the trimmed input is empty and
-// tooLongErr when it exceeds CardTextMax clusters.
-func ParseCardText(s string, requiredErr, tooLongErr error) (CardText, error) {
-	if requiredErr == nil || tooLongErr == nil {
-		panic("domain: ParseCardText requires non-nil requiredErr and tooLongErr sentinels")
-	}
-	trimmed := strings.TrimSpace(s)
-	n := GraphemeCount(trimmed)
-	if n < 1 {
-		return "", requiredErr
-	}
-	if n > CardTextMax {
-		return "", tooLongErr
-	}
-	return CardText(trimmed), nil
+var cardFrontRule = textRule{max: CardTextMax, required: ErrCardFrontRequired, tooLong: ErrCardFrontTooLong}
+
+// ParseCardFront trims and validates the card front.
+func ParseCardFront(s string) (CardText, error) {
+	trimmed, err := cardFrontRule.parse(s)
+	return CardText(trimmed), err
+}
+
+var cardBackRule = textRule{max: CardTextMax, required: ErrCardBackRequired, tooLong: ErrCardBackTooLong}
+
+// ParseCardBack trims and validates the card back.
+func ParseCardBack(s string) (CardText, error) {
+	trimmed, err := cardBackRule.parse(s)
+	return CardText(trimmed), err
 }

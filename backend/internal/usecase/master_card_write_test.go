@@ -171,7 +171,7 @@ func TestMasterCard_CreateMasterCard_Success(t *testing.T) {
 	if out.Card == nil {
 		t.Fatal("expected created card")
 	}
-	// NewMasterCard trims the front through ParseCardText.
+	// NewMasterCard trims the front through ParseCardFront.
 	if out.Card.Front != domain.CardText("hello") {
 		t.Fatalf("front must be trimmed to %q, got %q", "hello", out.Card.Front)
 	}

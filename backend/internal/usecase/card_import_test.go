@@ -1164,7 +1164,7 @@ func TestValidateImportRows_ReturnsValidatedVOs(t *testing.T) {
 	if len(validated) != len(words) {
 		t.Fatalf("expected %d validated rows parallel to input, got %d", len(words), len(validated))
 	}
-	// The VOs must be the trimmed ParseCardText output, ready for reuse by
+	// The VOs must be the trimmed parser output, ready for reuse by
 	// NewCardFromValidated — proving the grapheme scan already happened here.
 	if validated[0].front != domain.CardText("apple") {
 		t.Fatalf("validated[0].front = %q, want trimmed %q", validated[0].front, "apple")
@@ -1193,7 +1193,7 @@ func TestValidateImportRows_ReturnsValidatedVOs(t *testing.T) {
 // TestCardImport_BuildLoopReusesValidatedVOs pins the single grapheme-scan-per-row
 // optimization structurally: the Import build loop must construct cards via
 // domain.NewCardFromValidated (reusing the CardText VOs validateImportRows already
-// parsed) and must NOT call domain.NewCard, which re-runs domain.ParseCardText — a
+// parsed) and must NOT call domain.NewCard, which re-runs both parsers — a
 // second grapheme scan of every row's front and back. A regression to NewCard
 // would silently double-scan every import batch with no behavioral difference, so
 // only a source-level guard can catch it. Mirrors the static-source regression
@@ -1210,6 +1210,6 @@ func TestCardImport_BuildLoopReusesValidatedVOs(t *testing.T) {
 		t.Fatal("card_import.go must build import cards via domain.NewCardFromValidated to reuse validateImportRows' VOs (one grapheme scan per row)")
 	}
 	if strings.Contains(s, "domain.NewCard(") {
-		t.Fatal("card_import.go must not call domain.NewCard (re-runs domain.ParseCardText, double-scanning each row); use domain.NewCardFromValidated with the VOs from validateImportRows")
+		t.Fatal("card_import.go must not call domain.NewCard (re-runs both parsers, double-scanning each row); use domain.NewCardFromValidated with the VOs from validateImportRows")
 	}
 }

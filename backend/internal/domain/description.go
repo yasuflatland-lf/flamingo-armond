@@ -18,13 +18,15 @@ type Description struct {
 	trinaryText
 }
 
+var descriptionRule = textRule{max: DescriptionMax, tooLong: ErrDescriptionTooLong}
+
 // ParseDescription validates and trims s, preserving the trinary contract:
 // nil means "no change"; a pointer to "" means "explicit clear"; a pointer to a
 // non-empty string means "set". Surrounding whitespace is trimmed; whitespace-only
 // inputs collapse to the explicit-clear case (Ptr() returns a pointer to "").
 // Returns ErrDescriptionTooLong if the trimmed value exceeds DescriptionMax graphemes.
 func ParseDescription(s *string) (Description, error) {
-	t, err := parseTrinaryText(s, DescriptionMax, ErrDescriptionTooLong)
+	t, err := parseTrinaryText(s, descriptionRule)
 	return Description{t}, err
 }
 

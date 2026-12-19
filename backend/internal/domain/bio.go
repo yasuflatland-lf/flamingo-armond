@@ -17,13 +17,15 @@ type Bio struct {
 	trinaryText
 }
 
+var bioRule = textRule{max: BioMax, tooLong: ErrBioTooLong}
+
 // ParseBio validates and trims s, preserving the trinary contract:
 // nil means "no change"; a pointer to "" means "explicit clear"; a pointer to
 // a non-empty string means "set". Surrounding whitespace is trimmed;
 // whitespace-only inputs collapse to the explicit-clear case (Ptr() returns
 // a pointer to ""). Returns ErrBioTooLong if the trimmed value exceeds BioMax graphemes.
 func ParseBio(s *string) (Bio, error) {
-	t, err := parseTrinaryText(s, BioMax, ErrBioTooLong)
+	t, err := parseTrinaryText(s, bioRule)
 	return Bio{t}, err
 }
 

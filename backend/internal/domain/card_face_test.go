@@ -85,7 +85,7 @@ func TestCardFace_UpdateFront_UpdateBack(t *testing.T) {
 	require.Equal(t, want, face)
 }
 
-func TestNewCardFace_Property_MatchesParseCardText(t *testing.T) {
+func TestNewCardFace_Property_MatchesSideParsers(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(t *rapid.T) {

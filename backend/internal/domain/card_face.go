@@ -27,16 +27,15 @@ type CardFace struct {
 	Back  CardText
 }
 
-// NewCardFace constructs a CardFace by trimming Front and Back through
-// ParseCardText and enforcing a length of 1..CardTextMax grapheme clusters on
-// each side. It checks the front before the back and returns the field-specific
-// required or too-long sentinel for the first invalid side.
+// NewCardFace calls ParseCardFront before ParseCardBack. Each side must
+// contain 1..CardTextMax grapheme clusters after trimming. The first invalid
+// side determines the error.
 func NewCardFace(front, back string) (CardFace, error) {
-	frontText, err := ParseCardText(front, ErrCardFrontRequired, ErrCardFrontTooLong)
+	frontText, err := ParseCardFront(front)
 	if err != nil {
 		return CardFace{}, err
 	}
-	backText, err := ParseCardText(back, ErrCardBackRequired, ErrCardBackTooLong)
+	backText, err := ParseCardBack(back)
 	if err != nil {
 		return CardFace{}, err
 	}
@@ -60,7 +59,7 @@ func CardFaceFromValidated(front, back CardText) (CardFace, error) {
 
 // UpdateFront updates the face's front text to the supplied value and returns an
 // error if the value is the zero CardText. The zero-value guard is defense-in-depth:
-// production callers parse the input through ParseCardText before reaching this
+// production callers parse the input through the side parser before reaching this
 // method, so structural invariants (length, non-empty) are enforced at VO construction
 // time. This method enforces only the invariant that f.Front must never be the zero
 // value. The owning aggregate's UpdatedAt is intentionally not modified here;

@@ -51,13 +51,13 @@ type cardFaceMutator interface {
 // stageCardFacePatch applies each supplied face and stages its trimmed text.
 // It stops on front validation failure or error before evaluating or applying back.
 // The target is a loaded user card or a transient *domain.MasterCard that avoids
-// a FindByID round-trip. In stageCardText, ParseCardText reports empty or overlong
+// a FindByID round-trip. In stageCardText, the side parser reports empty or overlong
 // input through validation. If UpdateFront or UpdateBack rejects a parsed CardText,
 // the aggregate has violated an invariant. Using translateCardErr would wrongly
 // blame the client with BAD_USER_INPUT. wrapInfraErr reports the failure as INTERNAL
 // and uses the caller's prefix with the suffix ": update front" or ": update back".
 func stageCardFacePatch(target cardFaceMutator, front, back *string, wrapPrefix string) (frontPatch, backPatch *string, info *InputValidationInfo, err error) {
-	frontPatch, info, err = stageCardText(front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
+	frontPatch, info, err = stageCardText(front, domain.ParseCardFront,
 		func(text domain.CardText) (string, error) {
 			if err := target.UpdateFront(text); err != nil {
 				return "", wrapInfraErr(err, wrapPrefix+": update front")
@@ -67,7 +67,7 @@ func stageCardFacePatch(target cardFaceMutator, front, back *string, wrapPrefix 
 	if err != nil || info != nil {
 		return nil, nil, info, err
 	}
-	backPatch, info, err = stageCardText(back, domain.ErrCardBackRequired, domain.ErrCardBackTooLong,
+	backPatch, info, err = stageCardText(back, domain.ParseCardBack,
 		func(text domain.CardText) (string, error) {
 			if err := target.UpdateBack(text); err != nil {
 				return "", wrapInfraErr(err, wrapPrefix+": update back")
@@ -101,17 +101,17 @@ func mapCardFaceUpdateErr(err error, wrap string) error {
 //   - (staged, nil, nil)  success: caller assigns patch.Front/Back = staged.
 //   - (nil, info, nil)    the field failed validation: caller returns its
 //     Outcome{Validation: info} data result (business failure as data, not error).
-//   - (nil, nil, err)     a hard error (non-validation ParseCardText failure, or an apply
+//   - (nil, nil, err)     a hard error (non-validation parser failure, or an apply
 //     failure): caller returns Outcome{}, err.
 func stageCardText(
 	in *string,
-	requiredErr, tooLongErr error,
+	parse func(string) (domain.CardText, error),
 	apply func(domain.CardText) (string, error),
 ) (*string, *InputValidationInfo, error) {
 	if in == nil {
 		return nil, nil, nil
 	}
-	text, err := domain.ParseCardText(*in, requiredErr, tooLongErr)
+	text, err := parse(*in)
 	if err != nil {
 		info, liftErr := liftValidationErr(translateCardErr(err))
 		if liftErr != nil {

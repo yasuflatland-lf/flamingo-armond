@@ -39,7 +39,7 @@ type DisplayName string
 And in `domain/card_text.go`:
 
 ```go
-// The zero value (CardText("")) is invalid; use ParseCardText to construct.
+// The zero value (CardText("")) is invalid. Use ParseCardFront or ParseCardBack.
 type CardText string
 ```
 

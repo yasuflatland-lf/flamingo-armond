@@ -120,16 +120,12 @@ func TestCardgroupRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 
 // TestDomainRejectsOverCapEmojiBeforeReachingDB pins the layer split the
 // widening depends on: the domain, not the database, is the gate that rejects
-// over-length text. One grapheme past the cap fails at ParseCardText /
+// over-length text. One grapheme past the cap fails at ParseCardFront /
 // ParseCardgroupName, so no over-length value is ever handed to the repository.
 func TestDomainRejectsOverCapEmojiBeforeReachingDB(t *testing.T) {
 	t.Parallel()
 
-	_, err := domain.ParseCardText(
-		maxGraphemeText(domain.CardTextMax+1),
-		domain.ErrCardFrontRequired,
-		domain.ErrCardFrontTooLong,
-	)
+	_, err := domain.ParseCardFront(maxGraphemeText(domain.CardTextMax + 1))
 	require.ErrorIs(t, err, domain.ErrCardFrontTooLong)
 
 	_, err = domain.ParseCardgroupName(maxGraphemeText(domain.CardgroupNameMax + 1))
@@ -148,7 +144,7 @@ func TestCardRepository_CheckViolation_ClassifiesAsTextLengthError(t *testing.T)
 	repo := repository.NewCardRepository(testDB.GORM)
 
 	// 20001 ASCII code points: past the widened cards_front_length bound (20x the
-	// 500-grapheme cap = 10000), and unreachable through domain.ParseCardText.
+	// 500-grapheme cap = 10000), and unreachable through domain.ParseCardFront.
 	overBound := strings.Repeat("a", 20001)
 	card := newCard(cg.ID, overBound, "back")
 
@@ -220,7 +216,7 @@ func TestCardRepository_UpsertManyTx_CheckViolation_ClassifiesAsTextLengthError(
 	repo := repository.NewCardRepository(testDB.GORM)
 
 	// 10001 ASCII code points: past the widened cards_back_length bound (20x the
-	// 500-grapheme cap = 10000), and unreachable through domain.ParseCardText.
+	// 500-grapheme cap = 10000), and unreachable through domain.ParseCardBack.
 	overBound := strings.Repeat("a", 10001)
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		_, txErr := repo.UpsertManyTx(ctx, tx, []*domain.Card{
@@ -283,7 +279,7 @@ func TestIncompressibleFront_IsDomainValid(t *testing.T) {
 		{marks: indexTupleShapeMarks, wantRunes: 10000},
 	} {
 		s := incompressibleFront(tc.marks)
-		_, err := domain.ParseCardText(s, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong)
+		_, err := domain.ParseCardFront(s)
 		require.NoError(t, err, "marks=%d", tc.marks)
 		require.Equal(t, domain.CardTextMax, domain.GraphemeCount(s), "marks=%d", tc.marks)
 		require.Equal(t, tc.wantRunes, len([]rune(s)), "marks=%d", tc.marks)

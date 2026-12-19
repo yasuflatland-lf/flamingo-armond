@@ -34,7 +34,7 @@ failure mode, not the sentinel identity.
 
 ## What
 
-`stageCardText` parses the supplied text with `ParseCardText` and routes parser
+`stageCardText` parses the supplied text with `ParseCardFront` or `ParseCardBack` and routes parser
 errors through `translateCardErr`. For valid text it runs the callback supplied
 by `stageCardFacePatch`. Both card aggregates expose the update methods
 promoted from `CardFace`.
@@ -45,7 +45,7 @@ because surfacing the failure as `BAD_USER_INPUT` would mislead the client.
 
 ```go
 // backend/internal/usecase/card_write_helpers.go, stageCardFacePatch excerpt
-frontPatch, info, err = stageCardText(front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong,
+frontPatch, info, err = stageCardText(front, domain.ParseCardFront,
     func(text domain.CardText) (string, error) {
         if err := target.UpdateFront(text); err != nil {
             return "", wrapInfraErr(err, wrapPrefix+": update front")

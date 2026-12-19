@@ -79,8 +79,8 @@ type Card struct { ... }
 
 `NewCard` (and its `MasterCard` sibling `NewMasterCard`) validates `Front` and
 `Back` through `NewCardFace`. The create usecases pass both fields as raw text
-to these constructors. `NewCardFace` calls `ParseCardText`, the single source
-of truth for the grapheme-bound and non-empty invariants.
+to these constructors. `NewCardFace` calls `ParseCardFront` and `ParseCardBack`. Both use
+`textRule.parse` to enforce the grapheme-bound and non-empty invariants.
 `NewCardFace` is the single construction path from raw text for a new `Card`
 or `MasterCard`. Invalid raw text cannot produce a constructed aggregate, so
 the invariant is enforced exactly once, in the constructor, rather than

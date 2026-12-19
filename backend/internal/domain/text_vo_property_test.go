@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -19,18 +18,14 @@ type requiredTextVO struct {
 	extra             func(trimmed string) error // additional rule after the length checks, nil if none
 }
 
-var (
-	errCardTextRequired = errors.New("card text required")
-	errCardTextTooLong  = errors.New("card text too long")
-)
-
 var requiredTextVOs = []requiredTextVO{
 	{
-		name: "CardText", max: CardTextMax, required: errCardTextRequired, tooLong: errCardTextTooLong,
-		parse: func(s string) (string, error) {
-			v, err := ParseCardText(s, errCardTextRequired, errCardTextTooLong)
-			return v.String(), err
-		},
+		name: "CardFront", max: CardTextMax, required: ErrCardFrontRequired, tooLong: ErrCardFrontTooLong,
+		parse: func(s string) (string, error) { v, err := ParseCardFront(s); return v.String(), err },
+	},
+	{
+		name: "CardBack", max: CardTextMax, required: ErrCardBackRequired, tooLong: ErrCardBackTooLong,
+		parse: func(s string) (string, error) { v, err := ParseCardBack(s); return v.String(), err },
 	},
 	{
 		name: "CardgroupName", max: CardgroupNameMax, required: ErrCardgroupNameRequired, tooLong: ErrCardgroupNameTooLong,

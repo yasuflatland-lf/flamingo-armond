@@ -49,17 +49,15 @@ var reservedDisplayNames = func() map[string]struct{} {
 // The zero value (DisplayName("")) is invalid; use ParseDisplayName to construct.
 type DisplayName string
 
+var displayNameRule = textRule{max: DisplayNameMax, required: ErrDisplayNameRequired, tooLong: ErrDisplayNameTooLong}
+
 // ParseDisplayName trims surrounding whitespace from s, counts grapheme clusters,
 // checks against the reserved-name blocklist, and returns a validated DisplayName
 // or a sentinel error.
 func ParseDisplayName(s string) (DisplayName, error) {
-	trimmed := strings.TrimSpace(s)
-	n := GraphemeCount(trimmed)
-	if n < 1 {
-		return "", ErrDisplayNameRequired
-	}
-	if n > DisplayNameMax {
-		return "", ErrDisplayNameTooLong
+	trimmed, err := displayNameRule.parse(s)
+	if err != nil {
+		return "", err
 	}
 	if _, reserved := reservedDisplayNames[strings.ToLower(trimmed)]; reserved {
 		return "", ErrDisplayNameReserved

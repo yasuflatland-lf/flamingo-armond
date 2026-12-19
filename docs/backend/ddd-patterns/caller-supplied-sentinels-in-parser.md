@@ -1,68 +1,49 @@
-# Caller-supplied sentinels in a field-agnostic parser
+# Caller-supplied sentinels in a shared error translator
 
-> Part of the [DDD patterns](./../../../.claude/rules/ddd-patterns.md) rules.
+> Part of the [DDD patterns](../../../.claude/rules/ddd-patterns.md) rules.
 
 ## Why
 
-`Card` has two text fields — `Front` and `Back` — with identical validation rules
-but different domain sentinels (`ErrCardFrontRequired` vs `ErrCardBackRequired`).
-Before this PR, `usecase/card.go` contained a `validateCardText(field, value string)`
-function that dispatched on a `field == "front"` string comparison. The problems:
-
-- The discrimination is fragile: a misspelling compiles without complaint.
-- Each field's validation is not symmetric — a new field requires a new branch.
-- The VO (`CardText`) knew nothing about which sentinel to return, so the field
-  identity lived outside the VO and had to be kept in sync manually.
+A bio and a master cardgroup description both allow an explicit clear.
+Each has its own grapheme cap and error sentinel. The usecase layer needs
+to report the correct field and limit when validation fails.
 
 ## What
 
-`ParseCardText` accepts the two sentinels as parameters:
+In [validators.go](../../../backend/internal/usecase/validators.go),
+`translateBioErr` and `translateDescriptionErr` supply the field name,
+domain limit, sentinel and wrapping context to one helper.
 
 ```go
-// domain/card_text.go
+func translateTrinaryTextErr(err error, field string, max int, tooLong error, wrap string) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, tooLong) {
+		return ucerr.NewValidationError(field, fmt.Sprintf("%s must be at most %d characters", field, max))
+	}
+	return eris.Wrap(err, wrap)
+}
 
-func ParseCardText(s string, requiredErr, tooLongErr error) (CardText, error) {
-    if requiredErr == nil || tooLongErr == nil {
-        panic("domain: ParseCardText requires non-nil requiredErr and tooLongErr sentinels")
-    }
-    trimmed := strings.TrimSpace(s)
-    n := GraphemeCount(trimmed)
-    if n < 1 {
-        return "", requiredErr
-    }
-    if n > CardTextMax {
-        return "", tooLongErr
-    }
-    return CardText(trimmed), nil
+// translateBioErr maps domain Bio sentinels into usecase-layer typed errors.
+// Unexpected errors are wrapped with eris. Returns nil when err is nil.
+func translateBioErr(err error) error {
+	return translateTrinaryTextErr(err, "bio", domain.BioMax, domain.ErrBioTooLong, "usecase: translate bio error")
+}
+
+func translateDescriptionErr(err error) error {
+	return translateTrinaryTextErr(err, "description", domain.DescriptionMax, domain.ErrDescriptionTooLong, "usecase: translate description error")
 }
 ```
 
-`CardText` stays field-agnostic. `NewCard` and `NewMasterCard` call
-`NewCardFace`, which supplies the sentinels for each side.
+Only the supplied sentinel matches the validation branch. For example,
+`translateBioErr` wraps `domain.ErrDescriptionTooLong` as an unexpected
+error because it cannot describe a bio validation failure.
 
-```go
-// backend/internal/domain/card_face.go
-func NewCardFace(front, back string) (CardFace, error) {
-    frontText, err := ParseCardText(front, ErrCardFrontRequired, ErrCardFrontTooLong)
-    if err != nil {
-        return CardFace{}, err
-    }
-    backText, err := ParseCardText(back, ErrCardBackRequired, ErrCardBackTooLong)
-    if err != nil {
-        return CardFace{}, err
-    }
-    return CardFace{Front: frontText, Back: backText}, nil
-}
-```
+## Domain validation
 
-The sentinels themselves (`ErrCardFrontRequired`, etc.) are declared at the `domain`
-level and are available to the usecase layer's `translate*Err` helpers.
-
-## Panic on nil sentinels
-
-`ParseCardText` panics when either sentinel is `nil`. This is a programmer-error
-guard: nil sentinels cause the function to return `nil` errors on validation
-failure, which the caller interprets as "valid" — a silent correctness bug. A panic
-surfaces the mistake immediately in tests. This mirrors the `ucerr.NewValidationError`
-convention documented in
-[`docs/backend/error-wrapping/input-validation-info-empty-field-panic.md`](../error-wrapping/input-validation-info-empty-field-panic.md).
+[Bio and Description](trinary-value-object.md) use `bioRule` and
+`descriptionRule` to validate non-nil input. The parser panics if `tooLong` is nil.
+A nil `required` permits an empty value after trimming.
+`ParseCardFront` and `ParseCardBack` each supply both errors through
+their own rules and return the same `CardText` type.

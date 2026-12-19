@@ -72,8 +72,8 @@ Three properties make the parity real, not just nominal:
 The "preview `valid: true` ⇒ commit succeeds under the shared caps" claim is
 **not unconditional**. A single shared validator removes *nominal* divergence,
 but `validateImportRows` and the downstream commit-path constructors are two
-consumers that read *different branches* of the same `domain.ParseCardText`
-result — so they can still disagree on inputs the shared helper never sees. The
+consumers that read *different branches* of the results from
+`domain.ParseCardFront` and `domain.ParseCardBack` — so they can still disagree on inputs the shared helper never sees. The
 shared-cap parity holds today only because `textdic.Process` guarantees two
 properties of every `ParsedWord` it returns — plus two DB backstops that no
 parser property covers:
@@ -105,7 +105,7 @@ parser property covers:
 Why each parser property is load-bearing for the parity:
 
 - **A1 guards the preview↔commit verdict.** `validateImportRows` records *only* the
-  `ErrCardFrontTooLong` / `ErrCardBackTooLong` branch of `ParseCardText` — it
+  `ErrCardFrontTooLong` / `ErrCardBackTooLong` branch of each parser — it
   silently ignores the `ErrCardFrontRequired` / `ErrCardBackRequired` (empty)
   branch. An empty front or back therefore produces **no** cap violation, so the
   preview reports `valid: true`; but the commit builds each row via
@@ -163,7 +163,7 @@ whether an already-parsed value object is available to reuse:
   defense-in-depth is `NewCardFromValidated`'s zero-value guard (it rejects
   `CardText("")` via the field sentinel) plus the same ID-generation failure path;
   the per-side length cap is enforced upstream by `validateImportRows`, so re-running
-  `domain.ParseCardText` in the build loop would be pure redundant work. This is
+  both parsers in the build loop would be pure redundant work. This is
   the "collapse" verdict in
   [`dead-pipeline-after-upstream-gate-collapse.md`](dead-pipeline-after-upstream-gate-collapse.md)
   applied to a *duplicated scan*: the check is not deleted, it is hoisted to its

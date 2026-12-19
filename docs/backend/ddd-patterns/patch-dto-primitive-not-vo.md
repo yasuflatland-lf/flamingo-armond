@@ -82,24 +82,22 @@ shape keeps the repository unaware of the VO.
 
 The same shape applies to `repository.CardUpdate`: `Front` and `Back` are
 `*string`, even though `Card.Front` / `Card.Back` are `CardText`. The usecase
-validates via `ParseCardText` and translates to `*string` at the DTO
-construction site:
+passes the parser for each side to `stageCardText`. The callback applies
+the validated `CardText` and returns its string representation.
 
 ```go
-// backend/internal/usecase/card.go — CardUsecase.Update
-if in.Front != nil {
-    front, err := domain.ParseCardText(*in.Front, domain.ErrCardFrontRequired, domain.ErrCardFrontTooLong)
-    if err != nil { /* ... validation branch */ }
-    s := front.String()      // <- VO → primitive at the DTO boundary
-    patch.Front = &s
-}
+// backend/internal/usecase/card_write_helpers.go, stageCardFacePatch excerpt
+frontPatch, info, err = stageCardText(front, domain.ParseCardFront,
+        func(text domain.CardText) (string, error) {
+            if err := target.UpdateFront(text); err != nil {
+                return "", wrapInfraErr(err, wrapPrefix+": update front")
+            }
+            return text.String(), nil
+        })
 ```
 
-The `.String()` method is what makes the cast explicit at the call site. It is
-the only place the `CardText.String()` accessor is wired today (two callers
-in `card.go`), but it is load-bearing — without it the patch construction
-would have to use `(*string)(&front)` casts or convert via intermediate
-variables, both of which read worse than the named accessor.
+`stageCardText` returns a pointer to that string for the patch. An omitted
+side yields a nil pointer and leaves the aggregate unchanged.
 
 ## When the pattern does NOT apply
 
@@ -144,6 +142,6 @@ operations instead of a general patch field.
 - `backend/internal/repository/user.go` — `UserUpdate` (`*string` for `DisplayName`/`Bio`/`AvatarURL`).
 - `backend/internal/repository/card.go` — `CardUpdate` (`*string` for `Front`/`Back`).
 - `backend/internal/usecase/user.go` — `buildUserProfilePatch` translates `Bio.Ptr()` to `patch.Bio *string` for both `UpdateUser` and `adminUserUsecase.EditUser`.
-- `backend/internal/usecase/card.go` — `CardUsecase.Update` translates `CardText.String()` to `patch.Front/Back *string`.
+- `backend/internal/usecase/card_write_helpers.go` — `stageCardFacePatch` converts `CardText.String()` to `patch.Front/Back *string`.
 - [`docs/backend/ddd-patterns/trinary-value-object.md`](trinary-value-object.md) — the `Bio` VO's own contract.
 - [`docs/backend/ddd-patterns/context-neutral-vo-docstrings.md`](context-neutral-vo-docstrings.md) — the patch-vs-read context split for shared VOs.

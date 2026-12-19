@@ -75,7 +75,7 @@ func TestNewCardUsesProvidedTime(t *testing.T) {
 }
 
 // TestNewCard_IDFailure pins the id-generation failure path through the newV7
-// test seam; ParseCardText runs first, so valid text reaches NewID.
+// test seam; NewCardFace runs first, so valid text reaches NewID.
 func TestNewCard_IDFailure(t *testing.T) {
 	orig := newV7
 	newV7 = func() (uuid.UUID, error) { return uuid.UUID{}, errors.New("crypto/rand unavailable") }
