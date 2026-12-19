@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 
 import { act, renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getServerSnapshot, useIsOffline } from "./use-network-status";
+import { useIsOffline } from "./use-network-status";
 
 const originalOnLine = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
 
@@ -22,11 +24,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function OfflineStatus() {
+  return createElement("span", null, String(useIsOffline()));
+}
+
 describe("useIsOffline", () => {
-  it("uses false for the server and initial hydration snapshot", () => {
+  it("server render returns false even when the browser value is true", () => {
     setOnLine(false);
 
-    expect(getServerSnapshot()).toBe(false);
+    const { result } = renderHook(() => useIsOffline());
+    expect(result.current).toBe(true);
+
+    expect(renderToString(createElement(OfflineStatus))).toBe("<span>false</span>");
   });
 
   it("reports true after mount when navigator.onLine is false", () => {

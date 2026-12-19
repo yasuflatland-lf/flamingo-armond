@@ -1,79 +1,107 @@
 // @vitest-environment happy-dom
+import { act, renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getServerSnapshot, getSnapshot, subscribe, useReducedMotion } from "./use-reduced-motion";
+import { useReducedMotion } from "./use-reduced-motion";
+
+function stubMatchMedia(reducedMotion: boolean) {
+  const addEventListener = vi.fn();
+  const removeEventListener = vi.fn();
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("prefers-reduced-motion") ? reducedMotion : false,
+      media: query,
+      onchange: null,
+      addEventListener,
+      removeEventListener,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+
+  return { addEventListener, removeEventListener };
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function ReducedMotionStatus() {
+  return createElement("span", null, String(useReducedMotion()));
+}
+
 describe("useReducedMotion", () => {
-  // Smoke test that the hook is wired to useSyncExternalStore and reads the
-  // matchMedia result. Detailed reactivity tests live with use-mobile and
-  // share the same useSyncExternalStore plumbing.
-  it("reads the prefers-reduced-motion media query on first call", () => {
-    const matchMediaMock = vi.fn().mockReturnValue({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    });
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      configurable: true,
-      value: matchMediaMock,
-    });
-
-    // Calling the exported getSnapshot directly avoids needing renderHook here
-    // — this test asserts the snapshot contract, not React integration.
-    expect(getSnapshot()).toBe(true);
-    expect(matchMediaMock).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+  it("returns false when prefers-reduced-motion does not match", () => {
+    stubMatchMedia(false);
+    const { result } = renderHook(() => useReducedMotion());
+    expect(result.current).toBe(false);
   });
 
-  it("hook returns the current snapshot value", () => {
+  it("returns true when prefers-reduced-motion: reduce is active", () => {
+    stubMatchMedia(true);
+    const { result } = renderHook(() => useReducedMotion());
+    expect(result.current).toBe(true);
+  });
+
+  it("updates reactively when the media query changes", async () => {
+    let capturedListener: (() => void) | null = null;
+    let currentMatches = false;
+
     Object.defineProperty(window, "matchMedia", {
       writable: true,
       configurable: true,
-      value: vi.fn().mockReturnValue({
-        matches: false,
-        addEventListener: vi.fn(),
+      value: vi.fn().mockImplementation((query: string) => ({
+        get matches() {
+          return query.includes("prefers-reduced-motion") ? currentMatches : false;
+        },
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, handler: () => void) => {
+          if (query.includes("prefers-reduced-motion")) {
+            capturedListener = handler;
+          }
+        },
         removeEventListener: vi.fn(),
-      }),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
     });
-    // Call useReducedMotion via getSnapshot to exercise the production wiring
-    // without dragging in @testing-library/react for this single contract test.
-    expect(typeof useReducedMotion).toBe("function");
-    expect(getSnapshot()).toBe(false);
+
+    const { result } = renderHook(() => useReducedMotion());
+    expect(result.current).toBe(false);
+
+    act(() => {
+      currentMatches = true;
+      capturedListener?.();
+    });
+
+    expect(result.current).toBe(true);
   });
 
-  // SSR / no-window contract — docs/frontend/typescript-conventions/usesyncexternalstore-over-usestate-useeffect.md.
-  describe("SSR / no-window branches", () => {
-    it("getServerSnapshot returns false (deterministic SSR default)", () => {
-      expect(getServerSnapshot()).toBe(false);
-    });
+  it("removes the listener on unmount", () => {
+    const { addEventListener, removeEventListener } = stubMatchMedia(false);
+    const { unmount } = renderHook(() => useReducedMotion());
 
-    it("getSnapshot returns false when window is undefined", () => {
-      const originalWindow = globalThis.window;
-      // biome-ignore lint/suspicious/noExplicitAny: simulate SSR by erasing window
-      (globalThis as any).window = undefined;
-      try {
-        expect(getSnapshot()).toBe(false);
-      } finally {
-        globalThis.window = originalWindow;
-      }
-    });
+    expect(addEventListener).toHaveBeenCalledWith("change", expect.any(Function));
+    const listener = addEventListener.mock.calls[0]?.[1];
+    expect(removeEventListener).not.toHaveBeenCalled();
 
-    it("subscribe returns a no-op unsubscribe when window is undefined", () => {
-      const originalWindow = globalThis.window;
-      // biome-ignore lint/suspicious/noExplicitAny: simulate SSR by erasing window
-      (globalThis as any).window = undefined;
-      try {
-        const unsubscribe = subscribe(() => {
-          throw new Error("callback should never fire in SSR");
-        });
-        expect(typeof unsubscribe).toBe("function");
-        expect(() => unsubscribe()).not.toThrow();
-      } finally {
-        globalThis.window = originalWindow;
-      }
-    });
+    unmount();
+
+    expect(removeEventListener).toHaveBeenCalledExactlyOnceWith("change", listener);
+  });
+
+  it("server render returns false even when the browser value is true", () => {
+    stubMatchMedia(true);
+
+    const { result } = renderHook(() => useReducedMotion());
+    expect(result.current).toBe(true);
+
+    expect(renderToString(createElement(ReducedMotionStatus))).toBe("<span>false</span>");
   });
 });

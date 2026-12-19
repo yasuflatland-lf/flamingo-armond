@@ -8,7 +8,6 @@ import { useSyncExternalStore } from "react";
  * and initial hydrated client renders agree.
  */
 function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
   window.addEventListener("online", callback);
   window.addEventListener("offline", callback);
   return () => {
@@ -18,11 +17,10 @@ function subscribe(callback: () => void): () => void {
 }
 
 function getSnapshot(): boolean {
-  if (typeof window === "undefined") return false;
   return window.navigator.onLine === false;
 }
 
-export function getServerSnapshot(): boolean {
+function getServerSnapshot(): boolean {
   return false;
 }
 

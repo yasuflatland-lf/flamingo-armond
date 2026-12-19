@@ -12,21 +12,17 @@ import { useSyncExternalStore } from "react";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-// Exported for direct unit testing of SSR / no-window branches that
-// useSyncExternalStore inside jsdom never reaches.
-export function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
+function subscribe(callback: () => void): () => void {
   const mq = window.matchMedia(REDUCED_MOTION_QUERY);
   mq.addEventListener("change", callback);
   return () => mq.removeEventListener("change", callback);
 }
 
-export function getSnapshot(): boolean {
-  if (typeof window === "undefined") return false;
+function getSnapshot(): boolean {
   return window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
-export function getServerSnapshot(): boolean {
+function getServerSnapshot(): boolean {
   return false;
 }
 

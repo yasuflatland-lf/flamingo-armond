@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getServerSnapshot, getSnapshot, subscribe, useIsMobile } from "./use-mobile";
+import { useIsMobile } from "./use-mobile";
 
 // Helpers to configure the jsdom matchMedia stub and window.innerWidth.
 
@@ -49,6 +50,10 @@ function setInnerWidth(width: number) {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+function MobileStatus() {
+  return <span>{String(useIsMobile())}</span>;
+}
 
 describe("useIsMobile", () => {
   describe("when window.innerWidth is below the mobile breakpoint (768)", () => {
@@ -124,38 +129,13 @@ describe("useIsMobile", () => {
     });
   });
 
-  // SSR / no-window contract — docs/frontend/typescript-conventions/usesyncexternalstore-over-usestate-useeffect.md
-  // requires the getServerSnapshot value to be a documented, deterministic default.
-  describe("SSR / no-window branches", () => {
-    it("getServerSnapshot returns false (deterministic SSR default)", () => {
-      expect(getServerSnapshot()).toBe(false);
-    });
+  it("server render returns false even when the browser value is true", () => {
+    setInnerWidth(375);
+    stubMatchMedia(true);
 
-    it("getSnapshot returns false when window is undefined", () => {
-      const originalWindow = globalThis.window;
-      // biome-ignore lint/suspicious/noExplicitAny: simulate SSR by erasing window
-      (globalThis as any).window = undefined;
-      try {
-        expect(getSnapshot()).toBe(false);
-      } finally {
-        globalThis.window = originalWindow;
-      }
-    });
+    const { result } = renderHook(() => useIsMobile());
+    expect(result.current).toBe(true);
 
-    it("subscribe returns a no-op unsubscribe when window is undefined", () => {
-      const originalWindow = globalThis.window;
-      // biome-ignore lint/suspicious/noExplicitAny: simulate SSR by erasing window
-      (globalThis as any).window = undefined;
-      try {
-        const unsubscribe = subscribe(() => {
-          throw new Error("callback should never fire in SSR");
-        });
-        expect(typeof unsubscribe).toBe("function");
-        // The returned function MUST be safe to invoke and a no-op.
-        expect(() => unsubscribe()).not.toThrow();
-      } finally {
-        globalThis.window = originalWindow;
-      }
-    });
+    expect(renderToString(<MobileStatus />)).toBe("<span>false</span>");
   });
 });
