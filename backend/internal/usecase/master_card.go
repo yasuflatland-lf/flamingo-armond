@@ -47,10 +47,7 @@ type MasterCardUsecase interface {
 	ImportMasterCards(ctx context.Context, in ImportMasterCardsInput) (ImportMasterCardsOutput, error)
 }
 
-// masterCardOrdering is the master-card connection's one fixed ordering,
-// (position ASC, id ASC). The tokens match what earlier v2 cursors embedded for
-// the then-default ordering, so those cursors keep paging.
-var masterCardOrdering = PageOrdering{OrderBy: "position", Direction: "ASC"}
+var masterCardOrdering = cursorOrderingOf(repository.MasterCardPageOrder)
 
 // MasterCardConnectionInput captures the GraphQL pagination arguments for
 // adminMasterCardsConnection. Pointer fields preserve "absent" semantics from

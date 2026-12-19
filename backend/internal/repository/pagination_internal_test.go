@@ -120,3 +120,14 @@ func TestCursorWhere_MasterCatalog(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "repository: master cardgroup: cursor missing")
 }
+
+func TestPageSortKey_EveryKeyHasColumn(t *testing.T) {
+	t.Parallel()
+	seen := make(map[string]PageSortKey)
+	for key := SortByID; key <= SortBySortOrder; key++ {
+		col := key.column()
+		require.NotEmpty(t, col)
+		require.NotContains(t, seen, col)
+		seen[col] = key
+	}
+}

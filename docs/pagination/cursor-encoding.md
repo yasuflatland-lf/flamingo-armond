@@ -30,7 +30,7 @@ v2:<RawURLBase64(JSON{"i":id,"o":orderBy,"d":direction,"k":orderKey})>
 ```
 
 - `i` — the raw entity id, as in v1.
-- `o` / `d` — server-internal tokens: the repository column name (`updated_at`, `sort_order`, …) and sort direction (`ASC` / `DESC`). Never interpreted by clients.
+- `o` / `d` — opaque sort key and direction tokens. Each connection defines its ordering once as a `repository.PageOrder`. The repository derives SQL from that value, and the usecase maps it to stable v2 tokens with `cursorOrderingOf`. Renaming a database column leaves these tokens unchanged.
 - `k` — the serialized ordering-key value. Timestamps use RFC3339 with nanosecond precision (`encodeTimeOrderKey`), which round-trips the microsecond resolution Postgres stores; integers use base-10; text columns are carried verbatim. When the ordering key IS the id, `k` is empty because `i` already carries it.
 
 `backend/internal/cursor` implements both: `Encode(id)` emits v1, `EncodeV2(Payload)` emits v2, and `Decode(string)` accepts v1, v2, and a legacy bare id, returning a `Payload` whose `HasOrdering` field reports whether the ordering metadata is meaningful.

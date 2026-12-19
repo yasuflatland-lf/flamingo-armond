@@ -135,15 +135,30 @@ func decodeCursorOrBadInput(cursorStr *string, field string) (p cursor.Payload, 
 	return p, true, nil
 }
 
-// PageOrdering is the effective ordering a connection page was served under.
-// It is carried on the usecase connection output so the resolver can embed it
-// in the v2 cursors it emits, and compared against an incoming v2 cursor so a
-// bookmark taken under one ordering is never silently re-interpreted under
-// another. Both fields are server-internal tokens (the repository column name
-// and sort direction); they are opaque to clients.
+// PageOrdering holds the opaque ordering tokens sent to clients in v2 cursors.
+// These strings stay fixed independently of database column names.
 type PageOrdering struct {
 	OrderBy   string
 	Direction string
+}
+
+// cursorOrderingOf maps a repository ordering to the tokens embedded in v2 cursors.
+// Changing a token invalidates every outstanding cursor for that ordering.
+func cursorOrderingOf(o repository.PageOrder) PageOrdering {
+	var token string
+	switch o.Key {
+	case repository.SortByID:
+		token = "id"
+	case repository.SortByUpdatedAt:
+		token = "updated_at"
+	case repository.SortByPosition:
+		token = "position"
+	case repository.SortBySortOrder:
+		token = "sort_order"
+	default:
+		panic("unknown page sort key")
+	}
+	return PageOrdering{OrderBy: token, Direction: string(o.Direction)}
 }
 
 // requireCursorOrdering rejects a v2 cursor whose embedded ordering disagrees

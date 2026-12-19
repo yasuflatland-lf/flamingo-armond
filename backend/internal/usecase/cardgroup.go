@@ -31,10 +31,7 @@ type CardgroupRepository interface {
 	Delete(ctx context.Context, id string) error
 }
 
-// cardgroupOrdering is the cardgroup connection's one fixed ordering,
-// (updated_at DESC, id DESC). The tokens match what earlier v2 cursors embedded
-// for the then-default ordering, so those cursors keep paging.
-var cardgroupOrdering = PageOrdering{OrderBy: "updated_at", Direction: "DESC"}
+var cardgroupOrdering = cursorOrderingOf(repository.CardgroupPageOrder)
 
 // CardgroupConnectionInput captures the GraphQL pagination arguments for
 // myCardgroupsConnection. Pointer fields preserve "absent" semantics from

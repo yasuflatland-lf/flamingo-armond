@@ -78,15 +78,15 @@ func (r *cardRepo) FindPageByCardgroup(
 }
 
 func cardCursorSpec() cursorSpec {
-	return cursorSpec{alias: "cards", orderCol: "cards.id", isIDOrder: true}
+	return cursorSpec{alias: "cards", orderCol: "cards." + CardPageOrder.Key.column(), isIDOrder: CardPageOrder.Key == SortByID}
 }
 
 func orderClause() string {
-	return buildOrderClause(cardCursorSpec(), SortAsc)
+	return buildOrderClause(cardCursorSpec(), CardPageOrder.Direction)
 }
 
 func cursorWhere(c *CardCursor) (string, []any, error) {
-	return buildCursorWhere(cardCursorSpec(), SortAsc, c.ID)
+	return buildCursorWhere(cardCursorSpec(), CardPageOrder.Direction, c.ID)
 }
 
 func coalesceUserIDForJoin(userID string) string {

@@ -48,11 +48,7 @@ type MasterCatalogRepository interface {
 	CountCardsTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) (int64, error)
 }
 
-// masterCatalogOrdering is the one fixed ordering of both catalog connections
-// (masterCatalog and adminMasters), (sort_order ASC, id ASC). The tokens match
-// what earlier v2 cursors embedded for the then-default ordering, so those
-// cursors keep paging.
-var masterCatalogOrdering = PageOrdering{OrderBy: "sort_order", Direction: "ASC"}
+var masterCatalogOrdering = cursorOrderingOf(repository.MasterCatalogPageOrder)
 
 // MasterCatalogConnectionInput captures the GraphQL pagination arguments for
 // masterCatalog. Pointer fields preserve "absent" semantics from the schema so

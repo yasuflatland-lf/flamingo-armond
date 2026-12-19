@@ -207,8 +207,8 @@ func (r *cardgroupRepo) CountByOwnerTx(ctx context.Context, tx *gorm.DB, ownerID
 func cardgroupCursorSpec(c *CardgroupCursor) cursorSpec {
 	return cursorSpec{
 		alias:      "",
-		orderCol:   "updated_at",
-		isIDOrder:  false,
+		orderCol:   CardgroupPageOrder.Key.column(),
+		isIDOrder:  CardgroupPageOrder.Key == SortByID,
 		fieldValue: func() (any, error) { return cardgroupCursorFieldValue(c) },
 	}
 }
@@ -216,14 +216,14 @@ func cardgroupCursorSpec(c *CardgroupCursor) cursorSpec {
 // cardgroupOrderClause renders the SQL ORDER BY tail; the secondary `id` keeps
 // the ordering total.
 func cardgroupOrderClause() string {
-	return buildOrderClause(cardgroupCursorSpec(nil), SortDesc)
+	return buildOrderClause(cardgroupCursorSpec(nil), CardgroupPageOrder.Direction)
 }
 
 // cardgroupCursorWhere builds the tuple-comparison WHERE for the supplied
 // cursor. Returns an error when the cursor lacks UpdatedAt — that is a caller
 // bug, not user-supplied input.
 func cardgroupCursorWhere(c *CardgroupCursor) (string, []any, error) {
-	return buildCursorWhere(cardgroupCursorSpec(c), SortDesc, c.ID)
+	return buildCursorWhere(cardgroupCursorSpec(c), CardgroupPageOrder.Direction, c.ID)
 }
 
 // cardgroupCursorFieldValue returns the cursor's updated_at value. The usecase

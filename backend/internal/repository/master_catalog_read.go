@@ -75,8 +75,8 @@ func countMasterCards(db *gorm.DB, masterCardgroupID string) (int64, error) {
 func masterCatalogCursorSpec(c *MasterCatalogCursor) cursorSpec {
 	return cursorSpec{
 		alias:      "mcg",
-		orderCol:   "mcg.sort_order",
-		isIDOrder:  false,
+		orderCol:   "mcg." + MasterCatalogPageOrder.Key.column(),
+		isIDOrder:  MasterCatalogPageOrder.Key == SortByID,
 		fieldValue: func() (any, error) { return masterCatalogCursorFieldValue(c) },
 	}
 }
@@ -85,14 +85,14 @@ func masterCatalogCursorSpec(c *MasterCatalogCursor) cursorSpec {
 // ORDER BY tail; the id tie-break keeps cursors deterministic when two decks
 // share a sort_order.
 func masterCatalogOrderClause() string {
-	return buildOrderClause(masterCatalogCursorSpec(nil), SortAsc)
+	return buildOrderClause(masterCatalogCursorSpec(nil), MasterCatalogPageOrder.Direction)
 }
 
 // masterCatalogCursorWhere builds the tuple-comparison WHERE for the supplied
 // cursor. Returns an error when the cursor lacks SortOrder — that is a caller
 // bug, not user-supplied input.
 func masterCatalogCursorWhere(c *MasterCatalogCursor) (string, []any, error) {
-	return buildCursorWhere(masterCatalogCursorSpec(c), SortAsc, c.ID)
+	return buildCursorWhere(masterCatalogCursorSpec(c), MasterCatalogPageOrder.Direction, c.ID)
 }
 
 // masterCatalogCursorFieldValue returns the cursor's sort_order value. The

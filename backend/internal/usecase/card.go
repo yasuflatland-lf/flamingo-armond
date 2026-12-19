@@ -97,7 +97,7 @@ type UpdateCardOutcome struct {
 	Validation *InputValidationInfo
 }
 
-const cardOrderColumn = "id"
+var cardOrdering = cursorOrderingOf(repository.CardPageOrder)
 
 // CardConnectionInput captures the GraphQL pagination arguments. Pointer
 // fields preserve "absent" semantics from the schema.
@@ -254,7 +254,7 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 		return nil, err
 	}
 
-	ordering := PageOrdering{OrderBy: cardOrderColumn, Direction: "ASC"}
+	ordering := cardOrdering
 
 	after, err := u.resolveCardCursor(in.After, ordering, "after")
 	if err != nil {

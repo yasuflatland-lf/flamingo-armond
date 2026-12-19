@@ -260,8 +260,8 @@ func (r *masterCardRepo) FindPageByMasterCardgroup(
 func masterCardCursorSpec(c *MasterCardCursor) cursorSpec {
 	return cursorSpec{
 		alias:      "master_cards",
-		orderCol:   "master_cards.position",
-		isIDOrder:  false,
+		orderCol:   "master_cards." + MasterCardPageOrder.Key.column(),
+		isIDOrder:  MasterCardPageOrder.Key == SortByID,
 		fieldValue: func() (any, error) { return masterCardCursorFieldValue(c) },
 	}
 }
@@ -269,13 +269,13 @@ func masterCardCursorSpec(c *MasterCardCursor) cursorSpec {
 // masterCardOrderClause renders the SQL ORDER BY tail; the secondary `id` keeps
 // order deterministic.
 func masterCardOrderClause() string {
-	return buildOrderClause(masterCardCursorSpec(nil), SortAsc)
+	return buildOrderClause(masterCardCursorSpec(nil), MasterCardPageOrder.Direction)
 }
 
 // masterCardCursorWhere builds the tuple-comparison WHERE for the supplied
 // cursor. Returns an error when the cursor lacks Position.
 func masterCardCursorWhere(c *MasterCardCursor) (string, []any, error) {
-	return buildCursorWhere(masterCardCursorSpec(c), SortAsc, c.ID)
+	return buildCursorWhere(masterCardCursorSpec(c), MasterCardPageOrder.Direction, c.ID)
 }
 
 // masterCardCursorFieldValue returns the cursor's position value. An unset
