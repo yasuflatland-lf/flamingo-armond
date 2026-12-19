@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"backend/internal/domain"
 	"backend/internal/usecase/ucerr"
 )
@@ -46,14 +48,23 @@ func (m *mockNewCardRatioUserRepo) FindByID(_ context.Context, _ string) (*domai
 func TestUpdateNewCardRatio_Unauthenticated(t *testing.T) {
 	t.Parallel()
 
-	prefs := &mockNewCardRatioPrefRepo{}
-	users := &mockNewCardRatioUserRepo{}
-	uc := NewUpdateNewCardRatio(prefs, users)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"missing_user", anonCtx()},
+		{"empty_sub", authedCtx("")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefs := &mockNewCardRatioPrefRepo{}
+			users := &mockNewCardRatioUserRepo{}
+			uc := NewUpdateNewCardRatio(prefs, users)
 
-	_, err := uc.Set(anonCtx(), 4, 5)
-	assertUnauthenticated(t, err)
-	if prefs.called != 0 {
-		t.Fatalf("repository must not be called when caller is anonymous; got %d calls", prefs.called)
+			_, err := uc.Set(tc.ctx, 5, 5)
+			assertUnauthenticated(t, err)
+			require.Zero(t, prefs.called)
+			require.Zero(t, users.calls)
+		})
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rotisserie/eris"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"backend/internal/cursor"
@@ -18,15 +19,17 @@ import (
 )
 
 type mockCardRepository struct {
-	findResult     *domain.Card
-	findErr        error
-	createErr      error
-	capturedCreate *domain.Card
-	updateResult   *domain.Card
-	updateErr      error
-	capturedPatch  repository.CardUpdate
-	deleteErr      error
-	deleteCalled   bool
+	findResult         *domain.Card
+	findErr            error
+	createErr          error
+	capturedCreate     *domain.Card
+	updateResult       *domain.Card
+	updateErr          error
+	capturedPatch      repository.CardUpdate
+	deleteErr          error
+	deleteCalls        []string
+	findByIDCalls      int
+	findForUpdateCalls int
 
 	deleteByIDsResult int64
 	deleteByIDsErr    error
@@ -52,9 +55,11 @@ type mockCardRepository struct {
 }
 
 func (m *mockCardRepository) FindByID(_ context.Context, _ string) (*domain.Card, error) {
+	m.findByIDCalls++
 	return m.findResult, m.findErr
 }
 func (m *mockCardRepository) FindByIDForUpdateTx(_ context.Context, _ *gorm.DB, _ string) (*domain.Card, error) {
+	m.findForUpdateCalls++
 	return m.findResult, m.findErr
 }
 func (m *mockCardRepository) DeleteByIDs(_ context.Context, ownerID string, ids []string) (int64, error) {
@@ -76,8 +81,8 @@ func (m *mockCardRepository) Update(_ context.Context, _ string, patch repositor
 	m.capturedPatch = patch
 	return m.updateResult, m.updateErr
 }
-func (m *mockCardRepository) Delete(_ context.Context, _ string) error {
-	m.deleteCalled = true
+func (m *mockCardRepository) Delete(_ context.Context, id string) error {
+	m.deleteCalls = append(m.deleteCalls, id)
 	return m.deleteErr
 }
 func (m *mockCardRepository) FindPageByCardgroup(
@@ -128,11 +133,13 @@ func (m *mockUserCardFSRSRepository) UpsertTx(_ context.Context, _ *gorm.DB, u *
 }
 
 type mockCardgroupRepoForCard struct {
-	findResult *domain.Cardgroup
-	findErr    error
+	findByIDCalls int
+	findResult    *domain.Cardgroup
+	findErr       error
 }
 
 func (m *mockCardgroupRepoForCard) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+	m.findByIDCalls++
 	return m.findResult, m.findErr
 }
 
@@ -571,6 +578,83 @@ func TestCardUsecase_Update_NotFoundMasksExistence(t *testing.T) {
 
 	_, err := uc.Update(authedCtx("u1"), "missing", UpdateCardInput{})
 	assertUnauthenticated(t, err)
+}
+
+func TestCardUsecase_AnonymousRejectedBeforeRead(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"missing_user", anonCtx()},
+		{"empty_sub", authedCtx("")},
+	} {
+		t.Run("Update/"+tc.name, func(t *testing.T) {
+			cards := &mockCardRepository{findErr: repository.ErrNotFound}
+			uc := NewCardUsecase(cards, &mockCardgroupRepoForCard{}, newTestLogger())
+
+			_, err := uc.Update(tc.ctx, "card-1", UpdateCardInput{})
+			assertUnauthenticated(t, err)
+			require.Zero(t, cards.findByIDCalls)
+		})
+		t.Run("Delete/"+tc.name, func(t *testing.T) {
+			cards := &mockCardRepository{findErr: repository.ErrNotFound}
+			uc := NewCardUsecase(cards, &mockCardgroupRepoForCard{}, newTestLogger())
+
+			err := uc.Delete(tc.ctx, "card-1")
+			assertUnauthenticated(t, err)
+			require.Zero(t, cards.findByIDCalls)
+			require.Empty(t, cards.deleteCalls)
+		})
+	}
+}
+
+func TestCardUsecase_Delete_Success(t *testing.T) {
+	t.Parallel()
+
+	cards := &mockCardRepository{findResult: &domain.Card{ID: "card-1", CardgroupID: "cg1"}}
+	groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}
+	uc := NewCardUsecase(cards, groups, newTestLogger())
+
+	require.NoError(t, uc.Delete(authedCtx("u1"), "card-1"))
+	require.Equal(t, []string{"card-1"}, cards.deleteCalls)
+}
+
+func TestCardUsecase_Delete_Errors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("non_owner", func(t *testing.T) {
+		cards := &mockCardRepository{findResult: &domain.Card{ID: "card-1", CardgroupID: "cg1"}}
+		groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "other"}}
+		uc := NewCardUsecase(cards, groups, newTestLogger())
+
+		err := uc.Delete(authedCtx("u1"), "card-1")
+		assertUnauthenticated(t, err)
+		require.Empty(t, cards.deleteCalls)
+	})
+
+	t.Run("find", func(t *testing.T) {
+		findErr := errors.New("read failed")
+		cards := &mockCardRepository{findErr: findErr}
+		uc := NewCardUsecase(cards, &mockCardgroupRepoForCard{}, newTestLogger())
+
+		err := uc.Delete(authedCtx("u1"), "card-1")
+		assertInternalChain(t, err, "usecase: card: delete: find by id")
+		require.ErrorIs(t, err, findErr)
+		require.Empty(t, cards.deleteCalls)
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		deleteErr := errors.New("write failed")
+		cards := &mockCardRepository{findResult: &domain.Card{ID: "card-1", CardgroupID: "cg1"}, deleteErr: deleteErr}
+		groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}
+		uc := NewCardUsecase(cards, groups, newTestLogger())
+
+		err := uc.Delete(authedCtx("u1"), "card-1")
+		assertInternalChain(t, err, "usecase: card: delete: repo delete")
+		require.ErrorIs(t, err, deleteErr)
+	})
 }
 
 func TestCardUsecase_Delete_NotFoundMasksExistence(t *testing.T) {

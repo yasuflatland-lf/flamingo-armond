@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"backend/internal/auth"
@@ -1140,6 +1141,9 @@ func TestCardgroupUC_Connection_Search(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	require.Len(t, repo.findPageCalls, 1)
+	require.NotNil(t, repo.findPageCalls[0].Search)
+	require.Equal(t, "app", *repo.findPageCalls[0].Search)
 	if out.TotalCount != 1 {
 		t.Fatalf("TotalCount = %d, want 1", out.TotalCount)
 	}

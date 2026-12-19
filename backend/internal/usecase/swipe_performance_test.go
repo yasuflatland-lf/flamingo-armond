@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rotisserie/eris"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"backend/internal/domain"
@@ -191,6 +192,30 @@ func TestSwipeUsecase_HandleSwipe_NonOwner_Unauthenticated(t *testing.T) {
 	assertUnauthenticated(t, err)
 }
 
+func TestSwipeUsecase_HandleSwipe_AnonymousRejectedBeforeRead(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"missing_user", anonCtx()},
+		{"empty_sub", authedCtx("")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cards := &mockCardRepository{}
+			groups := &mockCardgroupRepoForCard{}
+			uc := NewSwipeUsecaseWithTx(cards, groups, &mockSwipeRecordRepoForSwipe{},
+				service.NewFSRSScheduler(), fakeTxRunner(), &mockUserCardFSRSRepository{}, newTestLogger())
+
+			_, err := uc.HandleSwipe(tc.ctx, HandleSwipeInput{CardID: "card-1", CardgroupID: "cg-1", Rating: 99})
+			assertUnauthenticated(t, err)
+			require.Zero(t, groups.findByIDCalls)
+			require.Zero(t, cards.findForUpdateCalls)
+		})
+	}
+}
+
 func TestSwipeUsecase_HandleSwipe_PropagatesUpsertError(t *testing.T) {
 	t.Parallel()
 
@@ -226,10 +251,8 @@ func TestSwipeUsecase_HandleSwipe_PropagatesUpsertError(t *testing.T) {
 		Rating:      int(domain.RatingEasy),
 	})
 
-	if err == nil {
-		t.Fatal("expected error from UpsertTx, got nil")
-	}
-	assertInternalChain(t, err, "storage: simulated upsert failure")
+	assertInternalChain(t, err, "usecase: swipe: upsert user-card fsrs")
+	require.ErrorIs(t, err, upsertErr)
 }
 
 // TestSwipeUsecase_HandleSwipe_InvalidRating_ValidationVariant verifies that an
