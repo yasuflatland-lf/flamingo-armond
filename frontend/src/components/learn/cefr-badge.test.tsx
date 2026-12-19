@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CefrLevel } from "@/generated/graphql";
@@ -65,90 +62,6 @@ describe("<CefrBadge>", () => {
     expect(el).not.toHaveAttribute("role", "button");
     expect(screen.queryByRole("button")).toBeNull();
   });
-});
-
-// --- Static contrast guard (pure unit test) ---------------------------------
-//
-// These hex values mirror the oklch CEFR tokens committed in
-// `frontend/src/app/globals.css` and MUST be kept in sync with them. The test
-// proves WCAG 2.x contrast for (a) text-on-its-own-band-fill (readability) and
-// (b) text-on-white (the white card surface acceptance criterion).
-
-/** Parse a `#rrggbb` string into 0-255 RGB channels. */
-function hexToRgb(hex: string): [number, number, number] {
-  const value = hex.replace("#", "");
-  const r = Number.parseInt(value.slice(0, 2), 16);
-  const g = Number.parseInt(value.slice(2, 4), 16);
-  const b = Number.parseInt(value.slice(4, 6), 16);
-  return [r, g, b];
-}
-
-/** sRGB channel (0-255) -> linearized channel per WCAG 2.x. */
-function linearize(channel: number): number {
-  const c = channel / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-/** Relative luminance per WCAG 2.x. */
-function relativeLuminance(hex: string): number {
-  const [r, g, b] = hexToRgb(hex);
-  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-}
-
-/** WCAG 2.x contrast ratio between two hex colors (>= 1, lighter:darker). */
-function contrastRatio(hex1: string, hex2: string): number {
-  const l1 = relativeLuminance(hex1);
-  const l2 = relativeLuminance(hex2);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-const WHITE = "#ffffff";
-
-const BANDS = [
-  { band: "a", bg: "#caf0d1", fg: "#00631f" },
-  { band: "b", bg: "#ffdfb1", fg: "#784100" },
-  { band: "c", bg: "#ffd4d8", fg: "#921238" },
-] as const;
-
-describe("CEFR token contrast", () => {
-  for (const { band, bg, fg } of BANDS) {
-    it(`band ${band}: text-on-band-fill contrast >= 4.5`, () => {
-      expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
-    });
-
-    it(`band ${band}: text-on-white contrast >= 4.5`, () => {
-      expect(contrastRatio(fg, WHITE)).toBeGreaterThanOrEqual(4.5);
-    });
-  }
-});
-
-// --- Token drift guard (static source) --------------------------------------
-//
-// The hex constants above are a hand-maintained mirror of the `--cefr-*`
-// oklch tokens in globals.css. Pin each token's exact committed declaration
-// so that a token change in globals.css fails this test loudly — forcing the
-// hex constants here to be re-derived and re-verified for contrast.
-
-describe("CEFR token declarations in globals.css", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const globalsCss = readFileSync(path.resolve(here, "../../app/globals.css"), "utf8");
-
-  const TOKEN_DECLARATIONS = [
-    "--cefr-a: oklch(92% 0.058 150)",
-    "--cefr-a-foreground: oklch(43% 0.14 150)",
-    "--cefr-b: oklch(92% 0.07 75)",
-    "--cefr-b-foreground: oklch(43% 0.13 75)",
-    "--cefr-c: oklch(91% 0.052 12)",
-    "--cefr-c-foreground: oklch(43% 0.16 12)",
-  ] as const;
-
-  for (const declaration of TOKEN_DECLARATIONS) {
-    it(`declares ${declaration} verbatim`, () => {
-      expect(globalsCss).toContain(declaration);
-    });
-  }
 });
 
 afterEach(() => {

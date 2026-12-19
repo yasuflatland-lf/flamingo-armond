@@ -57,7 +57,7 @@ focus outlines read as brand rather than a neutral gray.
 
 Adjacent palettes that are **not** part of the action-button system: `--brand-tint*`
 (subtle brand-tinted surfaces) and `--cefr-a/b/c*` (domain difficulty bands, contrast-guarded
-in `cefr-badge.test.tsx`). They do not participate in the danger conventions below.
+in `globals-contrast.test.ts`). They do not participate in the danger conventions below.
 
 ## Accent coral: brand fill vs link text
 

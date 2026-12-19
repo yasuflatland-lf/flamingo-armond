@@ -1,84 +1,52 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// The hex constants below are a hand-maintained sRGB mirror of the coral-minimal
-// oklch tokens committed in `globals.css`. The contrast block proves WCAG 2.x
-// AA (>= 4.5:1) for the token pairings that render text on a fill; the
-// drift-guard block pins each oklch declaration verbatim so a token change in
-// globals.css fails loudly and forces the hex mirror to be re-derived.
+const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8");
+const root = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/:root\s*\{([^}]*)\}/)?.[1];
 
-/** Parse a `#rrggbb` string into 0-255 RGB channels. */
-function hexToRgb(hex: string): [number, number, number] {
-  const value = hex.replace("#", "");
-  const r = Number.parseInt(value.slice(0, 2), 16);
-  const g = Number.parseInt(value.slice(2, 4), 16);
-  const b = Number.parseInt(value.slice(4, 6), 16);
-  return [r, g, b];
+function clamp(channel: number): number {
+  return Math.max(0, Math.min(1, channel));
 }
 
-/** sRGB channel (0-255) -> linearized channel per WCAG 2.x. */
-function linearize(channel: number): number {
-  const c = channel / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-/** Relative luminance per WCAG 2.x. */
-function relativeLuminance(hex: string): number {
-  const [r, g, b] = hexToRgb(hex);
-  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-}
-
-/** WCAG 2.x contrast ratio between two hex colors (>= 1, lighter:darker). */
-function contrastRatio(hex1: string, hex2: string): number {
-  const l1 = relativeLuminance(hex1);
-  const l2 = relativeLuminance(hex2);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-const destructive = "#c2001c";
-const brandLink = "#a8353e";
-const warning = "#f0b13f";
-const warningForeground = "#683c00";
-const destructiveForeground = "#fafafa";
-const white = "#ffffff";
-
-describe("coral-minimal token contrast", () => {
-  it("destructive-foreground on destructive fill is AA", () => {
-    expect(contrastRatio(destructiveForeground, destructive)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("brand-link text on white is AA", () => {
-    expect(contrastRatio(brandLink, white)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("warning-foreground text on white is AA", () => {
-    expect(contrastRatio(warningForeground, white)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("warning-foreground on warning band is AA", () => {
-    expect(contrastRatio(warningForeground, warning)).toBeGreaterThanOrEqual(4.5);
-  });
-});
-
-describe("coral-minimal token declarations in globals.css", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const globalsCss = readFileSync(path.resolve(here, "globals.css"), "utf8");
-
-  const TOKEN_DECLARATIONS = [
-    "--destructive: oklch(0.51 0.21 25)",
-    "--ring: oklch(0.7364 0.189 18.45)",
-    "--brand-link: oklch(0.5 0.15 20)",
-    "--warning: oklch(0.8 0.145 78)",
-    "--warning-foreground: oklch(0.4 0.1 72)",
-  ] as const;
-
-  for (const declaration of TOKEN_DECLARATIONS) {
-    it(`declares ${declaration} verbatim`, () => {
-      expect(globalsCss).toContain(declaration);
-    });
+function relativeLuminance(token: string): number {
+  const value = root?.match(new RegExp(`(?:^|;)\\s*--${token}\\s*:\\s*oklch\\(([^)]*)\\)`))?.[1];
+  if (!value || value.includes("/")) {
+    throw new Error(`Expected an opaque oklch color for --${token} in :root`);
   }
+
+  const [lightness = "", chroma, hue] = value.trim().split(/\s+/);
+  const L = lightness.endsWith("%") ? Number(lightness.slice(0, -1)) / 100 : Number(lightness);
+  const radians = (Number(hue) * Math.PI) / 180;
+  const a = Number(chroma) * Math.cos(radians);
+  const b = Number(chroma) * Math.sin(radians);
+
+  // CSS Color 4: OKLab to linear sRGB via LMS.
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const red = clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+  const green = clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+  const blue = clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+describe("token contrast in globals.css", () => {
+  it.each([
+    ["destructive-foreground", "destructive"],
+    ["destructive", "card"],
+    ["brand-link", "card"],
+    ["warning-foreground", "card"],
+    ["warning-foreground", "warning"],
+    ["cefr-a-foreground", "cefr-a"],
+    ["cefr-a-foreground", "card"],
+    ["cefr-b-foreground", "cefr-b"],
+    ["cefr-b-foreground", "card"],
+    ["cefr-c-foreground", "cefr-c"],
+    ["cefr-c-foreground", "card"],
+  ])("--%s on --%s is WCAG AA (>= 4.5:1)", (foreground, background) => {
+    const fg = relativeLuminance(foreground);
+    const bg = relativeLuminance(background);
+    const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
 });

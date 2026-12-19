@@ -22,9 +22,9 @@ The CEFR tokens are **light-only** — no `.dark` variants — because the app s
 - **Rose (not red) for the C band**, so an advanced word reads as "advanced", not "alarm".
 - **WCAG AA on the card surface.** Foregrounds are tuned to a contrast ratio ≥ 4.5:1 against the white card surface (`--card: oklch(1 0 0)`), not just against the band fill. The amber/B band is the at-risk one (smallest luminance margin) — verify with a real contrast calculation, never by eye.
 
-### Pin the tokens with a two-layer static guard
+### Check contrast from the shipped tokens
 
-A unit test mirrors the `oklch` tokens as hex constants and asserts both contrast ratios (text-on-band-fill and text-on-white). Because hex is a hand-maintained mirror that can silently drift from the `oklch` source, a second `readFileSync(globals.css)` guard pins each `--cefr-*` declaration **verbatim**, so any token edit fails the suite loudly and forces the hex mirror to be re-derived and re-verified. This is the [static-source regression-guard idiom](typescript-conventions/static-grep-regression-guard-test.md), applied to design tokens rather than component source. Reference: `frontend/src/components/learn/cefr-badge.test.tsx`.
+`frontend/src/app/globals-contrast.test.ts` reads the `oklch` values from `:root` in `globals.css` and calculates the WCAG contrast ratio for each foreground and background pair. Add one row to the test table for each new text and background pair.
 
 ### Tailwind v4 scanner needs full literal class strings
 

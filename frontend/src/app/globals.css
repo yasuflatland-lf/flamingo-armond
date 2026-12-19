@@ -43,7 +43,7 @@
   --brand-link: oklch(0.5 0.15 20);
   /* CEFR difficulty bands — saturated-but-soft fills on the white card surface.
      Foregrounds verified WCAG AA >= 4.5:1 both on their own band fill and on
-     --card (#FFFFFF); see the contrast guard in cefr-badge.test.tsx. */
+     --card (#FFFFFF); see the contrast guard in globals-contrast.test.ts. */
   --cefr-a: oklch(92% 0.058 150);
   --cefr-a-foreground: oklch(43% 0.14 150);
   --cefr-b: oklch(92% 0.07 75);
