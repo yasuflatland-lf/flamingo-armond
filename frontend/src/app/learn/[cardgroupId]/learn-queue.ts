@@ -2,6 +2,16 @@
 // Types
 // ---------------------------------------------------------------------------
 
+export type LearnQueueStatus = "active" | "checking" | "check-failed" | "complete";
+export type CompletionCheck = "idle" | "failed" | "confirmed";
+
+export function learnQueueStatus(queueLength: number, check: CompletionCheck): LearnQueueStatus {
+  if (queueLength > 0) return "active";
+  if (check === "confirmed") return "complete";
+  if (check === "failed") return "check-failed";
+  return "checking";
+}
+
 /**
  * The ids of every card swiped so far in the current learn session, tagged with
  * the JST learn day (`YYYY-MM-DD`, see `learnDayKey`) they were recorded under.

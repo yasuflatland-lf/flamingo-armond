@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { mergePrefetchedCards, type SwipedSession } from "./learn-queue";
+import { learnQueueStatus, mergePrefetchedCards, type SwipedSession } from "./learn-queue";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -94,5 +94,18 @@ describe("mergePrefetchedCards across the JST learn-day rollover", () => {
 
     expect(result.exhausted).toBe(true);
     expect(result.queue.map((c) => c.id)).toEqual(["a"]);
+  });
+});
+
+describe("learnQueueStatus", () => {
+  it.each([
+    [1, "idle", "active"],
+    [1, "confirmed", "active"],
+    [1, "failed", "active"],
+    [0, "confirmed", "complete"],
+    [0, "failed", "check-failed"],
+    [0, "idle", "checking"],
+  ] as const)("maps length %i and %s to %s", (length, check, expected) => {
+    expect(learnQueueStatus(length, check)).toBe(expected);
   });
 });

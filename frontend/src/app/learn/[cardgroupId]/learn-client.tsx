@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
@@ -8,6 +9,7 @@ import type { LearnDisplayMode } from "@/components/learn/types";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useMarkLastViewedCardgroup } from "@/features/learn/use-mark-last-viewed-cardgroup";
+import { LearnSkeleton } from "./_components/learn-skeleton";
 import { PracticeClient } from "./practice-client";
 import { type LearnCard, useLearnQueue } from "./use-learn-queue";
 
@@ -26,7 +28,16 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
   const [phase, setPhase] = useState<"learn" | "practice">("learn");
 
   useMarkLastViewedCardgroup(cardgroupId, "[learn]");
-  const { queue, completedCount, errorMessage, retryFailedSwipe, onSwipe } = useLearnQueue({
+  const {
+    status,
+    completionCheckError,
+    retryCompletionCheck,
+    queue,
+    completedCount,
+    errorMessage,
+    retryFailedSwipe,
+    onSwipe,
+  } = useLearnQueue({
     cardgroupId,
     initialCards,
     swipeSaveFailedMessage: t("swipeSaveFailed"),
@@ -36,7 +47,23 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
     return <PracticeClient cardgroupId={cardgroupId} />;
   }
 
-  if (queue.length === 0) {
+  if (status === "checking") return <LearnSkeleton />;
+
+  if (status === "check-failed") {
+    return (
+      <ErrorBanner className="mx-auto flex max-w-xl flex-col items-center gap-3">
+        {completionCheckError ?? tCommon("somethingWentWrong")}
+        <Button variant="outline" onClick={retryCompletionCheck}>
+          {tCommon("retry")}
+        </Button>
+        <Link href="/cardgroups" className="underline">
+          {t("backToCardgroups")}
+        </Link>
+      </ErrorBanner>
+    );
+  }
+
+  if (status === "complete") {
     return <AllCaughtUp onStudyAgain={() => setPhase("practice")} />;
   }
 

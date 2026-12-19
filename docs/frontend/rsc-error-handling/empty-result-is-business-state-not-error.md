@@ -6,13 +6,13 @@ A GraphQL query that returns an empty array is a **valid, successful response**.
 
 The canonical example is `learnNextDueCards`: when all cards in a cardgroup have a `due` timestamp in the future, the resolver returns `[]`. This is the "all caught up" state — every card has been reviewed for today. It is not a network error, not a GraphQL error, and not an exceptional condition.
 
-```ts
+```tsx
 // page.tsx — RSC server component
 const cards = cardsData.learnNextDueCards; // [] when all caught up — that is correct
 
 // learn-client.tsx — client component
-if (queue.length === 0) {
-  return <AllCaughtUp />;
+if (status === "complete") {
+  return <AllCaughtUp onStudyAgain={() => setPhase("practice")} />;
 }
 ```
 
@@ -30,18 +30,30 @@ Treating an empty result as an error has three concrete failure modes:
 
 ### Pattern
 
-Handle the empty-list branch in the component rendering layer, not in the data-fetching layer:
+Let `useLearnQueue` decide when the session is complete. Render each status in `LearnClient`.
 
 ```tsx
 // learn-client.tsx
-if (queue.length === 0) {
-  return <AllCaughtUp />;
+if (status === "checking") return <LearnSkeleton />;
+if (status === "check-failed") {
+  return (
+    <ErrorBanner>
+      {completionCheckError ?? tCommon("somethingWentWrong")}
+      <Button onClick={retryCompletionCheck}>{tCommon("retry")}</Button>
+      <Link href="/cardgroups">{t("backToCardgroups")}</Link>
+    </ErrorBanner>
+  );
+}
+if (status === "complete") {
+  return <AllCaughtUp onStudyAgain={() => setPhase("practice")} />;
 }
 
 // Render the normal learning UI when cards are present.
 return <section>...</section>;
 ```
 
-The RSC (`page.tsx`) passes `cardsData.learnNextDueCards` directly to the client component without guarding against zero-length. The empty check lives exactly once in `LearnClient`, which owns the transition from "cards available" to "session complete."
+The RSC (`page.tsx`) passes `cardsData.learnNextDueCards` directly to the client component even when the array is empty.
+
+Only an empty server-rendered result completes the session immediately. When the queue empties during study, `useLearnQueue` waits for every swipe save to settle and sends a fresh `LearnNextDueCards` query. It resumes study if the response adds cards and confirms completion otherwise. If the check fails, `LearnClient` offers a retry button and a link back to the cardgroup list.
 
 See [`docs/frontend/rsc-error-handling/partial-response-gqlfetch.md`](partial-response-gqlfetch.md) for the `gqlFetch` error contract (what actually constitutes a thrown error) and [`.claude/rules/pagination.md` § "Server-side design"](../../../.claude/rules/pagination.md#server-side-design) for the related case of an empty Connection in paginated queries (where `totalCount` returns via a separate `COUNT(*)`).

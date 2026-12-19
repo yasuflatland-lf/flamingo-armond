@@ -10,7 +10,12 @@ import {
   LEARN_PAGE_LIMIT,
   LearnNextDueCardsQuery as LearnNextDueCardsDocument,
 } from "../queries";
-import { mergePrefetchedCards } from "./learn-queue";
+import {
+  type CompletionCheck,
+  type LearnQueueStatus,
+  learnQueueStatus,
+  mergePrefetchedCards,
+} from "./learn-queue";
 
 export type LearnCard = LearnNextDueCardsQuery["learnNextDueCards"][number];
 type Rating = HandleSwipeInput["rating"];
@@ -33,6 +38,11 @@ export interface UseLearnQueueInput {
 }
 
 export interface LearnQueue {
+  status: LearnQueueStatus;
+  /** Backend banner of the failed check, or null when it carried none. */
+  completionCheckError: string | null;
+  /** Runs the completion check again. Does nothing unless status is "check-failed". */
+  retryCompletionCheck: () => void;
   queue: LearnCard[];
   completedCount: number;
   /** localError ?? getBackendErrorBanner(handleSwipe error) */
@@ -50,7 +60,16 @@ export function useLearnQueue({
 }: UseLearnQueueInput): LearnQueue {
   const client = useApolloClient();
   const tRetry = useTranslations("LearnSwipeRetry");
-  const [queue, setQueue] = useState<LearnCard[]>(initialCards);
+  const [{ queue, check }, setSession] = useState<{ queue: LearnCard[]; check: CompletionCheck }>({
+    queue: initialCards,
+    check: initialCards.length === 0 ? "confirmed" : "idle",
+  });
+  const [pendingSwipes, setPendingSwipes] = useState(0);
+  const [completionCheckError, setCompletionCheckError] = useState<string | null>(null);
+  const generationRef = useRef(0);
+  const sentGenerationRef = useRef<number | null>(null);
+  const status = learnQueueStatus(queue.length, check);
+
   const [completedCount, setCompletedCount] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
   const [failedSwipe, setFailedSwipe] = useState<{
@@ -61,13 +80,22 @@ export function useLearnQueue({
   const [handleSwipe, { error }] = useMutation(HandleSwipeMutation);
   const backendError = useMemo(() => getBackendErrorBanner(error), [error]);
 
-  // Background prefetch: the ONLY mechanism that refills the queue.
+  const retryCompletionCheck = useCallback(() => {
+    if (status !== "check-failed") return;
+    generationRef.current++;
+    setCompletionCheckError(null);
+    setSession((current) => ({ ...current, check: "idle" }));
+  }, [status]);
+
+  // Only an empty server-rendered queue starts complete. When the queue drains,
+  // wait for all saves and confirm with a fresh read, even if a background
+  // prefetch is still pending or previously found nothing.
   //
   // Contract:
-  // - The optimistic `setQueue` in `onSwipe` is the sole queue-advance step;
+  // - The optimistic `setSession` in `onSwipe` is the sole queue-advance step;
   //   the `handleSwipe` mutation response does NOT modify the queue.
   // - When `queue.length` drops to PREFETCH_THRESHOLD or below (but is
-  //   non-zero — empty queue means finished), a side-channel `client.query`
+  //   non-zero), a side-channel `client.query`
   //   fetches the next batch of FSRS-scheduled cards and merges them onto the
   //   tail by id, deduplicating against what is already in the queue.
   // - The effect re-fires on every `queue.length` change, so each optimistic
@@ -81,7 +109,7 @@ export function useLearnQueue({
   //   current queue. The warn payload omits err.message — backend messages
   //   may carry user-authored content. See
   //   docs/frontend/rsc-error-handling/redact-err-message-from-console-payloads.md.
-  // - isMountedRef guards against calling `setQueue` on an unmounted component
+  // - isMountedRef guards against calling `setSession` on an unmounted component
   //   when a prefetch resolves after unmount. The cleanup sets it to false; the
   //   setup sets it back to true so React 18 StrictMode double-mount works correctly.
   const isMountedRef = useRef(true);
@@ -171,15 +199,15 @@ export function useLearnQueue({
         // being issued and its response arriving. Writing `exhaustedRef` here
         // is idempotent, so Strict Mode's double-invoke of the updater is
         // harmless. All queue policy lives in `mergePrefetchedCards`.
-        setQueue((current) => {
+        setSession((current) => {
           const merged = mergePrefetchedCards(
-            current,
+            current.queue,
             incoming,
             { dayKey: learnDayRef.current, ids: swipedThisSessionRef.current },
             learnDayRef.current,
           );
           exhaustedRef.current = merged.exhausted;
-          return merged.queue;
+          return { ...current, queue: merged.queue };
         });
       })
       .catch((err) => {
@@ -195,6 +223,54 @@ export function useLearnQueue({
       });
   }, [queue.length, cardgroupId, client, syncLearnDay]);
 
+  useEffect(() => {
+    if (queue.length !== 0 || pendingSwipes !== 0 || check !== "idle") return;
+    const generation = generationRef.current;
+    if (sentGenerationRef.current === generation) return;
+    sentGenerationRef.current = generation;
+
+    client
+      .query({
+        query: LearnNextDueCardsDocument,
+        variables: { cardgroupId, limit: LEARN_PAGE_LIMIT },
+        fetchPolicy: "network-only",
+        // A prefetch may have started before the last save or may never settle.
+        context: { queryDeduplication: false },
+      })
+      .then(({ data }) => {
+        if (!isMountedRef.current) return;
+        syncLearnDay();
+        const dayKey = learnDayRef.current;
+        const incoming = data?.learnNextDueCards ?? [];
+        setSession((current) => {
+          const merged = mergePrefetchedCards(
+            current.queue,
+            incoming,
+            { dayKey, ids: swipedThisSessionRef.current },
+            dayKey,
+          );
+          // A late response can still supply cards, but only the latest check
+          // can finish the session.
+          return {
+            queue: merged.queue,
+            check:
+              generation === generationRef.current && merged.exhausted
+                ? "confirmed"
+                : current.check,
+          };
+        });
+      })
+      .catch((err) => {
+        if (!isMountedRef.current || generation !== generationRef.current) return;
+        console.warn("[learn] completion check failed", {
+          cardgroupId,
+          name: err instanceof Error ? err.name : "unknown",
+        });
+        setCompletionCheckError(getBackendErrorBanner(err) ?? null);
+        setSession((current) => ({ ...current, check: "failed" }));
+      });
+  }, [queue.length, pendingSwipes, check, cardgroupId, client, syncLearnDay]);
+
   /**
    * Applies the optimistic queue advance and fires the swipe mutation. Split from
    * `onSwipe` so a failed swipe can be re-submitted with the rating the user
@@ -202,6 +278,9 @@ export function useLearnQueue({
    */
   const applySwipe = useCallback(
     async (card: LearnCard, rating: Rating) => {
+      setPendingSwipes((count) => count + 1);
+      generationRef.current++;
+      setCompletionCheckError(null);
       setLocalError(null);
       setFailedSwipe(null);
       // Record the card as swiped BEFORE the optimistic removal so the prefetch
@@ -215,7 +294,10 @@ export function useLearnQueue({
       syncLearnDay();
       const learnDay = learnDayRef.current;
       swipedThisSessionRef.current.add(card.id);
-      setQueue((current) => current.filter((candidate) => candidate.id !== card.id));
+      setSession((current) => ({
+        check: "idle",
+        queue: current.queue.filter((candidate) => candidate.id !== card.id),
+      }));
       setCompletedCount((current) => current + 1);
 
       const result = await handleSwipe({
@@ -223,7 +305,7 @@ export function useLearnQueue({
         // optimisticResponse intentionally omitted — handleSwipe can return InputValidationError
         // and Apollo v3 does not reliably roll back optimistic writes on typed GraphQL errors.
         // See .claude/rules/pagination.md § "Drop `optimisticResponse` for mutations that can
-        // fail with typed GraphQL errors". The optimistic queue advance above (via setQueue)
+        // fail with typed GraphQL errors". The optimistic queue advance above (via setSession)
         // is React state and is unaffected.
       }).catch((err) => {
         // err.message is omitted — backend messages may echo user-authored content.
@@ -233,13 +315,21 @@ export function useLearnQueue({
           cardgroupId,
           name: err instanceof Error ? err.name : "unknown",
         });
-        setQueue((current) => [card, ...current.filter((candidate) => candidate.id !== card.id)]);
+        if (!isMountedRef.current) return null;
+        setSession((current) => ({
+          ...current,
+          queue: [card, ...current.queue.filter((candidate) => candidate.id !== card.id)],
+        }));
         setCompletedCount((current) => Math.max(0, current - 1));
         setLocalError(swipeSaveFailedMessage);
         setFailedSwipe({ card, rating, learnDay });
         return null;
       });
 
+      // The rejection handler has already restored the card before this decrement.
+      if (isMountedRef.current) {
+        setPendingSwipes((count) => count - 1);
+      }
       if (!result) return;
 
       // HandleSwipeSuccess needs no payload handling: the optimistic delete
@@ -300,6 +390,9 @@ export function useLearnQueue({
 
   return {
     queue,
+    status,
+    completionCheckError,
+    retryCompletionCheck,
     completedCount,
     errorMessage: localError ?? backendError ?? null,
     retryFailedSwipe: failedSwipe ? retrySwipe : null,
