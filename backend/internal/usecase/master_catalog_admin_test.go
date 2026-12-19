@@ -258,6 +258,74 @@ func TestMasterCatalog_UpdateMaster_NotFound(t *testing.T) {
 // PublishMaster
 // ---------------------------------------------------------------------------
 
+func TestMasterCatalog_PublishLifecycle_RequiresAdmin(t *testing.T) {
+	t.Parallel()
+	operations := []struct {
+		name   string
+		status domain.MasterCardgroupStatus
+		call   func(MasterCatalogUsecase, context.Context, string) error
+	}{
+		{
+			name:   "publish",
+			status: domain.MasterStatusDraft,
+			call: func(uc MasterCatalogUsecase, ctx context.Context, id string) error {
+				_, err := uc.PublishMaster(ctx, id)
+				return err
+			},
+		},
+		{
+			name:   "unpublish",
+			status: domain.MasterStatusPublished,
+			call: func(uc MasterCatalogUsecase, ctx context.Context, id string) error {
+				_, err := uc.UnpublishMaster(ctx, id)
+				return err
+			},
+		},
+	}
+	for _, op := range operations {
+		t.Run(op.name, func(t *testing.T) {
+			for _, caller := range []struct {
+				name    string
+				ctx     context.Context
+				isAdmin bool
+			}{
+				{name: "non-admin", ctx: authedCtx("u1")},
+				{name: "anonymous", ctx: anonCtx(), isAdmin: true},
+			} {
+				t.Run(caller.name, func(t *testing.T) {
+					mcg := masterCardgroup("id-1")
+					mcg.Status = op.status
+					var lockCalls, saveCalls int
+					repo := &mockMasterCatalogRepository{
+						findByIDForUpdateTxFn: func(repository.Tx, string) (*domain.MasterCardgroup, error) {
+							lockCalls++
+							return mcg, nil
+						},
+						countCardsTxFn: func(repository.Tx, string) (int64, error) {
+							return 1, nil
+						},
+						saveLifecycleTxFn: func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
+							saveCalls++
+							return m, nil
+						},
+					}
+					uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(caller.isAdmin))
+
+					err := op.call(uc, caller.ctx, mcg.ID)
+					if caller.name == "anonymous" {
+						require.ErrorIs(t, err, ucerr.ErrUnauthenticated)
+					} else {
+						var forbidden *ucerr.ForbiddenError
+						require.ErrorAs(t, err, &forbidden)
+					}
+					require.Zero(t, lockCalls)
+					require.Zero(t, saveCalls)
+				})
+			}
+		})
+	}
+}
+
 func TestMasterCatalog_PublishMaster_EmptyMasterRejected(t *testing.T) {
 	t.Parallel()
 	mcg := masterCardgroup("id-1")

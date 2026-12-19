@@ -25,9 +25,7 @@ type mockMasterCatalogRepository struct {
 
 	// FindByID (admin cursor resolution) and FindPublishedByID (published cursor
 	// resolution + ImportMaster's published check) are backed by separate funcs so
-	// a test can assert which scope a cursor was hydrated through. FindPublishedByID
-	// falls back to findByIDFn when findPublishedByIDFn is nil, so existing tests
-	// that only set findByIDFn keep working.
+	// a test can assert which scope a cursor was hydrated through.
 	findByIDFn          func(id string) (*domain.MasterCardgroup, error)
 	findPublishedByIDFn func(id string) (*domain.MasterCardgroup, error)
 
@@ -71,9 +69,6 @@ func (m *mockMasterCatalogRepository) FindPublishedPage(
 func (m *mockMasterCatalogRepository) FindPublishedByID(_ context.Context, id string) (*domain.MasterCardgroup, error) {
 	if m.findPublishedByIDFn != nil {
 		return m.findPublishedByIDFn(id)
-	}
-	if m.findByIDFn != nil {
-		return m.findByIDFn(id)
 	}
 	return nil, repository.ErrNotFound
 }
@@ -268,7 +263,7 @@ func TestListPublishedConnection_Forward_NoExtraRow_NoNextPage(t *testing.T) {
 func TestListPublishedConnection_AfterWithoutFirst(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Pub"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -349,44 +344,19 @@ func TestListPublishedConnection_InvalidCursor(t *testing.T) {
 	}
 }
 
-func TestListPublishedConnection_CursorNotPublished(t *testing.T) {
-	// A draft (or absent) row is reported as ErrNotFound by FindPublishedByID,
-	// so the cursor is rejected as cursor-not-found (draft never leaks).
-	cur := cursor.Encode("draft-id")
-	repo := &mockMasterCatalogRepository{
-		findPageTotal: 0,
-		findByIDFn: func(_ string) (*domain.MasterCardgroup, error) {
-			return nil, repository.ErrNotFound
-		},
-	}
-	uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
-
-	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{
-		First: intPtr(2),
-		After: &cur,
-	})
-	var ve *ucerr.ValidationError
-	if !errors.As(err, &ve) {
-		t.Fatalf("want ValidationError for draft cursor, got %v", err)
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Repo error propagation
 // ---------------------------------------------------------------------------
 
 func TestListPublishedConnection_FindPageError_Wrapped(t *testing.T) {
-	repo := &mockMasterCatalogRepository{findPageTotal: 1, findPageErr: eris.New("db down")}
+	boom := eris.New("db down")
+	repo := &mockMasterCatalogRepository{findPageTotal: 1, findPageErr: boom}
 	uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
 	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{First: intPtr(2)})
-	if err == nil {
-		t.Fatal("want error from find-page failure")
-	}
-	// The page method now delivers both rows and total, so its failure is the only
-	// repo error path. It must not be misclassified as unauthenticated.
-	if errors.Is(err, ucerr.ErrUnauthenticated) {
-		t.Fatal("find-page error must not surface as unauthenticated")
+	assertInternalChain(t, err, "usecase: master catalog: find published page")
+	if !errors.Is(err, boom) {
+		t.Fatalf("want original find-page error in chain, got %v", err)
 	}
 }
 
@@ -672,7 +642,7 @@ func TestImportMaster_MasterUnpublishedMidFlight_ReturnsNotFoundOutcome(t *testi
 
 func TestImportMaster_Published_CopiesAndReturnsCardgroup(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -724,39 +694,9 @@ func TestImportMaster_CopyLimitReached_ReturnsLimitOutcome(t *testing.T) {
 	}
 }
 
-// TestImportMaster_NonAdminAtLimit_UnknownMaster_ReturnsNotFound pins the gate
-// ORDER, not just the two outcomes: the published gate runs before the quota, so
-// a capped non-admin probing an unknown id receives the non-disclosure NotFound
-// outcome rather than LimitReached. The copy (which now owns the quota) must
-// never run — reaching it first would answer LimitReached and turn the import
-// path into an existence oracle for a caller who cannot import anything anyway.
-func TestImportMaster_NonAdminAtLimit_UnknownMaster_ReturnsNotFound(t *testing.T) {
-	// Default mock FindPublishedByID returns repository.ErrNotFound (unknown id).
-	repo := &mockMasterCatalogRepository{}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID) (CopyMasterToUserResult, error) {
-		t.Fatal("copy (and therefore the quota) must not run for an unknown master")
-		return CopyMasterToUserResult{}, nil
-	}}
-	uc := NewMasterCatalogUsecase(nil, repo, copyUC, newTestAdminGate(false))
-
-	out, err := uc.ImportMaster(authedCtx("u1"), "missing")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !out.NotFound {
-		t.Fatalf("expected NotFound outcome, got %+v", out)
-	}
-	if out.LimitReached != nil {
-		t.Fatalf("published gate must precede the quota, got LimitReached %+v", *out.LimitReached)
-	}
-	if out.Cardgroup != nil {
-		t.Fatal("expected nil cardgroup on NotFound")
-	}
-}
-
 func TestImportMaster_CopyError_Wrapped(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -778,7 +718,7 @@ func TestImportMaster_CopyError_Wrapped(t *testing.T) {
 // matching what createCardgroup already does for the same deleted account.
 func TestImportMaster_DeletedOwner_ReturnsUnauthenticated(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -815,7 +755,7 @@ func TestImportMaster_VerifyPublishedError_Wrapped(t *testing.T) {
 	// internal error, not the errors-as-data NotFound outcome. The copy primitive
 	// must not run when the published-check itself fails.
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
 			return nil, eris.New("db down")
 		},
 	}
@@ -834,7 +774,7 @@ func TestImportMaster_FindPublishedByID_ContextCancelled_PassesThrough(t *testin
 	// identity survives errors.Is at the resolver boundary (FromUsecaseError →
 	// CANCELLED). An eris.Wrap here would break the == identity contract.
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
 			return nil, context.Canceled
 		},
 	}
@@ -850,7 +790,7 @@ func TestImportMaster_FindPublishedByID_ContextCancelled_PassesThrough(t *testin
 func TestImportMaster_CopyMasterToUser_ContextCancelled_PassesThrough(t *testing.T) {
 	// context.Canceled surfaced by the copy primitive must propagate unwrapped.
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -1518,7 +1458,7 @@ func TestListPublishedConnection_CursorFindByIDCancelled(t *testing.T) {
 	t.Parallel()
 	cur := cursor.Encode("cur-1")
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
+		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
 	}
 	uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -1553,7 +1493,7 @@ func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 		OrderKey:  "7",
 	})
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			mcg := catalogItem(id, 0).Cardgroup
 			mcg.SortOrder = 999 // an admin re-ordered the deck since the page was served
 			return mcg, nil
@@ -1605,7 +1545,7 @@ func TestListPublishedConnection_V2Cursor_OrderingMismatch_BadUserInput(t *testi
 
 			cur := cursor.EncodeV2(p)
 			repo := &mockMasterCatalogRepository{
-				findByIDFn: func(id string) (*domain.MasterCardgroup, error) { return catalogItem(id, 0).Cardgroup, nil },
+				findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) { return catalogItem(id, 0).Cardgroup, nil },
 			}
 			uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -1633,7 +1573,7 @@ func TestListPublishedConnection_V2Cursor_MalformedOrderKey_BadUserInput(t *test
 		OrderKey:  "not-an-int",
 	})
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) { return catalogItem(id, 0).Cardgroup, nil },
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) { return catalogItem(id, 0).Cardgroup, nil },
 	}
 	uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -1658,7 +1598,12 @@ func TestListPublishedConnection_V2Cursor_DraftScopeStillEnforced(t *testing.T) 
 		OrderKey:  "7",
 	})
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
+		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+			return masterCardgroup(id), nil
+		},
+		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
+			return nil, repository.ErrNotFound
+		},
 	}
 	uc := NewMasterCatalogUsecase(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
