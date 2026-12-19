@@ -1,4 +1,5 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import fc from "fast-check";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // redirect() throws in the Next.js server runtime; the mock reproduces that so
@@ -87,154 +88,65 @@ describe("liftGraphQLCodes", () => {
   });
 });
 
-describe("isUnauthenticatedGraphQLError", () => {
-  test("non-Error value returns false", () => {
-    expect(isUnauthenticatedGraphQLError(null)).toBe(false);
-    expect(isUnauthenticatedGraphQLError("some string")).toBe(false);
-    expect(isUnauthenticatedGraphQLError(42)).toBe(false);
-    expect(isUnauthenticatedGraphQLError({})).toBe(false);
+const payloadArb = fc.array(
+  fc.option(
+    fc.record(
+      {
+        extensions: fc.option(
+          fc.record({
+            code: fc.constantFrom(
+              "UNAUTHENTICATED",
+              "FORBIDDEN",
+              "BAD_USER_INPUT",
+              "INTERNAL",
+              500,
+            ),
+          }),
+        ),
+      },
+      { requiredKeys: [] },
+    ),
+  ),
+  { maxLength: 4 },
+);
+
+describe.each([
+  ["isUnauthenticatedGraphQLError", isUnauthenticatedGraphQLError, "UNAUTHENTICATED"],
+  ["isForbiddenGraphQLError", isForbiddenGraphQLError, "FORBIDDEN"],
+  ["isBadUserInputGraphQLError", isBadUserInputGraphQLError, "BAD_USER_INPUT"],
+] as const)("%s", (_, matches, code) => {
+  test("matches exactly when one of the errors carries the code (property)", () => {
+    fc.assert(
+      fc.property(payloadArb, (errors) => {
+        const codes = errors.map((e) => e?.extensions?.code);
+        expect(matches(makeErr(errors))).toBe(codes.includes(code));
+      }),
+    );
   });
 
-  test("Error with wrong prefix returns false", () => {
-    expect(isUnauthenticatedGraphQLError(new Error("Network error"))).toBe(false);
-    expect(isUnauthenticatedGraphQLError(new Error("UNAUTHENTICATED"))).toBe(false);
-    expect(isUnauthenticatedGraphQLError(new Error("GraphQL errors UNAUTHENTICATED"))).toBe(false);
+  const entry = { extensions: { code } };
+  test.each([
+    ["null", null],
+    ["a string", makeErr([entry]).message],
+    ["an empty object", {}],
+    // Keep the prefix length identical so slicing alone still yields valid JSON.
+    ["an Error with another prefix", new Error(`Network errors: ${JSON.stringify([entry])}`)],
+    ["a payload that is not an array", makeErr(entry)],
+  ])("returns false for %s", (_, err) => {
+    expect(matches(err)).toBe(false);
   });
+});
 
-  test("Error with correct prefix but malformed JSON returns false", () => {
+test("a payload that is not JSON is not an auth error and logs only the error name", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
     expect(isUnauthenticatedGraphQLError(new Error(`${PREFIX}not-json`))).toBe(false);
-    expect(isUnauthenticatedGraphQLError(new Error(`${PREFIX}{unclosed`))).toBe(false);
-  });
-
-  test("malformed JSON logs console.warn with error name", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const result = isUnauthenticatedGraphQLError(new Error(`${PREFIX}not-json`));
-    expect(result).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith("[graphql-errors] failed to parse GraphQL error message", {
-      name: "SyntaxError",
-    });
-    warnSpy.mockRestore();
-  });
-
-  test("Error with correct prefix + valid JSON but no UNAUTHENTICATED code returns false", () => {
-    const err = makeErr([{ extensions: { code: "FORBIDDEN" } }]);
-    expect(isUnauthenticatedGraphQLError(err)).toBe(false);
-  });
-
-  test("Error with correct prefix + valid JSON + missing extensions returns false", () => {
-    const err = makeErr([{ message: "something went wrong" }]);
-    expect(isUnauthenticatedGraphQLError(err)).toBe(false);
-  });
-
-  test("Error with correct prefix + UNAUTHENTICATED code returns true", () => {
-    const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
-    expect(isUnauthenticatedGraphQLError(err)).toBe(true);
-  });
-
-  test("mixed errors array with at least one UNAUTHENTICATED returns true", () => {
-    const err = makeErr([
-      { extensions: { code: "FORBIDDEN" } },
-      { extensions: { code: "UNAUTHENTICATED" } },
-      { message: "another error" },
+    expect(warn.mock.calls).toEqual([
+      ["[graphql-errors] failed to parse GraphQL error message", { name: "SyntaxError" }],
     ]);
-    expect(isUnauthenticatedGraphQLError(err)).toBe(true);
-  });
-
-  test("correct prefix + non-array JSON payload returns false", () => {
-    expect(isUnauthenticatedGraphQLError(new Error(`${PREFIX}{}`))).toBe(false);
-    expect(isUnauthenticatedGraphQLError(new Error(`${PREFIX}42`))).toBe(false);
-  });
-});
-
-describe("isForbiddenGraphQLError", () => {
-  test("non-Error value returns false", () => {
-    expect(isForbiddenGraphQLError(null)).toBe(false);
-    expect(isForbiddenGraphQLError("some string")).toBe(false);
-  });
-
-  test("Error with wrong prefix returns false", () => {
-    expect(isForbiddenGraphQLError(new Error("FORBIDDEN"))).toBe(false);
-  });
-
-  test("Error with correct prefix but malformed JSON returns false", () => {
-    expect(isForbiddenGraphQLError(new Error(`${PREFIX}not-json`))).toBe(false);
-    expect(isForbiddenGraphQLError(new Error(`${PREFIX}{unclosed`))).toBe(false);
-  });
-
-  test("malformed JSON logs console.warn with error name", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const result = isForbiddenGraphQLError(new Error(`${PREFIX}not-json`));
-    expect(result).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith("[graphql-errors] failed to parse GraphQL error message", {
-      name: "SyntaxError",
-    });
-    warnSpy.mockRestore();
-  });
-
-  test("Error with correct prefix + valid JSON array + entry missing extensions returns false", () => {
-    const err = makeErr([{ message: "something went wrong" }]);
-    expect(isForbiddenGraphQLError(err)).toBe(false);
-  });
-
-  test("correct prefix + non-array JSON payload returns false", () => {
-    expect(isForbiddenGraphQLError(new Error(`${PREFIX}{}`))).toBe(false);
-    expect(isForbiddenGraphQLError(new Error(`${PREFIX}42`))).toBe(false);
-  });
-
-  test("Error with UNAUTHENTICATED code (not FORBIDDEN) returns false", () => {
-    const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
-    expect(isForbiddenGraphQLError(err)).toBe(false);
-  });
-
-  test("Error with FORBIDDEN code returns true", () => {
-    const err = makeErr([{ extensions: { code: "FORBIDDEN" } }]);
-    expect(isForbiddenGraphQLError(err)).toBe(true);
-  });
-
-  test("mixed errors array with at least one FORBIDDEN returns true", () => {
-    const err = makeErr([
-      { extensions: { code: "UNAUTHENTICATED" } },
-      { extensions: { code: "FORBIDDEN" } },
-    ]);
-    expect(isForbiddenGraphQLError(err)).toBe(true);
-  });
-});
-
-describe("isBadUserInputGraphQLError", () => {
-  test("non-Error value returns false", () => {
-    expect(isBadUserInputGraphQLError(null)).toBe(false);
-    expect(isBadUserInputGraphQLError("some string")).toBe(false);
-  });
-
-  test("Error with wrong prefix returns false", () => {
-    expect(isBadUserInputGraphQLError(new Error("BAD_USER_INPUT"))).toBe(false);
-  });
-
-  test("Error with correct prefix but malformed JSON returns false", () => {
-    expect(isBadUserInputGraphQLError(new Error(`${PREFIX}not-json`))).toBe(false);
-  });
-
-  test("correct prefix + non-array JSON payload returns false", () => {
-    expect(isBadUserInputGraphQLError(new Error(`${PREFIX}{}`))).toBe(false);
-  });
-
-  test("Error with UNAUTHENTICATED code (not BAD_USER_INPUT) returns false", () => {
-    const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
-    expect(isBadUserInputGraphQLError(err)).toBe(false);
-  });
-
-  test("Error with BAD_USER_INPUT code returns true", () => {
-    const err = makeErr([{ extensions: { code: "BAD_USER_INPUT" } }]);
-    expect(isBadUserInputGraphQLError(err)).toBe(true);
-  });
-
-  test("mixed errors array with at least one BAD_USER_INPUT returns true", () => {
-    const err = makeErr([
-      { extensions: { code: "UNAUTHENTICATED" } },
-      { extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" } },
-    ]);
-    expect(isBadUserInputGraphQLError(err)).toBe(true);
-  });
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 describe("redirectIfAuthError", () => {

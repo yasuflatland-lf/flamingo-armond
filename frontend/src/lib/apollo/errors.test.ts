@@ -1,213 +1,104 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   classifyAndLogAuthOutcome,
   classifyMutationAuthError,
+  classifyQueryError,
   getBackendErrorBanner,
   getBackendFieldErrors,
   mutationAuthBanner,
 } from "./errors";
 
+type BackendError = { message: string; extensions?: Record<string, unknown> };
+
 /** Build a CombinedGraphQLErrors from a plain errors array. */
-function makeCombinedError(
-  errors: Array<{
-    message: string;
-    extensions?: Record<string, unknown>;
-  }>,
-): CombinedGraphQLErrors {
+function makeCombinedError(errors: BackendError[]): CombinedGraphQLErrors {
   return new CombinedGraphQLErrors({ errors });
 }
 
 const NETWORK_MESSAGE = "Could not reach the server. Please try again.";
 
-describe("getBackendFieldErrors", () => {
-  it("returns empty map for a non-CombinedGraphQLErrors network error", () => {
-    const err = new Error("Network request failed");
-    expect(getBackendFieldErrors(err)).toEqual({});
+// Favor field errors and repeated INTERNAL codes so priority and overwrite rules get exercised.
+const graphQLErrorArb: fc.Arbitrary<BackendError> = fc.record({
+  message: fc.string({ maxLength: 12 }),
+  extensions: fc.option(
+    fc.record({
+      code: fc.oneof(
+        { weight: 3, arbitrary: fc.constant("BAD_USER_INPUT") },
+        fc.constant("INTERNAL"),
+        fc.constantFrom("UNAUTHENTICATED", "FORBIDDEN"),
+        fc.constantFrom("CANCELLED", "UNKNOWN", undefined, 500),
+      ),
+      field: fc.constantFrom("name", "front", "bio", "", undefined, 1),
+    }),
+    { nil: undefined },
+  ),
+});
+const graphQLErrorsArb = fc.array(graphQLErrorArb, { minLength: 1, maxLength: 4 });
+
+function isFieldError(
+  error: BackendError,
+): error is BackendError & { extensions: { code: "BAD_USER_INPUT"; field: string } } {
+  const { code, field } = error.extensions ?? {};
+  return code === "BAD_USER_INPUT" && typeof field === "string" && field.length > 0;
+}
+
+describe("backend error laws (property)", () => {
+  it("maps each field-level BAD_USER_INPUT to its field and nothing else", () => {
+    fc.assert(
+      fc.property(graphQLErrorsArb, (errors) => {
+        const expected = Object.fromEntries(
+          errors.filter(isFieldError).map(({ extensions, message }) => [extensions.field, message]),
+        );
+        expect(getBackendFieldErrors(makeCombinedError(errors))).toEqual(expected);
+      }),
+    );
   });
 
-  it("returns field map for BAD_USER_INPUT with a field extension", () => {
-    const err = makeCombinedError([
-      {
-        message: "Display name is too short",
-        extensions: { code: "BAD_USER_INPUT", field: "displayName" },
-      },
-    ]);
-    expect(getBackendFieldErrors(err)).toEqual({
-      displayName: "Display name is too short",
-    });
+  it("picks the banner by priority: INTERNAL, then UNAUTHENTICATED, then the first non-field error", () => {
+    fc.assert(
+      fc.property(graphQLErrorsArb, (errors) => {
+        const internal = errors.find((e) => e.extensions?.code === "INTERNAL");
+        const expired = errors.some((e) => e.extensions?.code === "UNAUTHENTICATED");
+        const expected =
+          internal?.message ??
+          (expired
+            ? "Your session expired. Please sign in again."
+            : errors.find((e) => !isFieldError(e))?.message);
+        expect(getBackendErrorBanner(makeCombinedError(errors))).toBe(expected);
+      }),
+    );
   });
 
-  it("returns empty map for BAD_USER_INPUT without a field extension", () => {
-    const err = makeCombinedError([
-      {
-        message: "Invalid input",
-        extensions: { code: "BAD_USER_INPUT" },
-      },
-    ]);
-    expect(getBackendFieldErrors(err)).toEqual({});
-  });
-
-  it("returns empty map for UNAUTHENTICATED errors", () => {
-    const err = makeCombinedError([
-      { message: "Session expired", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    expect(getBackendFieldErrors(err)).toEqual({});
-  });
-
-  it("returns empty map for INTERNAL errors", () => {
-    const err = makeCombinedError([
-      { message: "Something went wrong", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(getBackendFieldErrors(err)).toEqual({});
-  });
-
-  it("returns only field errors from a mix of field and INTERNAL errors", () => {
-    const err = makeCombinedError([
-      {
-        message: "Bio is too long",
-        extensions: { code: "BAD_USER_INPUT", field: "bio" },
-      },
-      { message: "Something went wrong", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(getBackendFieldErrors(err)).toEqual({ bio: "Bio is too long" });
+  it("gives queries and mutations the kind of the first auth error", () => {
+    fc.assert(
+      fc.property(graphQLErrorsArb, (errors) => {
+        const auth = errors
+          .map((e) => e.extensions?.code)
+          .find((code) => code === "FORBIDDEN" || code === "UNAUTHENTICATED");
+        const err = makeCombinedError(errors);
+        expect(classifyMutationAuthError(err)).toBe(auth?.toLowerCase() ?? "other");
+        expect(classifyQueryError(err)?.kind).toBe(auth?.toLowerCase() ?? "banner");
+      }),
+    );
   });
 });
 
-describe("getBackendErrorBanner", () => {
-  it("returns undefined for a falsy error", () => {
-    expect(getBackendErrorBanner(undefined)).toBeUndefined();
-    expect(getBackendErrorBanner(null)).toBeUndefined();
-  });
-
-  it("returns generic network message for a non-CombinedGraphQLErrors error", () => {
-    const err = new Error("Network request failed");
-    expect(getBackendErrorBanner(err)).toBe(NETWORK_MESSAGE);
-  });
-
-  it("returns undefined when all errors are field-level BAD_USER_INPUT", () => {
-    const err = makeCombinedError([
-      {
-        message: "Display name is required",
-        extensions: { code: "BAD_USER_INPUT", field: "displayName" },
-      },
-    ]);
+describe("errors that are not GraphQL responses", () => {
+  it.each([null, undefined])("handles %s", (err) => {
+    expect(getBackendFieldErrors(err)).toEqual({});
     expect(getBackendErrorBanner(err)).toBeUndefined();
+    expect(classifyMutationAuthError(err)).toBe("other");
+    expect(classifyQueryError(err)).toBeNull();
   });
 
-  it("returns the message for BAD_USER_INPUT without a field extension", () => {
-    const err = makeCombinedError([
-      {
-        message: "Invalid input provided",
-        extensions: { code: "BAD_USER_INPUT" },
-      },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Invalid input provided");
-  });
-
-  it("returns the session-expired message for UNAUTHENTICATED", () => {
-    const err = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Your session expired. Please sign in again.");
-  });
-
-  it("INTERNAL takes priority over UNAUTHENTICATED when INTERNAL appears first", () => {
-    const err = makeCombinedError([
-      { message: "Internal server error", extensions: { code: "INTERNAL" } },
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Internal server error");
-  });
-
-  it("returns INTERNAL message from a mix of field error and INTERNAL", () => {
-    const err = makeCombinedError([
-      {
-        message: "Bio is too long",
-        extensions: { code: "BAD_USER_INPUT", field: "bio" },
-      },
-      { message: "Unexpected server failure", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Unexpected server failure");
-  });
-
-  it("INTERNAL takes priority over UNAUTHENTICATED when UNAUTHENTICATED appears first", () => {
-    const err = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-      { message: "Internal server error", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Internal server error");
-  });
-
-  it("returns INTERNAL banner and field map when BAD_USER_INPUT(field) and INTERNAL coexist", () => {
-    const err = makeCombinedError([
-      {
-        message: "Name is required",
-        extensions: { code: "BAD_USER_INPUT", field: "name" },
-      },
-      { message: "Internal server error", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Internal server error");
-    expect(getBackendFieldErrors(err)).toEqual({ name: "Name is required" });
-  });
-
-  it("returns UNAUTHENTICATED banner and field map when BAD_USER_INPUT(field) and UNAUTHENTICATED coexist", () => {
-    const err = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-      {
-        message: "Name is required",
-        extensions: { code: "BAD_USER_INPUT", field: "name" },
-      },
-    ]);
-    expect(getBackendErrorBanner(err)).toBe("Your session expired. Please sign in again.");
-    expect(getBackendFieldErrors(err)).toEqual({ name: "Name is required" });
-  });
-});
-
-describe("classifyMutationAuthError", () => {
-  it("classifies a FORBIDDEN error as forbidden", () => {
-    const err = makeCombinedError([{ message: "Forbidden", extensions: { code: "FORBIDDEN" } }]);
-    expect(classifyMutationAuthError(err)).toBe("forbidden");
-  });
-
-  it("classifies an UNAUTHENTICATED error as unauthenticated", () => {
-    const err = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    expect(classifyMutationAuthError(err)).toBe("unauthenticated");
-  });
-
-  it("classifies any other GraphQL error code as other", () => {
-    const badInput = makeCombinedError([
-      { message: "Invalid input", extensions: { code: "BAD_USER_INPUT" } },
-    ]);
-    const internal = makeCombinedError([
-      { message: "Server error", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(classifyMutationAuthError(badInput)).toBe("other");
-    expect(classifyMutationAuthError(internal)).toBe("other");
-  });
-
-  it("classifies a non-CombinedGraphQLErrors network error as other", () => {
-    expect(classifyMutationAuthError(new Error("Network request failed"))).toBe("other");
-  });
-
-  it("classifies a falsy error as other", () => {
-    expect(classifyMutationAuthError(null)).toBe("other");
-    expect(classifyMutationAuthError(undefined)).toBe("other");
-  });
-
-  it("returns the kind of the first auth error in the array (mirrors classifyQueryError)", () => {
-    const forbiddenFirst = makeCombinedError([
-      { message: "Forbidden", extensions: { code: "FORBIDDEN" } },
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    const unauthenticatedFirst = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-      { message: "Forbidden", extensions: { code: "FORBIDDEN" } },
-    ]);
-    expect(classifyMutationAuthError(forbiddenFirst)).toBe("forbidden");
-    expect(classifyMutationAuthError(unauthenticatedFirst)).toBe("unauthenticated");
+  it("handles a network failure", () => {
+    const err = new Error("Network failure");
+    expect(getBackendFieldErrors(err)).toEqual({});
+    expect(getBackendErrorBanner(err)).toBe(NETWORK_MESSAGE);
+    expect(classifyMutationAuthError(err)).toBe("other");
+    expect(classifyQueryError(err)).toEqual({ kind: "banner", message: NETWORK_MESSAGE });
   });
 });
 
