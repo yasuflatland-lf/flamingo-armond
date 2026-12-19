@@ -8,7 +8,6 @@ import {
 } from "@/generated/graphql";
 import {
   prependConnectionEdge,
-  type RemovedConnectionEdge,
   reinsertConnectionEdge,
   reinsertConnectionEdgeAcrossVariants,
   removeConnectionEdgeAcrossVariants,
@@ -64,16 +63,17 @@ function makeConnection(
 function seed(
   cache: InMemoryCache,
   connection: CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"],
+  variables = VARS,
 ) {
   cache.writeQuery({
     query: CardsByCardgroupConnectionDocument,
-    variables: VARS,
+    variables,
     data: { cardsByCardgroupConnection: connection },
   });
 }
 
-function read(cache: InMemoryCache) {
-  return cache.readQuery({ query: CardsByCardgroupConnectionDocument, variables: VARS });
+function read(cache: InMemoryCache, variables = VARS) {
+  return cache.readQuery({ query: CardsByCardgroupConnectionDocument, variables });
 }
 
 const buildColdConnection = () => makeConnection(["cold"], 1);
@@ -151,53 +151,114 @@ describe("per-row connection rollback", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
-  it("matches the server in original order when all takes have settled", () => {
-    const ids = ["A", "B", "C"] as const;
-    const operation = fc.record({
-      id: fc.constantFrom(...ids),
-      kind: fc.constantFrom("take", "reinsert", "commit"),
+  it("restores a removed row below a row prepended during the undo window", () => {
+    const cache = new InMemoryCache();
+    seed(cache, makeConnection(["F", "C"]));
+
+    const removed = takeConnectionEdge(cache, { ...connectionInput, id: "F" });
+    takeConnectionEdge(cache, { ...connectionInput, id: "C" });
+    prependConnectionEdge(cache, {
+      ...connectionInput,
+      edgeTypename: "CardEdge",
+      node: makeNode("N"),
     });
+    if (!removed) throw new Error("Expected F to be removed");
+    reinsertConnectionEdge(cache, { ...connectionInput, removed });
 
-    fc.assert(
-      fc.property(
-        fc.shuffledSubarray([...ids], { minLength: ids.length, maxLength: ids.length }),
-        fc.array(operation),
-        fc.tuple(fc.boolean(), fc.boolean(), fc.boolean()),
-        (original, operations, commitRemaining) => {
-          const cache = new InMemoryCache();
-          seed(cache, makeConnection(original));
-          const server = new Set(original);
-          const pending = new Map<(typeof ids)[number], RemovedConnectionEdge>();
-
-          function assertQuiescent() {
-            const expected = original.filter((id) => server.has(id));
-            const connection = read(cache)?.cardsByCardgroupConnection;
-            expect(connection?.edges.map((edge) => edge.node.id)).toEqual(expected);
-            expect(connection?.totalCount).toBe(expected.length);
-          }
-
-          for (const { id, kind } of operations) {
-            const removed = pending.get(id);
-            if (kind === "take") {
-              const next = takeConnectionEdge(cache, { ...connectionInput, id });
-              if (next) pending.set(id, next);
-            } else if (removed) {
-              if (kind === "commit") server.delete(id);
-              else reinsertConnectionEdge(cache, { ...connectionInput, removed });
-              pending.delete(id);
-            }
-            if (pending.size === 0) assertQuiescent();
-          }
-
-          for (const [id, removed] of pending) {
-            if (commitRemaining[ids.indexOf(id)]) server.delete(id);
-            else reinsertConnectionEdge(cache, { ...connectionInput, removed });
-          }
-          assertQuiescent();
-        },
-      ),
-    );
+    const connection = read(cache)?.cardsByCardgroupConnection;
+    expect(connection?.edges.map((edge) => edge.node.id)).toEqual(["N", "F"]);
+    expect(connection?.totalCount).toBe(2);
   });
+
+  it.each([
+    { name: "single query", acrossVariants: false },
+    { name: "across variants", acrossVariants: true },
+  ])(
+    "matches the server in original order when all takes have settled ($name)",
+    ({ acrossVariants }) => {
+      const ids = ["A", "B", "C"] as const;
+      const kinds = ["take", "reinsert", "commit"];
+      if (!acrossVariants) kinds.push("prepend");
+      const operation = fc.record({
+        id: fc.constantFrom(...ids),
+        kind: fc.constantFrom(...kinds),
+      });
+
+      fc.assert(
+        fc.property(
+          fc.shuffledSubarray([...ids], { minLength: ids.length, maxLength: ids.length }),
+          fc.array(operation),
+          fc.tuple(fc.boolean(), fc.boolean(), fc.boolean()),
+          (original, operations, commitRemaining) => {
+            const cache = new InMemoryCache();
+            seed(cache, makeConnection(original));
+            const filteredVars = { ...VARS, search: "filtered" };
+            if (acrossVariants) seed(cache, makeConnection([...original].reverse()), filteredVars);
+            const server = new Set<string>(original);
+            const expectedOrder: string[] = [...original];
+            const pending = new Map<(typeof ids)[number], () => void>();
+            let newRowCount = 0;
+
+            function assertQuiescent() {
+              const expected = expectedOrder.filter((id) => server.has(id));
+              const connection = read(cache)?.cardsByCardgroupConnection;
+              expect(connection?.edges.map((edge) => edge.node.id)).toEqual(expected);
+              expect(connection?.totalCount).toBe(expected.length);
+              if (acrossVariants) {
+                const filtered = read(cache, filteredVars)?.cardsByCardgroupConnection;
+                expect(filtered?.edges.map((edge) => edge.node.id)).toEqual(
+                  [...expected].reverse(),
+                );
+                expect(filtered?.totalCount).toBe(expected.length);
+              }
+            }
+
+            for (const { id, kind } of operations) {
+              const undo = pending.get(id);
+              if (kind === "prepend") {
+                const newId = `new-${newRowCount++}`;
+                prependConnectionEdge(cache, {
+                  ...connectionInput,
+                  edgeTypename: "CardEdge",
+                  node: makeNode(newId),
+                });
+                expectedOrder.unshift(newId);
+                server.add(newId);
+              } else if (kind === "take") {
+                if (acrossVariants) {
+                  const target = { connectionField: connectionInput.connectionField, id };
+                  const removed = takeConnectionEdgeAcrossVariants(cache, target);
+                  if (removed.length > 0) {
+                    pending.set(id, () =>
+                      reinsertConnectionEdgeAcrossVariants(cache, { ...target, removed }),
+                    );
+                  }
+                } else {
+                  const removed = takeConnectionEdge(cache, { ...connectionInput, id });
+                  if (removed) {
+                    pending.set(id, () =>
+                      reinsertConnectionEdge(cache, { ...connectionInput, removed }),
+                    );
+                  }
+                }
+              } else if (undo) {
+                if (kind === "commit") server.delete(id);
+                else undo();
+                pending.delete(id);
+              }
+              if (pending.size === 0) assertQuiescent();
+            }
+
+            for (const [id, undo] of pending) {
+              if (commitRemaining[ids.indexOf(id)]) server.delete(id);
+              else undo();
+            }
+            assertQuiescent();
+          },
+        ),
+      );
+    },
+  );
 });
 
 describe("prependConnectionEdge", () => {
@@ -394,6 +455,26 @@ describe("connection deletes across variants", () => {
   function readVariant(cache: InMemoryCache, variables: CardsByCardgroupConnectionQueryVariables) {
     return cache.readQuery({ query: CardsByCardgroupConnectionDocument, variables });
   }
+
+  it("keeps the original order when overlapping variant removals are undone in order", () => {
+    const cache = new InMemoryCache();
+    seedVariant(cache, VARS, ["C", "B", "D"]);
+    seedVariant(cache, FILTERED_VARS, ["B", "D", "C"]);
+    const first = { connectionField: connectionInput.connectionField, id: "C" };
+    const second = { connectionField: connectionInput.connectionField, id: "D" };
+
+    const removedFirst = takeConnectionEdgeAcrossVariants(cache, first);
+    const removedSecond = takeConnectionEdgeAcrossVariants(cache, second);
+    reinsertConnectionEdgeAcrossVariants(cache, { ...first, removed: removedFirst });
+    reinsertConnectionEdgeAcrossVariants(cache, { ...second, removed: removedSecond });
+
+    const unfiltered = readVariant(cache, VARS)?.cardsByCardgroupConnection;
+    expect(unfiltered?.edges.map((edge) => edge.node.id)).toEqual(["C", "B", "D"]);
+    expect(unfiltered?.totalCount).toBe(3);
+    const filtered = readVariant(cache, FILTERED_VARS)?.cardsByCardgroupConnection;
+    expect(filtered?.edges.map((edge) => edge.node.id)).toEqual(["B", "D", "C"]);
+    expect(filtered?.totalCount).toBe(3);
+  });
 
   it("reinsert clamps the index and preserves variants that already contain the row", () => {
     const cache = new InMemoryCache();

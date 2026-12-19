@@ -130,6 +130,7 @@ export function prependConnectionEdge<
       variables,
       data: { [connectionField]: buildColdConnection() } as TData,
     });
+    recordPrependedId(cache, document, canonicalStringify([connectionField, variables]), node.id);
     return;
   }
 
@@ -149,6 +150,7 @@ export function prependConnectionEdge<
     variables,
     data: { [connectionField]: nextConnection } as unknown as TData,
   });
+  recordPrependedId(cache, document, canonicalStringify([connectionField, variables]), node.id);
 }
 
 /** A removed connection edge and its saved position for rollback. */
@@ -170,47 +172,50 @@ interface ConnectionQueryInput<
 }
 
 type EdgeWithId = { node: { id: string } };
-type EdgeOrder = ReadonlyMap<string, number>;
+type EdgeOrder = Map<string, number>;
 
 // Earlier removals shift the indices seen by later removals. Share the original
-// ID order per connection variant while the visible rows still follow it so
-// overlapping rollbacks can recover the relative positions of removed rows.
+// ID order per connection variant in both single-query and across-variant
+// rollback helpers while the visible rows still follow it so overlapping
+// rollbacks can recover the relative positions of removed rows.
 // The WeakMap keeps the order alive while a removed-edge record is reachable.
 // The connection lookup holds only a WeakRef to that order. Once no record
 // needs it, the order can be collected and a later lookup prunes the stale
 // entry, so neither commit nor rollback needs an explicit cleanup callback.
 const removedEdgeOrders = new WeakMap<RemovedConnectionEdge, EdgeOrder>();
+const removedVariantEdgeOrders = new WeakMap<RemovedVariantEdge, EdgeOrder>();
+const VARIANT_SCOPE = {};
 const connectionOrders = new WeakMap<
   ApolloCache,
   WeakMap<object, Map<string, WeakRef<EdgeOrder>>>
 >();
 
-function getConnectionOrder<TData, TVariables extends OperationVariables, K extends keyof TData>(
+function getConnectionOrder(
   cache: ApolloCache,
-  { document, variables, connectionField }: ConnectionQueryInput<TData, TVariables, K>,
-  edges: EdgeWithId[],
+  scope: object,
+  key: string,
+  ids: readonly string[],
 ): EdgeOrder {
   let documents = connectionOrders.get(cache);
   if (!documents) {
     documents = new WeakMap();
     connectionOrders.set(cache, documents);
   }
-  let variants = documents.get(document);
+  let variants = documents.get(scope);
   if (!variants) {
     variants = new Map();
-    documents.set(document, variants);
+    documents.set(scope, variants);
   }
 
   for (const [key, ref] of variants) {
     if (!ref.deref()) variants.delete(key);
   }
 
-  const key = canonicalStringify([connectionField, variables]);
   const previous = variants.get(key)?.deref();
   if (previous) {
-    let last = -1;
-    const sameOrder = edges.every(({ node }) => {
-      const position = previous.get(node.id);
+    let last = Number.NEGATIVE_INFINITY;
+    const sameOrder = ids.every((id) => {
+      const position = previous.get(id);
       if (position === undefined || position <= last) return false;
       last = position;
       return true;
@@ -218,26 +223,35 @@ function getConnectionOrder<TData, TVariables extends OperationVariables, K exte
     if (sameOrder) return previous;
   }
 
-  const order = new Map(edges.map(({ node }, index) => [node.id, index]));
+  const order = new Map(ids.map((id, index) => [id, index]));
   variants.set(key, new WeakRef(order));
   return order;
 }
 
+function recordPrependedId(cache: ApolloCache, scope: object, key: string, id: string): void {
+  const order = connectionOrders.get(cache)?.get(scope)?.get(key)?.deref();
+  if (!order) return;
+
+  let first = Number.POSITIVE_INFINITY;
+  for (const position of order.values()) first = Math.min(first, position);
+  order.set(id, first - 1);
+}
+
 function getReinsertionIndex(
-  edges: EdgeWithId[],
-  removed: RemovedConnectionEdge,
+  ids: readonly string[],
+  savedIndex: number,
+  order: EdgeOrder | undefined,
   id: string,
 ): number {
-  const fallback = Math.min(removed.index, edges.length);
-  const order = removedEdgeOrders.get(removed);
+  const fallback = Math.min(savedIndex, ids.length);
   const position = order?.get(id);
   if (!order || position === undefined) return fallback;
 
-  let last = -1;
+  let last = Number.NEGATIVE_INFINITY;
   let afterPredecessor: number | undefined;
   let beforeSuccessor: number | undefined;
-  for (const [index, { node }] of edges.entries()) {
-    const neighbor = order.get(node.id);
+  for (const [index, neighborId] of ids.entries()) {
+    const neighbor = order.get(neighborId);
     if (neighbor === undefined) continue;
     // A refetch may have reordered the visible rows.
     if (neighbor <= last) return fallback;
@@ -272,7 +286,15 @@ export function takeConnectionEdge<
   if (!edge) return null;
 
   const removed = { edge, index };
-  removedEdgeOrders.set(removed, getConnectionOrder(cache, input, current.edges));
+  removedEdgeOrders.set(
+    removed,
+    getConnectionOrder(
+      cache,
+      document,
+      canonicalStringify([connectionField, variables]),
+      current.edges.map((entry) => entry.node.id),
+    ),
+  );
   const edges = current.edges.slice();
   edges.splice(index, 1);
   cache.writeQuery({
@@ -312,7 +334,13 @@ export function reinsertConnectionEdge<
   if (current.edges.some((entry) => entry.node.id === edge.node.id)) return;
 
   const edges = current.edges.slice();
-  edges.splice(getReinsertionIndex(edges, removed, edge.node.id), 0, edge);
+  const index = getReinsertionIndex(
+    edges.map((entry) => entry.node.id),
+    removed.index,
+    removedEdgeOrders.get(removed),
+    edge.node.id,
+  );
+  edges.splice(index, 0, edge);
   cache.writeQuery({
     query: document,
     variables,
@@ -351,11 +379,19 @@ export function takeConnectionEdgeAcrossVariants(
       [connectionField](existing, { readField, storeFieldName }) {
         const conn = existing as CachedVariant;
         if (!conn.edges) return existing;
-        const index = conn.edges.findIndex((edge) => readField<string>("id", edge.node) === id);
+        const ids = conn.edges.map((edge) => readField<string>("id", edge.node));
+        const index = ids.indexOf(id);
         const edge = conn.edges[index];
         if (!edge) return existing;
 
-        removed.push({ storeFieldName, index, edge });
+        const entry = { storeFieldName, index, edge };
+        removed.push(entry);
+        if (ids.every((edgeId) => edgeId !== undefined)) {
+          removedVariantEdgeOrders.set(
+            entry,
+            getConnectionOrder(cache, VARIANT_SCOPE, storeFieldName, ids),
+          );
+        }
         const edges = conn.edges.slice();
         edges.splice(index, 1);
         return { ...conn, edges, totalCount: Math.max(0, (conn.totalCount ?? 0) - 1) };
@@ -380,10 +416,14 @@ export function reinsertConnectionEdgeAcrossVariants(
         const entry = byVariant.get(storeFieldName);
         const conn = existing as CachedVariant;
         if (!entry || !conn.edges) return existing;
-        if (conn.edges.some((edge) => readField<string>("id", edge.node) === id)) return existing;
+        const ids = conn.edges.map((edge) => readField<string>("id", edge.node));
+        if (ids.includes(id)) return existing;
 
         const edges = conn.edges.slice();
-        edges.splice(Math.min(entry.index, edges.length), 0, entry.edge as (typeof edges)[number]);
+        const index = ids.every((edgeId) => edgeId !== undefined)
+          ? getReinsertionIndex(ids, entry.index, removedVariantEdgeOrders.get(entry), id)
+          : Math.min(entry.index, edges.length);
+        edges.splice(index, 0, entry.edge as (typeof edges)[number]);
         return { ...conn, edges, totalCount: (conn.totalCount ?? 0) + 1 };
       },
     },

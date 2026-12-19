@@ -1034,7 +1034,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     act(() => undoFirst?.());
     await waitFor(() => expectRows(CG_1, CG_2));
     act(() => undoThird?.());
-    await waitFor(() => expectRows(CG_1, CG_3, CG_2));
+    await waitFor(() => expectRows(CG_1, CG_2, CG_3));
   });
 
   it("a failed commit restores only its own row", async () => {
@@ -1062,7 +1062,7 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
 
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(toast.error).toHaveBeenCalledWith("Forbidden");
-    expectRows(CG_3, CG_2);
+    expectRows(CG_2, CG_3);
   });
 
   it("the SSR seed skips decks that are still being deleted", () => {

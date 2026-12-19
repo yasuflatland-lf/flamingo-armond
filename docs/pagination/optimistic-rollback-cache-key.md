@@ -12,11 +12,11 @@ A `cardsDefaultVars(cardgroupId)` factory produces the cache vars for the unfilt
 
 The list and detail screens both call [`useDeleteCardgroup`](../../frontend/src/app/cardgroups/use-delete-cardgroup.ts). It calls `takeConnectionEdgeAcrossVariants` to visit every cached instance of `myCardgroupsConnection` with `cache.modify`. Each removed edge is recorded with its `storeFieldName` and index. The hook schedules the delete even when there were no cached matches, which can happen when opening the detail screen directly.
 
-On Undo or commit failure, `reinsertConnectionEdgeAcrossVariants` restores each recorded edge at its saved index, clamped to the current list length. It checks the current variant for the same node ID before reinserting the edge and increasing `totalCount`. On success, `removeConnectionEdgeAcrossVariants` removes any matching edges fetched since scheduling and evicts the normalized entity.
+On Undo or commit failure, `reinsertConnectionEdgeAcrossVariants` restores each recorded edge to its original relative position among known rows in that variant. If that position cannot be recovered, it uses the saved index clamped to the current list length. It checks the current variant for the same node ID before reinserting the edge and increasing `totalCount`. On success, `removeConnectionEdgeAcrossVariants` removes any matching edges fetched since scheduling and evicts the normalized entity.
 
 ## Roll back a single query variant
 
-On Undo or a failed commit, read the current connection and reinsert only the edge this delete removed, and only if its `node.id` is absent. Preserve its original relative order among known rows. If that position cannot be recovered, use the saved index clamped to the current list length. See `takeConnectionEdge` and `reinsertConnectionEdge` in [connection-cache.ts](../../frontend/src/lib/apollo/connection-cache.ts).
+On Undo or a failed commit, read the current connection and reinsert only the edge this delete removed, and only if its `node.id` is absent. Preserve its original relative order among known rows. If that position cannot be recovered, use the saved index clamped to the current list length. When `prependConnectionEdge` adds a row during the undo window, it records the new ID ahead of the existing order for the same query variant, so restored rows remain below it. See `takeConnectionEdge`, `reinsertConnectionEdge`, and `prependConnectionEdge` in [connection-cache.ts](../../frontend/src/lib/apollo/connection-cache.ts).
 
 Never write back a whole-list snapshot. With overlapping deletes, a snapshot can erase a row restored by another Undo or resurrect a row whose delete already committed.
 
