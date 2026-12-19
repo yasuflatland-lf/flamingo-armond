@@ -223,4 +223,28 @@ describe("auth session-invalid redirect chain", () => {
       expect(mockSignOut).toHaveBeenCalledTimes(signOutCalls);
     },
   );
+
+  it("terminates for every start, auth state and signOut result, and signs out at most once", async () => {
+    const starts = ["/", "/login", "/login?reason=session_invalid", VERIFY_SESSION_PATH];
+    const responses = ["ok", "UNAUTHENTICATED", "FORBIDDEN", "HTTP_401"] as const;
+
+    for (const start of starts) {
+      for (const feAuth of ["anonymous", "authenticated"] as const) {
+        for (const beAuth of responses) {
+          for (const signOutClears of [false, true]) {
+            Object.assign(state, { feAuth, beAuth, signOutClears });
+            mockSignOut.mockClear();
+
+            const { route, end } = await walk(start);
+            const context = JSON.stringify({ start, feAuth, beAuth, signOutClears, route });
+            expect(end, context).not.toBe("no-termination");
+            expect(mockSignOut.mock.calls.length, context).toBeLessThanOrEqual(1);
+            if (beAuth !== "UNAUTHENTICATED") {
+              expect(mockSignOut, context).not.toHaveBeenCalled();
+            }
+          }
+        }
+      }
+    }
+  });
 });

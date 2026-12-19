@@ -126,116 +126,25 @@ describe("<GlobalRail>", () => {
   });
 
   describe("S3 — active state from pathname", () => {
-    it("marks Cardgroups as the current page when pathname is /cardgroups/abc/cards", () => {
-      mockUsePathname.mockReturnValue("/cardgroups/abc/cards");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
+    it.each([
+      ["/cardgroups/abc/cards", /cardgroups/i, true],
+      ["/learn/abc", /cardgroups/i, true],
+      ["/catalog", /catalog/i, true],
+      ["/stats", /progress/i, true],
+      ["/catalog/some-deck", /catalog/i, false],
+      ["/admin/users", /users/i, true],
+      ["/admin", /users/i, true],
+      ["/admin/strange-unknown", /users/i, true],
+      ["/admin/roles", /roles/i, true],
+      ["/profile", /profile/i, true],
+      ["/profile/change-email", /profile/i, true],
+    ] as const)("%s marks exactly one link as the current page", (pathname, name, isAdmin) => {
+      mockUsePathname.mockReturnValue(pathname);
+      renderRail({ user: { email: "u@example.com" }, isAdmin });
 
-      const cardgroupsLink = screen.getByRole("link", { name: /cardgroups/i });
-      expect(cardgroupsLink).toHaveAttribute("aria-current", "page");
-
-      // Sibling items must not be marked as current.
-      expect(screen.getByRole("link", { name: /users/i })).not.toHaveAttribute("aria-current");
-      expect(screen.getByRole("link", { name: /roles/i })).not.toHaveAttribute("aria-current");
-      expect(screen.getByRole("link", { name: /profile/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks Cardgroups as the current page when pathname is /learn/abc (study session is part of the cardgroups flow)", () => {
-      mockUsePathname.mockReturnValue("/learn/abc");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /cardgroups/i })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-    });
-
-    it("marks Catalog as the current page when pathname is /catalog (and Cardgroups is NOT current)", () => {
-      mockUsePathname.mockReturnValue("/catalog");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /catalog/i })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(screen.getByRole("link", { name: /cardgroups/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks Progress as the current page when pathname is /stats", () => {
-      mockUsePathname.mockReturnValue("/stats");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /progress/i })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(screen.getByRole("link", { name: /cardgroups/i })).not.toHaveAttribute("aria-current");
-      expect(screen.getByRole("link", { name: /catalog/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks Catalog as the current page on a /catalog/ sub-route", () => {
-      mockUsePathname.mockReturnValue("/catalog/some-deck");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: false });
-
-      expect(screen.getByRole("link", { name: /catalog/i })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-    });
-
-    it("marks Users as the current page when pathname is /admin/users", () => {
-      mockUsePathname.mockReturnValue("/admin/users");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /users/i })).toHaveAttribute("aria-current", "page");
-
-      // Sibling admin items must NOT be marked as current.
-      expect(screen.getByRole("link", { name: /roles/i })).not.toHaveAttribute("aria-current");
-      // Other non-admin items are also not current.
-      expect(screen.getByRole("link", { name: /cardgroups/i })).not.toHaveAttribute("aria-current");
-      expect(screen.getByRole("link", { name: /profile/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks Users as the current page when pathname is /admin (F-1 fallback for the bare admin root)", () => {
-      mockUsePathname.mockReturnValue("/admin");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /users/i })).toHaveAttribute("aria-current", "page");
-      expect(screen.getByRole("link", { name: /roles/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks Users as the current page when pathname is /admin/strange-unknown (F-1 fallback for unknown sub-routes)", () => {
-      mockUsePathname.mockReturnValue("/admin/strange-unknown");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /users/i })).toHaveAttribute("aria-current", "page");
-      expect(screen.getByRole("link", { name: /roles/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks Roles as the current page when pathname is /admin/roles (and Users is NOT current)", () => {
-      mockUsePathname.mockReturnValue("/admin/roles");
-      renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      expect(screen.getByRole("link", { name: /roles/i })).toHaveAttribute("aria-current", "page");
-      expect(screen.getByRole("link", { name: /users/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks the footer Profile link as the current page when pathname is /profile", () => {
-      mockUsePathname.mockReturnValue("/profile");
-      const { container } = renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      const profileLink = within(getFooter(container)).getByRole("link", { name: /profile/i });
-      expect(profileLink).toHaveAttribute("aria-current", "page");
-
-      // Center items must NOT be marked as current.
-      expect(screen.getByRole("link", { name: /cardgroups/i })).not.toHaveAttribute("aria-current");
-    });
-
-    it("marks the footer Profile link as the current page when pathname is /profile/change-email (sub-route prefix match)", () => {
-      mockUsePathname.mockReturnValue("/profile/change-email");
-      const { container } = renderRail({ user: { email: "u@example.com" }, isAdmin: true });
-
-      const profileLink = within(getFooter(container)).getByRole("link", { name: /profile/i });
-      expect(profileLink).toHaveAttribute("aria-current", "page");
+      expect(screen.getAllByRole("link", { current: "page" })).toEqual([
+        screen.getByRole("link", { name }),
+      ]);
     });
   });
 
@@ -365,7 +274,7 @@ describe("<GlobalRail>", () => {
       expect(wrapper).toHaveAttribute("data-state", "expanded");
     });
 
-    it("no late state update after unmount when pointerLeave timer is pending", () => {
+    it("clears the pending pointerLeave timer on unmount", () => {
       vi.useFakeTimers();
       try {
         mockUsePathname.mockReturnValue("/");
@@ -382,17 +291,9 @@ describe("<GlobalRail>", () => {
           fireEvent.pointerLeave(sidebar);
         });
 
-        // Unmount before the 150ms timer fires — the useEffect cleanup clears it.
-        act(() => {
-          unmount();
-        });
-
-        // Advance time past the timer: should not throw "Can't perform a React
-        // state update on an unmounted component" warnings.
-        act(() => {
-          vi.advanceTimersByTime(200);
-        });
-        // If we reach here without error, the cleanup ref guard is working.
+        expect(vi.getTimerCount()).toBe(1);
+        unmount();
+        expect(vi.getTimerCount()).toBe(0);
       } finally {
         vi.useRealTimers();
       }
