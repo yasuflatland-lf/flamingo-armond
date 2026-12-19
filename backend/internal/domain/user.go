@@ -1,7 +1,5 @@
 package domain
 
-import "time"
-
 // User is the application-owned row keyed by auth.users.id.
 //
 // DisplayName is *DisplayName so a NULL column round-trips as a nil pointer
@@ -15,6 +13,4 @@ type User struct {
 	Bio         Bio
 	AvatarURL   *string
 	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
 }

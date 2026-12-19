@@ -370,7 +370,5 @@ func userToDomain(g gormUser) *domain.User {
 		Bio:         domain.BioFromPtr(g.Bio),
 		AvatarURL:   g.AvatarURL,
 		Version:     g.Version,
-		CreatedAt:   g.CreatedAt,
-		UpdatedAt:   g.UpdatedAt,
 	}
 }

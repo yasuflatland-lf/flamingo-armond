@@ -3,7 +3,6 @@ package domain
 import (
 	"reflect"
 	"testing"
-	"time"
 )
 
 func TestUserShape(t *testing.T) {
@@ -15,8 +14,6 @@ func TestUserShape(t *testing.T) {
 		"DisplayName": reflect.TypeOf((*DisplayName)(nil)),
 		"Bio":         reflect.TypeOf(Bio{}),
 		"AvatarURL":   reflect.TypeOf((*string)(nil)),
-		"CreatedAt":   reflect.TypeOf(time.Time{}),
-		"UpdatedAt":   reflect.TypeOf(time.Time{}),
 	}
 
 	for name, typ := range want {

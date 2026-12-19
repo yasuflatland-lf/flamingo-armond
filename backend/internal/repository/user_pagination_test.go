@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
@@ -48,29 +47,28 @@ func insertUserAt(t *testing.T, ctx context.Context, createdAt time.Time) string
 	return id
 }
 
-// fetchUserCreatedAt re-fetches a user so the test observes the DB-rounded
-// timestamp; tuple comparisons must use that exact value.
-func fetchUser(t *testing.T, ctx context.Context, repo repository.UserRepository, id string) *domain.User {
+// expectedListOrder reads DB-rounded timestamps and sorts the supplied ids
+// by (created_at DESC, id ASC). Mirrors the SQL ORDER BY emitted by ListPage.
+func expectedListOrder(t *testing.T, ctx context.Context, ids []string) []string {
 	t.Helper()
-	u, err := repo.FindByID(ctx, id)
-	require.NoError(t, err)
-	return u
-}
-
-// expectedListOrder sorts the supplied users by (created_at DESC, id ASC) and
-// returns their ids. Mirrors the SQL ORDER BY emitted by ListPage.
-func expectedListOrder(users []*domain.User) []string {
-	cp := make([]*domain.User, len(users))
-	copy(cp, users)
-	sort.SliceStable(cp, func(i, j int) bool {
-		if !cp[i].CreatedAt.Equal(cp[j].CreatedAt) {
-			return cp[i].CreatedAt.After(cp[j].CreatedAt)
+	type row struct {
+		id        string
+		createdAt time.Time
+	}
+	rows := make([]row, len(ids))
+	for i, id := range ids {
+		created, _ := userTimestamps(t, ctx, id)
+		rows[i] = row{id: id, createdAt: created}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if !rows[i].createdAt.Equal(rows[j].createdAt) {
+			return rows[i].createdAt.After(rows[j].createdAt)
 		}
-		return cp[i].ID < cp[j].ID
+		return rows[i].id < rows[j].id
 	})
-	out := make([]string, len(cp))
-	for i, u := range cp {
-		out[i] = string(u.ID)
+	out := make([]string, len(rows))
+	for i, u := range rows {
+		out[i] = u.id
 	}
 	return out
 }
@@ -109,12 +107,7 @@ func TestUserPagination_ForwardPageOne(t *testing.T) {
 			now.Add(time.Duration(i)*time.Hour))
 	}
 
-	// Re-fetch so we observe DB-rounded timestamps.
-	users := make([]*domain.User, 5)
-	for i, id := range ids {
-		users[i] = fetchUser(t, ctx, repo, id)
-	}
-	want := expectedListOrder(users)
+	want := expectedListOrder(t, ctx, ids)
 
 	got, total, err := repo.ListPage(ctx, nil, 3, ptrStr(tag))
 	require.NoError(t, err)
@@ -140,11 +133,7 @@ func TestUserPagination_ForwardPageTwo(t *testing.T) {
 			now.Add(time.Duration(i)*time.Hour))
 	}
 
-	users := make([]*domain.User, 5)
-	for i, id := range ids {
-		users[i] = fetchUser(t, ctx, repo, id)
-	}
-	want := expectedListOrder(users)
+	want := expectedListOrder(t, ctx, ids)
 
 	// Page 1: first=2 → want[0..1].
 	page1, _, err := repo.ListPage(ctx, nil, 2, ptrStr(tag))

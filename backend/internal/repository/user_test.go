@@ -158,6 +158,17 @@ func sqlDBHandle(t *testing.T) *sql.DB {
 	return sqlDB
 }
 
+// userTimestamps reads users.created_at and users.updated_at, which the
+// domain type does not carry.
+func userTimestamps(t *testing.T, ctx context.Context, id string) (created, updated time.Time) {
+	t.Helper()
+	if err := sqlDBHandle(t).QueryRowContext(ctx,
+		`SELECT created_at, updated_at FROM public.users WHERE id = $1`, id).Scan(&created, &updated); err != nil {
+		t.Fatalf("query user timestamps: %v", err)
+	}
+	return created, updated
+}
+
 func TestFindByID_Success(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -180,8 +191,9 @@ func TestFindByID_Success(t *testing.T) {
 	if got.AvatarURL != nil {
 		t.Fatalf("AvatarURL: want nil, got %v", *got.AvatarURL)
 	}
-	if got.CreatedAt.IsZero() || got.UpdatedAt.IsZero() {
-		t.Fatalf("timestamps should be populated: created=%v updated=%v", got.CreatedAt, got.UpdatedAt)
+	created, updated := userTimestamps(t, ctx, id)
+	if created.IsZero() || updated.IsZero() {
+		t.Fatalf("timestamps should be populated: created=%v updated=%v", created, updated)
 	}
 }
 
@@ -254,10 +266,7 @@ func TestUpdate_Success_DisplayNameOnly(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	before, err := repo.FindByID(ctx, id)
-	if err != nil {
-		t.Fatalf("FindByID (before): %v", err)
-	}
+	beforeCreated, beforeUpdated := userTimestamps(t, ctx, id)
 	// Ensure now() advances past the created_at default when the trigger fires.
 	time.Sleep(5 * time.Millisecond)
 
@@ -275,11 +284,12 @@ func TestUpdate_Success_DisplayNameOnly(t *testing.T) {
 	if got.AvatarURL != nil {
 		t.Fatalf("AvatarURL should remain nil, got %v", *got.AvatarURL)
 	}
-	if !got.UpdatedAt.After(before.UpdatedAt) {
-		t.Fatalf("UpdatedAt should advance: before=%v after=%v", before.UpdatedAt, got.UpdatedAt)
+	afterCreated, afterUpdated := userTimestamps(t, ctx, id)
+	if !afterUpdated.After(beforeUpdated) {
+		t.Fatalf("UpdatedAt should advance: before=%v after=%v", beforeUpdated, afterUpdated)
 	}
-	if !got.CreatedAt.Equal(before.CreatedAt) {
-		t.Fatalf("CreatedAt should be stable: before=%v after=%v", before.CreatedAt, got.CreatedAt)
+	if !afterCreated.Equal(beforeCreated) {
+		t.Fatalf("CreatedAt should be stable: before=%v after=%v", beforeCreated, afterCreated)
 	}
 }
 
@@ -474,15 +484,16 @@ func TestUpdate_EmptyPatchReturnsCurrentRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
-	beforeUpdated := before.UpdatedAt
+	_, beforeUpdated := userTimestamps(t, ctx, id)
 
 	// 2) Empty patch must not touch the DB, so updated_at stays the same.
 	after, err := repo.Update(ctx, id, repository.UserUpdate{})
 	if err != nil {
 		t.Fatalf("Update with empty patch: %v", err)
 	}
-	if !after.UpdatedAt.Equal(beforeUpdated) {
-		t.Errorf("empty patch should not bump updated_at; before=%v after=%v", beforeUpdated, after.UpdatedAt)
+	_, afterUpdated := userTimestamps(t, ctx, id)
+	if !afterUpdated.Equal(beforeUpdated) {
+		t.Errorf("empty patch should not bump updated_at; before=%v after=%v", beforeUpdated, afterUpdated)
 	}
 	if after.ID != before.ID {
 		t.Errorf("ID mismatch")
@@ -502,6 +513,7 @@ func TestUpdateTxVersioned_EmptyPatchIncrementsVersion(t *testing.T) {
 	if before.Version != 0 {
 		t.Fatalf("initial Version = %d, want 0", before.Version)
 	}
+	_, beforeUpdated := userTimestamps(t, ctx, id)
 	time.Sleep(5 * time.Millisecond)
 
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -518,8 +530,9 @@ func TestUpdateTxVersioned_EmptyPatchIncrementsVersion(t *testing.T) {
 	if after.Version != 1 {
 		t.Fatalf("Version = %d, want 1", after.Version)
 	}
-	if !after.UpdatedAt.After(before.UpdatedAt) {
-		t.Fatalf("UpdatedAt should advance on empty versioned update: before=%v after=%v", before.UpdatedAt, after.UpdatedAt)
+	_, afterUpdated := userTimestamps(t, ctx, id)
+	if !afterUpdated.After(beforeUpdated) {
+		t.Fatalf("UpdatedAt should advance on empty versioned update: before=%v after=%v", beforeUpdated, afterUpdated)
 	}
 }
 
