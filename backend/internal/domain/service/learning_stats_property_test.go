@@ -3,7 +3,7 @@ package service
 import (
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,7 +19,7 @@ func genFSRSStats() *rapid.Generator[[]domain.FSRSStat] {
 		for i := range out {
 			out[i] = domain.FSRSStat{
 				CardID:      fmt.Sprintf("c%02d", i),
-				CardgroupID: rapid.SampledFrom([]string{"cg0", "cg1", "cg2", "cg3"}).Draw(t, "cg"),
+				CardgroupID: rapid.SampledFrom([]domain.CardgroupID{"cg0", "cg1", "cg2", "cg3"}).Draw(t, "cg"),
 				Phase:       domain.FSRSPhase(rapid.IntRange(0, 3).Draw(t, "phase")),
 				Stability: rapid.OneOf(
 					rapid.Float64Range(0, 40),
@@ -39,11 +39,11 @@ func TestAggregateMastery_Property_PartitionsStats(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		stats := genFSRSStats().Draw(t, "stats")
-		totals := rapid.MapOf(rapid.SampledFrom([]string{"cg0", "cg1", "cg2", "cg9"}), rapid.IntRange(1, 50)).Draw(t, "totals")
+		totals := rapid.MapOf(rapid.SampledFrom([]domain.CardgroupID{"cg0", "cg1", "cg2", "cg9"}), rapid.IntRange(1, 50)).Draw(t, "totals")
 
 		var want MasteryBreakdown
 		want.TotalStudied = len(stats)
-		perDeck := map[string][2]int{}
+		perDeck := map[domain.CardgroupID][2]int{}
 		for _, s := range stats {
 			acc := perDeck[s.CardgroupID]
 			switch domain.ClassifyMastery(domain.FSRSState{Stability: s.Stability}, domain.LearnedStabilityDays, domain.MatureStabilityDays) {
@@ -58,11 +58,11 @@ func TestAggregateMastery_Property_PartitionsStats(t *testing.T) {
 			}
 			perDeck[s.CardgroupID] = acc
 		}
-		ids := make([]string, 0, len(totals))
+		ids := make([]domain.CardgroupID, 0, len(totals))
 		for id := range totals {
 			ids = append(ids, id)
 		}
-		sort.Strings(ids)
+		slices.Sort(ids)
 		wantDecks := make([]DeckMastery, 0, len(ids))
 		for _, id := range ids {
 			wantDecks = append(wantDecks, DeckMastery{CardgroupID: id, TotalCards: totals[id], LearnedCards: perDeck[id][0], MatureCards: perDeck[id][1]})

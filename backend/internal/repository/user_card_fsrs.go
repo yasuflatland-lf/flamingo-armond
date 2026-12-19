@@ -39,7 +39,7 @@ type UserCardFSRSRepository interface {
 	// denominators + the deck list for the acquisition rate). Decks with cards
 	// but zero studied cards are included; decks with zero cards are omitted —
 	// an empty deck has no acquisition denominator.
-	CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[string]int, error)
+	CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[domain.CardgroupID]int, error)
 }
 
 type userCardFSRSRepo struct{ db *gorm.DB }
@@ -107,9 +107,9 @@ func (r *userCardFSRSRepo) ListFSRSStatesByUser(ctx context.Context, userID stri
 // list, so a deck with cards but zero studied cards still appears — but a
 // deck with zero cards is omitted (the INNER JOIN to cards drops it; an empty
 // deck has no acquisition denominator).
-func (r *userCardFSRSRepo) CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[string]int, error) {
+func (r *userCardFSRSRepo) CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[domain.CardgroupID]int, error) {
 	type countRow struct {
-		CardgroupID string
+		CardgroupID domain.CardgroupID
 		Total       int
 	}
 	var rows []countRow
@@ -123,7 +123,7 @@ func (r *userCardFSRSRepo) CountCardsByCardgroupForUser(ctx context.Context, use
 	if err != nil {
 		return nil, eris.Wrap(err, "repository: user card fsrs: count cards by cardgroup for user")
 	}
-	out := make(map[string]int, len(rows))
+	out := make(map[domain.CardgroupID]int, len(rows))
 	for _, row := range rows {
 		out[row.CardgroupID] = row.Total
 	}

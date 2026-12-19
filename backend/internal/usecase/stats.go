@@ -34,7 +34,7 @@ type StatsUsecase interface {
 // and lets a fake satisfy it in tests.
 type statsFSRSRepo interface {
 	ListFSRSStatesByUser(ctx context.Context, userID string) ([]domain.FSRSStat, error)
-	CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[string]int, error)
+	CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[domain.CardgroupID]int, error)
 }
 
 // statsSwipeRepo is the narrow slice of the swipe-record repository the stats

@@ -8,7 +8,7 @@ import (
 	"backend/internal/domain"
 )
 
-func fsrsStat(card, cardgroup string, phase domain.FSRSPhase, stability float64, lapses int) domain.FSRSStat {
+func fsrsStat(card string, cardgroup domain.CardgroupID, phase domain.FSRSPhase, stability float64, lapses int) domain.FSRSStat {
 	return domain.FSRSStat{CardID: card, CardgroupID: cardgroup, Phase: phase, Stability: stability, Lapses: lapses}
 }
 
@@ -22,7 +22,7 @@ func TestAggregateMastery(t *testing.T) {
 	cases := []struct {
 		name        string
 		stats       []domain.FSRSStat
-		totals      map[string]int
+		totals      map[domain.CardgroupID]int
 		wantMastery MasteryBreakdown
 		wantDecks   []DeckMastery
 	}{
@@ -35,7 +35,7 @@ func TestAggregateMastery(t *testing.T) {
 				fsrsStat("d", "cg2", domain.FSRSPhaseReview, domain.MatureStabilityDays, 0), // mature (boundary, >=)
 				fsrsStat("e", "cg2", domain.FSRSPhaseLearning, 0, 0),                        // in progress
 			},
-			totals:      map[string]int{"cg1": 5, "cg2": 3, "cg3": 2},
+			totals:      map[domain.CardgroupID]int{"cg1": 5, "cg2": 3, "cg3": 2},
 			wantMastery: MasteryBreakdown{InProgress: 2, Learned: 1, Mature: 2, TotalStudied: 5},
 			wantDecks: []DeckMastery{
 				{CardgroupID: "cg1", TotalCards: 5, LearnedCards: 1, MatureCards: 1},

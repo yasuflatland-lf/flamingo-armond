@@ -19,7 +19,7 @@ import (
 
 type fakeStatsFSRSRepo struct {
 	states    []domain.FSRSStat
-	totals    map[string]int
+	totals    map[domain.CardgroupID]int
 	statesErr error
 	totalsErr error
 }
@@ -31,7 +31,7 @@ func (f *fakeStatsFSRSRepo) ListFSRSStatesByUser(_ context.Context, _ string) ([
 	return f.states, nil
 }
 
-func (f *fakeStatsFSRSRepo) CountCardsByCardgroupForUser(_ context.Context, _ string) (map[string]int, error) {
+func (f *fakeStatsFSRSRepo) CountCardsByCardgroupForUser(_ context.Context, _ string) (map[domain.CardgroupID]int, error) {
 	if f.totalsErr != nil {
 		return nil, f.totalsErr
 	}
@@ -88,11 +88,11 @@ func strugglingCardIDs(cards []service.StrugglingCard) []string {
 	return out
 }
 
-func reviewRow(card, cg string, stability float64) domain.FSRSStat {
+func reviewRow(card string, cg domain.CardgroupID, stability float64) domain.FSRSStat {
 	return domain.FSRSStat{CardID: card, CardgroupID: cg, Phase: domain.FSRSPhaseReview, Stability: stability}
 }
 
-func phaseRow(card, cg string, phase domain.FSRSPhase) domain.FSRSStat {
+func phaseRow(card string, cg domain.CardgroupID, phase domain.FSRSPhase) domain.FSRSStat {
 	return domain.FSRSStat{CardID: card, CardgroupID: cg, Phase: phase}
 }
 
@@ -107,7 +107,7 @@ func TestStatsUsecase_MyLearningStats_BucketsGlobalAndPerDeck(t *testing.T) {
 			reviewRow("d", "cg2", domain.MatureStabilityDays), // mature (boundary, >=)
 			phaseRow("e", "cg2", domain.FSRSPhaseLearning),    // in progress
 		},
-		totals: map[string]int{"cg1": 5, "cg2": 3, "cg3": 2},
+		totals: map[domain.CardgroupID]int{"cg1": 5, "cg2": 3, "cg3": 2},
 	}
 	uc := NewStats(repo, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{}, nil)
 
@@ -128,14 +128,14 @@ func TestStatsUsecase_MyLearningStats_BucketsGlobalAndPerDeck(t *testing.T) {
 
 	// A DeckMastery is emitted for every deck in totals, in deterministic
 	// (CardgroupID-sorted) order — including cg3 with zero studied cards.
-	byDeck := make(map[string]service.DeckMastery, len(res.Decks))
-	order := make([]string, 0, len(res.Decks))
+	byDeck := make(map[domain.CardgroupID]service.DeckMastery, len(res.Decks))
+	order := make([]domain.CardgroupID, 0, len(res.Decks))
 	for _, d := range res.Decks {
 		byDeck[d.CardgroupID] = d
 		order = append(order, d.CardgroupID)
 	}
 	require.Len(t, res.Decks, 3)
-	assert.Equal(t, []string{"cg1", "cg2", "cg3"}, order)
+	assert.Equal(t, []domain.CardgroupID{"cg1", "cg2", "cg3"}, order)
 
 	assert.Equal(t, service.DeckMastery{CardgroupID: "cg1", TotalCards: 5, LearnedCards: 1, MatureCards: 1}, byDeck["cg1"])
 	assert.Equal(t, service.DeckMastery{CardgroupID: "cg2", TotalCards: 3, LearnedCards: 0, MatureCards: 1}, byDeck["cg2"])
@@ -149,7 +149,7 @@ func TestStatsUsecase_MyLearningStats_BucketsGlobalAndPerDeck(t *testing.T) {
 
 func TestStatsUsecase_MyLearningStats_EmptyHistory(t *testing.T) {
 	t.Parallel()
-	repo := &fakeStatsFSRSRepo{states: nil, totals: map[string]int{}}
+	repo := &fakeStatsFSRSRepo{states: nil, totals: map[domain.CardgroupID]int{}}
 	uc := NewStats(repo, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{}, nil)
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
@@ -207,7 +207,7 @@ func TestStatsUsecase_MyLearningStats_WindowsSwipesByStatsWindowDays(t *testing.
 	t.Parallel()
 	fixedNow := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
 	swipeRepo := &fakeStatsSwipeRepo{}
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[string]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
 	require.NoError(t, err)
@@ -229,7 +229,7 @@ func TestStatsUsecase_MyLearningStats_WindowCutoffUsesUTCClock(t *testing.T) {
 	zone := time.FixedZone("UTC+5", 5*60*60)
 	fixedNow := time.Date(2026, 7, 10, 12, 0, 0, 0, zone)
 	swipeRepo := &fakeStatsSwipeRepo{}
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[string]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
 	require.NoError(t, err)
@@ -250,7 +250,7 @@ func TestStatsUsecase_MyLearningStats_WindowsReflectComputeWindowedMetrics(t *te
 		{ID: "s2", UserID: "user-1", CardID: "c2", CardgroupID: "cg1", Rating: domain.RatingAgain, ReviewedAt: fixedNow.AddDate(0, 0, -1), DifficultyAfter: state.Difficulty},
 	}
 	swipeRepo := &fakeStatsSwipeRepo{swipes: swipes}
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[string]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
 	require.NoError(t, err)
@@ -284,7 +284,7 @@ func TestStatsUsecase_MyLearningStats_StreakCappedAtStatsWindowDays(t *testing.T
 		})
 	}
 	swipeRepo := &fakeStatsSwipeRepo{swipes: swipes}
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[string]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, swipeRepo, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
 	require.NoError(t, err)
@@ -310,7 +310,7 @@ func TestStatsUsecase_MyLearningStats_StrugglingCardsFromFSRSRows(t *testing.T) 
 			strugglingRow("mid", 2, 15),
 			strugglingRow("mid-fragile", 2, 3), // ties on lapses with "mid"; lower stability ranks first
 		},
-		totals: map[string]int{},
+		totals: map[domain.CardgroupID]int{},
 	}
 	uc := NewStats(repo, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{}, fixedClock{now: fixedNow})
 
@@ -325,7 +325,7 @@ func TestStatsUsecase_MyLearningStats_StrugglingCardsFromFSRSRows(t *testing.T) 
 func TestStatsUsecase_MyLearningStats_ListSwipesError(t *testing.T) {
 	t.Parallel()
 	sentinel := eris.New("boom")
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[string]int{}}, &fakeStatsSwipeRepo{err: sentinel}, &fakeStatsCardgroupRepo{}, nil)
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, &fakeStatsSwipeRepo{err: sentinel}, &fakeStatsCardgroupRepo{}, nil)
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
 	require.Error(t, err)
@@ -339,7 +339,7 @@ func TestStatsUsecase_MyLearningStats_ListSwipesError(t *testing.T) {
 // Decks is empty.
 func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_TrulyNew(t *testing.T) {
 	t.Parallel()
-	repo := &fakeStatsFSRSRepo{states: nil, totals: map[string]int{}}
+	repo := &fakeStatsFSRSRepo{states: nil, totals: map[domain.CardgroupID]int{}}
 	uc := NewStats(repo, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{count: 0}, nil)
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
@@ -354,7 +354,7 @@ func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_TrulyNew(t *testing.T) {
 // so OwnsAnyDeck is true even though Decks (built from card totals) is empty.
 func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_EmptyDeck(t *testing.T) {
 	t.Parallel()
-	repo := &fakeStatsFSRSRepo{states: nil, totals: map[string]int{}}
+	repo := &fakeStatsFSRSRepo{states: nil, totals: map[domain.CardgroupID]int{}}
 	uc := NewStats(repo, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{count: 1}, nil)
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
@@ -371,7 +371,7 @@ func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_DeckWithCards(t *testing.T) {
 	t.Parallel()
 	repo := &fakeStatsFSRSRepo{
 		states: []domain.FSRSStat{reviewRow("a", "cg1", 30)},
-		totals: map[string]int{"cg1": 1},
+		totals: map[domain.CardgroupID]int{"cg1": 1},
 	}
 	uc := NewStats(repo, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{count: 1}, nil)
 
@@ -380,7 +380,7 @@ func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_DeckWithCards(t *testing.T) {
 	require.NotNil(t, res)
 	assert.True(t, res.OwnsAnyDeck)
 	require.Len(t, res.Decks, 1)
-	assert.Equal(t, "cg1", res.Decks[0].CardgroupID)
+	assert.Equal(t, domain.CardgroupID("cg1"), res.Decks[0].CardgroupID)
 }
 
 // TestStatsUsecase_MyLearningStats_CountByOwnerError covers a CountByOwner
@@ -388,7 +388,7 @@ func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_DeckWithCards(t *testing.T) {
 func TestStatsUsecase_MyLearningStats_CountByOwnerError(t *testing.T) {
 	t.Parallel()
 	sentinel := eris.New("boom")
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[string]int{}}, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{err: sentinel}, nil)
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, &fakeStatsSwipeRepo{}, &fakeStatsCardgroupRepo{err: sentinel}, nil)
 
 	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
 	require.Error(t, err)

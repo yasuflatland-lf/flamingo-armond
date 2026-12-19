@@ -273,14 +273,14 @@ func TestUserCardFSRSRepository_ListFSRSStatesByUser_ScopesByViewer(t *testing.T
 
 	gotMature, ok := byCard[mature.ID]
 	require.True(t, ok)
-	require.Equal(t, cgA, gotMature.CardgroupID)
+	require.Equal(t, domain.CardgroupID(cgA), gotMature.CardgroupID)
 	require.Equal(t, domain.FSRSPhaseReview, gotMature.Phase)
 	require.InDelta(t, 25.0, gotMature.Stability, 1e-9,
 		"owner's own stability (25), not the other user's row on the same card (99)")
 
 	gotLearned, ok := byCard[learned.ID]
 	require.True(t, ok)
-	require.Equal(t, cgA, gotLearned.CardgroupID)
+	require.Equal(t, domain.CardgroupID(cgA), gotLearned.CardgroupID)
 	require.Equal(t, 3, gotLearned.Lapses)
 	require.InDelta(t, 5.0, gotLearned.Stability, 1e-9)
 
@@ -397,8 +397,8 @@ func TestUserCardFSRSRepository_CountCardsByCardgroupForUser_ScopesByOwner(t *te
 	totals, err := ucsRepo.CountCardsByCardgroupForUser(ctx, ownerID)
 	require.NoError(t, err)
 	require.Len(t, totals, 2, "owner owns exactly two decks with at least one card")
-	require.Equal(t, 2, totals[cgA])
-	require.Equal(t, 1, totals[cgB], "a deck with zero studied cards still reports its total")
-	require.NotContains(t, totals, cgOther, "another user's deck must never leak")
-	require.NotContains(t, totals, cgEmpty, "an owned deck with zero cards is omitted (no acquisition denominator)")
+	require.Equal(t, 2, totals[domain.CardgroupID(cgA)])
+	require.Equal(t, 1, totals[domain.CardgroupID(cgB)], "a deck with zero studied cards still reports its total")
+	require.NotContains(t, totals, domain.CardgroupID(cgOther), "another user's deck must never leak")
+	require.NotContains(t, totals, domain.CardgroupID(cgEmpty), "an owned deck with zero cards is omitted (no acquisition denominator)")
 }

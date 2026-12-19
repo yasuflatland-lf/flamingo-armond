@@ -29,7 +29,7 @@ func toLearningStatsModel(ctx context.Context, res *usecase.LearningStatsResult)
 	// other Load call site), defeating batching entirely.
 	thunks := make([]func() (*domain.Cardgroup, error), len(res.Decks))
 	for i, d := range res.Decks {
-		thunks[i] = loaders.Cardgroup.Load(ctx, d.CardgroupID)
+		thunks[i] = loaders.Cardgroup.Load(ctx, string(d.CardgroupID))
 	}
 	decks := make([]*model.DeckMastery, 0, len(res.Decks))
 	for i, d := range res.Decks {

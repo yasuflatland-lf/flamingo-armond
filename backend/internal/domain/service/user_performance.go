@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -19,7 +20,7 @@ type MasteryBreakdown struct{ InProgress, Learned, Mature, TotalStudied int }
 // queries, a concurrent card deletion can transiently make acquired exceed
 // TotalCards; consumers must clamp acquired to TotalCards at display time.
 type DeckMastery struct {
-	CardgroupID  string
+	CardgroupID  domain.CardgroupID
 	TotalCards   int
 	LearnedCards int // disjoint: learned threshold <= stability < mature threshold
 	MatureCards  int // disjoint: stability >= mature threshold
@@ -48,11 +49,11 @@ type StrugglingCard struct {
 //
 // The default arm is defensive: domain.ClassifyMastery only ever returns the
 // three known tiers, so an unhandled tier signals a domain invariant break.
-func AggregateMastery(stats []domain.FSRSStat, deckCardTotals map[string]int) (MasteryBreakdown, []DeckMastery, error) {
+func AggregateMastery(stats []domain.FSRSStat, deckCardTotals map[domain.CardgroupID]int) (MasteryBreakdown, []DeckMastery, error) {
 	// perDeck accumulates the disjoint learned/mature split per cardgroup while
 	// the global breakdown accrues across every studied card.
 	type deckAcc struct{ learned, mature int }
-	perDeck := make(map[string]*deckAcc, len(deckCardTotals))
+	perDeck := make(map[domain.CardgroupID]*deckAcc, len(deckCardTotals))
 	mastery := MasteryBreakdown{TotalStudied: len(stats)}
 	for _, s := range stats {
 		tier := domain.ClassifyMastery(
@@ -82,11 +83,11 @@ func AggregateMastery(stats []domain.FSRSStat, deckCardTotals map[string]int) (M
 	// Emit one DeckMastery for every owned deck (from deckCardTotals), so a deck
 	// with zero studied cards still appears with learned=mature=0. Sort by
 	// CardgroupID for a deterministic wire order.
-	deckIDs := make([]string, 0, len(deckCardTotals))
+	deckIDs := make([]domain.CardgroupID, 0, len(deckCardTotals))
 	for id := range deckCardTotals {
 		deckIDs = append(deckIDs, id)
 	}
-	sort.Strings(deckIDs)
+	slices.Sort(deckIDs)
 
 	decks := make([]DeckMastery, 0, len(deckIDs))
 	for _, id := range deckIDs {

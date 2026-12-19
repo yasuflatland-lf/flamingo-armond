@@ -18,7 +18,7 @@ package domain
 // valid FSRSPhase (the repository rejects out-of-range values before returning).
 type FSRSStat struct {
 	CardID      string
-	CardgroupID string
+	CardgroupID CardgroupID
 	Phase       FSRSPhase
 	Stability   float64
 	Lapses      int
