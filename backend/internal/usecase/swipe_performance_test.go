@@ -96,7 +96,7 @@ func TestSwipeUsecase_HandleSwipeCreatesUserFSRSStateForFirstSwipe(t *testing.T)
 }
 
 // TestSwipeUsecase_HandleSwipe_RecordsPreRatingPhase proves the swipe record
-// handed to CreateTx carries the phase the card was in BEFORE applyRating
+// handed to CreateTx carries the phase the card was in BEFORE ApplyRating
 // mutated it, not the post-rating phase. For a brand-new card the pre-swipe
 // phase is FSRSPhaseNew; a RatingEasy graduation advances the upserted state's
 // Phase past New, so asserting PhaseBefore == New AND the upserted Phase != New

@@ -90,49 +90,6 @@ func TestSwipeUsecase_HandleSwipe_FindUserCardFSRSError_PinsChain(t *testing.T) 
 	require.ErrorIs(t, err, infraErr, "error chain must preserve injected root sentinel")
 }
 
-// TestSwipeUsecase_HandleSwipe_ApplyRatingError_PinsChain verifies that an
-// infrastructure error from the rating application step is wrapped with the
-// canonical "usecase: swipe: apply rating" prefix.
-func TestSwipeUsecase_HandleSwipe_ApplyRatingError_PinsChain(t *testing.T) {
-	t.Parallel()
-
-	infraErr := eris.New("storage: simulated apply-rating infra failure")
-	cardRepo := &mockCardRepository{
-		findResult: &domain.Card{
-			ID:          "card-1",
-			CardgroupID: domain.CardgroupID("cg-1"),
-		},
-	}
-	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
-	}
-	userFSRSRepo := &mockUserCardFSRSRepository{
-		byCardID: map[string]*domain.UserCardFSRS{},
-	}
-	tx := fakeTxRunner()
-	uc := NewSwipeUsecaseWithTx(
-		cardRepo,
-		cardgroupRepo,
-		&mockSwipeRecordRepoForSwipe{},
-		service.NewFSRSScheduler(),
-		tx,
-		userFSRSRepo,
-		newTestLogger(),
-	)
-	uc.(*swipeUsecase).applyRating = func(_ *domain.UserCardFSRS, _ domain.FSRSScheduler, _ domain.Rating, _ time.Time) error {
-		return infraErr
-	}
-
-	_, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-1",
-		Rating:      int(domain.RatingEasy),
-	})
-
-	assertInternalChain(t, err, "usecase: swipe: apply rating")
-	require.ErrorIs(t, err, infraErr, "error chain must preserve injected root sentinel")
-}
-
 // TestSwipeUsecase_HandleSwipe_NewSwipeRecordError_PinsChain verifies that a
 // failure while constructing the denormalized swipe snapshot is wrapped with
 // the canonical "usecase: swipe: new swipe record" prefix.

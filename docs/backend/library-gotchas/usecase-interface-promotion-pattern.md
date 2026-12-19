@@ -88,9 +88,9 @@ This is valid because:
 The same pattern applies to field mutation in tests:
 
 ```go
-// In swipe_error_test.go (package usecase):
+// In swipe_learn_day_test.go (package usecase):
 uc := NewSwipeUsecaseWithTx(...)
-uc.(*swipeUsecase).applyRating = func(...) error { return infraErr }
+uc.(*swipeUsecase).clock = fixedClock{now: now}
 ```
 
 Do not add a `concrete()` or `inner()` accessor to the interface just to give tests access

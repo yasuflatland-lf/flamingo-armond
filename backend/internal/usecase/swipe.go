@@ -47,7 +47,6 @@ type swipeUsecase struct {
 	swipeRepo      SwipeRecordRepoForSwipe
 	userFSRSRepo   UserCardFSRSRepoForSwipe
 	scheduler      *service.FSRSScheduler
-	applyRating    func(current *domain.UserCardFSRS, scheduler domain.FSRSScheduler, rating domain.Rating, now time.Time) error
 	newSwipeRecord func(userID domain.UserID, cardID string, cardgroupID domain.CardgroupID, rating domain.Rating, reviewedAt time.Time, stateBefore domain.FSRSState, difficultyAfter float64) (*domain.SwipeRecord, error)
 	tx             txRunner
 	clock          Clock
@@ -57,7 +56,8 @@ type swipeUsecase struct {
 type HandleSwipeInput struct {
 	CardID      string
 	CardgroupID domain.CardgroupID
-	Rating      int
+	// Rating is the raw, unvalidated value, parsed by domain.RatingFromSwipe.
+	Rating int
 }
 
 type SwipeOutput struct {
@@ -69,8 +69,8 @@ type SwipeOutput struct {
 // HandleSwipeOutcome is the result of SwipeUsecase.HandleSwipe. Exactly one of
 // Swipe or Validation is non-nil on a nil-error return.
 //   - Swipe holds the success result (the swiped card id).
-//   - Validation holds field-level user-input errors: invalid mode, an unknown card, or
-//     an unknown cardgroup. Validation.Field will be one of "mode", "cardId", or "cardgroupId".
+//   - Validation holds field-level user-input errors: invalid rating, an unknown card, or
+//     an unknown cardgroup. Validation.Field will be one of "rating", "cardId", or "cardgroupId".
 //   - Authorization failures (caller does not own the cardgroup) and infrastructure errors
 //     travel on the error channel, not on Validation.
 type HandleSwipeOutcome struct {
@@ -94,14 +94,11 @@ func NewSwipeUsecase(
 		scheduler = service.NewFSRSScheduler()
 	}
 	uc := &swipeUsecase{
-		cardRepo:      cardRepo,
-		cardgroupRepo: cardgroupRepo,
-		swipeRepo:     swipeRepo,
-		userFSRSRepo:  userCardFSRSRepo,
-		scheduler:     scheduler,
-		applyRating: func(current *domain.UserCardFSRS, scheduler domain.FSRSScheduler, rating domain.Rating, now time.Time) error {
-			return current.ApplyRating(scheduler, rating, now)
-		},
+		cardRepo:       cardRepo,
+		cardgroupRepo:  cardgroupRepo,
+		swipeRepo:      swipeRepo,
+		userFSRSRepo:   userCardFSRSRepo,
+		scheduler:      scheduler,
 		newSwipeRecord: domain.NewSwipeRecord,
 		clock:          systemClock{},
 		logger:         logger,
@@ -194,13 +191,11 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 			}
 		}
 		current := domain.UserCardFSRSOrNew(existing, domain.UserID(user.Sub), card.ID, now)
-		// Snapshot the pre-swipe state before applyRating mutates current.State
+		// Snapshot the pre-swipe state before ApplyRating mutates current.State
 		// in place. For a brand-new card current came from
 		// NewUserCardFSRSForNewCard, so before.Phase == FSRSPhaseNew.
 		before := current.State
-		if err := u.applyRating(current, u.scheduler, rating, now); err != nil {
-			return eris.Wrap(err, "usecase: swipe: apply rating")
-		}
+		current.ApplyRating(u.scheduler, rating, now)
 		if err := u.userFSRSRepo.UpsertTx(ctx, tx, current); err != nil {
 			return wrapInfraErr(err, "usecase: swipe: upsert user-card fsrs")
 		}

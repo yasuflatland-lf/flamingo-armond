@@ -54,8 +54,9 @@ variant in `docs/backend/library-gotchas/consumer-defined-narrow-repo-interface.
 ### Aggregate behaviour methods (promoting anemic-domain logic)
 
 `Role.IsSystem()`, `Rating.IsValid()`, and `UserCardFSRS.ApplyRating()` replace
-usecase-side validators and inline upserts. Each method enforces its own invariant
-in one place; all callers get the same check automatically.
+usecase-side validators and inline state transitions. The domain owns these
+predicates and state transitions; raw swipe ratings enter through
+`RatingFromSwipe`.
 
 [`docs/backend/ddd-patterns/aggregate-behaviour-method.md`](../../docs/backend/ddd-patterns/aggregate-behaviour-method.md)
 

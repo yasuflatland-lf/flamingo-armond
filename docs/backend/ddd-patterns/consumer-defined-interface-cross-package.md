@@ -30,12 +30,8 @@ type FSRSScheduler interface {
     Apply(state FSRSState, rating Rating, now time.Time) FSRSState
 }
 
-func (u *UserCardFSRS) ApplyRating(scheduler FSRSScheduler, rating Rating, now time.Time) error {
-    if !rating.IsValid() {
-        return eris.Errorf("user_card_fsrs: invalid rating %d", rating)
-    }
+func (u *UserCardFSRS) ApplyRating(scheduler FSRSScheduler, rating Rating, now time.Time) {
     u.State = scheduler.Apply(u.State, rating, now)
-    return nil
 }
 ```
 
@@ -49,7 +45,7 @@ call site:
 
 ```go
 // usecase/swipe.go (simplified)
-if err := uc.Apply(scheduler, rating, now); err != nil { ... }
+current.ApplyRating(u.scheduler, rating, now)
 ```
 
 ## Relationship to the usecase→repository variant

@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"time"
-
-	"github.com/rotisserie/eris"
-)
+import "time"
 
 // UserCardFSRS is the per-user scheduling aggregate for a card.
 type UserCardFSRS struct {
@@ -80,12 +76,9 @@ func (u *UserCardFSRS) AdmitReview(now time.Time) ReviewAdmission {
 	return ReviewAccepted
 }
 
-// ApplyRating recomputes the scheduling state via the provided scheduler.
-// An invalid rating leaves the aggregate unchanged and returns an error.
-func (u *UserCardFSRS) ApplyRating(scheduler FSRSScheduler, rating Rating, now time.Time) error {
-	if !rating.IsValid() {
-		return eris.Errorf("user_card_fsrs: invalid rating %d", rating)
-	}
+// ApplyRating advances the schedule with a rating obtained from
+// RatingFromSwipe or a Rating constant. The scheduler panics on a value
+// outside the domain constants because only a programming error can create one.
+func (u *UserCardFSRS) ApplyRating(scheduler FSRSScheduler, rating Rating, now time.Time) {
 	u.State = scheduler.Apply(u.State, rating, now)
-	return nil
 }
