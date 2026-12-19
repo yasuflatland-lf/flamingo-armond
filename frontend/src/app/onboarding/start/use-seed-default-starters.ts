@@ -3,8 +3,7 @@
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { prependMyCardgroupEdge } from "@/features/cardgroups/cache";
-import { classifyMutationAuthError } from "@/lib/apollo/errors";
-import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
+import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import { SeedDefaultStartersMutation } from "./queries";
 
 export type SeedDefaultStartersOutcome =
@@ -38,13 +37,11 @@ export function useSeedDefaultStarters() {
       }
       return { status: "success", count: cgs.length };
     } catch (err) {
-      const authKind = classifyMutationAuthError(err);
-      if (authKind !== "other") return { status: "auth", kind: authKind };
-      console.warn("[useSeedDefaultStarters] rejected", {
-        name: err instanceof Error ? err.name : "unknown",
-        codes: liftGraphQLCodes(err),
-      });
-      return { status: "rejected" };
+      return classifyAndLogAuthOutcome(
+        err,
+        "useSeedDefaultStarters",
+        "seedDefaultStarterCardgroups",
+      );
     }
   }, [seed]);
 

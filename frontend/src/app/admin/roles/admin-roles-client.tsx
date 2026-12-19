@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { useFragment } from "@/generated/fragment-masking";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { classifyMutationAuthError, getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { isSystemRoleName } from "@/lib/auth/roles";
 import type { ValidationError } from "@/lib/forms/use-sheet-form";
@@ -276,7 +276,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
         // see. deleteRole returns Boolean! (no typed outcome union), so this
         // FORBIDDEN passthrough is the only channel for that message — unlike
         // update, whose system-role guard travels via CannotModifySystemRoleError.
-        if (codes.includes("UNAUTHENTICATED")) {
+        if (classifyMutationAuthError(err) === "unauthenticated") {
           setDeleteError(t("deleteAuthFailed"));
           console.warn("[admin/roles] deleteRole auth failure", { roleId: id, codes });
           return;

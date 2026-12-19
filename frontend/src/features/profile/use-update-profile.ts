@@ -4,7 +4,7 @@ import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { graphql } from "@/generated";
 import type { UpdateProfileInput } from "@/generated/graphql";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { classifyMutationAuthError, getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 
 const UpdateProfileMutation = graphql(`
@@ -89,7 +89,8 @@ export function useUpdateProfile() {
         return { status: "unexpected" };
       } catch (err) {
         const codes = liftGraphQLCodes(err);
-        if (codes.includes("UNAUTHENTICATED")) return { status: "unauthenticated" };
+        if (classifyMutationAuthError(err) === "unauthenticated")
+          return { status: "unauthenticated" };
         // err.message is omitted — backend messages may echo user input.
         // codes is safe to log (fixed enum of GraphQL extension codes).
         console.warn("[useUpdateProfile] updateProfile rejected", {

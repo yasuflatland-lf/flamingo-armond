@@ -6,8 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
-import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
+import { classifyMutationAuthError, getBackendErrorBanner } from "@/lib/apollo/errors";
 import { UpdateCardgroupMutation } from "../../../queries";
 
 type Props = {
@@ -55,8 +54,7 @@ export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: 
         name: err instanceof Error ? err.name : "unknown",
         cardgroupId: cardgroup.id,
       });
-      const codes = liftGraphQLCodes(err);
-      if (codes.includes("UNAUTHENTICATED")) {
+      if (classifyMutationAuthError(err) === "unauthenticated") {
         setBannerMessage(t("sessionExpiredSignIn"));
         return null;
       }

@@ -13,7 +13,7 @@ When mapping `extensions.code` to a user-facing banner, treat `UNAUTHENTICATED` 
 
 ```ts
 // Anti-pattern — loses FORBIDDEN's specific reason.
-if (codes.includes("UNAUTHENTICATED") || codes.includes("FORBIDDEN")) {
+if (classifyMutationAuthError(err) !== "other") {
   setError("Your session expired or you lost permission. Please sign in again.");
   return;
 }
@@ -29,7 +29,7 @@ const codes = liftGraphQLCodes(err);
 
 // UNAUTHENTICATED collapses to a generic sign-in prompt — the user has
 // no actionable detail to recover from.
-if (codes.includes("UNAUTHENTICATED")) {
+if (classifyMutationAuthError(err) === "unauthenticated") {
   setError("Your session has expired. Please sign in again.");
   console.warn("[admin/roles] deleteRole auth failure", { roleId: id, codes });
   return;

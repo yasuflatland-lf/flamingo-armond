@@ -946,10 +946,10 @@ describe("AdminRolesClient — delete failure", () => {
   });
 
   // Regression locks for the deliberate divergence from the shared kind-only
-  // classifyMutationAuthError used by the create/update branches: delete passes
+  // classifyAndLogAuthOutcome used by the create/update branches: delete passes
   // the server's FORBIDDEN message through verbatim (system-role protection) but
   // collapses UNAUTHENTICATED to generic copy. A future "DRY" refactor that
-  // routed delete through the kind-only classifier would break these.
+  // routed delete through the kind-only outcome helper would break these.
   it("keeps the server's FORBIDDEN message verbatim when deleting a system role is refused", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });

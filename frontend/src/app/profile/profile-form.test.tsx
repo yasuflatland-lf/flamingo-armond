@@ -294,8 +294,8 @@ describe("<ProfileForm>", () => {
   it("backend UNAUTHENTICATED error is shown with sign-in prompt", async () => {
     const user = userEvent.setup();
 
-    // UNAUTHENTICATED rejects the mutation promise; the .catch handler
-    // in onSubmit maps liftGraphQLCodes([UNAUTHENTICATED]) to the session-expired banner.
+    // UNAUTHENTICATED rejects the mutation promise; useUpdateProfile classifies
+    // the error with classifyMutationAuthError for the session-expired banner.
     const mocks = [
       {
         request: {
