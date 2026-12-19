@@ -192,10 +192,9 @@ func TestMasterNotionSyncUsecase_DuplicateFrontLastWins(t *testing.T) {
 	if len(cards.upserted) != 1 || string(cards.upserted[0].Back) != uniqueBack(2) {
 		t.Fatalf("upserted = %+v, want latest back", cards.upserted)
 	}
-	// After deduplication the surviving slice has exactly one card; its Position
-	// must be 0 (the first — and only — index in the deduped document-order slice).
-	if cards.upserted[0].Position != 0 {
-		t.Fatalf("upserted[0].Position = %d, want 0 (single surviving card after dedupe)", cards.upserted[0].Position)
+	// The winner keeps its position in the original input.
+	if cards.upserted[0].Position != 1 {
+		t.Fatalf("upserted[0].Position = %d, want 1", cards.upserted[0].Position)
 	}
 	// Partial success (rows>0, parseErrs>0): persistence must still run.
 	if cardgroups.calls != 1 {
@@ -1048,13 +1047,13 @@ func TestMasterNotionSyncUsecase_WarnBranchLogFields(t *testing.T) {
 }
 
 // TestMasterCardsFromParsedRows_AssignsContiguousPositions verifies that each
-// master card receives a Position equal to its index (0..n-1) in the deduped
-// document-order slice, including rows that originate from more than one source
+// master card receives a Position equal to its index (0..n-1) in the input
+// slice, including rows that originate from more than one source
 // page.
 func TestMasterCardsFromParsedRows_AssignsContiguousPositions(t *testing.T) {
 	t.Parallel()
 	// Rows come from two different source pages, simulating a multi-page Notion
-	// sync.  After dedupe (already done before this call) these are the survivors.
+	// sync.
 	rows := []ParsedRow{
 		{Front: "apple", Back: "fruit", SourcePageID: "page-1", Line: 1},
 		{Front: "banana", Back: "fruit", SourcePageID: "page-1", Line: 2},
@@ -1063,17 +1062,18 @@ func TestMasterCardsFromParsedRows_AssignsContiguousPositions(t *testing.T) {
 	}
 
 	const masterCardgroupID = "mcg-test"
-	cards, skipped := masterCardsFromParsedRows(masterCardgroupID, rows, testSyncNow)
+	candidates, skipped := masterCardsFromParsedRows(masterCardgroupID, rows, testSyncNow)
 
 	if len(skipped) != 0 {
 		t.Fatalf("skipped = %+v, want none (all rows valid)", skipped)
 	}
-	if len(cards) != len(rows) {
-		t.Fatalf("len(cards) = %d, want %d", len(cards), len(rows))
+	if len(candidates) != len(rows) {
+		t.Fatalf("len(candidates) = %d, want %d", len(candidates), len(rows))
 	}
 
-	for i, card := range cards {
-		// Position must equal the index in the deduped slice.
+	for i, candidate := range candidates {
+		card := candidate.Card
+		// Position must equal the index in the input slice.
 		if card.Position != i {
 			t.Errorf("cards[%d].Position = %d, want %d", i, card.Position, i)
 		}
@@ -1090,7 +1090,7 @@ func TestMasterCardsFromParsedRows_AssignsContiguousPositions(t *testing.T) {
 
 // TestMasterCardsFromParsedRows_SkipsInvalidRows verifies that rows failing
 // CardText validation are dropped as skip diagnostics while the valid rows still
-// produce cards. Position stays the index in the original deduped slice, so
+// produce cards. Position stays the index in the original input slice, so
 // survivors keep gaps rather than being renumbered.
 func TestMasterCardsFromParsedRows_SkipsInvalidRows(t *testing.T) {
 	t.Parallel()
@@ -1104,12 +1104,12 @@ func TestMasterCardsFromParsedRows_SkipsInvalidRows(t *testing.T) {
 	}
 
 	const masterCardgroupID = "mcg-skip"
-	cards, skipped := masterCardsFromParsedRows(masterCardgroupID, rows, testSyncNow)
+	candidates, skipped := masterCardsFromParsedRows(masterCardgroupID, rows, testSyncNow)
 
-	// Only the two valid rows survive, keeping their original deduped-slice
+	// Only the two valid rows survive, keeping their original input
 	// indices as Position (0 and 4).
-	if len(cards) != 2 {
-		t.Fatalf("len(cards) = %d, want 2", len(cards))
+	if len(candidates) != 2 {
+		t.Fatalf("len(candidates) = %d, want 2", len(candidates))
 	}
 	// One diagnostic per dropped row, keyed by the source line, so the caller can
 	// tell "some rows dropped" from "every row dropped".
@@ -1146,11 +1146,11 @@ func TestMasterCardsFromParsedRows_SkipsInvalidRows(t *testing.T) {
 			t.Errorf("masterRowErrorField(skipped[%d].Reason) = %q, want %q", i, got, want.field)
 		}
 	}
-	if string(cards[0].Front) != "apple" || cards[0].Position != 0 {
-		t.Errorf("cards[0] = {Front:%q, Position:%d}, want {apple, 0}", cards[0].Front, cards[0].Position)
+	if string(candidates[0].Card.Front) != "apple" || candidates[0].Card.Position != 0 {
+		t.Errorf("cards[0] = {Front:%q, Position:%d}, want {apple, 0}", candidates[0].Card.Front, candidates[0].Card.Position)
 	}
-	if string(cards[1].Front) != "banana" || cards[1].Position != 4 {
-		t.Errorf("cards[1] = {Front:%q, Position:%d}, want {banana, 4}", cards[1].Front, cards[1].Position)
+	if string(candidates[1].Card.Front) != "banana" || candidates[1].Card.Position != 4 {
+		t.Errorf("cards[1] = {Front:%q, Position:%d}, want {banana, 4}", candidates[1].Card.Front, candidates[1].Card.Position)
 	}
 }
 
@@ -1205,7 +1205,7 @@ func TestMasterNotionSyncUsecase_SkippedRowWarnFields(t *testing.T) {
 		field, _ := rec["field"].(string)
 		got[skip{int(pos), field}] = true
 	}
-	// Positions are 1 and 2, not 0 and 1: they index the deduped slice.
+	// Positions 1 and 2 index the full parsed row list before validation and deduplication.
 	want := []skip{{1, "back"}, {2, "back"}}
 	if warnCount != len(want) {
 		t.Fatalf("warn records = %d, want %d (log output:\n%s)", warnCount, len(want), buf.String())

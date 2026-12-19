@@ -74,7 +74,7 @@ func TestComputeSyncPlan_AllValid(t *testing.T) {
 
 // TestComputeSyncPlan_PartiallyInvalid pins the per-row skip semantics: a
 // rejected row is absent from the cards AND the keep-set, while survivors keep
-// their deduped-slice index as Position. Such a plan is still persistable.
+// their input index as Position. Such a plan is still persistable.
 func TestComputeSyncPlan_PartiallyInvalid(t *testing.T) {
 	t.Parallel()
 
@@ -240,5 +240,31 @@ func TestComputeSyncPlan_SkippedPagesDeferPrune(t *testing.T) {
 				t.Fatalf("PruneSafe() = %v, want %v", got, tc.wantSafe)
 			}
 		})
+	}
+}
+
+func TestComputeSyncPlan_InvalidLaterDuplicateKeepsValidRow(t *testing.T) {
+	t.Parallel()
+
+	rows := []ParsedRow{
+		{Front: "Drive", Back: "operate a car", Line: 1},
+		{Front: "drive", Back: strings.Repeat("x", 501), Line: 2},
+	}
+	plan := computeSyncPlan(rows, nil, 0, testPlanCardgroupID, testSyncNow)
+
+	if len(plan.Cards) != 1 || plan.Cards[0].Front != "Drive" {
+		t.Errorf("plan.Cards = %+v, want one card for Drive", plan.Cards)
+	}
+	if !hasKeepFront(plan, "drive") {
+		t.Error("plan.KeepFronts is missing drive")
+	}
+	if len(plan.ParseErrors) != 0 {
+		t.Errorf("plan.ParseErrors = %+v, want no diagnostics", plan.ParseErrors)
+	}
+	if len(plan.Rows) != 1 || plan.Rows[0].Line != 1 {
+		t.Error("plan.Rows should contain only the first row")
+	}
+	if len(plan.DomainSkips) != 1 || plan.DomainSkips[0].Position != 1 {
+		t.Error("plan.DomainSkips should contain only the second row")
 	}
 }

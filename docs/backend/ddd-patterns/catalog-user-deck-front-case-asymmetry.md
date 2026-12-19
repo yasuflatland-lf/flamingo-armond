@@ -35,7 +35,7 @@ Three collaborating pieces implement that, all keyed on the citext semantics:
   non-ASCII text, so parity requires a Unicode-aware UTF-8 database `LC_CTYPE`.
   `TestCardTextMatchKey_AgreesWithPostgresFold` checks parity with citext equality and
   PostgreSQL `lower()` in the integration database.
-- the sync plan's `dedupeByKey` step, keyed by `notionRowKey`, collapses case-variant rows
+- The sync plan uses `dedupeByKey` with `candidate.Card.Front.MatchKey()` to keep the last valid row for each case-insensitive front
   *within one payload* before the upsert.
   This is mandatory, not cosmetic — see [hazard 2](#hazard-2--the-multi-row-upsert-needs-a-case-folded-dedup-key) below.
 - The sync plan builds its keep-set with the same key. `frontsToDelete` uses that

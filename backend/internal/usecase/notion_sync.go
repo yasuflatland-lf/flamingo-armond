@@ -370,23 +370,17 @@ func zeroCardPageDiagnostic(pageID string) CardImportError {
 	}
 }
 
-// notionRowKey uses CardText.MatchKey to collapse case-variant Notion fronts
-// before the citext upsert. A multi-row INSERT targeting the same ON CONFLICT
-// row twice fails with "cannot affect row a second time". The last occurrence
-// wins, keeping its original case for storage.
-func notionRowKey(row ParsedRow) string { return domain.CardText(row.Front).MatchKey() }
-
 // notionDuplicateFrontDiagnostic reports a Notion row dropped by the in-payload
 // dedupe. Unlike the card-import diagnostic it does not name the winning back:
 // the rows come from several Notion pages, so "later occurrence" is the only
 // stable way to describe the survivor.
-func notionDuplicateFrontDiagnostic(dropped, _ ParsedRow) CardImportError {
+func notionDuplicateFrontDiagnostic(dropped, _ masterCardCandidate) CardImportError {
 	return CardImportError{
-		Line:    dropped.Line,
+		Line:    dropped.Row.Line,
 		Message: "duplicate front in Notion pages (later occurrence wins)",
 		Kind:    CardImportErrKindDuplicate,
-		Front:   dropped.Front,
-		Back:    dropped.Back,
+		Front:   dropped.Row.Front,
+		Back:    dropped.Row.Back,
 	}
 }
 

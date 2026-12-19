@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,13 +121,20 @@ func TestRunCardImport_Property_UpsertsOnlySurvivors(t *testing.T) {
 func TestComputeSyncPlan_Property_DedupeLastWins(t *testing.T) {
 	t.Parallel()
 	pageID := rapid.SampledFrom([]string{"page-1", "page-2", "page-3"})
+	invalidBack := strings.Repeat("x", 501)
 	rapid.Check(t, func(t *rapid.T) {
 		words := genImportWords().Draw(t, "words")
 		rows := make([]ParsedRow, len(words))
+		var valid []textdic.ParsedWord
 		for i, w := range words {
+			if rapid.Bool().Draw(t, "invalid") {
+				w.Back = invalidBack
+			} else {
+				valid = append(valid, w)
+			}
 			rows[i] = ParsedRow{Front: w.Front, Back: w.Back, Line: w.Line, SourcePageID: pageID.Draw(t, "page")}
 		}
-		kept, droppedLines := expectedImportWords(words, citextImportKey)
+		kept, droppedLines := expectedImportWords(valid, citextImportKey)
 		wantRows := make([]ParsedRow, 0, len(kept))
 		for _, w := range kept {
 			wantRows = append(wantRows, rows[w.Line-1])
@@ -135,8 +143,13 @@ func TestComputeSyncPlan_Property_DedupeLastWins(t *testing.T) {
 		plan := computeSyncPlan(rows, nil, 0, testPlanCardgroupID, testSyncNow)
 		require.Equal(t, wantRows, plan.Rows)
 		wantKeys := make(map[string]struct{})
-		for _, card := range plan.Cards {
-			wantKeys[card.Front.MatchKey()] = struct{}{}
+		require.Len(t, plan.DomainSkips, len(words)-len(valid))
+		require.Len(t, plan.Cards, len(kept))
+		for i, w := range kept {
+			wantKeys[citextImportKey(w.Front)] = struct{}{}
+			require.Equal(t, w.Front, string(plan.Cards[i].Front))
+			require.Equal(t, w.Back, string(plan.Cards[i].Back))
+			require.Equal(t, w.Line-1, plan.Cards[i].Position)
 		}
 		require.Equal(t, wantKeys, plan.KeepFronts)
 		var lines []int

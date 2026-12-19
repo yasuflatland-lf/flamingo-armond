@@ -11,12 +11,16 @@ When a function (a) classifies a slice of errors by inspecting every element, an
 if allCardImportErrorsSkipped(parseErrs) {
     return SyncFromNotionOutput{ParseErrors: parseErrs}, nil
 }
-rows, dupErrs := dedupeByKey(rows, notionRowKey, notionDuplicateFrontDiagnostic)
+candidates, skips := masterCardsFromParsedRows(masterCardgroupID, rows, now)
+key := func(candidate masterCardCandidate) string { return candidate.Card.Front.MatchKey() }
+kept, dupErrs := dedupeByKey(candidates, key, notionDuplicateFrontDiagnostic)
 parseErrs = append(parseErrs, dupErrs...)  // adds non-skip warnings
 
 // Bad — dedupe runs first and adds "duplicate front" warnings (Kind: "DUPLICATE").
 // allCardImportErrorsSkipped then returns false for a genuinely skip-only payload.
-rows, dupErrs := dedupeByKey(rows, notionRowKey, notionDuplicateFrontDiagnostic)
+candidates, skips := masterCardsFromParsedRows(masterCardgroupID, rows, now)
+key := func(candidate masterCardCandidate) string { return candidate.Card.Front.MatchKey() }
+kept, dupErrs := dedupeByKey(candidates, key, notionDuplicateFrontDiagnostic)
 parseErrs = append(parseErrs, dupErrs...)
 if allCardImportErrorsSkipped(parseErrs) { ... }
 ```
