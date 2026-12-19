@@ -128,7 +128,9 @@ Three properties of that table are load-bearing:
 
 #### The two delete paths
 
-Both entry points converge on the same `DeleteAuthUserTx` call and reach an **identical end state**. They share the last-admin guard (`guardAdminRemovalTx`, which acquires the admin-role advisory lock before reading membership and counting admins in the same transaction), and the admin path additionally refuses self-deletion. They differ on exactly one thing — what a **missing `auth.users` row** means:
+Both entry points converge on the same `DeleteAuthUserTx` call and reach an **identical end state**. They share the last-admin guard (`guardAdminRemovalTx`). The guard takes the admin-role advisory lock before checking target membership and counting admins in the same transaction. Only `DeleteUser` blocks self-deletion and calls `requireAdminCallerTx` to [recheck the caller under the admin lock](backend-auth.md#recheck-the-caller-under-the-admin-lock) before the guard. `DeleteMyAccount` requires no admin role.
+
+If the `auth.users` row is already missing, the result depends on which path the caller used.
 
 | Path | Usecase | Missing `auth.users` row |
 |---|---|---|

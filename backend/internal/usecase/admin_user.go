@@ -232,6 +232,10 @@ func (u *adminUserUsecase) Get(ctx context.Context, id string) (*domain.User, er
 // the profile update and role replacement; the returned user is refetched
 // after the transaction commits so role loaders see the final state.
 //
+// For every edit, the first statement in the transaction takes the admin
+// lock and re-checks the caller. guardErr carries any forbidden error or
+// infrastructure failure from this check out of the transaction.
+//
 // The role-set guards run at the front of the transaction and read role names
 // with a FOR UPDATE lock (FindByIDsTx), so the role-name read is atomic with
 // the role-set write. This closes the TOCTOU window where a concurrent admin
@@ -273,16 +277,20 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 	// write, so blocking is an early `return nil` — there is nothing to roll back,
 	// and no control-flow sentinel is needed.
 	var earlyOutcome *AdminEditUserOutcome
-	// guardErr carries the last-admin guard's forbidden error (or its
-	// infrastructure failure) out of the tx closure. Like earlyOutcome it is
-	// captured before any write, so the closure returns nil and the post-tx code
-	// surfaces it without going through the mutation-error classifier.
+	// guardErr carries a forbidden error or infrastructure failure from the
+	// caller re-check or the last-admin guard out of the tx closure. Like
+	// earlyOutcome it is captured before any write, so the closure returns nil
+	// and the post-tx code surfaces it without going through the mutation-error
+	// classifier.
 	var guardErr error
 
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
 		// No write may be inserted ahead of these guards: a guard blocks via an
 		// early `return nil`, which commits the transaction, so any prior write
 		// would be persisted despite the block.
+		if guardErr = requireAdminCallerTx(ctx, tx, u.userRoles, callerID, "usecase: admin user edit"); guardErr != nil {
+			return nil
+		}
 		keepsAdmin := false
 		if len(roleIDs) > 0 {
 			roles, lerr := u.roles.FindByIDsTx(ctx, tx, roleIDs)
@@ -367,7 +375,8 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 //  2. Self-deletion block: an admin cannot delete their own account from the
 //     admin surface (they must use DeleteMyAccount), preventing an accidental
 //     lockout; the comparison is on the uuid value, not its spelling.
-//  3. Last-admin guard: when the target holds the admin role and is the only
+//  3. Take the admin lock and recheck the caller in the transaction.
+//  4. Last-admin guard: when the target holds the admin role and is the only
 //     admin, the deletion is refused so the system is never left without an
 //     admin. The membership read, the count and the delete share one
 //     transaction that holds the admin-role advisory lock from before the
@@ -385,6 +394,9 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 	}
 
 	return runInTx(ctx, u.tx, func(tx repository.Tx) error {
+		if err := requireAdminCallerTx(ctx, tx, u.userRoles, callerID, "usecase: admin user: delete"); err != nil {
+			return err
+		}
 		if gerr := guardAdminRemovalTx(
 			ctx,
 			tx,

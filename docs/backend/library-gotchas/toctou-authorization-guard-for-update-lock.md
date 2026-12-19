@@ -34,7 +34,11 @@ The pattern captures the guard result in a variable declared outside the closure
 ```go
 var earlyOutcome *AdminEditUserOutcome
 
-err = u.tx(ctx, func(tx *gorm.DB) error {
+var guardErr error
+err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
+    if guardErr = requireAdminCallerTx(ctx, tx, u.userRoles, callerID, "usecase: admin user edit"); guardErr != nil {
+        return nil
+    }
     if sameUserID(callerID, id) {
         // ... look up roles with FOR UPDATE lock ...
         if len(roles) != len(roleIDs) {
@@ -52,6 +56,9 @@ err = u.tx(ctx, func(tx *gorm.DB) error {
 
 if earlyOutcome != nil {
     return *earlyOutcome, nil // checked before err
+}
+if guardErr != nil {
+    return AdminEditUserOutcome{}, guardErr
 }
 if err != nil { /* real infra/context errors */ }
 ```

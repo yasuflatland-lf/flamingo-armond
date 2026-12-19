@@ -136,7 +136,7 @@ type mockAdminUserRoleRepository struct {
 	// HasRoleTx — keyed by userID so DeleteUser tests can mark a specific target
 	// as an admin (or not).
 	hasRoleByUser map[string]bool
-	hasRoleErr    error
+	hasRoleErr    map[string]error
 	hasRoleCalls  int
 	// lockCallsAtHasRole snapshots lockCalls the moment HasRoleTx runs, so a
 	// test can prove the advisory lock was taken *before* the membership read
@@ -165,8 +165,8 @@ func (m *mockAdminUserRoleRepository) SetUserRolesTx(_ context.Context, _ *gorm.
 func (m *mockAdminUserRoleRepository) HasRoleTx(_ context.Context, _ *gorm.DB, userID string, _ domain.RoleName) (bool, error) {
 	m.hasRoleCalls++
 	m.lockCallsAtHasRole = m.lockCalls
-	if m.hasRoleErr != nil {
-		return false, m.hasRoleErr
+	if err := m.hasRoleErr[userID]; err != nil {
+		return false, err
 	}
 	return m.hasRoleByUser[userID], nil
 }
@@ -235,6 +235,16 @@ func buildAdminUCWithTx(
 	}
 	if authChk == nil {
 		authChk = &adminAuthChecker{}
+	}
+	if checker, ok := authChk.(*adminAuthChecker); ok {
+		if userRoles.hasRoleByUser == nil {
+			userRoles.hasRoleByUser = make(map[string]bool)
+		}
+		for id, admin := range checker.admins {
+			if _, set := userRoles.hasRoleByUser[id]; !set {
+				userRoles.hasRoleByUser[id] = admin
+			}
+		}
 	}
 	uc := NewAdminUser(nil, users, roles, userRoles, NewAdminGate(authChk)).(*adminUserUsecase)
 	uc.tx = tx
@@ -448,7 +458,7 @@ func TestAdminUserUsecase_DeleteUser(t *testing.T) {
 	t.Run("has-role not-found maps to the missing-target validation error", func(t *testing.T) {
 		t.Parallel()
 		users := &mockAdminUserRepository{}
-		userRoles := &mockAdminUserRoleRepository{hasRoleErr: repository.ErrUserNotFound}
+		userRoles := &mockAdminUserRoleRepository{hasRoleErr: map[string]error{"target": repository.ErrUserNotFound}}
 		uc, _, _, _ := buildAdminUC(users, nil, userRoles, adminCaller())
 
 		err := uc.DeleteUser(adminCallerCtx(caller), "target")
@@ -473,7 +483,7 @@ func TestAdminUserUsecase_DeleteUser(t *testing.T) {
 	t.Run("context cancellation propagates", func(t *testing.T) {
 		t.Parallel()
 		users := &mockAdminUserRepository{}
-		userRoles := &mockAdminUserRoleRepository{hasRoleErr: context.Canceled}
+		userRoles := &mockAdminUserRoleRepository{hasRoleErr: map[string]error{"target": context.Canceled}}
 		uc, _, _, _ := buildAdminUC(users, nil, userRoles, adminCaller())
 
 		err := uc.DeleteUser(adminCallerCtx(caller), "target")
@@ -1251,7 +1261,7 @@ func TestAdminUser_EditUser_DemoteOther_LastAdmin(t *testing.T) {
 	}
 	// The count must be read while the advisory lock is held; otherwise two
 	// mutual demotions each observe two admins and both commit.
-	if userRoles.countCalls != 1 || userRoles.lockCallsAtCount != 1 {
+	if userRoles.countCalls != 1 || userRoles.lockCallsAtCount != 2 {
 		t.Fatalf("count=%d lockCallsAtCount=%d, want the admin count read once under the lock",
 			userRoles.countCalls, userRoles.lockCallsAtCount)
 	}
@@ -1323,11 +1333,11 @@ func TestAdminUser_EditUser_DemoteOther_NonAdminTargetSkipsCount(t *testing.T) {
 	if userRoles.countCalls != 0 {
 		t.Fatalf("count=%d, want 0 for a non-admin target", userRoles.countCalls)
 	}
-	// The lock is still taken once: the membership read that decides the target
-	// is a non-admin must itself happen under it, otherwise a target promoted
-	// concurrently is read as a non-admin and skips the count entirely.
-	if userRoles.lockCalls != 1 || userRoles.hasRoleCalls != 1 || userRoles.lockCallsAtHasRole != 1 {
-		t.Fatalf("lock=%d hasRole=%d lockCallsAtHasRole=%d, want the membership read taken once under the lock",
+	// The target check reacquires the lock taken for the caller re-check.
+	// Without the lock, the membership read could miss a concurrent promotion,
+	// treat the target as a non-admin, and skip the count entirely.
+	if userRoles.lockCalls != 2 || userRoles.hasRoleCalls != 2 || userRoles.lockCallsAtHasRole != 2 {
+		t.Fatalf("lock=%d hasRole=%d lockCallsAtHasRole=%d, want caller and target reads under the lock",
 			userRoles.lockCalls, userRoles.hasRoleCalls, userRoles.lockCallsAtHasRole)
 	}
 }
@@ -1361,8 +1371,8 @@ func TestAdminUser_EditUser_DemoteOther_KeepingAdminSkipsGuard(t *testing.T) {
 	if outcome.User != target {
 		t.Fatalf("outcome.User = %v, want %v", outcome.User, target)
 	}
-	if userRoles.hasRoleCalls != 0 || userRoles.countCalls != 0 {
-		t.Fatalf("hasRole=%d count=%d, want neither when the submitted set keeps admin",
+	if userRoles.hasRoleCalls != 1 || userRoles.countCalls != 0 {
+		t.Fatalf("hasRole=%d count=%d, want only the caller check when keeping admin",
 			userRoles.hasRoleCalls, userRoles.countCalls)
 	}
 }
@@ -1379,7 +1389,7 @@ func TestAdminUser_EditUser_DemoteOther_TargetNotFoundAtMembershipRead(t *testin
 			"r-general": {ID: "r-general", Name: "general"},
 		},
 	}
-	userRoles := &mockAdminUserRoleRepository{hasRoleErr: repository.ErrUserNotFound}
+	userRoles := &mockAdminUserRoleRepository{hasRoleErr: map[string]error{"not-a-uuid": repository.ErrUserNotFound}}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, roles, userRoles, authChk)
 
@@ -1462,7 +1472,7 @@ func TestAdminUser_EditUser_DemoteOther_AcquireAdminRoleLockInfraError(t *testin
 		RoleIDs: []string{"r-general"},
 	})
 
-	assertInternalChain(t, err, "usecase: admin user edit: count admins")
+	assertInternalChain(t, err, "usecase: admin user edit: lock admin role")
 	if userRoles.hasRoleCalls != 0 || userRoles.countCalls != 0 {
 		t.Fatalf("hasRole=%d count=%d, want neither once the lock could not be taken",
 			userRoles.hasRoleCalls, userRoles.countCalls)
@@ -1506,7 +1516,7 @@ func TestAdminUser_DeleteUser_AcquireAdminRoleLockInfraError(t *testing.T) {
 
 	err := uc.DeleteUser(adminCallerCtx("admin-1"), "target")
 
-	assertInternalChain(t, err, "usecase: admin user: delete: count admins")
+	assertInternalChain(t, err, "usecase: admin user: delete: lock admin role")
 	if userRoles.hasRoleCalls != 0 || userRoles.countCalls != 0 {
 		t.Fatalf("hasRole=%d count=%d, want neither once the lock could not be taken",
 			userRoles.hasRoleCalls, userRoles.countCalls)
@@ -1534,11 +1544,11 @@ func TestAdminUser_DeleteUser_MembershipReadTakenUnderLock(t *testing.T) {
 	if err := uc.DeleteUser(adminCallerCtx("admin-1"), "target"); err != nil {
 		t.Fatalf("DeleteUser: unexpected error: %v", err)
 	}
-	if userRoles.hasRoleCalls != 1 || userRoles.lockCallsAtHasRole != 1 {
-		t.Fatalf("hasRole=%d lockCallsAtHasRole=%d, want the membership read taken once under the lock",
+	if userRoles.hasRoleCalls != 2 || userRoles.lockCallsAtHasRole != 2 {
+		t.Fatalf("hasRole=%d lockCallsAtHasRole=%d, want caller and target reads under the lock",
 			userRoles.hasRoleCalls, userRoles.lockCallsAtHasRole)
 	}
-	if userRoles.lockCallsAtCount != 1 {
+	if userRoles.lockCallsAtCount != 2 {
 		t.Fatalf("lockCallsAtCount = %d, want the count read under the same lock", userRoles.lockCallsAtCount)
 	}
 }
@@ -2169,4 +2179,49 @@ func assertStringSliceEqual(t *testing.T, got, want []string) {
 			t.Fatalf("slice[%d] = %q, want %q (got=%v want=%v)", i, got[i], want[i], got, want)
 		}
 	}
+}
+
+func TestAdminUser_EditUser_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		targetAdmin bool
+		input       AdminEditUserInput
+	}{
+		{"demote", true, AdminEditUserInput{RoleIDs: []string{"r-general"}}},
+		{"promote", false, AdminEditUserInput{RoleIDs: []string{"r-admin"}}},
+		{"profile-only", false, AdminEditUserInput{DisplayName: ptr("Alice")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			users := &mockAdminUserRepository{users: map[string]*domain.User{"target": {ID: "target"}}}
+			roles := &mockAdminRoleRepository{roles: map[string]*domain.Role{
+				"r-general": {ID: "r-general", Name: "general"},
+				"r-admin":   {ID: "r-admin", Name: domain.AdminRoleName},
+			}}
+			userRoles := &mockAdminUserRoleRepository{
+				hasRoleByUser: map[string]bool{"caller": false, "target": tc.targetAdmin},
+				adminCount:    2,
+			}
+			uc, _, _, _ := buildAdminUC(users, roles, userRoles, &adminAuthChecker{admins: map[string]bool{"caller": true}})
+
+			_, err := uc.EditUser(adminCallerCtx("caller"), "target", tc.input)
+			if users.updateTxCalls != 0 || userRoles.setCalls != 0 {
+				t.Errorf("update=%d set=%d, want no writes", users.updateTxCalls, userRoles.setCalls)
+			}
+			assertForbidden(t, err, "admin only")
+		})
+	}
+}
+
+func TestAdminUser_DeleteUser_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	t.Parallel()
+	userRoles := &mockAdminUserRoleRepository{hasRoleByUser: map[string]bool{"caller": false}}
+	uc, users, _, _ := buildAdminUC(nil, nil, userRoles, &adminAuthChecker{admins: map[string]bool{"caller": true}})
+
+	err := uc.DeleteUser(adminCallerCtx("caller"), "target")
+	if users.deleteAuthCalls != 0 {
+		t.Errorf("delete=%d, want no writes", users.deleteAuthCalls)
+	}
+	assertForbidden(t, err, "admin only")
 }

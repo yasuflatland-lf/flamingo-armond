@@ -122,6 +122,12 @@ A user who is allowed to edit final role sets can remove their own admin role an
 
 This guard belongs in the usecase, not in the UI: the UI is one of N possible callers, and a CLI / API consumer / Apollo Studio request can hit the resolver directly. The role-name lookup is mandatory — comparing role IDs would couple the guard to seed data that varies between environments. The hardcoded `"admin"` matches `auth.Service.IsAdmin`'s same hardcoded literal; both move together when a second privileged role is introduced.
 
+### Recheck the caller under the admin lock
+
+Admin operations that can change admin membership or privileges must recheck the caller after acquiring the admin-role advisory lock. `AdminGate.Require` rejects unauthorized requests before validation. At the start of each `EditUser` and `DeleteUser` transaction, `requireAdminCallerTx` takes the lock and reads the caller's admin role again. If the caller lost that role, the operation returns `FORBIDDEN` without writing.
+
+Every edit follows this order, including promotions, profile-only edits and self-edits. The admin lock precedes any `FOR UPDATE` lock on role rows.
+
 ### Bootstrap admin via `SUPER_USER_EMAILS`
 
 A fresh deployment has zero admin rows, but every admin-management mutation is gated on `AdminGate.Require` and the `user_roles` RLS policy requires `is_admin(auth.uid())` — a chicken-and-egg deadlock. The backend never grants roles on its own. The first admin is written directly into `public.user_roles` by an operator-run seed task that reads `SUPER_USER_EMAILS`:

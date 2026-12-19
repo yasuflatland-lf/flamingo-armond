@@ -5,10 +5,13 @@ import (
 	"errors"
 	"testing"
 
+	"backend/internal/domain"
+	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // stubAdminGateChecker is a per-test stub for AdminChecker whose behaviour is
@@ -194,4 +197,68 @@ func TestAdminGateRequire(t *testing.T) {
 		require.ErrorIs(t, err, downstreamForbidden,
 			"pass-through ForbiddenError must be the same instance — no additional wrap")
 	})
+}
+
+type callerTxStub struct {
+	t                *testing.T
+	tx               repository.Tx
+	lockErr, readErr error
+	admin            bool
+	calls            []string
+}
+
+func (s *callerTxStub) AcquireAdminRoleLockTx(_ context.Context, tx repository.Tx) error {
+	require.Same(s.t, s.tx, tx)
+	s.calls = append(s.calls, "lock")
+	return s.lockErr
+}
+
+func (s *callerTxStub) HasRoleTx(_ context.Context, tx repository.Tx, id string, role domain.RoleName) (bool, error) {
+	require.Same(s.t, s.tx, tx)
+	require.Equal(s.t, "caller", id)
+	require.Equal(s.t, domain.AdminRoleName, role)
+	s.calls = append(s.calls, "read")
+	return s.admin, s.readErr
+}
+
+func TestRequireAdminCallerTx(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		name             string
+		admin            bool
+		lockErr, readErr error
+		prefix           string
+	}{
+		{name: "admin", admin: true},
+		{name: "demoted"},
+		{name: "lock failure", lockErr: boom, prefix: "edit: lock admin role"},
+		{name: "read failure", readErr: boom, prefix: "edit: check caller admin role"},
+		{name: "lock canceled", lockErr: context.Canceled},
+		{name: "read timeout", readErr: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := &callerTxStub{t: t, tx: &gorm.DB{}, admin: tc.admin, lockErr: tc.lockErr, readErr: tc.readErr}
+			err := requireAdminCallerTx(t.Context(), repo.tx, repo, "caller", "edit")
+			wantCalls := []string{"lock"}
+			if tc.lockErr == nil {
+				wantCalls = append(wantCalls, "read")
+			}
+			require.Equal(t, wantCalls, repo.calls)
+			switch {
+			case tc.prefix != "":
+				require.ErrorIs(t, err, boom)
+				require.ErrorContains(t, err, tc.prefix)
+			case tc.lockErr != nil:
+				require.Same(t, tc.lockErr, err)
+			case tc.readErr != nil:
+				require.True(t, err == tc.readErr, "expected unwrapped timeout, got %v", err)
+			case tc.admin:
+				require.NoError(t, err)
+			default:
+				assertForbidden(t, err, "admin only")
+			}
+		})
+	}
 }

@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"backend/internal/auth"
+	"backend/internal/domain"
+	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 
 	"github.com/rotisserie/eris"
@@ -76,4 +78,25 @@ func (g *AdminGate) Require(ctx context.Context, callerPrefix string) (callerID 
 		return "", ucerr.NewForbiddenError("admin only")
 	}
 	return caller.Sub, nil
+}
+
+// adminCallerTxRepo is the part of the user-role repository the re-check needs.
+type adminCallerTxRepo interface {
+	AcquireAdminRoleLockTx(ctx context.Context, tx repository.Tx) error
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
+}
+
+// requireAdminCallerTx rechecks the caller after any concurrent demotion commits.
+func requireAdminCallerTx(ctx context.Context, tx repository.Tx, repo adminCallerTxRepo, callerID, wrapPrefix string) error {
+	if err := repo.AcquireAdminRoleLockTx(ctx, tx); err != nil {
+		return wrapInfraErr(err, wrapPrefix+": lock admin role")
+	}
+	isAdmin, err := repo.HasRoleTx(ctx, tx, callerID, domain.AdminRoleName)
+	if err != nil {
+		return wrapInfraErr(err, wrapPrefix+": check caller admin role")
+	}
+	if !isAdmin {
+		return ucerr.NewForbiddenError("admin only")
+	}
+	return nil
 }
