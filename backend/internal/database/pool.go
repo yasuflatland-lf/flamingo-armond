@@ -52,7 +52,10 @@ func Open(ctx context.Context, cfg Config) (*DB, error) {
 	}
 
 	sqlDB := stdlib.OpenDBFromPool(pool)
-	gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
+	gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
+		// PostgreSQL already makes each statement atomic, so skip the extra BEGIN and COMMIT round trips.
+		SkipDefaultTransaction: true,
+	})
 	if err != nil {
 		pool.Close()
 		return nil, eris.Wrap(err, "database: gorm open")

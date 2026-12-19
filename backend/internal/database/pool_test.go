@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+	"gorm.io/gorm"
 
 	"backend/internal/database"
 	"backend/internal/database/testsupport"
@@ -69,6 +71,71 @@ func TestOpenAndPing(t *testing.T) {
 	}
 	if err := db.Pool.Ping(ctx); err != nil {
 		t.Fatalf("Ping: %v", err)
+	}
+}
+
+type transactionProbe struct {
+	ID int
+}
+
+func TestOpen_SingleWriteRunsWithoutImplicitTransaction(t *testing.T) {
+	db, err := database.Open(t.Context(), database.Config{URL: testDSN})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	var called, inTx bool
+	err = db.GORM.Callback().Create().Before("gorm:create").Register("test:inspect_pool", func(tx *gorm.DB) {
+		called = true
+		_, inTx = tx.Statement.ConnPool.(gorm.TxCommitter)
+	})
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	if err := db.GORM.Session(&gorm.Session{DryRun: true}).Create(&transactionProbe{ID: 1}).Error; err != nil {
+		t.Fatalf("dry-run Create: %v", err)
+	}
+	if !called {
+		t.Fatal("create callback did not run")
+	}
+	if inTx {
+		t.Fatal("single write ran inside an implicit transaction")
+	}
+}
+
+func TestOpen_ExplicitTransactionStillRollsBack(t *testing.T) {
+	db, err := database.Open(t.Context(), database.Config{URL: testDSN})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	if err := db.GORM.Migrator().CreateTable(&transactionProbe{}); err != nil {
+		t.Fatalf("create probe table: %v", err)
+	}
+	defer func() {
+		if err := db.GORM.Migrator().DropTable(&transactionProbe{}); err != nil {
+			t.Errorf("drop probe table: %v", err)
+		}
+	}()
+
+	rollback := errors.New("force rollback")
+	err = db.GORM.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&transactionProbe{ID: 1}).Error; err != nil {
+			return err
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatalf("Transaction returned %v, want %v", err, rollback)
+	}
+	var count int64
+	if err := db.GORM.Model(&transactionProbe{}).Count(&count).Error; err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("got %d rows after rollback, want 0", count)
 	}
 }
 

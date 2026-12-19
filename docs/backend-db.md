@@ -8,6 +8,8 @@
 
 A single `pgxpool.Pool` is created at startup. `stdlib.OpenDBFromPool` converts it into a `*sql.DB`, which is then handed to GORM. The result is **one pool, two interfaces** — pgx native for low-level queries and GORM for the ORM layer — without double-consuming Render free tier's connection limit.
 
+GORM does not automatically wrap writes in a transaction. Use [`runInTx`](../backend/internal/usecase/tx.go) to group two or more statements in a single transaction.
+
 ### Migrations
 
 Migrations use `golang-migrate` with `*.up.sql` / `*.down.sql` files. Raw SQL lets you express triggers, foreign keys, and `SECURITY DEFINER` functions directly, none of which GORM's AutoMigrate can model. AutoMigrate is therefore not used.
