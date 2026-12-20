@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<database name="armond" schema="public" type="PostgreSQL - 18.6 (Debian 18.6-1.pgdg13+2)">
+<database name="armond" schema="public" type="PostgreSQL - 17.12 (Debian 17.12-1.pgdg13+1)">
    <tables>
       <table name="cardgroups" remarks="" schema="public" type="TABLE">
          <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
@@ -449,96 +449,96 @@
             <parameter mode="IN" type="citext"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_match(string citext, pattern citext)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_match(citext, citext)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_match(string citext, pattern citext, flags text)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_match(citext, citext, text)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
-            <parameter mode="IN" name="flags" type="text"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="text"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_matches(string citext, pattern citext)" returnType="SETOF text[]" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_matches(citext, citext)" returnType="SETOF text[]" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_matches(string citext, pattern citext, flags text)" returnType="SETOF text[]" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_matches(citext, citext, text)" returnType="SETOF text[]" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
-            <parameter mode="IN" name="flags" type="text"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="text"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_replace(string citext, pattern citext, replacement text)" returnType="text" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_replace(citext, citext, text)" returnType="text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
-            <parameter mode="IN" name="replacement" type="text"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="text"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_replace(string citext, pattern citext, replacement text, flags text)" returnType="text" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_replace(citext, citext, text, text)" returnType="text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
-            <parameter mode="IN" name="replacement" type="text"/>
-            <parameter mode="IN" name="flags" type="text"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="text"/>
+            <parameter mode="IN" type="text"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_array(string citext, pattern citext)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_array(citext, citext)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_array(string citext, pattern citext, flags text)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_array(citext, citext, text)" returnType="text[]" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
-            <parameter mode="IN" name="flags" type="text"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="text"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_table(string citext, pattern citext)" returnType="SETOF text" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_table(citext, citext)" returnType="SETOF text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
          </parameters>
       </routine>
-      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_table(string citext, pattern citext, flags text)" returnType="SETOF text" securityType="INVOKER" type="FUNCTION">
+      <routine dataAccess="MODIFIES" deterministic="true" name="regexp_split_to_table(citext, citext, text)" returnType="SETOF text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
-            <parameter mode="IN" name="string" type="citext"/>
-            <parameter mode="IN" name="pattern" type="citext"/>
-            <parameter mode="IN" name="flags" type="text"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="citext"/>
+            <parameter mode="IN" type="text"/>
          </parameters>
       </routine>
       <routine dataAccess="MODIFIES" deterministic="true" name="replace(citext, citext, citext)" returnType="text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
             <parameter mode="IN" type="citext"/>
             <parameter mode="IN" type="citext"/>
@@ -589,7 +589,7 @@
       </routine>
       <routine dataAccess="MODIFIES" deterministic="true" name="split_part(citext, citext, integer)" returnType="text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
             <parameter mode="IN" type="citext"/>
             <parameter mode="IN" type="citext"/>
@@ -598,7 +598,7 @@
       </routine>
       <routine dataAccess="MODIFIES" deterministic="true" name="strpos(citext, citext)" returnType="integer" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
             <parameter mode="IN" type="citext"/>
             <parameter mode="IN" type="citext"/>
@@ -670,7 +670,7 @@
       </routine>
       <routine dataAccess="MODIFIES" deterministic="true" name="translate(citext, citext, text)" returnType="text" securityType="INVOKER" type="FUNCTION">
          <comment/>
-         <definition language="sql"/>
+         <definition language="sql"><![CDATA[Redacted, use --include-routine-definition]]></definition>
          <parameters>
             <parameter mode="IN" type="citext"/>
             <parameter mode="IN" type="citext"/>

@@ -130,29 +130,11 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_matches_string_citext__p_68d09cbb.html">regexp_matches(string citext, pattern citext)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>SETOF text[]</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
                                         <td><a href="routines/citextsend_citext__365e5869.html">citextsend(citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>internal</td>
                                         <td>false</td>
                                         <td>bytea</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
-                                        <td><a href="routines/regexp_split_to_array_string_ci_7847ce6e.html">regexp_split_to_array(string citext, pattern citext, flags text)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>text[]</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -166,11 +148,20 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_matches_string_citext__p_e0763d61.html">regexp_matches(string citext, pattern citext, flags text)</a></td>
+                                        <td><a href="routines/regexp_matches_citext__citext___47f2f6e3.html">regexp_matches(citext, citext, text)</a></td>
                                         <td>FUNCTION</td>
                                         <td>sql</td>
                                         <td>true</td>
                                         <td>SETOF text[]</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href="routines/regexp_split_to_table_citext__c_efe2762c.html">regexp_split_to_table(citext, citext)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>SETOF text</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -202,15 +193,6 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_match_string_citext__pat_14e73f69.html">regexp_match(string citext, pattern citext)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>text[]</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
                                         <td><a href="routines/citext_ge_citext__citext__27c407b1.html">citext_ge(citext, citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>c</td>
@@ -229,7 +211,7 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_replace_string_citext__p_9bed8f71.html">regexp_replace(string citext, pattern citext, replacement text, flags text)</a></td>
+                                        <td><a href="routines/regexp_replace_citext__citext___fe61f4e3.html">regexp_replace(citext, citext, text, text)</a></td>
                                         <td>FUNCTION</td>
                                         <td>sql</td>
                                         <td>true</td>
@@ -252,15 +234,6 @@
                                         <td>internal</td>
                                         <td>true</td>
                                         <td>boolean</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
-                                        <td><a href="routines/regexp_split_to_array_string_ci_88119948.html">regexp_split_to_array(string citext, pattern citext)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>text[]</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -288,15 +261,6 @@
                                         <td>plpgsql</td>
                                         <td>false</td>
                                         <td>trigger</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
-                                        <td><a href="routines/regexp_split_to_table_string_ci_c82c8dd9.html">regexp_split_to_table(string citext, pattern citext, flags text)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>SETOF text</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -337,15 +301,6 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_match_string_citext__pat_22b84b0f.html">regexp_match(string citext, pattern citext, flags text)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>text[]</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
                                         <td><a href="routines/citextin_cstring__c453c8a5.html">citextin(cstring)</a></td>
                                         <td>FUNCTION</td>
                                         <td>internal</td>
@@ -355,11 +310,11 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_replace_string_citext__pa_fa686cb.html">regexp_replace(string citext, pattern citext, replacement text)</a></td>
+                                        <td><a href="routines/regexp_matches_citext__citext__64151ba4.html">regexp_matches(citext, citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>sql</td>
                                         <td>true</td>
-                                        <td>text</td>
+                                        <td>SETOF text[]</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -369,6 +324,15 @@
                                         <td>c</td>
                                         <td>true</td>
                                         <td>boolean</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href="routines/regexp_match_citext__citext__3fef32b6.html">regexp_match(citext, citext)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>text[]</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -400,15 +364,6 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/texticnlike_citext__citext__a9fee405.html">texticnlike(citext, citext)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>internal</td>
-                                        <td>true</td>
-                                        <td>boolean</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
                                         <td><a href="routines/citext_smaller_citext__citext__715983ef.html">citext_smaller(citext, citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>c</td>
@@ -418,7 +373,7 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/texticregexeq_citext__citext__1f7093f3.html">texticregexeq(citext, citext)</a></td>
+                                        <td><a href="routines/texticnlike_citext__citext__a9fee405.html">texticnlike(citext, citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>internal</td>
                                         <td>true</td>
@@ -432,6 +387,15 @@
                                         <td>internal</td>
                                         <td>true</td>
                                         <td>cstring</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href="routines/texticregexeq_citext__citext__1f7093f3.html">texticregexeq(citext, citext)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>internal</td>
+                                        <td>true</td>
+                                        <td>boolean</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -454,21 +418,21 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/handle_new_user___2d426802.html">handle_new_user()</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>plpgsql</td>
-                                        <td>false</td>
-                                        <td>trigger</td>
-                                        <td>DEFINER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
                                         <td><a href="routines/citext_hash_citext__9bcc3c08.html">citext_hash(citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>c</td>
                                         <td>true</td>
                                         <td>integer</td>
                                         <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href="routines/handle_new_user___2d426802.html">handle_new_user()</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>plpgsql</td>
+                                        <td>false</td>
+                                        <td>trigger</td>
+                                        <td>DEFINER</td>
                                         <td></td>
                                     </tr>
                                     <tr>
@@ -499,11 +463,29 @@
                                         <td></td>
                                     </tr>
                                     <tr>
+                                        <td><a href="routines/regexp_split_to_array_citext__c_2a6237b6.html">regexp_split_to_array(citext, citext, text)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>text[]</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
                                         <td><a href="routines/translate_citext__citext__text__76797574.html">translate(citext, citext, text)</a></td>
                                         <td>FUNCTION</td>
                                         <td>sql</td>
                                         <td>true</td>
                                         <td>text</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href="routines/regexp_match_citext__citext__te_bfcff875.html">regexp_match(citext, citext, text)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>text[]</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
@@ -535,6 +517,15 @@
                                         <td></td>
                                     </tr>
                                     <tr>
+                                        <td><a href="routines/regexp_split_to_array_citext__c_17ee36b7.html">regexp_split_to_array(citext, citext)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>text[]</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
                                         <td><a href="routines/citext_cmp_citext__citext__85bdef41.html">citext_cmp(citext, citext)</a></td>
                                         <td>FUNCTION</td>
                                         <td>c</td>
@@ -562,6 +553,15 @@
                                         <td></td>
                                     </tr>
                                     <tr>
+                                        <td><a href="routines/regexp_split_to_table_citext__c_11244b6b.html">regexp_split_to_table(citext, citext, text)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>SETOF text</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
                                         <td><a href="routines/set_master_cards_updated_at___b6e4ac34.html">set_master_cards_updated_at()</a></td>
                                         <td>FUNCTION</td>
                                         <td>plpgsql</td>
@@ -580,20 +580,20 @@
                                         <td></td>
                                     </tr>
                                     <tr>
-                                        <td><a href="routines/regexp_split_to_table_string_ci_46e1e133.html">regexp_split_to_table(string citext, pattern citext)</a></td>
-                                        <td>FUNCTION</td>
-                                        <td>sql</td>
-                                        <td>true</td>
-                                        <td>SETOF text</td>
-                                        <td>INVOKER</td>
-                                        <td></td>
-                                    </tr>
-                                    <tr>
                                         <td><a href="routines/citext_character__62531fd5.html">citext(character)</a></td>
                                         <td>FUNCTION</td>
                                         <td>internal</td>
                                         <td>true</td>
                                         <td>citext</td>
+                                        <td>INVOKER</td>
+                                        <td></td>
+                                    </tr>
+                                    <tr>
+                                        <td><a href="routines/regexp_replace_citext__citext___611a99a4.html">regexp_replace(citext, citext, text)</a></td>
+                                        <td>FUNCTION</td>
+                                        <td>sql</td>
+                                        <td>true</td>
+                                        <td>text</td>
                                         <td>INVOKER</td>
                                         <td></td>
                                     </tr>
