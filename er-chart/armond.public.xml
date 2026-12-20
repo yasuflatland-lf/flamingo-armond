@@ -41,6 +41,10 @@
          <index name="cards_pkey" unique="true">
             <column ascending="true" name="id"/>
          </index>
+         <index name="idx_cards_cardgroup_id_id" unique="false">
+            <column ascending="true" name="cardgroup_id"/>
+            <column ascending="true" name="id"/>
+         </index>
          <index name="uq_cards_cardgroup_front" unique="true">
             <column ascending="true" name="cardgroup_id"/>
             <column ascending="true" name="front"/>
