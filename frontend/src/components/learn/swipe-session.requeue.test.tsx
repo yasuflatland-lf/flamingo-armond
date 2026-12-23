@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import fc from "fast-check";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useLayoutEffect, useState } from "react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
 import type { SwipeCardData } from "./swipe-card";
@@ -55,10 +55,14 @@ type HarnessProps = {
   offset: number;
   displayMode: LearnDisplayMode;
   log: string[];
+  onLayout?: () => void;
 };
 
-function Harness({ count, offset, displayMode, log }: HarnessProps) {
+function Harness({ count, offset, displayMode, log, onLayout }: HarnessProps) {
   const [queue, setQueue] = useState(() => makeCards(count));
+  useLayoutEffect(() => {
+    onLayout?.();
+  });
   if (!hasCards(queue)) return <div data-testid="done" />;
   return (
     <SwipeSession
@@ -123,6 +127,26 @@ it("commits twice when the only card is rated Hard twice", async () => {
   await rate("Hard");
   expect(log).toEqual(["a:down", "a:down"]);
   await rate("Easy");
+  expect(screen.getByTestId("done")).toBeInTheDocument();
+});
+
+it("accepts Easy as soon as the only card remounts after two Hard ratings", () => {
+  reducedMotion = true;
+  const log: string[] = [];
+  renderWithIntl(
+    <Harness
+      count={1}
+      offset={5}
+      displayMode="ALWAYS_VISIBLE"
+      log={log}
+      onLayout={() => {
+        if (log.length === 2) screen.getByRole("button", { name: "Rate as Easy" }).click();
+      }}
+    />,
+  );
+  clickRating("Hard");
+  clickRating("Hard");
+  expect(log).toEqual(["a:down", "a:down", "a:right"]);
   expect(screen.getByTestId("done")).toBeInTheDocument();
 });
 

@@ -2,7 +2,14 @@
 
 import { useTranslations } from "next-intl";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { type AnimatedCardHandle, SwipeCard, type SwipeCardData } from "./swipe-card";
 import { SwipeDirectionOverlay } from "./swipe-direction-overlay";
@@ -69,7 +76,7 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
   // The ref avoids re-registering the keydown listener on every card change.
   const activeCardRef = useRef(activeCard);
   const activeKeyRef = useRef(activeKey);
-  useEffect(() => {
+  useLayoutEffect(() => {
     activeCardRef.current = activeCard;
     activeKeyRef.current = activeKey;
   }, [activeCard, activeKey]);
@@ -81,7 +88,7 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
 
   // Keep the imperative handle stable even when the parent recreates onCardSwiped.
   const onCardSwipedRef = useRef(onCardSwiped);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onCardSwipedRef.current = onCardSwiped;
   }, [onCardSwiped]);
 
@@ -137,8 +144,8 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
 
   useImperativeHandle(ref, () => ({ triggerSwipe }), [triggerSwipe]);
 
-  // Prevent the outgoing rating label from carrying over to the next card.
-  useEffect(() => {
+  // The new instance can receive a rating before passive effects run.
+  useLayoutEffect(() => {
     setSwipeDirection(null);
     setSwipeProgress(0);
     exitingCardIdRef.current = null;
