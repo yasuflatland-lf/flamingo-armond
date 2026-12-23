@@ -47,6 +47,7 @@ type ValidationError struct {
 }
 
 func Process(input string) (words []ParsedWord, errs []ValidationError, err error) {
+	input = normalizeInput(input)
 	// Re-panic programmer errors so tests and CI surface them.
 	defer func() {
 		if r := recover(); r != nil {
