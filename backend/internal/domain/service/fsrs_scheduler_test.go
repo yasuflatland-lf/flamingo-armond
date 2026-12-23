@@ -140,19 +140,19 @@ func TestFSRSSchedulerApplyGoldenTransitions(t *testing.T) {
 		{"new_again", domain.FSRSPhaseNew, domain.RatingAgain, 24, 0.212000000000, 6.413300000000, 1, 2, 0, domain.FSRSPhaseReview},
 		{"new_hard", domain.FSRSPhaseNew, domain.RatingHard, 48, 1.293100000000, 5.112170705601, 2, 2, 0, domain.FSRSPhaseReview},
 		{"new_good", domain.FSRSPhaseNew, domain.RatingGood, 72, 2.306500000000, 2.118103970459, 3, 2, 0, domain.FSRSPhaseReview},
-		{"new_easy", domain.FSRSPhaseNew, domain.RatingEasy, 192, 8.295600000000, 1.000000000000, 8, 2, 0, domain.FSRSPhaseReview},
+		{"new_easy", domain.FSRSPhaseNew, domain.RatingEasy, 72, 2.306500000000, 2.118103970459, 3, 2, 0, domain.FSRSPhaseReview},
 		{"learning_again", domain.FSRSPhaseLearning, domain.RatingAgain, 24, 0.569000576174, 8.341762369297, 1, 2, 1, domain.FSRSPhaseReview},
 		{"learning_hard", domain.FSRSPhaseLearning, domain.RatingHard, 120, 4.533552294443, 6.665995369297, 5, 2, 0, domain.FSRSPhaseReview},
 		{"learning_good", domain.FSRSPhaseLearning, domain.RatingGood, 144, 5.881363974797, 4.990228369297, 6, 2, 0, domain.FSRSPhaseReview},
-		{"learning_easy", domain.FSRSPhaseLearning, domain.RatingEasy, 216, 8.832956588396, 3.314461369297, 9, 2, 0, domain.FSRSPhaseReview},
+		{"learning_easy", domain.FSRSPhaseLearning, domain.RatingEasy, 144, 5.881363974797, 4.990228369297, 6, 2, 0, domain.FSRSPhaseReview},
 		{"review_again", domain.FSRSPhaseReview, domain.RatingAgain, 24, 0.569000576174, 8.341762369297, 1, 2, 1, domain.FSRSPhaseReview},
 		{"review_hard", domain.FSRSPhaseReview, domain.RatingHard, 120, 4.533552294443, 6.665995369297, 5, 2, 0, domain.FSRSPhaseReview},
 		{"review_good", domain.FSRSPhaseReview, domain.RatingGood, 144, 5.881363974797, 4.990228369297, 6, 2, 0, domain.FSRSPhaseReview},
-		{"review_easy", domain.FSRSPhaseReview, domain.RatingEasy, 216, 8.832956588396, 3.314461369297, 9, 2, 0, domain.FSRSPhaseReview},
+		{"review_easy", domain.FSRSPhaseReview, domain.RatingEasy, 144, 5.881363974797, 4.990228369297, 6, 2, 0, domain.FSRSPhaseReview},
 		{"relearning_again", domain.FSRSPhaseRelearning, domain.RatingAgain, 24, 0.569000576174, 8.341762369297, 1, 2, 1, domain.FSRSPhaseReview},
 		{"relearning_hard", domain.FSRSPhaseRelearning, domain.RatingHard, 120, 4.533552294443, 6.665995369297, 5, 2, 0, domain.FSRSPhaseReview},
 		{"relearning_good", domain.FSRSPhaseRelearning, domain.RatingGood, 144, 5.881363974797, 4.990228369297, 6, 2, 0, domain.FSRSPhaseReview},
-		{"relearning_easy", domain.FSRSPhaseRelearning, domain.RatingEasy, 216, 8.832956588396, 3.314461369297, 9, 2, 0, domain.FSRSPhaseReview},
+		{"relearning_easy", domain.FSRSPhaseRelearning, domain.RatingEasy, 144, 5.881363974797, 4.990228369297, 6, 2, 0, domain.FSRSPhaseReview},
 	}
 
 	for _, tc := range cases {
@@ -185,7 +185,44 @@ func TestNewFSRSScheduler_KeepsLongTermMode(t *testing.T) {
 	// RequestRetention = 0, MaximumInterval = 0 or 73000, and NaN weights trigger silent fallback.
 	require.False(t, algo.EnableShortTerm)
 	require.Equal(t, 0.9, algo.RequestRetention)
-	require.Equal(t, 36500.0, algo.MaximumInterval)
+	require.Equal(t, float64(domain.MaxReviewIntervalDays), algo.MaximumInterval)
 	require.Nil(t, algo.LearningSteps)
 	require.Nil(t, algo.RelearningSteps)
+}
+
+func TestFSRSScheduler_ConsecutiveOnTimeEasy(t *testing.T) {
+	t.Parallel()
+	scheduler := NewFSRSScheduler()
+	state := domain.NewFSRSStateForNewCard(time.Date(2026, 4, 26, 0, 0, 0, 0, time.UTC))
+	for i, days := range []int{3, 14, 57, 180, 180, 180} {
+		now := state.Due
+		state = scheduler.Apply(state, domain.RatingEasy, now)
+		require.Equal(t, days, state.ScheduledDays, "review %d", i+1)
+		require.Equal(t, now.Add(time.Duration(days)*24*time.Hour), state.Due)
+		switch i + 1 {
+		case 1:
+			require.Less(t, state.Stability, domain.LearnedStabilityDays)
+		case 2:
+			require.GreaterOrEqual(t, state.Stability, domain.LearnedStabilityDays)
+		case 3:
+			require.GreaterOrEqual(t, state.Stability, domain.MatureStabilityDays)
+		}
+	}
+}
+
+func TestFSRSScheduler_AgainIsDueNextDayAfterLongStability(t *testing.T) {
+	t.Parallel()
+	scheduler := NewFSRSScheduler()
+	state := domain.NewFSRSStateForNewCard(time.Date(2026, 4, 26, 0, 0, 0, 0, time.UTC))
+	for range 4 {
+		state = scheduler.Apply(state, domain.RatingEasy, state.Due)
+	}
+	require.GreaterOrEqual(t, state.Stability, 190.0)
+
+	now := state.Due
+	next := scheduler.Apply(state, domain.RatingAgain, now)
+	require.Equal(t, 1, next.ScheduledDays)
+	require.Equal(t, now.Add(24*time.Hour), next.Due)
+	require.Equal(t, 1, next.Lapses)
+	require.Less(t, next.Stability, state.Stability)
 }

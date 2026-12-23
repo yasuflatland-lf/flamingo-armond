@@ -151,7 +151,7 @@ export function AnimatedCard({
   }, [isActive, onReveal, revealed]);
 
   const bind = useDrag(
-    ({ active, movement: [mx, my], direction: [, yDir], velocity: [vx, vy] }) => {
+    ({ active, movement: [mx, my], velocity: [vx] }) => {
       // A re-grab can reset the spring mid-flight and cancel the deferred commit.
       if (!isActive || exitingRef.current) return;
 
@@ -160,8 +160,6 @@ export function AnimatedCard({
         mx,
         my,
         vx,
-        vy,
-        yDir,
       });
       onSwipeProgress?.(active ? direction : null, active ? progress : 0);
 
