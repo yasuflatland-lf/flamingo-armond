@@ -4,7 +4,7 @@
       <table name="cardgroups" remarks="" schema="public" type="TABLE">
          <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
             <child column="cardgroup_id" foreignKey="cards_cardgroup_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="cards"/>
-            <child column="cardgroup_id" foreignKey="swipe_records_cardgroup_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="swipe_records"/>
+            <child column="cardgroup_id" foreignKey="swipe_records_cardgroup_id_fkey" implied="false" onDeleteCascade="false" schema="public" table="swipe_records"/>
             <child column="last_viewed_cardgroup_id" foreignKey="user_preferences_last_viewed_cardgroup_id_fkey" implied="false" onDeleteCascade="false" schema="public" table="user_preferences"/>
          </column>
          <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="owner_id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
@@ -26,7 +26,7 @@
       </table>
       <table name="cards" remarks="" schema="public" type="TABLE">
          <column autoUpdated="false" defaultValue="gen_random_uuid()" digits="0" id="0" name="id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
-            <child column="card_id" foreignKey="swipe_records_card_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="swipe_records"/>
+            <child column="card_id" foreignKey="swipe_records_card_id_fkey" implied="false" onDeleteCascade="false" schema="public" table="swipe_records"/>
             <child column="card_id" foreignKey="user_card_fsrs_card_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="user_card_fsrs"/>
          </column>
          <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="cardgroup_id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
@@ -126,14 +126,14 @@
          <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="user_id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
             <parent column="id" foreignKey="swipe_records_user_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="users"/>
          </column>
-         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="card_id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
-            <parent column="id" foreignKey="swipe_records_card_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="cards"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="card_id" nullable="true" remarks="" size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="swipe_records_card_id_fkey" implied="false" onDeleteCascade="false" schema="public" table="cards"/>
          </column>
          <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="rating" nullable="false" remarks="" size="10" type="int4" typeCode="4"/>
          <column autoUpdated="false" defaultValue="now()" digits="6" id="4" name="reviewed_at" nullable="false" remarks="" size="35" type="timestamptz" typeCode="93"/>
          <column autoUpdated="false" defaultValue="null" digits="17" id="5" name="difficulty" nullable="false" remarks="" size="17" type="float8" typeCode="8"/>
-         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="cardgroup_id" nullable="false" remarks="" size="2147483647" type="uuid" typeCode="1111">
-            <parent column="id" foreignKey="swipe_records_cardgroup_id_fkey" implied="false" onDeleteCascade="true" schema="public" table="cardgroups"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="cardgroup_id" nullable="true" remarks="" size="2147483647" type="uuid" typeCode="1111">
+            <parent column="id" foreignKey="swipe_records_cardgroup_id_fkey" implied="false" onDeleteCascade="false" schema="public" table="cardgroups"/>
          </column>
          <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="phase_before" nullable="false" remarks="" size="5" type="int2" typeCode="5"/>
          <column autoUpdated="false" defaultValue="null" digits="17" id="8" name="stability_before" nullable="false" remarks="" size="17" type="float8" typeCode="8"/>
