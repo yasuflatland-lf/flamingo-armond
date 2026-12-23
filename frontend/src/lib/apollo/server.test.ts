@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { graphql } from "@/generated";
 import { MasterCatalogDocument } from "@/generated/graphql";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isDisplayNameRequiredGraphQLError } from "./graphql-errors";
 import { gqlFetch } from "./server";
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -61,6 +62,17 @@ describe("gqlFetch", () => {
       (fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined)?.body as string,
     );
     expect(body.query).toContain("__typename");
+  });
+
+  it("throws a recognizable DISPLAY_NAME_REQUIRED error when data is null", async () => {
+    const errors = [
+      { message: "Display name required", extensions: { code: "DISPLAY_NAME_REQUIRED" } },
+    ];
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: null, errors })),
+    );
+
+    await expect(gqlFetch(HealthQuery)).rejects.toSatisfy(isDisplayNameRequiredGraphQLError);
   });
 
   it("throws on non-200", async () => {

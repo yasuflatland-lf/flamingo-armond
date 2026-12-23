@@ -94,7 +94,7 @@ func noopAuthMW(next echo.HandlerFunc) echo.HandlerFunc {
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	ts := httptest.NewServer(newRouter(resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), noopAuthMW, loaderDeps{}, ping.New(nil, "test-token"), nil, serverConfigFromEnv(slog.Default()).introspectionEnabled))
+	ts := httptest.NewServer(newRouter(resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), noopAuthMW, loaderDeps{}, ping.New(nil, "test-token"), nil, serverConfigFromEnv(slog.Default()).introspectionEnabled))
 	t.Cleanup(ts.Close)
 	return ts
 }
@@ -211,7 +211,7 @@ func TestBuildResolver_WiresResolverAndHandlers(t *testing.T) {
 
 	repos := newAppRepos(db, slog.New(slog.DiscardHandler))
 	authSvc := auth.NewService(repos.userRole)
-	adminGate := usecase.NewAdminGate(authSvc)
+	adminGate := usecase.NewAdminGate(authSvc, repos.userRole)
 
 	resolvers, pingHandler, notionSyncHandler, err := buildResolver(
 		repos, adminGate, slog.New(slog.DiscardHandler),
@@ -245,7 +245,7 @@ func TestBuildResolver_NotionEnabledRetryConfigError(t *testing.T) {
 
 	repos := newAppRepos(db, slog.New(slog.DiscardHandler))
 	authSvc := auth.NewService(repos.userRole)
-	adminGate := usecase.NewAdminGate(authSvc)
+	adminGate := usecase.NewAdminGate(authSvc, repos.userRole)
 
 	resolvers, _, _, err := buildResolver(
 		repos, adminGate, slog.New(slog.DiscardHandler),

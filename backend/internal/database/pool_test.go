@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -70,6 +71,35 @@ func TestOpenAndPing(t *testing.T) {
 	}
 	if err := db.Pool.Ping(ctx); err != nil {
 		t.Fatalf("Ping: %v", err)
+	}
+}
+
+func TestOpen_AppliesPoolSettings(t *testing.T) {
+	cfg := database.Config{
+		URL:             testDSN,
+		MaxConns:        7,
+		MinConns:        2,
+		MaxConnLifetime: 11 * time.Minute,
+		MaxConnIdleTime: 3 * time.Minute,
+	}
+	db, err := database.Open(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	got := db.Pool.Config()
+	if got.MaxConns != cfg.MaxConns {
+		t.Errorf("MaxConns: got %d, want %d", got.MaxConns, cfg.MaxConns)
+	}
+	if got.MinConns != cfg.MinConns {
+		t.Errorf("MinConns: got %d, want %d", got.MinConns, cfg.MinConns)
+	}
+	if got.MaxConnLifetime != cfg.MaxConnLifetime {
+		t.Errorf("MaxConnLifetime: got %s, want %s", got.MaxConnLifetime, cfg.MaxConnLifetime)
+	}
+	if got.MaxConnIdleTime != cfg.MaxConnIdleTime {
+		t.Errorf("MaxConnIdleTime: got %s, want %s", got.MaxConnIdleTime, cfg.MaxConnIdleTime)
 	}
 }
 

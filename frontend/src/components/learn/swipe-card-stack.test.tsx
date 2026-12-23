@@ -35,7 +35,7 @@ beforeEach(() => {
 // The dynamic import only renders the null fallback in this environment.
 vi.mock("./swipe-card", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./swipe-card")>();
-  const { useImperativeHandle } = await import("react");
+  const { useEffect, useImperativeHandle, useRef } = await import("react");
   return {
     ...actual,
     SwipeCard: ({
@@ -55,6 +55,13 @@ vi.mock("./swipe-card", async (importOriginal) => {
       onSwipe: (card: SwipeCardData, direction: "left" | "down" | "right") => void;
       onSwipeProgress?: (direction: "left" | "down" | "right" | null, progress: number) => void;
     }) => {
+      const mountedRef = useRef(false);
+      useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+          mountedRef.current = false;
+        };
+      }, []);
       if (isActive) {
         activeCardRenderCount += 1;
         activeSwipeProgress = onSwipeProgress ?? null;
@@ -67,7 +74,9 @@ vi.mock("./swipe-card", async (importOriginal) => {
             ? null
             : {
                 flyOut: (direction: "left" | "down" | "right") => {
-                  pendingFlyOuts.push(() => onSwipe(card, direction));
+                  pendingFlyOuts.push(() => {
+                    if (mountedRef.current) onSwipe(card, direction);
+                  });
                 },
               }) as import("./swipe-card").AnimatedCardHandle,
         [card, onSwipe],
@@ -389,6 +398,21 @@ describe("SwipeCardStack — triggerSwipe via imperative ref", () => {
       settleFlyOuts();
     });
     expect(onCardSwiped).toHaveBeenCalledWith(cardA, "down");
+  });
+
+  it("commits the same card again after the parent re-supplies it", () => {
+    const ref = createRef<SwipeCardStackHandle>();
+    const onCardSwiped = vi.fn();
+    const props = { ref, onCardSwiped, displayMode: "ALWAYS_VISIBLE" } as const;
+    const { rerender } = renderWithIntl(<SwipeCardStack {...props} cards={[cardA]} />);
+
+    act(() => ref.current?.triggerSwipe("down"));
+    act(settleFlyOuts);
+    rerender(<SwipeCardStack {...props} cards={[cardA]} />);
+    act(() => ref.current?.triggerSwipe("down"));
+    act(settleFlyOuts);
+
+    expect(onCardSwiped).toHaveBeenCalledTimes(2);
   });
 
   it("commits exactly once when a gesture and a programmatic flyOut hit the same card", () => {

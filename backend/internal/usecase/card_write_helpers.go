@@ -94,6 +94,31 @@ func checkBulkDeleteCap(ids []string) error {
 	return nil
 }
 
+func bulkDeleteCards(
+	ids []string,
+	del func(valid []string) (int64, error),
+	onPartial func(requested int, deleted int64),
+) (int64, error) {
+	if err := checkBulkDeleteCap(ids); err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	valid := filterParseableIDs(ids)
+	if len(valid) == 0 {
+		return 0, nil
+	}
+	deleted, err := del(valid)
+	if err != nil {
+		return 0, err
+	}
+	if deleted < int64(len(ids)) {
+		onPartial(len(ids), deleted)
+	}
+	return deleted, nil
+}
+
 // A malformed UUID cannot match a row, but PostgreSQL would abort the batch with SQLSTATE 22P02.
 // Domain IDs are opaque and have no parser (domain/id_types.go).
 func filterParseableIDs(ids []string) []string {

@@ -32,6 +32,8 @@ function makeUser(overrides: Partial<AdminUserProfileView> = {}): AdminUserProfi
   };
 }
 
+const USER_WITHOUT_DISPLAY_NAME = makeUser({ displayName: null });
+
 function successPayload(roleIds: string[] = [ADMIN_ROLE.id]) {
   const roles = roleIds.map((id) => ({
     __typename: "Role" as const,
@@ -121,6 +123,114 @@ describe("AdminUserProfileSheet", () => {
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(await screen.findByText("Display name is required")).toBeInTheDocument();
+  });
+
+  it("saves a roles-only change for a user without a display name", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const variables = vi.fn<(variables: Record<string, unknown>) => boolean>(() => true);
+    const mocks = [
+      {
+        request: { query: AdminEditUserDocument, variables },
+        result: { data: { adminEditUser: successPayload([ADMIN_ROLE.id, MOD_ROLE.id]) } },
+      },
+    ];
+
+    renderSheet({ user: USER_WITHOUT_DISPLAY_NAME, mocks, onSaved });
+
+    await user.click(screen.getByRole("checkbox", { name: /moderator/i }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText("Display name is required")).not.toBeInTheDocument();
+    expect(variables).toHaveBeenCalledTimes(1);
+    expect(variables.mock.calls[0]?.[0]).toStrictEqual({
+      id: "u-1",
+      expectedVersion: 41,
+      roleIds: [ADMIN_ROLE.id, MOD_ROLE.id],
+    });
+  });
+
+  it("saves a bio-only change for a user without a display name and sends a null display name", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const mocks = [
+      {
+        request: {
+          query: AdminEditUserDocument,
+          variables: {
+            id: "u-1",
+            expectedVersion: 41,
+            displayName: null,
+            bio: "Updated bio",
+            roleIds: [ADMIN_ROLE.id],
+          },
+        },
+        result: { data: { adminEditUser: successPayload() } },
+      },
+    ];
+
+    renderSheet({ user: USER_WITHOUT_DISPLAY_NAME, mocks, onSaved });
+
+    await user.clear(screen.getByLabelText(/bio/i));
+    await user.type(screen.getByLabelText(/bio/i), "Updated bio");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("treats a whitespace-only display name as empty for a user without one", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const mocks = [
+      {
+        request: {
+          query: AdminEditUserDocument,
+          variables: {
+            id: "u-1",
+            expectedVersion: 41,
+            displayName: null,
+            bio: "Updated bio",
+            roleIds: [ADMIN_ROLE.id],
+          },
+        },
+        result: { data: { adminEditUser: successPayload() } },
+      },
+    ];
+
+    renderSheet({ user: USER_WITHOUT_DISPLAY_NAME, mocks, onSaved });
+
+    await user.type(screen.getByLabelText(/display name/i), " \u0085 ");
+    await user.clear(screen.getByLabelText(/bio/i));
+    await user.type(screen.getByLabelText(/bio/i), "Updated bio");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("still validates a non-empty display name for a user without one", async () => {
+    const user = userEvent.setup();
+    const variables = vi.fn(() => true);
+    const mocks = [
+      {
+        request: { query: AdminEditUserDocument, variables },
+        result: { data: { adminEditUser: successPayload() } },
+      },
+    ];
+
+    renderSheet({ user: USER_WITHOUT_DISPLAY_NAME, mocks });
+
+    await user.type(screen.getByLabelText(/display name/i), "admin");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    expect(await screen.findByText("Display name is reserved")).toBeInTheDocument();
+    expect(variables).not.toHaveBeenCalled();
   });
 
   it("rejects a reserved display name via the shared schema", async () => {

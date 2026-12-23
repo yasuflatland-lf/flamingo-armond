@@ -29,14 +29,15 @@ func (gormRole) TableName() string { return "roles" }
 
 type RoleRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.Role, error)
+	FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.Role, error)
 
 	// The self-demotion check needs role names to stay stable until the user_roles write.
 	FindByIDsTx(ctx context.Context, tx Tx, ids []string) (map[string]*domain.Role, error)
-	Create(ctx context.Context, role *domain.Role) error
-	Update(ctx context.Context, id string, name domain.RoleName) (*domain.Role, error)
+	CreateTx(ctx context.Context, tx Tx, role *domain.Role) error
+	UpdateTx(ctx context.Context, tx Tx, id string, name domain.RoleName) (*domain.Role, error)
 
 	// The user_roles foreign key specifies ON DELETE CASCADE.
-	Delete(ctx context.Context, id string) error
+	DeleteTx(ctx context.Context, tx Tx, id string) error
 	ListAll(ctx context.Context) ([]*domain.Role, error)
 }
 
@@ -45,8 +46,16 @@ type roleRepo struct{ db *gorm.DB }
 func NewRoleRepository(db *gorm.DB) RoleRepository { return &roleRepo{db: db} }
 
 func (r *roleRepo) FindByID(ctx context.Context, id string) (*domain.Role, error) {
+	return findRoleByID(r.db.WithContext(ctx), id)
+}
+
+func (r *roleRepo) FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.Role, error) {
+	return findRoleByID(tx.conn().WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}), id)
+}
+
+func findRoleByID(db *gorm.DB, id string) (*domain.Role, error) {
 	var row gormRole
-	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
+	err := db.Where("id = ?", id).Take(&row).Error
 	if err != nil {
 		// SQLSTATE 22P02 identifies a bad ID only if no other client input can cause it.
 		if errors.Is(err, gorm.ErrRecordNotFound) || pgInvalidTextRepresentation(err) {
@@ -88,12 +97,12 @@ func findRolesByIDs(ctx context.Context, db *gorm.DB, ids []string) (map[string]
 	return out, nil
 }
 
-func (r *roleRepo) Create(ctx context.Context, role *domain.Role) error {
+func (r *roleRepo) CreateTx(ctx context.Context, tx Tx, role *domain.Role) error {
 	if role == nil || role.ID == "" {
 		return eris.New("repository: role: create: role id is required")
 	}
 	row := gormRole{ID: role.ID, Name: string(role.Name)}
-	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+	if err := tx.conn().WithContext(ctx).Create(&row).Error; err != nil {
 		if classified := classifyRoleNameDuplicate(err); classified != nil {
 			return classified
 		}
@@ -102,8 +111,8 @@ func (r *roleRepo) Create(ctx context.Context, role *domain.Role) error {
 	return nil
 }
 
-func (r *roleRepo) Update(ctx context.Context, id string, name domain.RoleName) (*domain.Role, error) {
-	res := r.db.WithContext(ctx).
+func (r *roleRepo) UpdateTx(ctx context.Context, tx Tx, id string, name domain.RoleName) (*domain.Role, error) {
+	res := tx.conn().WithContext(ctx).
 		Model(&gormRole{}).
 		Where("id = ?", id).
 		Updates(map[string]any{"name": name})
@@ -118,12 +127,12 @@ func (r *roleRepo) Update(ctx context.Context, id string, name domain.RoleName) 
 		return nil, eris.Wrap(res.Error, "repository: role: update")
 	}
 	return refetchAfterUpdate(res.RowsAffected, ErrRoleNotFound,
-		func() (*domain.Role, error) { return r.FindByID(ctx, id) },
+		func() (*domain.Role, error) { return findRoleByID(tx.conn().WithContext(ctx), id) },
 		"repository: role: update: find after update")
 }
 
-func (r *roleRepo) Delete(ctx context.Context, id string) error {
-	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&gormRole{})
+func (r *roleRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
+	result := tx.conn().WithContext(ctx).Where("id = ?", id).Delete(&gormRole{})
 	if result.Error != nil {
 		// SQLSTATE 22P02 identifies a bad ID only if no other client input can cause it.
 		if pgInvalidTextRepresentation(result.Error) {

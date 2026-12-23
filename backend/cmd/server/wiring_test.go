@@ -42,7 +42,7 @@ func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *datab
 	logger := slog.New(slog.DiscardHandler)
 	repos := newAppRepos(db, logger)
 	authSvc := auth.NewService(repos.userRole)
-	gate := usecase.NewAdminGate(authSvc)
+	gate := usecase.NewAdminGate(authSvc, repos.userRole)
 	resolvers, ping, syncHandler, err := buildResolver(repos, gate, logger, notionsync.EnvConfig{}, true, "test-token")
 	require.NoError(t, err)
 	ts := httptest.NewServer(newRouter(resolvers, mw, repos.loaderDeps(), ping, syncHandler, false))
@@ -53,7 +53,7 @@ func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *datab
 func TestGraphQL_PanicRecovery_ReturnsINTERNAL(t *testing.T) {
 	t.Parallel()
 	// Leave the user usecase nil to trigger a panic in Me.
-	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	ts := httptest.NewServer(newGraphQLServer(r, false))
 	t.Cleanup(ts.Close)
 	resp := postGraphQL(t, ts.URL, `{"query": "{ me { id } }"}`, "")

@@ -16,6 +16,8 @@ type Resolver struct {
 	UpdateNewCardRatioUC     usecase.UpdateNewCardRatioUsecase
 	CEFRUC                   usecase.CEFRClassifier
 	MasterCatalogUC          usecase.MasterCatalogUsecase
+	MasterCatalogImportUC    usecase.MasterCatalogImportUsecase
+	MasterCatalogAdminUC     usecase.MasterCatalogAdminUsecase
 	MasterCardUC             usecase.MasterCardUsecase
 	StatsUC                  usecase.StatsUsecase
 }
@@ -34,6 +36,8 @@ func NewResolver(
 	learnUC usecase.LearnUsecase,
 	cefrUC usecase.CEFRClassifier,
 	masterCatalogUC usecase.MasterCatalogUsecase,
+	masterCatalogImportUC usecase.MasterCatalogImportUsecase,
+	masterCatalogAdminUC usecase.MasterCatalogAdminUsecase,
 	masterCardUC usecase.MasterCardUsecase,
 	statsUC usecase.StatsUsecase,
 ) *Resolver {
@@ -51,6 +55,8 @@ func NewResolver(
 		LearnUC:                  learnUC,
 		CEFRUC:                   cefrUC,
 		MasterCatalogUC:          masterCatalogUC,
+		MasterCatalogImportUC:    masterCatalogImportUC,
+		MasterCatalogAdminUC:     masterCatalogAdminUC,
 		MasterCardUC:             masterCardUC,
 		StatsUC:                  statsUC,
 	}

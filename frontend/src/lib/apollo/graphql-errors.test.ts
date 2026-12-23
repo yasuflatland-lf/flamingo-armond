@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
 import { redirect } from "next/navigation";
 import {
   isBadUserInputGraphQLError,
+  isDisplayNameRequiredGraphQLError,
   isForbiddenGraphQLError,
   isUnauthenticatedGraphQLError,
   liftGraphQLCodes,
@@ -87,6 +88,7 @@ const payloadArb = fc.array(
           fc.record({
             code: fc.constantFrom(
               "UNAUTHENTICATED",
+              "DISPLAY_NAME_REQUIRED",
               "FORBIDDEN",
               "BAD_USER_INPUT",
               "INTERNAL",
@@ -103,6 +105,7 @@ const payloadArb = fc.array(
 
 describe.each([
   ["isUnauthenticatedGraphQLError", isUnauthenticatedGraphQLError, "UNAUTHENTICATED"],
+  ["isDisplayNameRequiredGraphQLError", isDisplayNameRequiredGraphQLError, "DISPLAY_NAME_REQUIRED"],
   ["isForbiddenGraphQLError", isForbiddenGraphQLError, "FORBIDDEN"],
   ["isBadUserInputGraphQLError", isBadUserInputGraphQLError, "BAD_USER_INPUT"],
 ] as const)("%s", (_, matches, code) => {
@@ -128,6 +131,13 @@ describe.each([
   });
 });
 
+test.each([
+  ["DISPLAY_NAME_REQUIRED", true],
+  ["UNAUTHENTICATED", false],
+] as const)("isDisplayNameRequiredGraphQLError checks a single %s error", (code, expected) => {
+  expect(isDisplayNameRequiredGraphQLError(makeErr([{ extensions: { code } }]))).toBe(expected);
+});
+
 test("a payload that is not JSON is not an auth error and logs only the error name", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -148,6 +158,35 @@ describe("redirectIfAuthError", () => {
   test("redirects to the supplied target on UNAUTHENTICATED", () => {
     const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
     expect(() => redirectIfAuthError(err, "/login")).toThrow(`${REDIRECT_PREFIX}/login`);
+    expect(redirect).toHaveBeenCalledWith("/login");
+  });
+
+  test.each(["/login", "/"])(
+    "redirects to /onboarding on DISPLAY_NAME_REQUIRED with target %s",
+    (target) => {
+      const err = makeErr([{ extensions: { code: "DISPLAY_NAME_REQUIRED" } }]);
+      expect(() => redirectIfAuthError(err, target)).toThrow("REDIRECT:/onboarding");
+      expect(redirect).toHaveBeenCalledWith("/onboarding");
+    },
+  );
+
+  test("prioritizes DISPLAY_NAME_REQUIRED over FORBIDDEN when forbidden redirects are enabled", () => {
+    const err = makeErr([
+      { extensions: { code: "FORBIDDEN" } },
+      { extensions: { code: "DISPLAY_NAME_REQUIRED" } },
+    ]);
+    expect(() => redirectIfAuthError(err, "/", { forbidden: true })).toThrow(
+      "REDIRECT:/onboarding",
+    );
+    expect(redirect).toHaveBeenCalledWith("/onboarding");
+  });
+
+  test("prioritizes UNAUTHENTICATED over DISPLAY_NAME_REQUIRED", () => {
+    const err = makeErr([
+      { extensions: { code: "DISPLAY_NAME_REQUIRED" } },
+      { extensions: { code: "UNAUTHENTICATED" } },
+    ]);
+    expect(() => redirectIfAuthError(err, "/login")).toThrow("REDIRECT:/login");
     expect(redirect).toHaveBeenCalledWith("/login");
   });
 

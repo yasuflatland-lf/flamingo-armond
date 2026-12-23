@@ -8,7 +8,7 @@ const config = {
   // Under pnpm, Stryker's default plugin glob cannot find the runner from the isolated core package.
   plugins: ["@stryker-mutator/vitest-runner"],
   vitest: {
-    configFile: "vitest.config.ts",
+    configFile: "vitest.stryker.config.ts",
   },
   // perTest is the fastest analysis mode the Vitest runner supports.
   coverageAnalysis: "perTest",

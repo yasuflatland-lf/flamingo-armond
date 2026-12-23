@@ -17,13 +17,7 @@ import (
 	"backend/internal/usecase"
 )
 
-type stubParityAdminChecker struct{}
-
-func (stubParityAdminChecker) IsAdmin(_ context.Context, _ string) (bool, error) {
-	return false, nil
-}
-
-func newMasterCatalogUsecaseForParityTest(t *testing.T) usecase.MasterCatalogUsecase {
+func newMasterCatalogImportUsecaseForParityTest(t *testing.T) usecase.MasterCatalogImportUsecase {
 	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
 	mcgRepo := repository.NewMasterCardgroupRepository(testDB.GORM)
@@ -31,8 +25,7 @@ func newMasterCatalogUsecaseForParityTest(t *testing.T) usecase.MasterCatalogUse
 	cardRepo := repository.NewCardRepository(testDB.GORM)
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	deckUC := usecase.NewMasterDeckUsecase(mcgRepo, mcRepo, cardRepo, cgRepo, repository.NewUserRoleRepository(testDB.GORM), repository.NewTxRunner(testDB.GORM), logger)
-	adminGate := usecase.NewAdminGate(stubParityAdminChecker{})
-	return usecase.NewMasterCatalogUsecase(repository.NewTxRunner(testDB.GORM), mcgRepo, deckUC, adminGate)
+	return usecase.NewMasterCatalogImportUsecase(mcgRepo, deckUC)
 }
 
 func seedOwnedCardgroupWithCards(
@@ -104,7 +97,7 @@ func TestMergeCaseFold_PreservesCardIDAndFSRS(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, before, original.ID)
 
-	uc := newMasterCatalogUsecaseForParityTest(t)
+	uc := newMasterCatalogImportUsecaseForParityTest(t)
 	preview, err := uc.PreviewMergeMaster(authedCtx, masterID, destID)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), preview.Added)
@@ -141,7 +134,7 @@ func TestMergeCaseFold_ExactVariantWins(t *testing.T) {
 	exact, err := cardRepo.FindByCardgroupAndFront(ctx, string(destID), "Apple")
 	require.NoError(t, err)
 
-	uc := newMasterCatalogUsecaseForParityTest(t)
+	uc := newMasterCatalogImportUsecaseForParityTest(t)
 	preview, err := uc.PreviewMergeMaster(authedCtx, masterID, destID)
 	require.NoError(t, err)
 	merge, err := uc.MergeMaster(authedCtx, masterID, destID)
@@ -179,7 +172,7 @@ func TestMergeCaseFold_OldestVariantWins(t *testing.T) {
 	require.NoError(t, cardRepo.Create(ctx, older))
 	require.NoError(t, cardRepo.Create(ctx, newer))
 
-	uc := newMasterCatalogUsecaseForParityTest(t)
+	uc := newMasterCatalogImportUsecaseForParityTest(t)
 	preview, err := uc.PreviewMergeMaster(authedCtx, masterID, destID)
 	require.NoError(t, err)
 	merge, err := uc.MergeMaster(authedCtx, masterID, destID)
@@ -216,7 +209,7 @@ func TestMergeMaster_Integration_OneConnectionPool_Completes(t *testing.T) {
 	mcgRepo := repository.NewMasterCardgroupRepository(db.GORM)
 	deckUC := usecase.NewMasterDeckUsecase(mcgRepo, repository.NewMasterCardRepository(db.GORM),
 		repository.NewCardRepository(db.GORM), repository.NewCardgroupRepository(db.GORM), repository.NewUserRoleRepository(db.GORM), repository.NewTxRunner(db.GORM), logger)
-	uc := usecase.NewMasterCatalogUsecase(repository.NewTxRunner(db.GORM), mcgRepo, deckUC, usecase.NewAdminGate(stubParityAdminChecker{}))
+	uc := usecase.NewMasterCatalogImportUsecase(mcgRepo, deckUC)
 
 	mergeCtx, cancel := context.WithTimeout(authedCtx, 10*time.Second)
 	defer cancel()
