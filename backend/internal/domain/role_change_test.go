@@ -27,7 +27,7 @@ func drawRoleChange(t *rapid.T) (int, RoleSet) {
 }
 
 func roleChangeOracle(self bool, requested int, resolved RoleSet) RoleChangeVerdict {
-	if self && len(resolved) < requested {
+	if len(resolved) < requested {
 		return RoleChangeUnknownRole
 	}
 	for _, role := range resolved {
@@ -51,11 +51,26 @@ func TestEvaluateRoleChange_Property_MatchesRuleOrder(t *testing.T) {
 	})
 }
 
-func TestEvaluateRoleChange_Property_OtherUserNeverUnknownRole(t *testing.T) {
+func TestEvaluateRoleChange_Property_UnknownRoleWinsForEveryone(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
-		requested, resolved := drawRoleChange(t)
-		require.NotEqual(t, RoleChangeUnknownRole, EvaluateRoleChange(false, requested, resolved))
+		requested := rapid.IntRange(1, 20).Draw(t, "requested")
+		count := rapid.IntRange(0, requested-1).Draw(t, "resolved")
+		resolved := drawResolvedRoles(t, count, count > 0 && rapid.Bool().Draw(t, "admin"))
+		for _, self := range []bool{false, true} {
+			require.Equal(t, RoleChangeUnknownRole, EvaluateRoleChange(self, requested, resolved))
+		}
+	})
+}
+
+func TestEvaluateRoleChange_Property_NeverUnknownWhenEveryRoleResolved(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		requested := rapid.IntRange(0, 20).Draw(t, "requested")
+		resolved := drawResolvedRoles(t, requested, requested > 0 && rapid.Bool().Draw(t, "admin"))
+		for _, self := range []bool{false, true} {
+			require.NotEqual(t, RoleChangeUnknownRole, EvaluateRoleChange(self, requested, resolved))
+		}
 	})
 }
 

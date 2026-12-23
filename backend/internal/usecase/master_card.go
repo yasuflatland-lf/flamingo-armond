@@ -205,27 +205,18 @@ func (u *masterCardUsecase) DeleteMasterCards(ctx context.Context, ids []string)
 	if _, err := u.adminGate.Require(ctx, "usecase: master card: bulk delete"); err != nil {
 		return 0, err
 	}
-	if err := checkBulkDeleteCap(ids); err != nil {
-		return 0, err
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	valid := filterParseableIDs(ids)
-	if len(valid) == 0 {
-		return 0, nil
-	}
-	n, err := u.masterCardRepo.DeleteMany(ctx, valid)
-	if err != nil {
-		return 0, wrapInfraErr(err, "usecase: master card: bulk delete: repo delete many")
-	}
-	if n < int64(len(ids)) {
+	return bulkDeleteCards(ids, func(valid []string) (int64, error) {
+		deleted, err := u.masterCardRepo.DeleteMany(ctx, valid)
+		if err != nil {
+			return 0, wrapInfraErr(err, "usecase: master card: bulk delete: repo delete many")
+		}
+		return deleted, nil
+	}, func(requested int, deleted int64) {
 		u.logger.LogAttrs(ctx, slog.LevelInfo, "master card bulk delete: partial match",
-			slog.Int("requested", len(ids)),
-			slog.Int64("deleted", n),
+			slog.Int("requested", requested),
+			slog.Int64("deleted", deleted),
 		)
-	}
-	return n, nil
+	})
 }
 
 func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMasterCardsInput) (ImportMasterCardsOutput, error) {
