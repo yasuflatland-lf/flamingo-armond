@@ -57,11 +57,18 @@ test.describe
       await page.goto("/cardgroups");
       const row = page.getByRole("listitem").filter({ hasText: deleted.name });
       await row.hover();
-      const committed = page.waitForResponse((response) => {
+      const committed = page.waitForResponse(async (response) => {
         const request = response.request();
         if (request.method() !== "POST" || !response.url().endsWith("/api/graphql")) return false;
         const body = request.postDataJSON();
-        return body.operationName === "DeleteCardgroup" && body.variables.id === deleted.id;
+        if (body.operationName !== "DeleteCardgroup" || body.variables.id !== deleted.id)
+          return false;
+        // Apollo retries with the full query after a persisted query cache miss.
+        const result = await response.json().catch(() => null);
+        return !(
+          Array.isArray(result?.errors) &&
+          result.errors.some((error) => error?.extensions?.code === "PERSISTED_QUERY_NOT_FOUND")
+        );
       });
       await row.getByRole("button").click();
       const toast = page.locator("[data-sonner-toast]").filter({ hasText: deleted.name });
