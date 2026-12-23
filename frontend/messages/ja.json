@@ -86,6 +86,7 @@
   },
   "Catalog": {
     "title": "カタログ",
+    "loadError": "カタログを読み込めませんでした。もう一度お試しください。",
     "searchPlaceholder": "カタログを検索…",
     "searchAriaLabel": "カタログのカードグループを検索",
     "import": "インポート",
@@ -172,6 +173,7 @@
     "clearSearch": "検索をクリア",
     "loadingMore": "カードをさらに読み込んでいます...",
     "fetchMoreFailed": "カードの追加読み込みに失敗しました。もう一度お試しください。",
+    "loadError": "カードを読み込めませんでした。もう一度お試しください。",
     "addCard": "カードを追加",
     "editCard": "カードを編集",
     "batchImportSrOnly": "一括インポート先: ",
@@ -198,6 +200,8 @@
     "newCardTitle": "新しいカード",
     "addCardSheetTitle": "カードを追加",
     "selectedCount": "{count}件選択中",
+    "bulkDeleteLimit": "一度に削除できるのは{limit}枚までです。選択を減らしてください。",
+    "bulkDeleteError": "選択したカードを削除できませんでした。もう一度お試しください。",
     "deleteCardsTitle": "{count}件のカードを削除しますか？",
     "deleteConfirmCount": "{count}件を削除",
     "addedCount": "{count}件追加"
