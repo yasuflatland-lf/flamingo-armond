@@ -28,7 +28,7 @@ func (m *mockLastViewedCardgroupUsecase) Set(_ context.Context, cardgroupID stri
 }
 
 func newLastViewedSrv(uc usecase.LastViewedCardgroupUsecase) *handler.Server {
-	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, uc, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, uc, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv
@@ -144,7 +144,7 @@ func TestSetLastViewedCardgroup_InputValidation(t *testing.T) {
 
 func newMeServer(userMock *mockUserRepository) *handler.Server {
 	uc := usecase.NewUserUsecase(nil, userMock, nil, newDiscardLogger())
-	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv
