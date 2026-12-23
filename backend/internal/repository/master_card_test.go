@@ -32,7 +32,7 @@ func insertMCGForCardTest(t *testing.T, ctx context.Context, name string) *domai
 	t.Helper()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	mcg := newMCGForCardTest(name)
-	require.NoError(t, repo.Create(ctx, mcg))
+	createMasterCardgroupForTest(t, ctx, repo, mcg)
 	return mcg
 }
 
@@ -56,7 +56,7 @@ func TestMasterCardRepository_CreateAndListByMasterCardgroup(t *testing.T) {
 	ctx := context.Background()
 	mcgRepo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	mcg := newMCGForCardTest("CreateList-Group-A")
-	require.NoError(t, mcgRepo.Create(ctx, mcg))
+	createMasterCardgroupForTest(t, ctx, mcgRepo, mcg)
 
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 

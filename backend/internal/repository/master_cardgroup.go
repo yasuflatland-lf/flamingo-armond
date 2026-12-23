@@ -55,9 +55,9 @@ type MasterCardgroupUpdate struct {
 type MasterCardgroupRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
 	EnsureByName(ctx context.Context, name string, now time.Time) (*domain.MasterCardgroup, error)
-	Create(ctx context.Context, m *domain.MasterCardgroup) error
-	Update(ctx context.Context, id string, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
-	Delete(ctx context.Context, id string) error
+	CreateTx(ctx context.Context, tx Tx, m *domain.MasterCardgroup) error
+	UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
+	DeleteTx(ctx context.Context, tx Tx, id string) error
 	ListPublishedDefaultStartersTx(ctx context.Context, tx Tx) ([]*domain.MasterCardgroup, error)
 	FindPublishedPage(
 		ctx context.Context,
@@ -148,9 +148,9 @@ func (r *masterCardgroupRepo) EnsureByName(ctx context.Context, name string, now
 	return out, nil
 }
 
-func (r *masterCardgroupRepo) Create(ctx context.Context, m *domain.MasterCardgroup) error {
+func (r *masterCardgroupRepo) CreateTx(ctx context.Context, tx Tx, m *domain.MasterCardgroup) error {
 	row := masterCardgroupFromDomain(m)
-	if err := r.db.WithContext(ctx).
+	if err := tx.conn().WithContext(ctx).
 		Clauses(clause.Returning{Columns: []clause.Column{{Name: "updated_at"}}}).
 		Create(&row).Error; err != nil {
 		if classified := classifyTextLengthViolation(err); classified != nil {
@@ -162,7 +162,7 @@ func (r *masterCardgroupRepo) Create(ctx context.Context, m *domain.MasterCardgr
 	return nil
 }
 
-func (r *masterCardgroupRepo) Update(ctx context.Context, id string, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+func (r *masterCardgroupRepo) UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 	updates := map[string]any{}
 	if patch.Name != nil {
 		updates["name"] = *patch.Name
@@ -177,10 +177,10 @@ func (r *masterCardgroupRepo) Update(ctx context.Context, id string, patch Maste
 		updates["is_default_starter"] = *patch.IsDefaultStarter
 	}
 	if len(updates) == 0 {
-		return r.FindByID(ctx, id)
+		return findMasterCardgroupByID(tx.conn().WithContext(ctx), id, findMasterCardgroupPrefix)
 	}
 
-	res := r.db.WithContext(ctx).Model(&gormMasterCardgroup{}).Where("id = ?", id).Updates(updates)
+	res := tx.conn().WithContext(ctx).Model(&gormMasterCardgroup{}).Where("id = ?", id).Updates(updates)
 	if res.Error != nil {
 		if classified := classifyTextLengthViolation(res.Error); classified != nil {
 			return nil, classified
@@ -189,11 +189,13 @@ func (r *masterCardgroupRepo) Update(ctx context.Context, id string, patch Maste
 	}
 	// The database trigger refreshes updated_at.
 	return refetchAfterUpdate(res.RowsAffected, ErrNotFound,
-		func() (*domain.MasterCardgroup, error) { return r.FindByID(ctx, id) }, "")
+		func() (*domain.MasterCardgroup, error) {
+			return findMasterCardgroupByID(tx.conn().WithContext(ctx), id, findMasterCardgroupPrefix)
+		}, "")
 }
 
-func (r *masterCardgroupRepo) Delete(ctx context.Context, id string) error {
-	res := r.db.WithContext(ctx).Where("id = ?", id).Delete(&gormMasterCardgroup{})
+func (r *masterCardgroupRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
+	res := tx.conn().WithContext(ctx).Where("id = ?", id).Delete(&gormMasterCardgroup{})
 	if res.Error != nil {
 		return eris.Wrap(res.Error, "repository: master cardgroup: delete")
 	}
