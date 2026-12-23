@@ -7,6 +7,7 @@ import {
   classifyQueryError,
   getBackendErrorBanner,
   getBackendFieldErrors,
+  isHandledFieldError,
   mutationAuthBanner,
 } from "./errors";
 
@@ -44,6 +45,24 @@ function isFieldError(
 }
 
 describe("backend error laws (property)", () => {
+  it("isHandledFieldError is true only when every error is a BAD_USER_INPUT for a listed field", () => {
+    fc.assert(
+      fc.property(
+        graphQLErrorsArb,
+        fc.subarray(["name", "front", "bio", "back", ""]),
+        (errors, fields) => {
+          const expected = errors.every((error) =>
+            fields.some(
+              (field) =>
+                error.extensions?.code === "BAD_USER_INPUT" && error.extensions?.field === field,
+            ),
+          );
+          expect(isHandledFieldError(makeCombinedError(errors), fields)).toBe(expected);
+        },
+      ),
+    );
+  });
+
   it("maps each field-level BAD_USER_INPUT to its field and nothing else", () => {
     fc.assert(
       fc.property(graphQLErrorsArb, (errors) => {
@@ -85,6 +104,11 @@ describe("backend error laws (property)", () => {
 });
 
 describe("errors that are not GraphQL responses", () => {
+  it("isHandledFieldError is false for a network failure and for an empty error list", () => {
+    expect(isHandledFieldError(new Error("Network failure"), ["front"])).toBe(false);
+    expect(isHandledFieldError(makeCombinedError([]), ["front"])).toBe(false);
+  });
+
   it.each([null, undefined])("handles %s", (err) => {
     expect(getBackendFieldErrors(err)).toEqual({});
     expect(getBackendErrorBanner(err)).toBeUndefined();

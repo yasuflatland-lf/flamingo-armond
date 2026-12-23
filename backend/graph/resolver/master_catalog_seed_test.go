@@ -19,7 +19,7 @@ func TestMutationResolver_SeedDefaultStarterCardgroups_Success(t *testing.T) {
 			{ID: domain.CardgroupID("cg2"), OwnerID: "u1", Name: domain.CardgroupName("Deck B")},
 		},
 	}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	res, err := r.Mutation().SeedDefaultStarterCardgroups(context.Background())
 	require.NoError(t, err)

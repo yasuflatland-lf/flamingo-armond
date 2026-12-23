@@ -17,6 +17,8 @@ var interfaceToImpl = map[string]string{
 	"CardImportUsecase":             "cardImportUsecase",
 	"LastViewedCardgroupUsecase":    "lastViewedCardgroupUsecase",
 	"MasterCatalogUsecase":          "masterCatalogUsecase",
+	"MasterCatalogImportUsecase":    "masterCatalogImportUsecase",
+	"MasterCatalogAdminUsecase":     "masterCatalogAdminUsecase",
 	"MasterCardUsecase":             "masterCardUsecase",
 	"UserUsecase":                   "userUsecase",
 	"CardgroupUsecase":              "cardgroupUsecase",

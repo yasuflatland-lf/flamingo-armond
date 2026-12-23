@@ -69,6 +69,27 @@ describe("<CardForm>", () => {
     renderForm({ defaultValues: { front: "duplicate", back: "something" }, error: combinedError });
 
     expect(screen.getByText("front already exists")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the add-failed banner when the backend rejects a field the form does not render", () => {
+    const gqlError = new GraphQLError("Missing cardgroup", {
+      extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+    });
+    renderForm({ error: new CombinedGraphQLErrors({ errors: [gqlError] }) });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Add failed. Please try again.");
+    expect(screen.queryByText("Missing cardgroup")).not.toBeInTheDocument();
+  });
+
+  it("shows the save-failed banner in edit mode for a field the form does not render", () => {
+    const gqlError = new GraphQLError("Missing cardgroup", {
+      extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+    });
+    renderForm({ mode: "edit", error: new CombinedGraphQLErrors({ errors: [gqlError] }) });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Save failed. Please try again.");
+    expect(screen.queryByText("Missing cardgroup")).not.toBeInTheDocument();
   });
 
   it("renders generic banner for a plain network Error", () => {

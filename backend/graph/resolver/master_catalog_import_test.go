@@ -17,7 +17,7 @@ func TestMutationResolver_ImportMasterCardgroup_Success(t *testing.T) {
 			Cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1", Name: domain.CardgroupName("Deck")},
 		},
 	}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), "m1")
 	if err != nil {
@@ -39,7 +39,7 @@ func TestMutationResolver_ImportMasterCardgroup_NotFound_ReturnsTypedError(t *te
 	t.Parallel()
 
 	stub := &stubMasterCatalogUC{importOut: usecase.ImportMasterOutcome{NotFound: true}}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), "missing")
 	if err != nil {
@@ -63,7 +63,7 @@ func TestMutationResolver_ImportMasterCardgroup_LimitReached_ReturnsTypedError(t
 			LimitReached: &usecase.CardgroupLimitInfo{Limit: 5, Current: 5},
 		},
 	}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), "m1")
 	if err != nil {
