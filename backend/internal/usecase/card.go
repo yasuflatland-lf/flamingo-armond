@@ -258,27 +258,17 @@ func (u *cardUsecase) BulkDelete(ctx context.Context, ids []string) (int64, erro
 	if err := requireCallerSub(user); err != nil {
 		return 0, err
 	}
-	if err := checkBulkDeleteCap(ids); err != nil {
-		return 0, err
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	valid := filterParseableIDs(ids)
-	if len(valid) == 0 {
-		return 0, nil
-	}
-
-	deleted, err := u.cardRepo.DeleteByIDs(ctx, user.Sub, valid)
-	if err != nil {
-		return 0, wrapInfraErr(err, "usecase: card: bulk delete")
-	}
-	if deleted < int64(len(ids)) {
+	return bulkDeleteCards(ids, func(valid []string) (int64, error) {
+		deleted, err := u.cardRepo.DeleteByIDs(ctx, user.Sub, valid)
+		if err != nil {
+			return 0, wrapInfraErr(err, "usecase: card: bulk delete")
+		}
+		return deleted, nil
+	}, func(requested int, deleted int64) {
 		u.logger.LogAttrs(ctx, slog.LevelInfo, "bulk delete: partial match",
 			slog.String("user_id", user.Sub),
-			slog.Int("requested", len(ids)),
+			slog.Int("requested", requested),
 			slog.Int64("deleted", deleted),
 		)
-	}
-	return deleted, nil
+	})
 }
