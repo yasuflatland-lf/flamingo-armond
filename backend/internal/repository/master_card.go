@@ -74,6 +74,7 @@ type MasterCardRepository interface {
 	CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error)
 	Create(ctx context.Context, c *domain.MasterCard) error
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error)
+	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error)
 	ListFrontsByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]string, error)
 	DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx Tx, masterCardgroupID string, fronts []string) (int64, error)
 	Delete(ctx context.Context, id string) error
@@ -256,6 +257,14 @@ func (r *masterCardRepo) DeleteMany(ctx context.Context, ids []string) (int64, e
 }
 
 func (r *masterCardRepo) UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error) {
+	return r.upsertManyTx(ctx, tx, cards, upsertOverwriteBackAndPosition)
+}
+
+func (r *masterCardRepo) UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error) {
+	return r.upsertManyTx(ctx, tx, cards, upsertOverwriteBack)
+}
+
+func (r *masterCardRepo) upsertManyTx(ctx context.Context, tx Tx, cards []*domain.MasterCard, conflict upsertConflict) (UpsertManyTxResult, error) {
 	rows := make([]upsertCardRow, len(cards))
 	for i, c := range cards {
 		rows[i] = upsertCardRow{
@@ -267,7 +276,7 @@ func (r *masterCardRepo) UpsertManyTx(ctx context.Context, tx Tx, cards []*domai
 			CreatedAt: c.CreatedAt,
 		}
 	}
-	res, err := upsertManyTx(ctx, tx, rows, "master_cards", "master_cardgroup_id")
+	res, err := upsertManyTx(ctx, tx, rows, "master_cards", "master_cardgroup_id", conflict)
 	if err != nil {
 		if classified := classifyCardWriteErr(err, masterCardsFrontIndex, classifyMasterCardFKError); classified != nil {
 			return UpsertManyTxResult{}, classified

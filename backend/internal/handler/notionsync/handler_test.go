@@ -14,6 +14,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/rotisserie/eris"
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/notion"
 	"backend/internal/usecase"
@@ -102,6 +103,7 @@ func TestHandlerUnauthorizedVariants(t *testing.T) {
 		name string
 		auth string
 	}{
+		{name: "token without Bearer prefix", auth: "secret"},
 		{name: "wrong token", auth: "Bearer wrong"},
 		{name: "malformed header (no Bearer prefix)", auth: "foo bar"},
 		{name: "lowercase scheme", auth: "bearer secret"},
@@ -261,6 +263,13 @@ func TestHandlerErrorMapping(t *testing.T) {
 		err  error
 		want int
 	}{
+		{name: "unclassified", err: errors.New("boom"), want: http.StatusInternalServerError},
+		{name: "context cancelled", err: context.Canceled, want: http.StatusGatewayTimeout},
+		{
+			name: "fetch failure carrying retry exhaustion",
+			err:  eris.Wrap(errors.Join(usecase.ErrNotionSyncFetch, eris.Wrap(notion.ErrRetryAttempts, "notion: retry request")), "fetch pages"),
+			want: http.StatusGatewayTimeout,
+		},
 		{name: "fetch", err: errors.Join(usecase.ErrNotionSyncFetch, errors.New("boom")), want: http.StatusBadGateway},
 		{name: "retry elapsed", err: errors.Join(notion.ErrRetryElapsed, errors.New("boom")), want: http.StatusGatewayTimeout},
 		{name: "retry attempts", err: errors.Join(notion.ErrRetryAttempts, errors.New("boom")), want: http.StatusGatewayTimeout},
@@ -404,7 +413,8 @@ func TestHandlerSuccess_ResponseJSONGolden(t *testing.T) {
 			name: "all fields and kinds",
 			out: usecase.MasterNotionSyncOutput{
 				CardgroupID: "cg", Inserted: 1, Updated: 2, Deleted: 3,
-				Parsed: []usecase.ParsedRow{{Front: "question", Back: "answer", SourcePageID: "page", Line: 6}},
+				KeptPages: []usecase.NotionKeptPage{{PageID: "B", Reason: usecase.NotionKeptPageAllRowsRejected}},
+				Parsed:    []usecase.ParsedRow{{Front: "question", Back: "answer", SourcePageID: "page", Line: 6}},
 				ParseErrors: []usecase.CardImportError{
 					{Line: 1, Message: "invalid", Kind: usecase.CardImportErrKindHard},
 					{Line: 2, Message: "missing back", Kind: usecase.CardImportErrKindFrontOnly, Snippet: "q"},
@@ -418,16 +428,16 @@ func TestHandlerSuccess_ResponseJSONGolden(t *testing.T) {
 				`{"line":2,"message":"missing back","kind":"FRONT_ONLY","snippet":"q"},` +
 				`{"line":3,"message":"missing front","kind":"BACK_ONLY","snippet":"a"},` +
 				`{"line":4,"message":"unknown","kind":"UNRECOGNIZED"},` +
-				`{"line":5,"message":"repeat","kind":"DUPLICATE","front":"f","back":"b"}]}` + "\n",
+				`{"line":5,"message":"repeat","kind":"DUPLICATE","front":"f","back":"b"}],"keptPages":[{"pageId":"B","reason":"ALL_ROWS_REJECTED"}]}` + "\n",
 		},
 		{
 			name: "nil slices",
-			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":null,"parseErrors":null}` + "\n",
+			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":null,"parseErrors":null,"keptPages":null}` + "\n",
 		},
 		{
 			name: "empty slices",
-			out:  usecase.MasterNotionSyncOutput{Parsed: []usecase.ParsedRow{}, ParseErrors: []usecase.CardImportError{}},
-			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":[],"parseErrors":[]}` + "\n",
+			out:  usecase.MasterNotionSyncOutput{Parsed: []usecase.ParsedRow{}, ParseErrors: []usecase.CardImportError{}, KeptPages: []usecase.NotionKeptPage{}},
+			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":[],"parseErrors":[],"keptPages":[]}` + "\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -441,6 +451,22 @@ func TestHandlerSuccess_ResponseJSONGolden(t *testing.T) {
 			if got := rec.Body.String(); got != tc.want {
 				t.Fatalf("body = %q, want %q", got, tc.want)
 			}
+		})
+	}
+}
+
+func TestNew_PanicsOnInvalidArguments(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		uc   SyncUsecase
+		cfg  Config
+	}{
+		{name: "nil usecase", cfg: Config{Token: "secret"}},
+		{name: "empty token", uc: &stubSyncUsecase{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Panics(t, func() { New(tc.uc, tc.cfg) })
 		})
 	}
 }

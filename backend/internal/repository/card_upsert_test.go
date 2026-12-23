@@ -192,6 +192,54 @@ func TestCardRepository_UpsertManyTx_UpdatesPositionOnConflict(t *testing.T) {
 	}
 }
 
+func TestCardRepository_UpsertManyKeepPositionTx_KeepsPositionOnConflict(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewCardRepository(testDB.GORM)
+	ownerID := insertAuthUser(t, ctx)
+	cg := insertCardgroup(t, ctx, ownerID)
+
+	initial := []*domain.Card{
+		newCard(cg.ID, "apple", "old-back-1"),
+		newCard(cg.ID, "banana", "old-back-2"),
+	}
+	initial[0].Position = 5
+	initial[1].Position = 6
+	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), initial)
+		return txErr
+	})
+	require.NoError(t, err)
+
+	batch := []*domain.Card{
+		newCard(cg.ID, "apple", "new-back-1"),
+		newCard(cg.ID, "banana", "new-back-2"),
+		newCard(cg.ID, "cherry", "fresh-back"),
+	}
+	batch[2].Position = 7
+	var result repository.UpsertManyTxResult
+	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var txErr error
+		result, txErr = repo.UpsertManyKeepPositionTx(ctx, repository.NewTxForTest(tx), batch)
+		return txErr
+	})
+	require.NoError(t, err)
+	require.Equal(t, repository.UpsertManyTxResult{Inserted: 1, Updated: 2}, result)
+
+	for i, original := range initial {
+		got, err := repo.FindByID(ctx, original.ID)
+		require.NoError(t, err)
+		require.Equal(t, original.Front, got.Front)
+		require.Equal(t, batch[i].Back, got.Back)
+		require.Equal(t, original.Position, got.Position)
+	}
+	got, err := repo.FindByID(ctx, batch[2].ID)
+	require.NoError(t, err)
+	require.Equal(t, batch[2].Front, got.Front)
+	require.Equal(t, batch[2].Back, got.Back)
+	require.Equal(t, batch[2].Position, got.Position)
+}
+
 func TestCardRepository_UpsertManyTx_SpansChunks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

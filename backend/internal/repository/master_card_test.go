@@ -32,7 +32,7 @@ func insertMCGForCardTest(t *testing.T, ctx context.Context, name string) *domai
 	t.Helper()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	mcg := newMCGForCardTest(name)
-	require.NoError(t, repo.Create(ctx, mcg))
+	createMasterCardgroupForTest(t, ctx, repo, mcg)
 	return mcg
 }
 
@@ -56,7 +56,7 @@ func TestMasterCardRepository_CreateAndListByMasterCardgroup(t *testing.T) {
 	ctx := context.Background()
 	mcgRepo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	mcg := newMCGForCardTest("CreateList-Group-A")
-	require.NoError(t, mcgRepo.Create(ctx, mcg))
+	createMasterCardgroupForTest(t, ctx, mcgRepo, mcg)
 
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
@@ -234,6 +234,50 @@ func TestMasterCardRepository_UpsertManyTx_Mixed(t *testing.T) {
 	stored, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
 	require.NoError(t, err)
 	require.Len(t, stored, 5)
+}
+
+func TestMasterCardRepository_UpsertManyKeepPositionTx_KeepsPositionOnConflict(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	mcg := insertMCGForCardTest(t, ctx, "Upsert-KeepPosition-Group")
+	repo := repository.NewMasterCardRepository(testDB.GORM)
+
+	initial := []*domain.MasterCard{
+		newMasterCard(mcg.ID, "apple", "old-back-1", 5),
+		newMasterCard(mcg.ID, "Banana", "old-back-2", 6),
+	}
+	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), initial)
+		return txErr
+	})
+	require.NoError(t, err)
+
+	batch := []*domain.MasterCard{
+		newMasterCard(mcg.ID, "apple", "new-back-1", 0),
+		newMasterCard(mcg.ID, "banana", "new-back-2", 0),
+		newMasterCard(mcg.ID, "cherry", "fresh-back", 7),
+	}
+	var result repository.UpsertManyTxResult
+	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var txErr error
+		result, txErr = repo.UpsertManyKeepPositionTx(ctx, repository.NewTxForTest(tx), batch)
+		return txErr
+	})
+	require.NoError(t, err)
+	require.Equal(t, repository.UpsertManyTxResult{Inserted: 1, Updated: 2}, result)
+
+	for i, original := range initial {
+		got, err := repo.FindByID(ctx, original.ID)
+		require.NoError(t, err)
+		require.Equal(t, original.Front, got.Front)
+		require.Equal(t, batch[i].Back, got.Back)
+		require.Equal(t, original.Position, got.Position)
+	}
+	got, err := repo.FindByID(ctx, batch[2].ID)
+	require.NoError(t, err)
+	require.Equal(t, batch[2].Front, got.Front)
+	require.Equal(t, batch[2].Back, got.Back)
+	require.Equal(t, batch[2].Position, got.Position)
 }
 
 func TestMasterCardRepository_UpsertManyTx_EmptySlice(t *testing.T) {
