@@ -25,8 +25,15 @@ type UpsertManyTxResult struct {
 	Updated  int64
 }
 
-// Checking xmax avoids a second query to distinguish inserts from updates.
 func (r *cardRepo) UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error) {
+	return r.upsertManyTx(ctx, tx, cards, upsertOverwriteBackAndPosition)
+}
+
+func (r *cardRepo) UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error) {
+	return r.upsertManyTx(ctx, tx, cards, upsertOverwriteBack)
+}
+
+func (r *cardRepo) upsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card, conflict upsertConflict) (UpsertManyTxResult, error) {
 	rows := make([]upsertCardRow, len(cards))
 	for i, c := range cards {
 		rows[i] = upsertCardRow{
@@ -38,7 +45,7 @@ func (r *cardRepo) UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card
 			CreatedAt: c.CreatedAt,
 		}
 	}
-	res, err := upsertManyTx(ctx, tx, rows, "cards", "cardgroup_id")
+	res, err := upsertManyTx(ctx, tx, rows, "cards", "cardgroup_id", conflict)
 	if err != nil {
 		if classified := classifyCardWriteErr(err, cardsFrontIndex, classifyCardFKError); classified != nil {
 			return UpsertManyTxResult{}, classified
@@ -107,6 +114,13 @@ UPDATE cards SET front = t.new_front FROM targets t WHERE cards.id = t.id`)
 	return res.RowsAffected, nil
 }
 
+type upsertConflict uint8
+
+const (
+	upsertOverwriteBackAndPosition upsertConflict = iota
+	upsertOverwriteBack
+)
+
 type upsertCardRow struct {
 	ID        string
 	GroupID   string
@@ -117,7 +131,7 @@ type upsertCardRow struct {
 }
 
 // A single transaction lets a failed chunk roll back earlier chunks.
-func upsertManyTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, fkColumn string) (UpsertManyTxResult, error) {
+func upsertManyTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, fkColumn string, conflict upsertConflict) (UpsertManyTxResult, error) {
 	if len(rows) == 0 {
 		return UpsertManyTxResult{}, nil
 	}
@@ -135,7 +149,7 @@ func upsertManyTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, f
 
 	var res UpsertManyTxResult
 	for chunk := range slices.Chunk(rows, bulkStatementChunkRows) {
-		part, err := upsertChunkTx(ctx, tx, chunk, tableName, fkColumn)
+		part, err := upsertChunkTx(ctx, tx, chunk, tableName, fkColumn, conflict)
 		if err != nil {
 			return UpsertManyTxResult{}, err
 		}
@@ -145,7 +159,7 @@ func upsertManyTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, f
 	return res, nil
 }
 
-func upsertChunkTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, fkColumn string) (UpsertManyTxResult, error) {
+func upsertChunkTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, fkColumn string, conflict upsertConflict) (UpsertManyTxResult, error) {
 	columns := "(id, " + fkColumn + ", front, back, created_at, position)"
 
 	var sb strings.Builder
@@ -171,7 +185,12 @@ func upsertChunkTx(ctx context.Context, tx Tx, rows []upsertCardRow, tableName, 
 	}
 	sb.WriteString("\n        ON CONFLICT (")
 	sb.WriteString(fkColumn)
-	sb.WriteString(", front)\n        DO UPDATE SET back = EXCLUDED.back, position = EXCLUDED.position\n        RETURNING (xmax = 0) AS inserted")
+	sb.WriteString(", front)\n        DO UPDATE SET back = EXCLUDED.back")
+	if conflict == upsertOverwriteBackAndPosition {
+		sb.WriteString(", position = EXCLUDED.position")
+	}
+	// Checking xmax avoids a second query to distinguish inserts from updates.
+	sb.WriteString("\n        RETURNING (xmax = 0) AS inserted")
 
 	type returnedRow struct {
 		Inserted bool `gorm:"column:inserted"`
