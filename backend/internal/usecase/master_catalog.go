@@ -9,7 +9,7 @@ import (
 	"backend/internal/repository"
 )
 
-type MasterCatalogRepository interface {
+type MasterCatalogReadRepository interface {
 	FindPublishedPage(
 		ctx context.Context,
 		after *repository.MasterCatalogCursor,
@@ -18,22 +18,7 @@ type MasterCatalogRepository interface {
 	) ([]*repository.MasterCatalogItem, error)
 	CountPublished(ctx context.Context, search *string) (int64, error)
 	FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-
-	FindByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-	FindPageAnyStatus(
-		ctx context.Context,
-		after *repository.MasterCatalogCursor,
-		first int,
-		search *string,
-	) ([]*repository.MasterCatalogItem, error)
-	CountAnyStatus(ctx context.Context, search *string) (int64, error)
 	CountCards(ctx context.Context, masterCardgroupID string) (int64, error)
-	Create(ctx context.Context, m *domain.MasterCardgroup) error
-	Update(ctx context.Context, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
-	Delete(ctx context.Context, id string) error
-	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error)
-	SaveLifecycleTx(ctx context.Context, tx repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
-	CountCardsTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) (int64, error)
 }
 
 var masterCatalogOrdering = cursorOrderingOf(repository.MasterCatalogPageOrder)
@@ -49,51 +34,24 @@ type MasterCatalogItem struct {
 	CardCount int64
 }
 
-type masterDeckUsecaseFacade interface {
-	CopyMasterToUserUsecase
-	SeedForNewUserUsecase
-	MergeMasterIntoCardgroupUsecase
-	PreviewMergeMasterIntoCardgroupUsecase
-}
-
 type MasterCatalogUsecase interface {
 	ListPublishedConnection(ctx context.Context, in MasterCatalogConnectionInput) (*Connection[*MasterCatalogItem], error)
 	FindPublishedMaster(ctx context.Context, id string) (*MasterWithCount, error)
-	ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error)
-	MergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (MergeMasterOutcome, error)
-	PreviewMergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (PreviewMergeOutcome, error)
-	SeedDefaultStarters(ctx context.Context) ([]*domain.Cardgroup, error)
-
-	AdminMaster(ctx context.Context, id string) (*MasterWithCount, error)
-	ListAdminConnection(ctx context.Context, in MasterCatalogConnectionInput) (*Connection[*MasterCatalogItem], error)
-	CreateMaster(ctx context.Context, in CreateMasterInput) (CreateMasterOutcome, error)
-	UpdateMaster(ctx context.Context, id string, in UpdateMasterInput) (UpdateMasterOutcome, error)
-	PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error)
-	UnpublishMaster(ctx context.Context, id string) (*MasterWithCount, error)
-	DeleteMaster(ctx context.Context, id string) error
 }
 
 type masterCatalogUsecase struct {
-	clock     Clock
-	gate      publishedMasterGate
-	tx        repository.TxRunner
-	repo      MasterCatalogRepository
-	deckUC    masterDeckUsecaseFacade
-	adminGate *AdminGate
+	gate publishedMasterGate
+	repo MasterCatalogReadRepository
 }
 
-func NewMasterCatalogUsecase(tx repository.TxRunner, repo MasterCatalogRepository, deckUC masterDeckUsecaseFacade, adminGate *AdminGate) MasterCatalogUsecase {
+func NewMasterCatalogUsecase(repo MasterCatalogReadRepository) MasterCatalogUsecase {
 	if repo == nil {
 		panic("usecase: master catalog: repo is required")
 	}
-	if deckUC == nil {
-		panic("usecase: master catalog: deckUC is required")
-	}
-	if adminGate == nil {
-		panic("usecase: master catalog: adminGate is required")
-	}
-	return &masterCatalogUsecase{clock: systemClock{}, tx: tx, repo: repo, gate: newPublishedMasterGate(repo), deckUC: deckUC, adminGate: adminGate}
+	return &masterCatalogUsecase{gate: newPublishedMasterGate(repo), repo: repo}
 }
+
+type masterCatalogFindByID func(ctx context.Context, id string) (*domain.MasterCardgroup, error)
 
 type masterCatalogPageFetch func(
 	ctx context.Context,
@@ -105,20 +63,20 @@ type masterCatalogPageFetch func(
 func (u *masterCatalogUsecase) ListPublishedConnection(
 	ctx context.Context, in MasterCatalogConnectionInput,
 ) (*Connection[*MasterCatalogItem], error) {
-	return u.listMasterCatalogCore(ctx, in, true, "usecase: master catalog: find published page",
+	return listMasterCatalogConnection(ctx, in, "usecase: master catalog: find published page",
 		func(ctx context.Context) error {
 			return requireCallerSub(auth.UserFrom(ctx))
 		},
-		u.repo.FindPublishedPage, u.repo.CountPublished,
+		u.repo.FindPublishedByID, u.repo.FindPublishedPage, u.repo.CountPublished,
 	)
 }
 
-func (u *masterCatalogUsecase) listMasterCatalogCore(
+func listMasterCatalogConnection(
 	ctx context.Context,
 	in MasterCatalogConnectionInput,
-	publishedOnly bool,
 	opPrefix string,
 	gate func(context.Context) error,
+	find masterCatalogFindByID,
 	fetch masterCatalogPageFetch,
 	count func(context.Context, *string) (int64, error),
 ) (*Connection[*MasterCatalogItem], error) {
@@ -131,7 +89,7 @@ func (u *masterCatalogUsecase) listMasterCatalogCore(
 		return nil, err
 	}
 
-	after, err := u.resolveMasterCatalogCursor(ctx, in.After, "after", publishedOnly)
+	after, err := resolveMasterCatalogCursor(ctx, in.After, "after", find)
 	if err != nil {
 		return nil, err
 	}
@@ -181,16 +139,12 @@ func applyMasterCatalogOrderKey(c *repository.MasterCatalogCursor, key string) e
 
 // Admin edits between requests must not move the v2 cursor bookmark.
 // Even a self-contained cursor must pass the visibility check to avoid exposing hidden decks.
-func (u *masterCatalogUsecase) resolveMasterCatalogCursor(
+func resolveMasterCatalogCursor(
 	ctx context.Context,
 	cursorStr *string,
 	field string,
-	publishedOnly bool,
+	find masterCatalogFindByID,
 ) (*repository.MasterCatalogCursor, error) {
-	find := u.repo.FindByID
-	if publishedOnly {
-		find = u.repo.FindPublishedByID
-	}
 	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.MasterCardgroup, repository.MasterCatalogCursor]{
 		ordering: masterCatalogOrdering,
 		find:     find,

@@ -169,6 +169,8 @@ func probeResolver(err error) *Resolver {
 		UpdateLearnDisplayModeUC: probeUpdateLearnDisplayModeUsecase{err},
 		UpdateNewCardRatioUC:     probeUpdateNewCardRatioUsecase{err},
 		MasterCatalogUC:          probeMasterCatalogUsecase{err},
+		MasterCatalogImportUC:    probeMasterCatalogUsecase{err},
+		MasterCatalogAdminUC:     probeMasterCatalogUsecase{err},
 		MasterCardUC:             probeMasterCardUsecase{err},
 		StatsUC:                  probeStatsUsecase{err},
 	}

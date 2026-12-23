@@ -12,6 +12,32 @@ import (
 	"backend/internal/usecase/ucerr"
 )
 
+type masterDeckUsecaseFacade interface {
+	CopyMasterToUserUsecase
+	SeedForNewUserUsecase
+	MergeMasterIntoCardgroupUsecase
+	PreviewMergeMasterIntoCardgroupUsecase
+}
+
+type MasterCatalogImportUsecase interface {
+	ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error)
+	MergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (MergeMasterOutcome, error)
+	PreviewMergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (PreviewMergeOutcome, error)
+	SeedDefaultStarters(ctx context.Context) ([]*domain.Cardgroup, error)
+}
+
+type masterCatalogImportUsecase struct {
+	gate   publishedMasterGate
+	deckUC masterDeckUsecaseFacade
+}
+
+func NewMasterCatalogImportUsecase(finder publishedMasterFinder, deckUC masterDeckUsecaseFacade) MasterCatalogImportUsecase {
+	if deckUC == nil {
+		panic("usecase: master catalog: deckUC is required")
+	}
+	return &masterCatalogImportUsecase{gate: newPublishedMasterGate(finder), deckUC: deckUC}
+}
+
 type MergeMasterOutcome struct {
 	Cardgroup *domain.Cardgroup
 	Added     int64
@@ -31,7 +57,7 @@ type ImportMasterOutcome struct {
 	LimitReached *CardgroupLimitInfo
 }
 
-func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error) {
+func (u *masterCatalogImportUsecase) ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: import", "copy master to user",
 		ImportMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (ImportMasterOutcome, error) {
 			res, err := u.deckUC.CopyMasterToUser(ctx, masterID, caller)
@@ -42,7 +68,7 @@ func (u *masterCatalogUsecase) ImportMaster(ctx context.Context, masterID string
 		})
 }
 
-func (u *masterCatalogUsecase) MergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (MergeMasterOutcome, error) {
+func (u *masterCatalogImportUsecase) MergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (MergeMasterOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: merge", "merge master into cardgroup",
 		MergeMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (MergeMasterOutcome, error) {
 			res, err := u.deckUC.MergeMasterIntoCardgroup(ctx, masterID, cardgroupID, caller)
@@ -53,7 +79,7 @@ func (u *masterCatalogUsecase) MergeMaster(ctx context.Context, masterID string,
 		})
 }
 
-func (u *masterCatalogUsecase) PreviewMergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (PreviewMergeOutcome, error) {
+func (u *masterCatalogImportUsecase) PreviewMergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (PreviewMergeOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: preview merge", "preview merge into cardgroup",
 		PreviewMergeOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (PreviewMergeOutcome, error) {
 			res, err := u.deckUC.PreviewMergeMasterIntoCardgroup(ctx, masterID, cardgroupID, caller)
@@ -64,7 +90,7 @@ func (u *masterCatalogUsecase) PreviewMergeMaster(ctx context.Context, masterID 
 		})
 }
 
-func (u *masterCatalogUsecase) SeedDefaultStarters(ctx context.Context) ([]*domain.Cardgroup, error) {
+func (u *masterCatalogImportUsecase) SeedDefaultStarters(ctx context.Context) ([]*domain.Cardgroup, error) {
 	caller := auth.UserFrom(ctx)
 	if err := requireCallerSub(caller); err != nil {
 		return nil, err
