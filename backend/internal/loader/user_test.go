@@ -142,6 +142,10 @@ func (r *countingCardRepo) DeleteByIDs(_ context.Context, _ string, _ []string) 
 func (r *countingCardRepo) UpsertManyTx(_ context.Context, _ repository.Tx, _ []*domain.Card) (repository.UpsertManyTxResult, error) {
 	panic("countingCardRepo.UpsertManyTx not configured")
 }
+
+func (r *countingCardRepo) UpsertManyKeepPositionTx(_ context.Context, _ repository.Tx, _ []*domain.Card) (repository.UpsertManyTxResult, error) {
+	panic("countingCardRepo.UpsertManyKeepPositionTx not configured")
+}
 func (r *countingCardRepo) FoldFrontCaseToTx(_ context.Context, _ repository.Tx, _ string, _ []string) (int64, error) {
 	panic("countingCardRepo.FoldFrontCaseToTx not configured")
 }

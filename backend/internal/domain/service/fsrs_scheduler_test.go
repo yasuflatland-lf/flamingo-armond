@@ -190,7 +190,7 @@ func TestNewFSRSScheduler_KeepsLongTermMode(t *testing.T) {
 	require.Nil(t, algo.RelearningSteps)
 }
 
-func TestFSRSScheduler_ConsecutiveOnTimeEasy(t *testing.T) {
+func TestFSRSScheduler_ConsecutiveEasyAtDueTime(t *testing.T) {
 	t.Parallel()
 	scheduler := NewFSRSScheduler()
 	state := domain.NewFSRSStateForNewCard(time.Date(2026, 4, 26, 0, 0, 0, 0, time.UTC))

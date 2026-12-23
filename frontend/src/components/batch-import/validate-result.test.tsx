@@ -18,7 +18,7 @@ vi.mock("next-intl", async (importOriginal) => {
 });
 
 import { renderWithIntl } from "@/test/render-with-intl";
-import { ValidateResult } from "./validate-result";
+import { isWarningKind, ValidateResult } from "./validate-result";
 
 function Harness({
   resultA,
@@ -72,5 +72,57 @@ describe("BatchImportWizard result-table memoization", () => {
 
     await user.click(screen.getByTestId("swap"));
     await waitFor(() => expect(intlProbe.calls).toBeGreaterThan(baseline));
+  });
+});
+
+describe("ValidateResult skipped rows", () => {
+  it("renders the skipped-row list above the preview when the result is valid with warnings", async () => {
+    const user = userEvent.setup();
+    renderWithIntl(
+      <ValidateResult
+        result={{
+          __typename: "CardImportValidationResult",
+          valid: true,
+          parsedCards: [{ __typename: "ParsedCard", front: "apple", back: "red fruit", line: 1 }],
+          errors: [
+            { __typename: "CardImportError", line: 2, message: "missing back", kind: "FRONT_ONLY" },
+          ],
+        }}
+      />,
+    );
+    const errorsToggle = screen.getByTestId("batch-import-errors-toggle");
+    const previewToggle = screen.getByTestId("batch-import-preview-toggle");
+    expect(
+      errorsToggle.compareDocumentPosition(previewToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(errorsToggle).toHaveAttribute("aria-expanded", "true");
+    expect(previewToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("missing back");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    await user.click(previewToggle);
+    expect(screen.getByRole("table")).toHaveTextContent("apple");
+    expect(screen.getByRole("status")).toHaveTextContent("missing back");
+    await user.click(errorsToggle);
+    expect(errorsToggle).toHaveTextContent("Show skipped rows (1)");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    await user.click(errorsToggle);
+    expect(errorsToggle).toHaveTextContent("Hide skipped rows");
+    expect(screen.getByRole("status")).toHaveTextContent("missing back");
+  });
+
+  it("isWarningKind is false only for HARD and undefined", () => {
+    expect(isWarningKind("HARD")).toBe(false);
+    expect(isWarningKind(undefined)).toBe(false);
+    for (const kind of [
+      "FRONT_ONLY",
+      "BACK_ONLY",
+      "UNRECOGNIZED",
+      "INVALID_ROW",
+      "DUPLICATE",
+    ] as const) {
+      expect(isWarningKind(kind)).toBe(true);
+    }
   });
 });

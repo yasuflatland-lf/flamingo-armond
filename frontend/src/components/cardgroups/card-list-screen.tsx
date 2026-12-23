@@ -31,6 +31,7 @@ import {
   type FlamingoEventName,
   subscribeFlamingo,
 } from "@/lib/events/flamingo-events";
+import { BULK_DELETE_MAX } from "@/schemas/limits";
 
 function EditCardSheetContent({
   card,
@@ -190,8 +191,12 @@ export function CardListScreen({
     saveFailedMessage: t("saveFailed"),
   });
 
-  const queryBannerError = getBackendErrorBanner(queryError);
-  const bulkDeleteBannerError = getBackendErrorBanner(bulkDeleteError);
+  const queryBannerError = queryError
+    ? (getBackendErrorBanner(queryError) ?? t("loadError"))
+    : null;
+  const bulkDeleteBannerError = bulkDeleteError
+    ? (getBackendErrorBanner(bulkDeleteError) ?? t("bulkDeleteError"))
+    : null;
   const deleteRowBannerError =
     deleteRowError !== null ? (getBackendErrorBanner(deleteRowError) ?? t("deleteError")) : null;
 
@@ -293,6 +298,7 @@ export function CardListScreen({
           {selection.count > 0 && (
             <BulkActionBar
               count={selection.count}
+              limit={BULK_DELETE_MAX}
               busy={bulkDeleting}
               onConfirm={handleBulkDelete}
               onClear={selection.clearSelection}
