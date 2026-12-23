@@ -88,6 +88,7 @@ func TestSwipeUsecase_HandleSwipe_SameLearnDayRepeat_IsSuccessShapedNoOp(t *test
 	require.Contains(t, buf.String(), `"msg":"swipe: repeat review ignored"`)
 	require.NotContains(t, buf.String(), `"msg":"swipe: not-due review ignored"`)
 	require.NotNil(t, outcome.Swipe, "an ignored repeat must still return the success variant")
+	require.False(t, outcome.Swipe.Counted)
 	require.Equal(t, "card-1", outcome.Swipe.CardID, "an ignored repeat still echoes the card id")
 	require.Nil(t, outcome.Validation, "an ignored repeat is not a user-input error")
 	require.Nil(t, swipeRepo.schedule, "the FSRS row must not be re-upserted")
@@ -103,8 +104,10 @@ func TestSwipeUsecase_HandleSwipe_StaleTabNextMorning_NotDueIgnored(t *testing.T
 
 	day0 := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
 	uc0, repo0 := newSwipeLearnDayFixture(nil, day0, nil)
-	_, err := swipeCard1WithRating(uc0, domain.RatingHard)
+	outcome0, err := swipeCard1WithRating(uc0, domain.RatingHard)
 	require.NoError(t, err)
+	require.NotNil(t, outcome0.Swipe)
+	require.True(t, outcome0.Swipe.Counted)
 	existing := repo0.schedule
 	require.NotNil(t, existing)
 	require.True(t, existing.State.Due.Equal(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)),
@@ -120,6 +123,7 @@ func TestSwipeUsecase_HandleSwipe_StaleTabNextMorning_NotDueIgnored(t *testing.T
 
 	require.NoError(t, err)
 	require.NotNil(t, outcome.Swipe, "an ignored not-due rating must still return the success variant")
+	require.False(t, outcome.Swipe.Counted)
 	require.Nil(t, outcome.Validation, "an ignored not-due rating is not a user-input error")
 	require.Nil(t, swipe1.schedule, "a not-due rating must not upsert the FSRS row")
 	require.Nil(t, swipe1.created, "a not-due rating must not write a swipe record")

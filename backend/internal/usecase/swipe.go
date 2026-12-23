@@ -52,7 +52,8 @@ type HandleSwipeInput struct {
 }
 
 type SwipeOutput struct {
-	CardID string
+	CardID  string
+	Counted bool
 }
 
 type HandleSwipeOutcome struct {
@@ -102,6 +103,7 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	}
 	var card repository.SwipeTarget
 	var targetMissing bool
+	var counted bool
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
 		var err error
 		card, err = u.cardRepo.LockSwipeTargetTx(ctx, tx, in.CardID, in.CardgroupID, domain.UserID(user.Sub))
@@ -128,6 +130,7 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 		if err != nil {
 			return eris.Wrap(err, "usecase: swipe: review card")
 		}
+		counted = review.Admission == domain.ReviewAccepted
 		switch review.Admission {
 		case domain.ReviewIgnoredRepeat:
 			u.logger.InfoContext(ctx, "swipe: repeat review ignored",
@@ -162,5 +165,5 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	if err != nil {
 		return HandleSwipeOutcome{}, err
 	}
-	return HandleSwipeOutcome{Swipe: &SwipeOutput{CardID: card.CardID}}, nil
+	return HandleSwipeOutcome{Swipe: &SwipeOutput{CardID: card.CardID, Counted: counted}}, nil
 }
