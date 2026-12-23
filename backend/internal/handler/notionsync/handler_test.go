@@ -404,7 +404,8 @@ func TestHandlerSuccess_ResponseJSONGolden(t *testing.T) {
 			name: "all fields and kinds",
 			out: usecase.MasterNotionSyncOutput{
 				CardgroupID: "cg", Inserted: 1, Updated: 2, Deleted: 3,
-				Parsed: []usecase.ParsedRow{{Front: "question", Back: "answer", SourcePageID: "page", Line: 6}},
+				KeptPages: []usecase.NotionKeptPage{{PageID: "B", Reason: usecase.NotionKeptPageAllRowsRejected}},
+				Parsed:    []usecase.ParsedRow{{Front: "question", Back: "answer", SourcePageID: "page", Line: 6}},
 				ParseErrors: []usecase.CardImportError{
 					{Line: 1, Message: "invalid", Kind: usecase.CardImportErrKindHard},
 					{Line: 2, Message: "missing back", Kind: usecase.CardImportErrKindFrontOnly, Snippet: "q"},
@@ -418,16 +419,16 @@ func TestHandlerSuccess_ResponseJSONGolden(t *testing.T) {
 				`{"line":2,"message":"missing back","kind":"FRONT_ONLY","snippet":"q"},` +
 				`{"line":3,"message":"missing front","kind":"BACK_ONLY","snippet":"a"},` +
 				`{"line":4,"message":"unknown","kind":"UNRECOGNIZED"},` +
-				`{"line":5,"message":"repeat","kind":"DUPLICATE","front":"f","back":"b"}]}` + "\n",
+				`{"line":5,"message":"repeat","kind":"DUPLICATE","front":"f","back":"b"}],"keptPages":[{"pageId":"B","reason":"ALL_ROWS_REJECTED"}]}` + "\n",
 		},
 		{
 			name: "nil slices",
-			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":null,"parseErrors":null}` + "\n",
+			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":null,"parseErrors":null,"keptPages":null}` + "\n",
 		},
 		{
 			name: "empty slices",
-			out:  usecase.MasterNotionSyncOutput{Parsed: []usecase.ParsedRow{}, ParseErrors: []usecase.CardImportError{}},
-			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":[],"parseErrors":[]}` + "\n",
+			out:  usecase.MasterNotionSyncOutput{Parsed: []usecase.ParsedRow{}, ParseErrors: []usecase.CardImportError{}, KeptPages: []usecase.NotionKeptPage{}},
+			want: `{"cardgroupId":"","inserted":0,"updated":0,"deleted":0,"parsed":[],"parseErrors":[],"keptPages":[]}` + "\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
