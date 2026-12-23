@@ -21,7 +21,7 @@ const TWO_LINE_TEXT = "apple\tred fruit\nbanana\tyellow fruit";
 const validateMock: MockedResponse = {
   request: {
     query: ValidateCardImportDocument,
-    variables: { input: { payload: encodeUtf8Base64(TWO_LINE_TEXT) } },
+    variables: { input: { payload: encodeUtf8Base64(TWO_LINE_TEXT), target: "MASTER_CARDGROUP" } },
   },
   result: {
     data: {

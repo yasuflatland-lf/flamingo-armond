@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -112,6 +113,43 @@ func TestCardImport_PreviewAndCommitAgreeOnPayloadRejects(t *testing.T) {
 			}))
 			require.Equal(t, tc.validation != "" || tc.overCap || tc.parseErr != nil, previewReject)
 			require.Equal(t, previewReject, commitErr != nil, "commit error: %v", commitErr)
+		})
+	}
+}
+
+func TestPlanCardImport_DuplicateWarningMessageBound(t *testing.T) {
+	t.Parallel()
+
+	const droppedBack = "old"
+	longText := "a" + strings.Repeat("\u0301", 200_000)
+	longFront := "b" + strings.Repeat("\u0301", 1_000)
+	frontAtLimit := "c" + strings.Repeat("\u0301", 99)
+	for _, tc := range []struct {
+		name, front, back, wantFront, wantBack string
+	}{
+		{"long back", "apple", longText, "apple", "a" + strings.Repeat("\u0301", 99) + "..."},
+		{"long front", longFront, "fruit", "b" + strings.Repeat("\u0301", 99) + "...", "fruit"},
+		{"short text", "cafe\u0301", "beverage", "cafe\u0301", "beverage"},
+		{"exactly 100 runes", frontAtLimit, frontAtLimit, frontAtLimit, frontAtLimit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			const droppedCount = 4
+			payload := b64(strings.Repeat(tc.front+"\t"+droppedBack+"\n", droppedCount) + tc.front + "\t" + tc.back)
+			plan, rejection, err := planCardImport(payload, nil, identityKey, "usecase: test")
+			require.NoError(t, err)
+			require.Nil(t, rejection)
+			require.Equal(t, []importRow{{line: droppedCount + 1, front: domain.CardText(tc.front), back: domain.CardText(tc.back)}}, plan.rows)
+			require.Len(t, plan.warnings, droppedCount)
+			for i, warning := range plan.warnings {
+				require.Equal(t, i+1, warning.Line)
+				require.Equal(t, CardImportErrKindDuplicate, warning.Kind)
+				require.Equal(t, tc.front, warning.Front)
+				require.Equal(t, droppedBack, warning.Back)
+				require.LessOrEqual(t, len(warning.Message), 900)
+				require.True(t, utf8.ValidString(warning.Message))
+				require.Equal(t, fmt.Sprintf("duplicated front (%s) was overridden with the new back (%s)", tc.wantFront, tc.wantBack), warning.Message)
+			}
 		})
 	}
 }

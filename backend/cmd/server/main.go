@@ -163,11 +163,13 @@ func buildResolver(
 	var cefrWords domain.CEFRWordList = cefr.NewWordList()
 	cefrClassifier := service.NewCEFRClassifier(cefrWords)
 	cefrUC := usecase.NewCEFRUsecase(cefrClassifier)
-	masterCatalogUC := usecase.NewMasterCatalogUsecase(repos.tx, repos.masterCardgroup, masterDeckUC, adminGate)
+	masterCatalogUC := usecase.NewMasterCatalogUsecase(repos.masterCardgroup)
+	masterCatalogImportUC := usecase.NewMasterCatalogImportUsecase(repos.masterCardgroup, masterDeckUC)
+	masterCatalogAdminUC := usecase.NewMasterCatalogAdminUsecase(repos.tx, repos.masterCardgroup, adminGate)
 	masterCardUC := usecase.NewMasterCardUsecase(repos.tx, repos.masterCard, repos.masterCardgroup, adminGate, logger)
 	statsUC := usecase.NewStats(repos.userCardFSRS, repos.swipeRecord, nil)
 
-	resolvers := resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, updateLearnDisplayModeUC, updateNewCardRatioUC, learnUC, cefrUC, masterCatalogUC, masterCardUC, statsUC)
+	resolvers := resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, updateLearnDisplayModeUC, updateNewCardRatioUC, learnUC, cefrUC, masterCatalogUC, masterCatalogImportUC, masterCatalogAdminUC, masterCardUC, statsUC)
 	return resolvers, pingHandler, notionSyncHandler, nil
 }
 
