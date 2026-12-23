@@ -124,6 +124,29 @@ function fireCommittingSwipeDown(element: Element) {
   });
 }
 
+function fireDownDrag(element: Element, distance: number) {
+  fireEvent.pointerDown(element, {
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100,
+    buttons: 1,
+    bubbles: true,
+  });
+  fireEvent.pointerMove(window, {
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100 + distance,
+    buttons: 1,
+    bubbles: true,
+  });
+  fireEvent.pointerUp(window, {
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100 + distance,
+    bubbles: true,
+  });
+}
+
 function fireReGrab(element: Element) {
   fireEvent.pointerDown(element, {
     pointerId: 2,
@@ -237,6 +260,35 @@ describe("<AnimatedCard> — committing gesture commits exactly once", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(onSwipe).not.toHaveBeenCalled();
+  });
+
+  it("does not rate Hard when a short downward drag is released while still moving", async () => {
+    const onSwipe = vi.fn();
+    render(<AnimatedCard card={CARD} isActive onSwipe={onSwipe} {...revealedProps()} />);
+
+    await act(async () => {
+      fireDownDrag(getCard(), 30);
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(onSwipe).not.toHaveBeenCalled();
+  });
+
+  it("rates Hard once the card has travelled past 1 cm", async () => {
+    const onSwipe = vi.fn();
+    render(<AnimatedCard card={CARD} isActive onSwipe={onSwipe} {...revealedProps()} />);
+
+    await act(async () => {
+      fireDownDrag(getCard(), 60);
+    });
+
+    await waitFor(
+      () => {
+        expect(onSwipe).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 2000 },
+    );
+    expect(onSwipe).toHaveBeenCalledWith(CARD, "down");
   });
 });
 

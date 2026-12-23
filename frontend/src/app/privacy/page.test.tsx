@@ -7,7 +7,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { getLocale } from "next-intl/server";
-import { PRIVACY_EN } from "./content";
+import { PRIVACY_EN, PRIVACY_JA } from "./content";
 import PrivacyPage, { generateMetadata } from "./page";
 
 describe("PrivacyPage", () => {
@@ -32,6 +32,17 @@ describe("PrivacyPage", () => {
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
     ).toEqual(PRIVACY_EN.sections.map((section) => section.title));
+  });
+
+  it("en locale: states that administrators can read account content", async () => {
+    const jsx = await PrivacyPage();
+    render(jsx);
+
+    expect(
+      screen.getByText(
+        /Administrators of the Service can read the cardgroups, flashcards, and learning data of every account in order to operate and support the Service\./,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("en locale: renders back-to-login link pointing to /login", async () => {
@@ -62,6 +73,31 @@ describe("PrivacyPage", () => {
     render(jsx);
 
     expect(screen.getByRole("link", { name: /ログインに戻る/ })).toBeInTheDocument();
+  });
+
+  it("ja locale: states that administrators can read account content", async () => {
+    vi.mocked(getLocale).mockResolvedValueOnce("ja");
+
+    const jsx = await PrivacyPage();
+    render(jsx);
+
+    expect(
+      screen.getByText(
+        /本サービスの管理者は、運営およびサポートのために、すべてのアカウントのカードグループ、フラッシュカードおよび学習データを閲覧できます。/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("en and ja show the same last-updated date", () => {
+    const enDate = new Date(`${PRIVACY_EN.lastUpdated.replace("Last updated: ", "")} UTC`);
+    const enDateParts = [enDate.getUTCFullYear(), enDate.getUTCMonth() + 1, enDate.getUTCDate()];
+    const jaDateParts = PRIVACY_JA.lastUpdated
+      .match(/^最終更新日：(\d{4})年(\d{1,2})月(\d{1,2})日$/)
+      ?.slice(1)
+      .map(Number);
+
+    expect(jaDateParts).toEqual(enDateParts);
+    expect(enDateParts).not.toEqual([2026, 6, 12]);
   });
 
   it("generateMetadata en: title is Privacy Policy", async () => {

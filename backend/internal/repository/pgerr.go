@@ -37,28 +37,41 @@ func (e *TextLengthViolationError) Error() string {
 	return "repository: text length constraint violated: " + e.Constraint
 }
 
+func classifyCardWriteErr(err error, frontIndex string, first ...func(error) error) error {
+	for _, classify := range first {
+		if classified := classify(err); classified != nil {
+			return classified
+		}
+	}
+	if classified := classifyTextLengthViolation(err); classified != nil {
+		return classified
+	}
+	return classifyFrontIndexRowTooLarge(err, frontIndex)
+}
+
 func classifyTextLengthViolation(err error) error {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
 		return nil
 	}
-	field, ok := textLengthConstraintField(pgErr.ConstraintName)
+	field, ok := textLengthConstraintField(pgErr.TableName, pgErr.ConstraintName)
 	if !ok {
 		return nil
 	}
 	return &TextLengthViolationError{Constraint: pgErr.ConstraintName, Field: field}
 }
 
-func textLengthConstraintField(name string) (string, bool) {
-	stem, ok := strings.CutSuffix(name, textLengthConstraintSuffix)
-	if !ok {
+// The table name separates the column from the table even when either contains an underscore.
+func textLengthConstraintField(table, constraint string) (string, bool) {
+	stem, ok := strings.CutSuffix(constraint, textLengthConstraintSuffix)
+	if table == "" || !ok {
 		return "", false
 	}
-	i := strings.LastIndex(stem, "_")
-	if i < 0 || i == len(stem)-1 {
+	field, ok := strings.CutPrefix(stem, table+"_")
+	if !ok || field == "" {
 		return "", false
 	}
-	return stem[i+1:], true
+	return field, true
 }
 
 // PostgreSQL versions use either index_form_tuple or index_form_tuple_context.
