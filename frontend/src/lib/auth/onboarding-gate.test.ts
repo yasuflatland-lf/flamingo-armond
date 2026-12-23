@@ -190,7 +190,7 @@ describe("resolveOnboardingGate", () => {
   it("fails open when the lookup returns GraphQL errors", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
-      json: async () => ({ data: null, errors: [{ message: "boom" }] }),
+      json: async () => ({ data: { me: null }, errors: [{ message: "boom" }] }),
     } as unknown as Response);
     const result = await resolveOnboardingGate(gateInput());
     expect(result.redirectTo).toBeNull();

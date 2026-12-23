@@ -195,15 +195,16 @@ describe("updateSession", () => {
     consoleErrorSpy.mockRestore();
   });
 
-  it("does not log an error when getClaims() returns AuthSessionMissingError", async () => {
+  it("forwards the anonymous status and logs no error when getClaims() returns AuthSessionMissingError", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockGetClaims.mockResolvedValueOnce({
       data: null,
       error: { name: "AuthSessionMissingError", message: "missing session" },
     });
 
-    await updateSession(makeRequest());
+    const response = await updateSession(makeRequest());
 
+    expect(forwardedRequestHeader(response, "x-auth-status")).toBe("anonymous");
     expect(consoleErrorSpy).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
   });
