@@ -34,6 +34,9 @@ func TestInit_SetsTextMapPropagator(t *testing.T) {
 	if !fieldSet["tracestate"] {
 		t.Errorf("expected propagator Fields to contain 'tracestate', got %v", fields)
 	}
+	if !fieldSet["baggage"] {
+		t.Errorf("expected propagator Fields to contain 'baggage', got %v", fields)
+	}
 }
 
 func TestInit_NoopWhenEndpointEmpty(t *testing.T) {
