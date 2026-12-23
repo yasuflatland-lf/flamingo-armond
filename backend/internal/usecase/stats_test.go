@@ -234,7 +234,7 @@ func TestStatsUsecase_MyLearningStats_WindowsReflectComputeWindowedMetrics(t *te
 
 func TestStatsUsecase_MyLearningStats_StreakCappedAtStatsWindowDays(t *testing.T) {
 	t.Parallel()
-	// Noon UTC puts each fixture in a distinct JST study day and the earliest one exactly on the inclusive cutoff.
+	// Noon UTC puts each fixture in a distinct learning day and the earliest one exactly on the inclusive cutoff.
 	fixedNow := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
 	tallies := make([]domain.ReviewTally, 0, statsWindowDays+1)
 	for daysAgo := 0; daysAgo <= statsWindowDays; daysAgo++ {

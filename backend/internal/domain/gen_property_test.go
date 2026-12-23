@@ -29,10 +29,32 @@ func genText(maxAtoms, capHint int) *rapid.Generator[string] {
 }
 
 func genInstant() *rapid.Generator[time.Time] {
-	zones := []*time.Location{time.UTC, learnDayZone, time.FixedZone("m11", -11*3600), time.FixedZone("p14", 14*3600)}
+	zones := []*time.Location{time.UTC, time.FixedZone("p09", 9*3600), time.FixedZone("m11", -11*3600), time.FixedZone("p14", 14*3600)}
 	return rapid.Custom(func(t *rapid.T) time.Time {
-		sec := rapid.Int64Range(0, 4102444800).Draw(t, "sec")
-		ns := rapid.Int64Range(0, 999_999_999).Draw(t, "ns")
-		return time.Unix(sec, ns).In(rapid.SampledFrom(zones).Draw(t, "zone"))
+		day := drawUniform(t, "day", 36525)
+		midnight := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, int(day))
+		var offset time.Duration
+		if drawUniform(t, "boundary", 4) == 0 {
+			offset = rapid.SampledFrom([]time.Duration{-time.Second, -time.Microsecond, -time.Nanosecond, 0, time.Nanosecond, time.Microsecond, time.Second}).Draw(t, "offset")
+		} else {
+			offset = time.Duration(drawUniform(t, "ns", int64(24*time.Hour)))
+		}
+		return midnight.Add(offset).In(rapid.SampledFrom(zones).Draw(t, "zone"))
 	})
+}
+
+func drawUniform(t *rapid.T, label string, n int64) int64 {
+	const size int64 = 1 << 62
+	for {
+		var v int64
+		for _, bit := range rapid.SliceOfN(rapid.Bool(), 62, 62).Draw(t, label) {
+			v <<= 1
+			if bit {
+				v++
+			}
+		}
+		if v < size-size%n {
+			return v % n
+		}
+	}
 }

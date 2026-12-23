@@ -113,7 +113,7 @@ func (u *statsUsecase) MyLearningStats(ctx context.Context) (*LearningStatsResul
 	}, nil
 }
 
-// The inclusive window can span 366 JST study days, but the schema and client promise a 365-day cap.
+// The inclusive window can span 366 learning days, but the schema and client promise a 365-day cap.
 // Without the cap, a streak can appear to lose a day even when the learner misses none.
 func capStreak(m service.PerformanceMetrics) service.PerformanceMetrics {
 	if m.StudyStreak > statsWindowDays {
