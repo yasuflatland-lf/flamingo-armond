@@ -31,7 +31,7 @@ func newMasterCatalogUsecaseForParityTest(t *testing.T) usecase.MasterCatalogUse
 	cardRepo := repository.NewCardRepository(testDB.GORM)
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	deckUC := usecase.NewMasterDeckUsecase(mcgRepo, mcRepo, cardRepo, cgRepo, repository.NewUserRoleRepository(testDB.GORM), repository.NewTxRunner(testDB.GORM), logger)
-	adminGate := usecase.NewAdminGate(stubParityAdminChecker{})
+	adminGate := usecase.NewAdminGate(stubParityAdminChecker{}, repository.NewUserRoleRepository(testDB.GORM))
 	return usecase.NewMasterCatalogUsecase(repository.NewTxRunner(testDB.GORM), mcgRepo, deckUC, adminGate)
 }
 
@@ -216,7 +216,7 @@ func TestMergeMaster_Integration_OneConnectionPool_Completes(t *testing.T) {
 	mcgRepo := repository.NewMasterCardgroupRepository(db.GORM)
 	deckUC := usecase.NewMasterDeckUsecase(mcgRepo, repository.NewMasterCardRepository(db.GORM),
 		repository.NewCardRepository(db.GORM), repository.NewCardgroupRepository(db.GORM), repository.NewUserRoleRepository(db.GORM), repository.NewTxRunner(db.GORM), logger)
-	uc := usecase.NewMasterCatalogUsecase(repository.NewTxRunner(db.GORM), mcgRepo, deckUC, usecase.NewAdminGate(stubParityAdminChecker{}))
+	uc := usecase.NewMasterCatalogUsecase(repository.NewTxRunner(db.GORM), mcgRepo, deckUC, usecase.NewAdminGate(stubParityAdminChecker{}, repository.NewUserRoleRepository(db.GORM)))
 
 	mergeCtx, cancel := context.WithTimeout(authedCtx, 10*time.Second)
 	defer cancel()

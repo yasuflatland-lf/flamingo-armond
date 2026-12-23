@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -21,7 +20,19 @@ type CardImportCardRepository interface {
 
 type CardImportUsecase interface {
 	Import(ctx context.Context, input ImportCardsInput) (ImportCardsOutput, error)
-	Validate(ctx context.Context, payload string) (ValidateCardImportOutcome, error)
+	Validate(ctx context.Context, in ValidateCardImportInput) (ValidateCardImportOutcome, error)
+}
+
+type CardImportTarget string
+
+const (
+	CardImportTargetCardgroup       CardImportTarget = "CARDGROUP"
+	CardImportTargetMasterCardgroup CardImportTarget = "MASTER_CARDGROUP"
+)
+
+type ValidateCardImportInput struct {
+	Payload string
+	Target  CardImportTarget
 }
 
 type ImportCardsInput struct {
@@ -36,6 +47,7 @@ const (
 	CardImportErrKindFrontOnly    CardImportErrorKind = "FRONT_ONLY"
 	CardImportErrKindBackOnly     CardImportErrorKind = "BACK_ONLY"
 	CardImportErrKindUnrecognized CardImportErrorKind = "UNRECOGNIZED"
+	CardImportErrKindInvalidRow   CardImportErrorKind = "INVALID_ROW"
 	CardImportErrKindDuplicate    CardImportErrorKind = "DUPLICATE"
 )
 
@@ -94,40 +106,32 @@ func NewCardImportUsecase(cardgroupRepo CardgroupOwnershipFinder, cardRepo CardI
 	return &cardImportUsecase{tx: tx, clock: systemClock{}, cardgroupRepo: cardgroupRepo, cardRepo: cardRepo, processCardImport: textdic.Process}
 }
 
-func (u *cardImportUsecase) Validate(ctx context.Context, payload string) (ValidateCardImportOutcome, error) {
+func (u *cardImportUsecase) Validate(ctx context.Context, in ValidateCardImportInput) (ValidateCardImportOutcome, error) {
 	if err := requireCallerSub(auth.UserFrom(ctx)); err != nil {
 		return ValidateCardImportOutcome{}, err
 	}
 
-	words, parseErrs, v, err := decodeAndParseImportPayload(payload, u.processCardImport, "usecase: card import validate")
+	var key func(string) string
+	switch in.Target {
+	case CardImportTargetCardgroup:
+		key = identityKey
+	case CardImportTargetMasterCardgroup:
+		key = masterFrontKey
+	default:
+		return ValidateCardImportOutcome{}, ucerr.NewValidationError("target", "target is invalid")
+	}
+	plan, rejection, err := planCardImport(in.Payload, u.processCardImport, key, "usecase: card import validate")
 	if err != nil {
 		return ValidateCardImportOutcome{}, err
 	}
-	if v != nil {
-		return ValidateCardImportOutcome{Valid: false, Errors: []CardImportError{{Line: v.Line, Message: v.Message, Kind: CardImportErrKindHard}}}, nil
+	if rejection != nil {
+		return ValidateCardImportOutcome{Errors: []CardImportError{{Line: rejection.Line, Message: rejection.Message, Kind: CardImportErrKindHard}}}, nil
 	}
-
-	errs, err := cardImportErrorsFromTextdic(parseErrs)
-	if err != nil {
-		return ValidateCardImportOutcome{}, err
+	parsed := make([]ParsedCard, len(plan.rows))
+	for i, row := range plan.rows {
+		parsed[i] = ParsedCard{Front: string(row.front), Back: string(row.back), Line: row.line}
 	}
-	_, caps := validateImportRows(words)
-	for _, v := range caps {
-		errs = append(errs, CardImportError{Line: v.Line, Message: v.Message, Kind: CardImportErrKindHard})
-	}
-	// Sending an oversized preview wastes memory and bandwidth because the row cap precludes per-row checks.
-	if len(words) > cardImportParsedRowCap {
-		return ValidateCardImportOutcome{Valid: false, Errors: errs}, nil
-	}
-	parsed := make([]ParsedCard, 0, len(words))
-	for _, w := range words {
-		parsed = append(parsed, ParsedCard{Front: w.Front, Back: w.Back, Line: w.Line})
-	}
-	return ValidateCardImportOutcome{
-		Valid:       len(errs) == 0 && len(parsed) > 0,
-		ParsedCards: parsed,
-		Errors:      errs,
-	}, nil
+	return ValidateCardImportOutcome{Valid: len(parsed) > 0, ParsedCards: parsed, Errors: plan.warnings}, nil
 }
 
 func (u *cardImportUsecase) Import(ctx context.Context, input ImportCardsInput) (ImportCardsOutput, error) {
@@ -201,38 +205,9 @@ type capViolation struct {
 	Message string
 }
 
-// Reusing validated text avoids a second grapheme scan per row.
-type validatedCard struct {
-	front domain.CardText
-	back  domain.CardText
-}
-
 func validateImportPayloadSize(decodedBytes int) *capViolation {
 	if decodedBytes <= cardImportPayloadByteCap {
 		return nil
 	}
 	return &capViolation{Line: 0, Field: "payload", Message: fmt.Sprintf("payload exceeds %d bytes", cardImportPayloadByteCap)}
-}
-
-// Per-row errors are only actionable once the batch fits the row cap.
-func validateImportRows(words []textdic.ParsedWord) ([]validatedCard, []capViolation) {
-	if len(words) > cardImportParsedRowCap {
-		return nil, []capViolation{{Line: 0, Field: "payload", Message: fmt.Sprintf("payload exceeds %d row cap", cardImportParsedRowCap)}}
-	}
-	validated := make([]validatedCard, len(words))
-	var out []capViolation
-	for i, w := range words {
-		front, ferr := domain.ParseCardFront(w.Front)
-		back, berr := domain.ParseCardBack(w.Back)
-		for _, err := range []error{ferr, berr} {
-			if err == nil {
-				continue
-			}
-			if v, ok := errors.AsType[*ucerr.ValidationError](translateCardErr(err)); ok {
-				out = append(out, capViolation{Line: w.Line, Field: v.Field, Message: v.Message})
-			}
-		}
-		validated[i] = validatedCard{front: front, back: back}
-	}
-	return validated, out
 }

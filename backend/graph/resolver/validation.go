@@ -17,6 +17,8 @@ func toCardImportErrorKindModel(k usecase.CardImportErrorKind) (model.CardImport
 		return model.CardImportErrorKindBackOnly, nil
 	case usecase.CardImportErrKindUnrecognized:
 		return model.CardImportErrorKindUnrecognized, nil
+	case usecase.CardImportErrKindInvalidRow:
+		return model.CardImportErrorKindInvalidRow, nil
 	case usecase.CardImportErrKindDuplicate:
 		return model.CardImportErrorKindDuplicate, nil
 	default:

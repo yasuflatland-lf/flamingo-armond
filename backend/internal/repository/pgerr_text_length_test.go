@@ -20,48 +20,75 @@ func TestClassifyTextLengthViolation(t *testing.T) {
 	}{
 		{
 			name:          "cards front length violation yields front",
-			err:           &pgconn.PgError{Code: "23514", ConstraintName: "cards_front_length"},
+			err:           &pgconn.PgError{Code: "23514", TableName: "cards", ConstraintName: "cards_front_length"},
 			wantField:     "front",
 			wantClassify:  true,
 			wantConstrain: "cards_front_length",
 		},
 		{
 			name:          "cards back length violation yields back",
-			err:           &pgconn.PgError{Code: "23514", ConstraintName: "cards_back_length"},
+			err:           &pgconn.PgError{Code: "23514", TableName: "cards", ConstraintName: "cards_back_length"},
 			wantField:     "back",
 			wantClassify:  true,
 			wantConstrain: "cards_back_length",
 		},
 		{
 			name:          "cardgroups name length violation yields name",
-			err:           &pgconn.PgError{Code: "23514", ConstraintName: "cardgroups_name_length"},
+			err:           &pgconn.PgError{Code: "23514", TableName: "cardgroups", ConstraintName: "cardgroups_name_length"},
 			wantField:     "name",
 			wantClassify:  true,
 			wantConstrain: "cardgroups_name_length",
 		},
 		{
 			name:          "multi-word table prefix still yields the column segment",
-			err:           &pgconn.PgError{Code: "23514", ConstraintName: "master_cardgroups_name_length"},
+			err:           &pgconn.PgError{Code: "23514", TableName: "master_cardgroups", ConstraintName: "master_cardgroups_name_length"},
 			wantField:     "name",
 			wantClassify:  true,
 			wantConstrain: "master_cardgroups_name_length",
 		},
 		{
 			name:         "wrapped error is still classified",
-			err:          eris.Wrap(&pgconn.PgError{Code: "23514", ConstraintName: "master_cards_back_length"}, "repository: master card: create"),
+			err:          eris.Wrap(&pgconn.PgError{Code: "23514", TableName: "master_cards", ConstraintName: "master_cards_back_length"}, "repository: master card: create"),
 			wantField:    "back",
 			wantClassify: true,
 
 			wantConstrain: "master_cards_back_length",
 		},
 		{
+			name:          "column with an underscore yields the full column name",
+			err:           &pgconn.PgError{Code: "23514", TableName: "users", ConstraintName: "users_display_name_length"},
+			wantField:     "display_name",
+			wantClassify:  true,
+			wantConstrain: "users_display_name_length",
+		},
+		{
+			name:         "missing table name is not classified",
+			err:          &pgconn.PgError{Code: "23514", ConstraintName: "cards_front_length"},
+			wantClassify: false,
+		},
+		{
+			name:         "constraint with no column name is not classified",
+			err:          &pgconn.PgError{Code: "23514", TableName: "cards", ConstraintName: "cards_length"},
+			wantClassify: false,
+		},
+		{
+			name:         "constraint with an empty column segment is not classified",
+			err:          &pgconn.PgError{Code: "23514", TableName: "cards", ConstraintName: "cards__length"},
+			wantClassify: false,
+		},
+		{
+			name:         "constraint with a different table prefix is not classified",
+			err:          &pgconn.PgError{Code: "23514", TableName: "cards", ConstraintName: "master_cards_front_length"},
+			wantClassify: false,
+		},
+		{
 			name:         "unique violation on the same table is not classified",
-			err:          &pgconn.PgError{Code: "23505", ConstraintName: "uq_cards_cardgroup_front"},
+			err:          &pgconn.PgError{Code: "23505", TableName: "cards", ConstraintName: "uq_cards_cardgroup_front"},
 			wantClassify: false,
 		},
 		{
 			name:         "check violation on a non-length constraint is not classified",
-			err:          &pgconn.PgError{Code: "23514", ConstraintName: "user_preferences_new_card_ratio_range"},
+			err:          &pgconn.PgError{Code: "23514", TableName: "user_preferences", ConstraintName: "user_preferences_new_card_ratio_range"},
 			wantClassify: false,
 		},
 		{
