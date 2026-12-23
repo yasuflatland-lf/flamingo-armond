@@ -6,6 +6,7 @@ import { useState } from "react";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
 import { SwipeSession } from "@/components/learn/swipe-session";
 import { hasCards, type LearnDisplayMode } from "@/components/learn/types";
+import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useMarkLastViewedCardgroup } from "@/features/learn/use-mark-last-viewed-cardgroup";
@@ -21,23 +22,16 @@ type Props = {
 
 export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
   const t = useTranslations("Learn");
+  const tRetry = useTranslations("LearnSwipeRetry");
   const tCommon = useTranslations("Common");
   const [phase, setPhase] = useState<"learn" | "practice">("learn");
 
   useMarkLastViewedCardgroup(cardgroupId, "[learn]");
-  const {
-    status,
-    completionCheckError,
-    retryCompletionCheck,
-    queue,
-    errorMessage,
-    retryFailedSwipe,
-    onSwipe,
-  } = useLearnQueue({
-    cardgroupId,
-    initialCards,
-    swipeSaveFailedMessage: t("swipeSaveFailed"),
-  });
+  const { status, completionCheckFailure, retryCompletionCheck, queue, swipeFailure, onSwipe } =
+    useLearnQueue({
+      cardgroupId,
+      initialCards,
+    });
 
   if (phase === "practice") {
     return <PracticeClient cardgroupId={cardgroupId} />;
@@ -46,9 +40,18 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
   if (status === "checking") return <LearnSkeleton />;
 
   if (status === "check-failed") {
+    if (completionCheckFailure?.kind === "session-expired") {
+      return (
+        <AuthErrorBanner
+          testId="learn-check-auth-error"
+          message={t("sessionExpired")}
+          signInLabel={t("signInAgain")}
+        />
+      );
+    }
     return (
       <ErrorBanner className="mx-auto flex max-w-xl flex-col items-center gap-3">
-        {completionCheckError ?? tCommon("somethingWentWrong")}
+        {completionCheckFailure?.message ?? tCommon("somethingWentWrong")}
         <Button variant="outline" onClick={retryCompletionCheck}>
           {tCommon("retry")}
         </Button>
@@ -70,11 +73,17 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
       onCardSwiped={onSwipe}
       // Keep the card and action bar in their grid rows when the banner is absent.
       topSlot={
-        errorMessage ? (
+        swipeFailure?.kind === "session-expired" ? (
+          <AuthErrorBanner
+            testId="learn-swipe-auth-error"
+            message={t("sessionExpired")}
+            signInLabel={t("signInAgain")}
+          />
+        ) : swipeFailure ? (
           <ErrorBanner className="mx-auto flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            {errorMessage}
-            {retryFailedSwipe ? (
-              <Button variant="outline" size="sm" onClick={retryFailedSwipe}>
+            {swipeFailure.kind === "retry-expired" ? tRetry("expired") : t("swipeSaveFailed")}
+            {swipeFailure.kind === "save-failed" ? (
+              <Button variant="outline" size="sm" onClick={swipeFailure.retry}>
                 {tCommon("retry")}
               </Button>
             ) : null}

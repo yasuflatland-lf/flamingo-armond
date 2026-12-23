@@ -29,6 +29,7 @@ describe("FLAMINGO_EVENT", () => {
       searchState: "flamingo:search-state",
       addCardgroup: "flamingo:add-cardgroup",
       addCard: "flamingo:add-card",
+      cardAdded: "flamingo:card-added",
       addMasterCard: "flamingo:add-master-card",
       batchImport: "flamingo:batch-import",
       merge: "flamingo:merge",

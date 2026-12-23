@@ -7,8 +7,7 @@ type ReviewTally struct {
 	InLast30 bool
 	InLast7  bool
 	Rating   Rating
-	// Require the Review phase to exclude first reviews with placeholder stability.
-	Known bool
+	Known    bool
 	// Counting elapsed UTC dates could mark a review on its JST due day late.
 	OnTime bool
 	Count  int
