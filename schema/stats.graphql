@@ -26,11 +26,11 @@ type PerformanceWindows {
 type PerformanceMetrics {
   successRate: Float!
   avgDifficulty: Float!
+  """Share of reviews not rated Again among reviews of learned cards in the window. A review after its due date counts the same as one on its due date."""
   retentionRate: Float!
   studyStreak: Int!
-  lapseRate: Float!
   reviewCount: Int!
-  """Number of reviews in the window that qualified for retentionRate/lapseRate (reviews of already-learned cards). When the window has swipes but none of them are gated reviews, retentionRate and lapseRate are both 0; when the window is empty (reviewCount is 0 too), both instead carry a neutral 0.5 placeholder. Either way, render an explicit empty state instead of trusting those values."""
+  """Number of reviews of learned cards in the window; the denominator of retentionRate. When the window has reviews but none of a learned card, retentionRate is 0. When the window is empty (reviewCount is 0), retentionRate carries a neutral 0.5 placeholder. Either way, render an explicit empty state instead of the value."""
   knownReviewCount: Int!
 }
 
