@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { buildSchema, parse, validate } from "graphql";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { repoRoot } from "@/__test-setup__/repo-root";
 import { signOnboardingCookie } from "./onboarding-cookie";
 import { resolveOnboardingGate } from "./onboarding-gate";
 
@@ -95,7 +95,7 @@ describe("resolveOnboardingGate", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] ?? [];
     const { query } = JSON.parse(String(init?.body)) as { query: string };
-    const schemaDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../schema");
+    const schemaDir = join(repoRoot(), "schema");
     const sdl = readdirSync(schemaDir)
       .filter((file) => file.endsWith(".graphql"))
       .sort()
@@ -190,7 +190,7 @@ describe("resolveOnboardingGate", () => {
   it("fails open when the lookup returns GraphQL errors", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
-      json: async () => ({ data: null, errors: [{ message: "boom" }] }),
+      json: async () => ({ data: { me: null }, errors: [{ message: "boom" }] }),
     } as unknown as Response);
     const result = await resolveOnboardingGate(gateInput());
     expect(result.redirectTo).toBeNull();

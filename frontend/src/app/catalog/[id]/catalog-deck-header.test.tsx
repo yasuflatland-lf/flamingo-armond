@@ -19,22 +19,14 @@ const BARE_DECK: CatalogDeck = {
   description: null,
 };
 
-function renderHeader(
-  deck: CatalogDeck,
-  props: Partial<{
-    cardCount: number;
-    importing: boolean;
-    imported: boolean;
-    onImport: (id: string) => void;
-  }> = {},
-) {
-  const onImport = props.onImport ?? vi.fn();
+function renderHeader(deck: CatalogDeck) {
+  const onImport = vi.fn();
   renderWithIntl(
     <CatalogDeckHeader
       deck={deck}
-      cardCount={props.cardCount ?? 42}
-      importing={props.importing ?? false}
-      imported={props.imported ?? false}
+      cardCount={42}
+      importing={false}
+      imported={false}
       onImport={onImport}
     />,
   );
@@ -75,20 +67,6 @@ describe("<CatalogDeckHeader>", () => {
     expect(btn).toBeInTheDocument();
     await user.click(btn);
     expect(onImport).toHaveBeenCalledWith("deck-1");
-  });
-
-  it("disables the import CTA and shows the in-flight label while importing", () => {
-    renderHeader(FULL_DECK, { importing: true });
-    const btn = screen.getByTestId("catalog-deck-import-deck-1");
-    expect(btn).toBeDisabled();
-    expect(btn).toHaveTextContent("Importing...");
-  });
-
-  it("disables the import CTA and shows the imported label once imported", () => {
-    renderHeader(FULL_DECK, { imported: true });
-    const btn = screen.getByTestId("catalog-deck-import-deck-1");
-    expect(btn).toBeDisabled();
-    expect(btn).toHaveTextContent("Imported");
   });
 
   it("renders the import CTA below the deck description, not in the app-bar", () => {

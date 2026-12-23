@@ -18,6 +18,9 @@ func FromUsecaseError(ctx context.Context, err error) error {
 	if errors.Is(err, ucerr.ErrUnauthenticated) {
 		return Unauthenticated()
 	}
+	if errors.Is(err, ucerr.ErrDisplayNameMissing) {
+		return DisplayNameRequired()
+	}
 	if ve, ok := errors.AsType[*ucerr.ValidationError](err); ok {
 		return BadUserInput(ve.Field, ve.Message)
 	}

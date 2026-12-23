@@ -34,7 +34,6 @@ const populatedStats: Stats = {
       __typename: "PerformanceMetrics",
       retentionRate: 0.78,
       successRate: 0.84,
-      lapseRate: 0.12,
       studyStreak: 9,
       reviewCount: 1430,
       knownReviewCount: 1200,
@@ -44,7 +43,6 @@ const populatedStats: Stats = {
       __typename: "PerformanceMetrics",
       retentionRate: 0.75,
       successRate: 0.8,
-      lapseRate: 0.15,
       studyStreak: 9,
       reviewCount: 300,
       knownReviewCount: 250,
@@ -54,7 +52,6 @@ const populatedStats: Stats = {
       __typename: "PerformanceMetrics",
       retentionRate: 0.7,
       successRate: 0.76,
-      lapseRate: 0.2,
       studyStreak: 9,
       reviewCount: 70,
       knownReviewCount: 60,
@@ -115,7 +112,7 @@ describe("<StatsClient>", () => {
       expect(screen.getByText("300")).toBeInTheDocument();
     });
 
-    it("renders all six diagnostic tiles, each value paired under its own label", () => {
+    it("renders all five diagnostic tiles, each value paired under its own label", () => {
       renderStats(populatedStats);
 
       // Checking values alone would miss swapped metrics.
@@ -127,22 +124,15 @@ describe("<StatsClient>", () => {
 
       expect(tile("Retention").getByText("78%")).toBeInTheDocument();
       expect(tile("Success").getByText("84%")).toBeInTheDocument();
-      expect(tile("Lapse").getByText("12%")).toBeInTheDocument();
+      expect(screen.queryByText("Lapse")).not.toBeInTheDocument();
       expect(tile("Streak").getByText("9 days")).toBeInTheDocument();
       expect(tile("Reviews").getByText("1,430")).toBeInTheDocument();
       expect(tile("Avg difficulty").getByText("6.2")).toBeInTheDocument();
     });
 
-    it("wires a help-hint trigger onto each of the six diagnostic tiles", () => {
+    it("wires a help-hint trigger onto each of the five diagnostic tiles", () => {
       renderStats(populatedStats);
-      for (const metric of [
-        "Retention",
-        "Success",
-        "Lapse",
-        "Streak",
-        "Reviews",
-        "Avg difficulty",
-      ]) {
+      for (const metric of ["Retention", "Success", "Streak", "Reviews", "Avg difficulty"]) {
         expect(screen.getByRole("button", { name: `About ${metric}` })).toBeInTheDocument();
       }
     });

@@ -39,7 +39,7 @@ func (m *mockUserRoleRepository) HasRoleTx(_ context.Context, _ repository.Tx, _
 
 func newCardImportOnlySrv() *handler.Server {
 	cardImportUC := usecase.NewCardImportUsecase(cardImportResolverCardgroupRepo{}, nil, nil)
-	r := resolver.NewResolver(nil, nil, nil, nil, cardImportUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(nil, nil, nil, nil, cardImportUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv
@@ -94,7 +94,7 @@ func (m *mockCardImportUsecase) Validate(_ context.Context, in usecase.ValidateC
 }
 
 func newImportCardsSrv(cardImportUC usecase.CardImportUsecase) *handler.Server {
-	r := resolver.NewResolver(nil, nil, nil, nil, cardImportUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(nil, nil, nil, nil, cardImportUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv

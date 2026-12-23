@@ -94,7 +94,7 @@ func noopAuthMW(next echo.HandlerFunc) echo.HandlerFunc {
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	ts := httptest.NewServer(newRouter(resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), noopAuthMW, loaderDeps{}, ping.New(nil, "test-token"), nil, serverConfigFromEnv(slog.Default()).introspectionEnabled))
+	ts := httptest.NewServer(newRouter(resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil), stubDisplayNameGate{}, noopAuthMW, loaderDeps{}, ping.New(nil, "test-token"), nil, serverConfigFromEnv(slog.Default()).introspectionEnabled))
 	t.Cleanup(ts.Close)
 	return ts
 }
@@ -687,6 +687,18 @@ func insertAuthUser(t *testing.T, ctx context.Context) string {
 	return id
 }
 
+func insertNamedAuthUser(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	id := insertAuthUser(t, ctx)
+	pool, err := pgxpool.New(ctx, testDBURL)
+	require.NoError(t, err)
+	defer pool.Close()
+	result, err := pool.Exec(ctx, "UPDATE public.users SET display_name = $1 WHERE id = $2", "Alice", id)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, result.RowsAffected())
+	return id
+}
+
 func postGraphQL(t *testing.T, url, body, bearer string) map[string]any {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
@@ -711,6 +723,27 @@ func postGraphQL(t *testing.T, url, body, bearer string) map[string]any {
 		t.Fatalf("decode body (status=%d): %v body=%q", res.StatusCode, err, raw)
 	}
 	return out
+}
+
+func TestGraphQL_UserWithoutDisplayName_OnlyProfileOperationsPass(t *testing.T) {
+	f := newJWTFixture(t)
+	ts, db := newGraphQLTestServer(t, f)
+	id := insertAuthUser(t, t.Context())
+	token := f.sign(t, id)
+	url := ts.URL + "/query"
+	const create = `{"query":"mutation { createCardgroup(input: {name: \"Deck\"}) { __typename } }"}`
+	blocked := postGraphQL(t, url, create, token)
+	requireDisplayNameError(t, blocked)
+	var count int64
+	require.NoError(t, db.GORM.Table("public.cardgroups").Where("owner_id = ?", id).Count(&count).Error)
+	require.Zero(t, count)
+
+	updated := postGraphQL(t, url, `{"query":"mutation { updateProfile(input: {displayName: \"Alice\"}) { __typename } }"}`, token)
+	require.Empty(t, updated["errors"])
+	require.Equal(t, map[string]any{"updateProfile": map[string]any{"__typename": "UpdateProfileSuccess"}}, updated["data"])
+	created := postGraphQL(t, url, create, token)
+	require.Empty(t, created["errors"])
+	require.Equal(t, map[string]any{"createCardgroup": map[string]any{"__typename": "CreateCardgroupSuccess"}}, created["data"])
 }
 
 func TestGraphQL_Me_Authenticated(t *testing.T) {
@@ -1200,7 +1233,7 @@ func TestGraphQL_CreateCardgroup_Then_MyCardgroupsConnection(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, _ := newGraphQLTestServer(t, f)
 	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
+	sub := insertNamedAuthUser(t, ctx)
 	tok := f.sign(t, sub)
 
 	cgID := createTestCardgroup(t, ts.URL, tok, "Vocab 1")
@@ -1232,11 +1265,11 @@ func TestGraphQL_MyCardgroupsConnection_DoesNotLeakOtherUsers(t *testing.T) {
 	ts, _ := newGraphQLTestServer(t, f)
 	ctx := context.Background()
 
-	subA := insertAuthUser(t, ctx)
+	subA := insertNamedAuthUser(t, ctx)
 	tokA := f.sign(t, subA)
 	createTestCardgroup(t, ts.URL, tokA, "A's group")
 
-	subB := insertAuthUser(t, ctx)
+	subB := insertNamedAuthUser(t, ctx)
 	tokB := f.sign(t, subB)
 
 	resp := postGraphQL(t, ts.URL+"/query", `{"query":"{ myCardgroupsConnection(first: 100) { edges { node { id } } totalCount } }"}`, tokB)
@@ -1279,7 +1312,7 @@ func TestGraphQL_SetLastViewedCardgroup_HappyPath(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, _ := newGraphQLTestServer(t, f)
 	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
+	sub := insertNamedAuthUser(t, ctx)
 	tok := f.sign(t, sub)
 
 	cgID := createTestCardgroup(t, ts.URL, tok, "Last Viewed Group")
@@ -1321,7 +1354,7 @@ func TestGraphQL_HandleSwipe_HappyPath(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, db := newGraphQLTestServer(t, f)
 	ctx := context.Background()
-	sub := insertAuthUser(t, ctx)
+	sub := insertNamedAuthUser(t, ctx)
 	tok := f.sign(t, sub)
 
 	cgID := createTestCardgroup(t, ts.URL, tok, "Swipe")

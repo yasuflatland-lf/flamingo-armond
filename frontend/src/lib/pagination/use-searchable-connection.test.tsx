@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { NetworkStatus } from "@apollo/client";
+import { InMemoryCache, NetworkStatus } from "@apollo/client";
 import { MockLink } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -7,6 +7,9 @@ import { GraphQLError } from "graphql";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CardsByCardgroupConnectionDocument,
+  type CardsByCardgroupConnectionQuery,
+  type CardsByCardgroupConnectionQueryVariables,
   MasterCatalogDocument,
   type MasterCatalogQuery,
   type MasterCatalogQueryVariables,
@@ -30,7 +33,7 @@ const config: ListConnectionConfig<
   surfaceBackendFetchMoreError: true,
   skeletonOnFirstLoadOnly: true,
 };
-const input: UseSearchableConnectionInput = {
+const input: UseSearchableConnectionInput<MasterCatalogQuery["masterCatalog"]> = {
   searchQuery: null,
   fetchMoreErrorMessage: "Could not load more decks",
 };
@@ -148,5 +151,181 @@ describe("useSearchableConnection", () => {
     const { request } = renderList([], { ...input, skip: true });
     await act(async () => {});
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+const CARDGROUP_ID = "cg-1";
+const cardsConfig: ListConnectionConfig<
+  CardsByCardgroupConnectionQuery,
+  CardsByCardgroupConnectionQueryVariables,
+  "cardsByCardgroupConnection"
+> = {
+  document: CardsByCardgroupConnectionDocument,
+  connectionField: "cardsByCardgroupConnection",
+  defaultVars: { cardgroupId: CARDGROUP_ID, first: 20, search: null },
+  logScope: "[test]",
+  surfaceBackendFetchMoreError: true,
+  skeletonOnFirstLoadOnly: false,
+};
+
+type CardEdge = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"]["edges"][number];
+
+const edge = (id: string): CardEdge => ({
+  __typename: "CardEdge",
+  cursor: id,
+  node: {
+    __typename: "Card",
+    id,
+    front: `front-${id}`,
+    back: `back-${id}`,
+    userCardState: {
+      __typename: "UserCardState",
+      due: "2026-01-01T00:00:00Z",
+      state: 0,
+    },
+    cardgroupId: CARDGROUP_ID,
+  },
+});
+
+const seedPageInfo = {
+  __typename: "PageInfo" as const,
+  hasNextPage: false,
+  hasPreviousPage: false,
+  startCursor: "c-1",
+  endCursor: "c-1",
+};
+
+const serverPage = {
+  __typename: "CardConnection" as const,
+  edges: [edge("c-1")],
+  pageInfo: seedPageInfo,
+  totalCount: 1,
+};
+
+function renderCards({
+  connection = serverPage,
+  mode = "fill",
+  searchQuery = null,
+  cache = new InMemoryCache(),
+}: {
+  connection?: CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"] | null;
+  mode?: "fill" | "replace";
+  searchQuery?: string | null;
+  cache?: InMemoryCache;
+} = {}) {
+  const variables =
+    searchQuery === null
+      ? cardsConfig.defaultVars
+      : { ...cardsConfig.defaultVars, search: searchQuery };
+  const link = new MockLink([
+    {
+      request: { query: cardsConfig.document, variables },
+      delay: searchQuery === null ? 0 : Infinity,
+      result: { data: { cardsByCardgroupConnection: serverPage } },
+    },
+  ]);
+  const request = vi.spyOn(link, "request");
+  const hook = renderHook(
+    () =>
+      useSearchableConnection(cardsConfig, {
+        fetchMoreErrorMessage: "Could not load more cards",
+        searchQuery,
+        seed: { connection, mode },
+      }),
+    {
+      wrapper: ({ children }) => (
+        <MockedProvider cache={cache} link={link}>
+          {children}
+        </MockedProvider>
+      ),
+    },
+  );
+  return { ...hook, request };
+}
+
+function cacheWithCards() {
+  const cache = new InMemoryCache();
+  cache.writeQuery({
+    query: cardsConfig.document,
+    variables: cardsConfig.defaultVars,
+    data: {
+      cardsByCardgroupConnection: {
+        ...serverPage,
+        edges: [edge("c-9")],
+        pageInfo: { ...seedPageInfo, startCursor: "c-9", endCursor: "c-9" },
+      },
+    },
+  });
+  return cache;
+}
+
+describe("useSearchableConnection with a seed", () => {
+  it("does not request the first page when a seed is given", () => {
+    const { result, request } = renderCards();
+    expect(request).not.toHaveBeenCalled();
+    expect(result.current.queryError).toBeUndefined();
+    expect(result.current.networkStatus).toBe(NetworkStatus.ready);
+    expect(result.current.edges).toEqual(serverPage.edges);
+  });
+
+  it("requests the first page when the seed connection is null", async () => {
+    const { result } = renderCards({ connection: null });
+    expect(result.current.networkStatus).toBe(NetworkStatus.loading);
+    await waitFor(() => expect(result.current.networkStatus).toBe(NetworkStatus.ready));
+    expect(result.current.edges).toEqual(serverPage.edges);
+  });
+
+  it("seeds the unfiltered list even when mounted with a search query", () => {
+    const cache = new InMemoryCache();
+    const query = cardsConfig.document;
+    const variables = cardsConfig.defaultVars;
+    const search = "apple";
+    const request = { query, variables: { ...variables, search } };
+    const { result } = renderCards({ cache, searchQuery: search });
+    expect(cache.readQuery({ query, variables })).toEqual({
+      cardsByCardgroupConnection: serverPage,
+    });
+    expect(cache.readQuery(request)).toBeNull();
+    expect(result.current.edges).toEqual(serverPage.edges);
+  });
+
+  it("renders seeded edges before the query resolves and exposes queryVariables", () => {
+    const { result } = renderCards();
+    expect(result.current.edges).toHaveLength(1);
+    expect(result.current.queryVariables).toEqual(cardsConfig.defaultVars);
+  });
+
+  it("treats a null seed connection as an empty page", () => {
+    const { result } = renderCards({ connection: null });
+    expect(result.current.edges).toEqual([]);
+    expect(result.current.totalCount).toBe(0);
+    expect(result.current.pageInfo.hasNextPage).toBe(false);
+  });
+
+  it("reads edges out of the config's connection field once the query resolves", async () => {
+    const { result } = renderCards({ connection: null });
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+      expect(result.current.totalCount).toBe(1);
+    });
+    expect(result.current.edges[0]?.node.id).toBe("c-1");
+  });
+
+  it("keeps queryVariables.search in sync with a non-null search query", async () => {
+    const { result } = renderCards({ searchQuery: "apple" });
+    await waitFor(() => {
+      expect(result.current.queryVariables.search).toBe("apple");
+      expect(result.current.queryVariables.cardgroupId).toBe(CARDGROUP_ID);
+    });
+  });
+
+  it("fill mode keeps the cached list over the seed", () => {
+    const { result } = renderCards({ cache: cacheWithCards(), mode: "fill" });
+    expect(result.current.edges).toEqual([edge("c-9")]);
+  });
+
+  it("replace mode overwrites the cached list with the seed", () => {
+    const { result } = renderCards({ cache: cacheWithCards(), mode: "replace" });
+    expect(result.current.edges).toEqual([edge("c-1")]);
   });
 });

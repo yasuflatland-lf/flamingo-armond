@@ -12,7 +12,7 @@ import (
 )
 
 func TestNewGraphQLServer_ComplexityLimitBoundary(t *testing.T) {
-	ts := httptest.NewServer(newGraphQLServer(&resolver.Resolver{}, false))
+	ts := httptest.NewServer(newGraphQLServer(&resolver.Resolver{}, stubDisplayNameGate{}, false))
 	defer ts.Close()
 
 	query := func(count int) string {

@@ -45,6 +45,10 @@ func (panicMasterCardRepo) UpsertManyTx(_ context.Context, _ repository.Tx, _ []
 	panic("not used in this test")
 }
 
+func (panicMasterCardRepo) UpsertManyKeepPositionTx(_ context.Context, _ repository.Tx, _ []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
+	panic("not used in this test")
+}
+
 func (panicMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, _ string) ([]string, error) {
 	panic("not used in this test")
 }

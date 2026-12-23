@@ -187,7 +187,6 @@ func toPerformanceMetricsModel(m service.PerformanceMetrics) *model.PerformanceM
 		AvgDifficulty:    m.AvgDifficulty,
 		RetentionRate:    m.RetentionRate,
 		StudyStreak:      m.StudyStreak,
-		LapseRate:        m.LapseRate,
 		ReviewCount:      m.ReviewCount,
 		KnownReviewCount: m.KnownReviewCount,
 	}

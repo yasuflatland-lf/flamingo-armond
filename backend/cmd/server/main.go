@@ -163,11 +163,13 @@ func buildResolver(
 	var cefrWords domain.CEFRWordList = cefr.NewWordList()
 	cefrClassifier := service.NewCEFRClassifier(cefrWords)
 	cefrUC := usecase.NewCEFRUsecase(cefrClassifier)
-	masterCatalogUC := usecase.NewMasterCatalogUsecase(repos.tx, repos.masterCardgroup, masterDeckUC, adminGate)
+	masterCatalogUC := usecase.NewMasterCatalogUsecase(repos.masterCardgroup)
+	masterCatalogImportUC := usecase.NewMasterCatalogImportUsecase(repos.masterCardgroup, masterDeckUC)
+	masterCatalogAdminUC := usecase.NewMasterCatalogAdminUsecase(repos.tx, repos.masterCardgroup, adminGate)
 	masterCardUC := usecase.NewMasterCardUsecase(repos.tx, repos.masterCard, repos.masterCardgroup, adminGate, logger)
 	statsUC := usecase.NewStats(repos.userCardFSRS, repos.swipeRecord, nil)
 
-	resolvers := resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, updateLearnDisplayModeUC, updateNewCardRatioUC, learnUC, cefrUC, masterCatalogUC, masterCardUC, statsUC)
+	resolvers := resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, updateLearnDisplayModeUC, updateNewCardRatioUC, learnUC, cefrUC, masterCatalogUC, masterCatalogImportUC, masterCatalogAdminUC, masterCardUC, statsUC)
 	return resolvers, pingHandler, notionSyncHandler, nil
 }
 
@@ -186,7 +188,7 @@ func buildNotionIntegration(
 	return notionsync.New(notionSyncUC, notionEnv.HandlerConfig), nil
 }
 
-func newGraphQLServer(r *resolver.Resolver, introspectionEnabled bool) *handler.Server {
+func newGraphQLServer(r *resolver.Resolver, displayNameGate resolver.DisplayNameRequirer, introspectionEnabled bool) *handler.Server {
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.SetQueryCache(newQueryCache())
 	srv.AddTransport(transport.Options{})
@@ -197,6 +199,7 @@ func newGraphQLServer(r *resolver.Resolver, introspectionEnabled bool) *handler.
 	})
 
 	srv.SetRecoverFunc(gqlerr.RecoverFunc)
+	srv.AroundOperations(resolver.DisplayNameGateMiddleware(displayNameGate))
 
 	srv.Use(extension.FixedComplexityLimit(100))
 
@@ -212,6 +215,7 @@ func newGraphQLServer(r *resolver.Resolver, introspectionEnabled bool) *handler.
 
 func newRouter(
 	resolvers *resolver.Resolver,
+	displayNameGate resolver.DisplayNameRequirer,
 	authMW echo.MiddlewareFunc,
 	ld loaderDeps,
 	pingHandler *ping.Handler,
@@ -246,7 +250,7 @@ func newRouter(
 		e.POST("/internal/notion-sync", notionSyncHandler.Handle)
 	}
 
-	gqlSrv := newGraphQLServer(resolvers, introspectionEnabled)
+	gqlSrv := newGraphQLServer(resolvers, displayNameGate, introspectionEnabled)
 	// Tracing /health and /playground would add noise.
 	otelGQLHandler := otelhttp.NewHandler(
 		gqlSrv,
@@ -344,7 +348,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	e := newRouter(resolvers, authMW, repos.loaderDeps(), pingHandler, notionSyncHandler, srvCfg.introspectionEnabled)
+	e := newRouter(resolvers, usecase.NewDisplayNameGate(repos.user), authMW, repos.loaderDeps(), pingHandler, notionSyncHandler, srvCfg.introspectionEnabled)
 	e.Logger = logger
 
 	port := os.Getenv("PORT")
