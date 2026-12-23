@@ -21,7 +21,7 @@ func TestRouter_QueryHasDeadline(t *testing.T) {
 			return nil
 		}
 	}
-	e := newRouter(&resolver.Resolver{}, auth, loaderDeps{}, ping.New(nil, "test-token"), nil, false)
+	e := newRouter(&resolver.Resolver{}, stubDisplayNameGate{}, auth, loaderDeps{}, ping.New(nil, "test-token"), nil, false)
 	req := httptest.NewRequest(http.MethodPost, "/query", nil)
 	start := time.Now()
 	e.ServeHTTP(httptest.NewRecorder(), req)
@@ -38,7 +38,7 @@ func TestRouter_QueryHasDeadline(t *testing.T) {
 }
 
 func TestRouter_HealthHasNoDeadline(t *testing.T) {
-	e := newRouter(&resolver.Resolver{}, func(next echo.HandlerFunc) echo.HandlerFunc { return next }, loaderDeps{}, ping.New(nil, "test-token"), nil, false)
+	e := newRouter(&resolver.Resolver{}, stubDisplayNameGate{}, func(next echo.HandlerFunc) echo.HandlerFunc { return next }, loaderDeps{}, ping.New(nil, "test-token"), nil, false)
 	var middlewareRan bool
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

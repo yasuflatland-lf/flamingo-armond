@@ -22,7 +22,7 @@ const NO_SWIPED_IDS: ReadonlySet<string> = new Set<string>();
 
 // A prefetch can beat the FSRS write and return a swiped card, risking a duplicate review.
 // Once committed, the swipe creates or updates the FSRS row, excluding the card from both
-// new and review windows until JST midnight, when it can legitimately be due again.
+// new and review windows until the next learning day (00:00 UTC), when it can legitimately be due again.
 export function mergePrefetchedCards<T extends { id: string }>(
   current: readonly T[],
   incoming: readonly T[],

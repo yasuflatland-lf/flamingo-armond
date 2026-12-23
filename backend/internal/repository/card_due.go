@@ -68,7 +68,7 @@ func findDueCardsOn(db *gorm.DB, userID, cardgroupID string, window domain.Learn
             SELECT ` + dueCardColumns + `
             FROM cards ` + dueCardJoin + `
             WHERE cards.cardgroup_id = ? AND ucs.due IS NOT NULL AND ucs.due < ?
-              AND ucs.last_review < ? AND ucs.last_review < ?
+              AND ucs.last_review < ?
         ) j ORDER BY ` + reviewOrder + ` LIMIT ?
     ) r
     UNION ALL
@@ -83,7 +83,7 @@ func findDueCardsOn(db *gorm.DB, userID, cardgroupID string, window domain.Learn
 ) q ORDER BY bucket, rn`
 	var rows []dueCardRow
 	if err := db.Raw(query,
-		window.Now, userID, cardgroupID, window.DueBefore, window.ReviewedBefore, window.CreditReviewedBefore, window.Now, limit,
+		window.Now, userID, cardgroupID, window.DueBefore, window.ReviewedBefore, window.Now, limit,
 		userID, cardgroupID, limit,
 	).Scan(&rows).Error; err != nil {
 		return nil, eris.Wrap(err, wrapMsg)

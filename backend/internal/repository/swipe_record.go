@@ -43,7 +43,6 @@ func (r *swipeRecordRepo) TallyReviewsByUser(ctx context.Context, userID string,
 WITH classified AS (
     SELECT id, rating, difficulty,
            ? AS review_day,
-           ? AS due_day,
            reviewed_at >= ? AS in_last30,
            reviewed_at >= ? AS in_last7,
            ? AS known,
@@ -54,20 +53,19 @@ WITH classified AS (
 )
 SELECT to_char(review_day, 'YYYY-MM-DD') AS learn_day,
        in_last30, in_last7, rating, known,
-       known AND review_day <= due_day AS on_time,
        count(*) AS count,
        sum(least(1, greatest(0, difficulty / 10))) AS difficulty_sum,
        count(*) FILTER (WHERE invalid) AS invalid_count,
        min(id::text) FILTER (WHERE invalid) AS invalid_id
 FROM classified
-GROUP BY review_day, in_last30, in_last7, rating, known, on_time`
+GROUP BY review_day, in_last30, in_last7, rating, known`
 	var rows []struct {
 		domain.ReviewTally
 		InvalidCount int
 		InvalidID    string
 	}
 	err := r.db.WithContext(ctx).Raw(query,
-		learnDayExpr("reviewed_at"), learnDayExpr("due_before"),
+		learnDayExpr("reviewed_at"),
 		window.Since30, window.Since7, learnedCardReviewExpr(),
 		domain.FSRSPhaseNew, domain.FSRSPhaseRelearning,
 		userID, window.Since).Scan(&rows).Error
