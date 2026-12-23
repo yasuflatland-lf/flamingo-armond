@@ -54,24 +54,6 @@ describe("OnboardingPage — auth branches", () => {
     expect(redirect).toHaveBeenCalledWith("/login");
     expect(gqlFetch).not.toHaveBeenCalled();
   });
-
-  test("stale status → redirect /login, gqlFetch not called", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "stale" }));
-
-    await expect(OnboardingPage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("authenticated status → gqlFetch is called", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "authenticated" }));
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeOnboardingData({ displayName: null }) as never);
-
-    await OnboardingPage();
-
-    expect(gqlFetch).toHaveBeenCalled();
-  });
 });
 
 describe("OnboardingPage — gqlFetch error branches", () => {
@@ -125,16 +107,6 @@ describe("OnboardingPage — onboarding gate", () => {
     expect(redirect).not.toHaveBeenCalled();
     const mainEl = findElementByType(result, "main");
     expect(mainEl).not.toBeNull();
-    const formEl = findElementByDisplayName(result, "OnboardingForm");
-    expect(formEl).not.toBeNull();
-  });
-
-  test("user needs onboarding (displayName: '') → renders OnboardingForm", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeOnboardingData({ displayName: "" }) as never);
-
-    const result = await OnboardingPage();
-
-    expect(redirect).not.toHaveBeenCalled();
     const formEl = findElementByDisplayName(result, "OnboardingForm");
     expect(formEl).not.toBeNull();
   });

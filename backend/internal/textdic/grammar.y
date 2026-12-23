@@ -4,10 +4,7 @@
 %{
 package textdic
 
-import (
-	"fmt"
-	"sync"
-)
+import "sync"
 
 // node is the internal AST element produced by the parser. The exported
 // wire type is ParsedWord (see service.go); node stays internal so the
@@ -33,10 +30,6 @@ type parseError struct {
 	Message string
 	Kind    SkipKind
 	Snippet string
-}
-
-func (e parseError) Error() string {
-	return fmt.Sprintf("%d:%s", e.Line, e.Message)
 }
 
 %}
@@ -87,18 +80,17 @@ var (
 // layer and aggregates lexer + parser errors. Concurrent invocation is
 // already serialised by parserExecMutex, so no per-instance lock is needed.
 type parserWrapper struct {
-	lexer  yyLexer
 	nodes  []node
-	errors []error
+	errors []parseError
 }
 
 // runParse runs the goyacc-generated parser against yylex and returns the
 // collected nodes plus any lexer/parser errors.
-func runParse(yylex yyLexer) ([]node, []error) {
+func runParse(yylex yyLexer) ([]node, []parseError) {
 	parserExecMutex.Lock()
 	defer parserExecMutex.Unlock()
 
-	p := &parserWrapper{lexer: yylex}
+	p := &parserWrapper{}
 	currentParser = p
 	defer func() { currentParser = nil }()
 
@@ -125,22 +117,4 @@ func (yyrcvr *yyParserImpl) setNodes(nodes []node) {
 // before yyNewParser().Parse runs.
 func (p *parserWrapper) recordSkip(line int, kind SkipKind, snippet string, message string) {
 	p.errors = append(p.errors, parseError{Line: line, Message: message, Kind: kind, Snippet: snippet})
-}
-
-// Error is the goyacc error callback. tokenLine reflects the line at which
-// the offending token began, so we attribute the error there rather than
-// to lineNo (which has already advanced past any line terminator the
-// parser was reacting to).
-func (yyrcvr *yyParserImpl) Error(s string) {
-	if currentParser == nil {
-		return
-	}
-	line := 1
-	if lx, ok := currentParser.lexer.(*lexer); ok {
-		line = lx.tokenLine
-		if line < 1 {
-			line = lx.lineNo
-		}
-	}
-	currentParser.errors = append(currentParser.errors, parseError{Line: line, Message: s, Kind: SkipKindHard, Snippet: ""})
 }

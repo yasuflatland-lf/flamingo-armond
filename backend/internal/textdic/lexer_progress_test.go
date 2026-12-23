@@ -50,26 +50,25 @@ const processTerminationTimeout = 30 * time.Second
 func processWithinTimeout(t interface {
 	Helper()
 	Fatalf(string, ...any)
-}, input string) ([]ParsedWord, []ValidationError, error) {
+}, input string) ([]ParsedWord, []ValidationError) {
 	t.Helper()
 	type result struct {
 		words       []ParsedWord
 		diagnostics []ValidationError
-		err         error
 	}
 	done := make(chan result, 1)
 	go func() {
-		words, diagnostics, err := Process(input)
-		done <- result{words, diagnostics, err}
+		words, diagnostics := Process(input)
+		done <- result{words, diagnostics}
 	}()
 	timer := time.NewTimer(processTerminationTimeout)
 	defer timer.Stop()
 	select {
 	case got := <-done:
-		return got.words, got.diagnostics, got.err
+		return got.words, got.diagnostics
 	case <-timer.C:
 		t.Fatalf("Process(%q) exceeded %s", input, processTerminationTimeout)
-		return nil, nil, nil
+		return nil, nil
 	}
 }
 
@@ -81,8 +80,7 @@ func TestProcess_JapaneseNumberRunesStartDefinition(t *testing.T) {
 			continue
 		}
 		count++
-		words, diagnostics, err := Process("one " + string(r))
-		require.NoError(t, err, "%U", r)
+		words, diagnostics := Process("one " + string(r))
 		require.Empty(t, diagnostics, "%U", r)
 		require.Equal(t, []ParsedWord{{Front: "one", Back: string(r), Line: 1}}, words, "%U", r)
 	}
@@ -91,16 +89,14 @@ func TestProcess_JapaneseNumberRunesStartDefinition(t *testing.T) {
 
 func TestProcess_FullwidthDigitDefinition_Regression(t *testing.T) {
 	t.Parallel()
-	words, diagnostics, err := processWithinTimeout(t, "one \uff11\u3064\n")
-	require.NoError(t, err)
+	words, diagnostics := processWithinTimeout(t, "one \uff11\u3064\n")
 	require.Empty(t, diagnostics)
 	require.Equal(t, []ParsedWord{{Front: "one", Back: "\uff11\u3064", Line: 1}}, words)
 }
 
 func TestProcess_LeadingFullwidthDigitLineIsBackOnlySkip(t *testing.T) {
 	t.Parallel()
-	words, diagnostics, err := processWithinTimeout(t, "\uff11\u3064\n")
-	require.NoError(t, err)
+	words, diagnostics := processWithinTimeout(t, "\uff11\u3064\n")
 	require.Empty(t, words)
 	require.Len(t, diagnostics, 1)
 	require.Equal(t, SkipKindBackOnly, diagnostics[0].Kind)

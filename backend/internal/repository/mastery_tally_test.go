@@ -145,17 +145,45 @@ func TestListStrugglingCards_Property_MatchesReferenceModel(t *testing.T) {
 	}
 }
 
+func TestListStrugglingCards_LeavesOutLearnedCards(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	user := insertAuthUser(t, ctx)
+	deck := insertCardgroup(t, ctx, user).ID
+	seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 30, 8)
+	id := seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 2, 3)
+	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
+	cards, err := repo.ListStrugglingCards(ctx, user, 10)
+	require.NoError(t, err)
+	require.Equal(t, []domain.StrugglingCard{{CardID: id, Lapses: 3}}, cards)
+}
+
+func TestListStrugglingCards_LearnedCardsDoNotUseTheLimit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	user := insertAuthUser(t, ctx)
+	deck := insertCardgroup(t, ctx, user).ID
+	for range 10 {
+		seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 30, 9)
+	}
+	id := seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 2, 1)
+	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
+	cards, err := repo.ListStrugglingCards(ctx, user, 10)
+	require.NoError(t, err)
+	require.Equal(t, []domain.StrugglingCard{{CardID: id, Lapses: 1}}, cards)
+}
+
 func TestStatsQueries_ScopeByViewer(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	viewer, owner := insertAuthUser(t, ctx), insertAuthUser(t, ctx)
 	deck := insertCardgroup(t, ctx, owner).ID
-	id := seedStatsCard(t, viewer, deck, domain.FSRSPhaseReview, 7, 2)
+	id := seedStatsCard(t, viewer, deck, domain.FSRSPhaseReview, 6, 2)
 	seedStatsCard(t, owner, deck, domain.FSRSPhaseReview, 21, 5)
 	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
 	tallies, err := repo.TallyMasteryByUser(ctx, viewer)
 	require.NoError(t, err)
-	require.Equal(t, []domain.MasteryTally{{CardgroupID: deck, Tier: domain.TierLearned, Count: 1}}, tallies)
+	require.Equal(t, []domain.MasteryTally{{CardgroupID: deck, Tier: domain.TierInProgress, Count: 1}}, tallies)
 	cards, err := repo.ListStrugglingCards(ctx, viewer, 10)
 	require.NoError(t, err)
 	require.Equal(t, []domain.StrugglingCard{{CardID: id, Lapses: 2}}, cards)

@@ -280,7 +280,9 @@ func TestMasterCardRepository_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(
 
 	for _, tc := range frontIndexShapes {
 		t.Run(tc.name, func(t *testing.T) {
-			err := repo.Create(ctx, newMasterCard(mcg.ID, incompressibleFront(tc.marks), "back", 0))
+			err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+				return repo.CreateTx(ctx, tx, newMasterCard(mcg.ID, incompressibleFront(tc.marks), "back", 0))
+			})
 			requireFrontIndexViolation(t, err, "uq_master_cards_cg_front")
 		})
 	}
@@ -310,12 +312,15 @@ func TestMasterCardRepository_Update_FrontIndexRowTooLarge_ClassifiesAsTextLengt
 	mcg := insertMCGForCardTest(t, ctx, "Front-Index-Row-Size-Update-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 	card := newMasterCard(mcg.ID, "small", "back", 0)
-	require.NoError(t, repo.Create(ctx, card))
+	createMasterCardForTest(t, ctx, repo, card)
 
 	for _, tc := range frontIndexShapes {
 		t.Run(tc.name, func(t *testing.T) {
 			big := incompressibleFront(tc.marks)
-			_, err := repo.Update(ctx, card.ID, repository.MasterCardUpdate{Front: &big})
+			err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+				_, txErr := repo.UpdateTx(ctx, tx, card.ID, repository.MasterCardUpdate{Front: &big})
+				return txErr
+			})
 			requireFrontIndexViolation(t, err, "uq_master_cards_cg_front")
 		})
 	}

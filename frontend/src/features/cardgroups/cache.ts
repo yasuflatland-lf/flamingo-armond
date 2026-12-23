@@ -9,6 +9,17 @@ import { CARDGROUPS_DEFAULT_VARS } from "./documents";
 type MyCardgroupNode =
   MyCardgroupsConnectionQuery["myCardgroupsConnection"]["edges"][number]["node"];
 
+// Only the first visit can replace a partial list written before the deck list opened.
+const seededCaches = new WeakSet<ApolloCache>();
+
+export function hasSeededMyCardgroups(cache: ApolloCache): boolean {
+  return seededCaches.has(cache);
+}
+
+export function markMyCardgroupsSeeded(cache: ApolloCache): void {
+  seededCaches.add(cache);
+}
+
 // The new edge must be visible even without an SSR seed. See .claude/rules/pagination.md.
 export function prependMyCardgroupEdge(cache: ApolloCache, node: MyCardgroupNode): void {
   prependConnectionEdge(cache, {

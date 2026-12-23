@@ -24,9 +24,17 @@ func newPublishTestUsecase(repo repository.MasterCardgroupRepository) usecase.Ma
 	return usecase.NewMasterCatalogAdminUsecase(repository.NewTxRunner(db), repo, usecase.NewAdminGate(stubPublishAdminChecker{}, repository.NewUserRoleRepository(db)))
 }
 
+func publishAdminContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx := context.Background()
+	id := insertAuthUser(t, ctx)
+	seedUserRole(t, ctx, id, roleIDByName(t, ctx, string(domain.AdminRoleName)))
+	return authenticatedContext(ctx, id)
+}
+
 func TestPublishMaster_Integration_ConcurrentBumpsVersionExactlyOnce(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(authenticatedContext(context.Background(), uuid.NewString()), 10*time.Second)
+	ctx, cancel := context.WithTimeout(publishAdminContext(t), 10*time.Second)
 	defer cancel()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	uc := newPublishTestUsecase(repo)
@@ -65,7 +73,7 @@ func TestPublishMaster_Integration_ConcurrentBumpsVersionExactlyOnce(t *testing.
 
 func TestPublishMaster_Integration_UnpublishKeepsVersion(t *testing.T) {
 	t.Parallel()
-	ctx := authenticatedContext(context.Background(), uuid.NewString())
+	ctx := publishAdminContext(t)
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	uc := newPublishTestUsecase(repo)
 	draft := insertDraftMCG(t, ctx, "Unpublish Lifecycle "+uuid.NewString())

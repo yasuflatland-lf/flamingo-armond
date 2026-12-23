@@ -100,8 +100,8 @@ func TestRunCardImport_Property_UpsertsOnlySurvivors(t *testing.T) {
 				kept, droppedLines := expectedImportWords(words, key)
 				var upserted []row
 				res, err := runCardImport(context.Background(), b64("ignored"), cardImportPipeline[row]{
-					process: func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-						return words, nil, nil
+					process: func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+						return words, nil
 					},
 					dedupeKey: key,
 					newRow: func(front, back domain.CardText, _ time.Time) (row, error) {

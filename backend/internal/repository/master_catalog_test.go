@@ -19,7 +19,7 @@ func insertPublishedMCG(t *testing.T, ctx context.Context, name string, sortOrde
 	m := newMasterCardgroupMinimal(name)
 	m.Status = domain.MasterStatusPublished
 	m.SortOrder = sortOrder
-	require.NoError(t, repo.Create(ctx, m))
+	createMasterCardgroupForTest(t, ctx, repo, m)
 	return m
 }
 
@@ -35,7 +35,7 @@ func insertDraftMCG(t *testing.T, ctx context.Context, name string) *domain.Mast
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	m := newMasterCardgroupMinimal(name)
 	m.Status = domain.MasterStatusDraft
-	require.NoError(t, repo.Create(ctx, m))
+	createMasterCardgroupForTest(t, ctx, repo, m)
 	return m
 }
 
@@ -51,7 +51,7 @@ func insertMasterCards(t *testing.T, ctx context.Context, masterCardgroupID stri
 			},
 			Position: i,
 		}
-		require.NoError(t, cardRepo.Create(ctx, c))
+		createMasterCardForTest(t, ctx, cardRepo, c)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestCatalogVisibility_SQLMatchesDomainRule(t *testing.T) {
 				m := newMasterCardgroupMinimal(name)
 				m.Status = status
 				m.IsDefaultStarter = true
-				require.NoError(t, repo.Create(ctx, m))
+				createMasterCardgroupForTest(t, ctx, repo, m)
 				insertMasterCards(t, ctx, m.ID, cardCount)
 
 				visible := m.IsCatalogVisible(cardCount)

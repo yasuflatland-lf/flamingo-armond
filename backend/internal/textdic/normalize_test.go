@@ -19,8 +19,7 @@ func TestProcess_UnusualLineBreaksSeparateRows(t *testing.T) {
 	for _, sep := range unusualLineBreaks {
 		t.Run(fmt.Sprintf("%U", []rune(sep)[0]), func(t *testing.T) {
 			t.Parallel()
-			words, errs, err := textdic.Process("apple " + defRingo + sep + "banana " + defCat)
-			require.NoError(t, err)
+			words, errs := textdic.Process("apple " + defRingo + sep + "banana " + defCat)
 			require.Empty(t, errs)
 			require.Equal(t, []textdic.ParsedWord{
 				{Front: "apple", Back: defRingo, Line: 1},
@@ -33,8 +32,7 @@ func TestProcess_UnusualLineBreaksSeparateRows(t *testing.T) {
 func TestProcess_UnusualLineBreakCountsAsOneLine(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("apple " + defRingo + "\u2028orphan\u2028banana " + defCat)
-	require.NoError(t, err)
+	words, errs := textdic.Process("apple " + defRingo + "\u2028orphan\u2028banana " + defCat)
 	require.Equal(t, []textdic.ParsedWord{
 		{Front: "apple", Back: defRingo, Line: 1},
 		{Front: "banana", Back: defCat, Line: 3},
@@ -47,8 +45,7 @@ func TestProcess_UnusualLineBreakCountsAsOneLine(t *testing.T) {
 func TestProcess_LeadingBOMIsDropped(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("\ufeffapple " + defRingo + "\n")
-	require.NoError(t, err)
+	words, errs := textdic.Process("\ufeffapple " + defRingo + "\n")
 	require.Empty(t, errs)
 	require.Equal(t, []textdic.ParsedWord{{Front: "apple", Back: defRingo, Line: 1}}, words)
 }
@@ -56,8 +53,7 @@ func TestProcess_LeadingBOMIsDropped(t *testing.T) {
 func TestProcess_BOMOnlyIsEmptyPayload(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("\ufeff")
-	require.NoError(t, err)
+	words, errs := textdic.Process("\ufeff")
 	require.Empty(t, words)
 	require.Equal(t, []textdic.ValidationError{
 		{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard},
@@ -67,8 +63,7 @@ func TestProcess_BOMOnlyIsEmptyPayload(t *testing.T) {
 func TestProcess_BOMAfterFirstCharacterIsKept(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("apple " + defRingo + "\n\ufeffbanana " + defCat)
-	require.NoError(t, err)
+	words, errs := textdic.Process("apple " + defRingo + "\n\ufeffbanana " + defCat)
 	require.Equal(t, []textdic.ParsedWord{{Front: "apple", Back: defRingo, Line: 1}}, words)
 	require.Len(t, errs, 1)
 	require.Equal(t, 2, errs[0].Line)
@@ -85,10 +80,8 @@ func TestProcess_Property_UnusualBreaksBehaveLikeLF(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		lines := rapid.SliceOfN(line, 2, 8).Draw(t, "lines")
 		sep := rapid.SampledFrom(unusualLineBreaks).Draw(t, "separator")
-		wantWords, wantErrs, err := textdic.Process(strings.Join(lines, "\n"))
-		require.NoError(t, err)
-		words, errs, err := textdic.Process(strings.Join(lines, sep))
-		require.NoError(t, err)
+		wantWords, wantErrs := textdic.Process(strings.Join(lines, "\n"))
+		words, errs := textdic.Process(strings.Join(lines, sep))
 		require.Equal(t, wantWords, words)
 		require.Equal(t, wantErrs, errs)
 	})

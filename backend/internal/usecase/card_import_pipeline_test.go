@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -24,13 +23,13 @@ func oversizeMessage() string {
 }
 
 // The stub avoids parsing a megabyte in byte-cap tests.
-func oneWordProcess(t *testing.T, wantCalled bool) func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+func oneWordProcess(t *testing.T, wantCalled bool) func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 	t.Helper()
-	return func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	return func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		if !wantCalled {
 			t.Fatal("an over-size payload must be rejected before the parser runs")
 		}
-		return []textdic.ParsedWord{{Front: "apple", Back: "fruit", Line: 1}}, nil, nil
+		return []textdic.ParsedWord{{Front: "apple", Back: "fruit", Line: 1}}, nil
 	}
 }
 
@@ -39,40 +38,34 @@ type importPayloadCase struct {
 	payload    string
 	validation string
 	overCap    bool
-	parseErr   error
-	process    func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
+	process    func(string) ([]textdic.ParsedWord, []textdic.ValidationError)
 }
 
 func importPayloadCases(t *testing.T) []importPayloadCase {
 	t.Helper()
 	line := b64("apple " + jpRunes(3))
-	parserFailure := errors.New("parser failed")
 	return []importPayloadCase{
 		{name: "empty", validation: "payload must not be empty"},
 		{name: "invalid base64", payload: "!", validation: "payload must be standard base64-encoded text"},
 		{name: "at byte cap", payload: b64(atCapPayload()), process: oneWordProcess(t, true)},
 		{name: "over byte cap", payload: b64(overCapPayload()), overCap: true},
-		{name: "parser failure", payload: line, parseErr: parserFailure, process: func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-			return nil, nil, parserFailure
-		}},
-		{name: "default parser", payload: line},
+		{name: "default parser", payload: line, process: textdic.Process},
 	}
 }
 
 func TestDecodeAndParseImportPayload(t *testing.T) {
 	t.Parallel()
-	const wrap = "usecase: test import"
 	for _, tc := range importPayloadCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			process := tc.process
 			if tc.validation != "" || tc.overCap {
-				process = func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+				process = func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 					t.Fatalf("unexpected parser call for %s", tc.name)
-					return nil, nil, nil
+					return nil, nil
 				}
 			}
-			words, parseErrs, v, err := decodeAndParseImportPayload(tc.payload, process, wrap)
+			words, parseErrs, v, err := decodeAndParseImportPayload(tc.payload, process)
 			if tc.overCap {
 				require.NoError(t, err)
 				require.Equal(t, &capViolation{Line: 0, Field: "payload", Message: oversizeMessage()}, v)
@@ -84,9 +77,6 @@ func TestDecodeAndParseImportPayload(t *testing.T) {
 			switch {
 			case tc.validation != "":
 				assertValidationError(t, err, "payload", tc.validation)
-			case tc.parseErr != nil:
-				assertInternalChain(t, err, wrap+": parse")
-				require.ErrorIs(t, err, tc.parseErr)
 			default:
 				require.NoError(t, err)
 				require.Empty(t, parseErrs)
@@ -111,7 +101,7 @@ func TestCardImport_PreviewAndCommitAgreeOnPayloadRejects(t *testing.T) {
 			previewReject := previewErr != nil || (!preview.Valid && slices.ContainsFunc(preview.Errors, func(e CardImportError) bool {
 				return e.Line == 0 && e.Kind == CardImportErrKindHard
 			}))
-			require.Equal(t, tc.validation != "" || tc.overCap || tc.parseErr != nil, previewReject)
+			require.Equal(t, tc.validation != "" || tc.overCap, previewReject)
 			require.Equal(t, previewReject, commitErr != nil, "commit error: %v", commitErr)
 		})
 	}
@@ -136,7 +126,7 @@ func TestPlanCardImport_DuplicateWarningMessageBound(t *testing.T) {
 			t.Parallel()
 			const droppedCount = 4
 			payload := b64(strings.Repeat(tc.front+"\t"+droppedBack+"\n", droppedCount) + tc.front + "\t" + tc.back)
-			plan, rejection, err := planCardImport(payload, nil, identityKey, "usecase: test")
+			plan, rejection, err := planCardImport(payload, textdic.Process, identityKey)
 			require.NoError(t, err)
 			require.Nil(t, rejection)
 			require.Equal(t, []importRow{{line: droppedCount + 1, front: domain.CardText(tc.front), back: domain.CardText(tc.back)}}, plan.rows)
@@ -232,8 +222,8 @@ func TestCardImportUsecase_Validate_OverSizePayloadIsHardLineZero(t *testing.T) 
 func TestMasterCard_ImportMasterCards_BuildsRowsFromValidatedVOs(t *testing.T) {
 	t.Parallel()
 
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "  Apple  ", Back: "  fruit  ", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "  Apple  ", Back: "  fruit  ", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1}}
 	tx, _ := dictTxRunner()

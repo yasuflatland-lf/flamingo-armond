@@ -322,3 +322,73 @@ func TestRetryAfterRoundTripperGetBodyErrorWraps(t *testing.T) {
 		t.Fatalf("err = %q, want it to contain %q", err.Error(), "notion: rewind request body")
 	}
 }
+
+func TestRetryAfterRoundTripperDoesNotRetryClientErrors(t *testing.T) {
+	t.Parallel()
+	for _, code := range []int{400, 401, 404} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			stub := &recordingRoundTripper{statuses: []int{code}}
+			rt := NewRetryAfterRoundTripper(RetryConfig{
+				MaxAttempts: 3, MaxElapsed: time.Hour, Transport: stub,
+				Sleep: func(context.Context, time.Duration) error {
+					t.Fatal("unexpected sleep")
+					return nil
+				},
+			})
+			req, err := http.NewRequest(http.MethodGet, "https://example.com", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := rt.RoundTrip(req)
+			if err != nil {
+				t.Fatalf("RoundTrip: %v", err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != code || stub.idx != 1 {
+				t.Fatalf("got status %d after %d calls, want %d after one call", res.StatusCode, stub.idx, code)
+			}
+		})
+	}
+}
+
+func TestRetryAfterRoundTripperStopsWhenSleepIsCancelled(t *testing.T) {
+	t.Parallel()
+	stub := &recordingRoundTripper{statuses: []int{http.StatusServiceUnavailable}}
+	rt := NewRetryAfterRoundTripper(RetryConfig{
+		MaxAttempts: 3, MaxElapsed: time.Hour, Transport: stub,
+		Sleep: func(context.Context, time.Duration) error { return context.Canceled },
+	})
+	req, err := http.NewRequest(http.MethodGet, "https://example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = rt.RoundTrip(req)
+	if !errors.Is(err, context.Canceled) || stub.idx != 1 {
+		t.Fatalf("got %v after %d calls, want context.Canceled after one call", err, stub.idx)
+	}
+}
+
+type unavailableTransport struct{ calls int }
+
+func (s *unavailableTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	s.calls++
+	return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+}
+
+func TestRetryAfterRoundTripperDefaultsToFiveAttempts(t *testing.T) {
+	t.Parallel()
+	stub := &unavailableTransport{}
+	rt := NewRetryAfterRoundTripper(RetryConfig{
+		MaxElapsed: time.Hour,
+		Transport:  stub,
+		Sleep:      func(context.Context, time.Duration) error { return nil },
+	})
+	req, err := http.NewRequest(http.MethodGet, "https://example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = rt.RoundTrip(req)
+	if !errors.Is(err, ErrRetryAttempts) || stub.calls != 5 {
+		t.Fatalf("got %v after %d calls, want ErrRetryAttempts after five calls", err, stub.calls)
+	}
+}

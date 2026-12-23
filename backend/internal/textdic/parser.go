@@ -7,10 +7,7 @@ import __yyfmt__ "fmt"
 
 //line internal/textdic/grammar.y:5
 
-import (
-	"fmt"
-	"sync"
-)
+import "sync"
 
 // node is the internal AST element produced by the parser. The exported
 // wire type is ParsedWord (see service.go); node stays internal so the
@@ -38,11 +35,7 @@ type parseError struct {
 	Snippet string
 }
 
-func (e parseError) Error() string {
-	return fmt.Sprintf("%d:%s", e.Line, e.Message)
-}
-
-//line internal/textdic/grammar.y:44
+//line internal/textdic/grammar.y:37
 type yySymType struct {
 	yys   int
 	str   string
@@ -70,7 +63,7 @@ const yyEofCode = 1
 const yyErrCode = 2
 const yyInitialStackSize = 16
 
-//line internal/textdic/grammar.y:76
+//line internal/textdic/grammar.y:69
 
 // The goyacc-generated parser uses package-level state (yyParserImpl,
 // currentParser), so concurrent calls must be serialised. parserExecMutex
@@ -84,18 +77,17 @@ var (
 // layer and aggregates lexer + parser errors. Concurrent invocation is
 // already serialised by parserExecMutex, so no per-instance lock is needed.
 type parserWrapper struct {
-	lexer  yyLexer
 	nodes  []node
-	errors []error
+	errors []parseError
 }
 
 // runParse runs the goyacc-generated parser against yylex and returns the
 // collected nodes plus any lexer/parser errors.
-func runParse(yylex yyLexer) ([]node, []error) {
+func runParse(yylex yyLexer) ([]node, []parseError) {
 	parserExecMutex.Lock()
 	defer parserExecMutex.Unlock()
 
-	p := &parserWrapper{lexer: yylex}
+	p := &parserWrapper{}
 	currentParser = p
 	defer func() { currentParser = nil }()
 
@@ -122,24 +114,6 @@ func (yyrcvr *yyParserImpl) setNodes(nodes []node) {
 // before yyNewParser().Parse runs.
 func (p *parserWrapper) recordSkip(line int, kind SkipKind, snippet string, message string) {
 	p.errors = append(p.errors, parseError{Line: line, Message: message, Kind: kind, Snippet: snippet})
-}
-
-// Error is the goyacc error callback. tokenLine reflects the line at which
-// the offending token began, so we attribute the error there rather than
-// to lineNo (which has already advanced past any line terminator the
-// parser was reacting to).
-func (yyrcvr *yyParserImpl) Error(s string) {
-	if currentParser == nil {
-		return
-	}
-	line := 1
-	if lx, ok := currentParser.lexer.(*lexer); ok {
-		line = lx.tokenLine
-		if line < 1 {
-			line = lx.lineNo
-		}
-	}
-	currentParser.errors = append(currentParser.errors, parseError{Line: line, Message: s, Kind: SkipKindHard, Snippet: ""})
 }
 
 //line yacctab:1
@@ -532,14 +506,14 @@ yydefault:
 
 	case 1:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line internal/textdic/grammar.y:61
+//line internal/textdic/grammar.y:54
 		{
 			yyVAL.nodes = yyDollar[1].nodes
 			yyrcvr.setNodes(yyDollar[1].nodes)
 		}
 	case 2:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line internal/textdic/grammar.y:65
+//line internal/textdic/grammar.y:58
 		{
 			if yyDollar[2].node.Word != "" {
 				yyVAL.nodes = append(yyDollar[1].nodes, yyDollar[2].node)
@@ -549,7 +523,7 @@ yydefault:
 		}
 	case 3:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line internal/textdic/grammar.y:66
+//line internal/textdic/grammar.y:59
 		{
 			if yyDollar[1].node.Word != "" {
 				yyVAL.nodes = []node{yyDollar[1].node}
@@ -559,27 +533,27 @@ yydefault:
 		}
 	case 4:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line internal/textdic/grammar.y:70
+//line internal/textdic/grammar.y:63
 		{
 			yyVAL.node = node{Word: yyDollar[1].str, Definition: yyDollar[2].str, Line: yyDollar[1].line}
 		}
 	case 5:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line internal/textdic/grammar.y:71
+//line internal/textdic/grammar.y:64
 		{
 			yyVAL.node = node{}
 			currentParser.recordSkip(yyDollar[1].line, SkipKindFrontOnly, yyDollar[1].str, "skipped: front-only line (no definition)")
 		}
 	case 6:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line internal/textdic/grammar.y:72
+//line internal/textdic/grammar.y:65
 		{
 			yyVAL.node = node{}
 			currentParser.recordSkip(yyDollar[1].line, SkipKindBackOnly, yyDollar[1].str, "skipped: back-only line (no front)")
 		}
 	case 7:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line internal/textdic/grammar.y:73
+//line internal/textdic/grammar.y:66
 		{
 			yyVAL.node = node{}
 		}

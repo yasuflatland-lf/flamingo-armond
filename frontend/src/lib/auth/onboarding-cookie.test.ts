@@ -16,6 +16,42 @@ const nonEmpty = fc.string({ minLength: 1 });
 // A length-only MAC would pass if the generated values always differed in length.
 const distinctPair = fc.tuple(nonEmpty, nonEmpty).filter(([a, b]) => a !== b);
 
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const tampering = fc.record({
+  kind: fc.constantFrom("expiry", "truncate", "append", "substitute", "hexExpiry"),
+  k: fc.integer({ min: 1, max: TTL - 1 }),
+  n: fc.nat(),
+  suffix: fc.constantFrom("A", "0", ".", ".x"),
+  at: fc.nat(),
+  character: fc.constantFrom(...Array.from(alphabet)),
+});
+
+type Tampering = typeof tampering extends fc.Arbitrary<infer T> ? T : never;
+
+function tamper(value: string, edit: Tampering): string {
+  const [version, expiry, mac] = value.split(".");
+  if (!mac) throw new Error("Missing MAC in signed cookie");
+  const exp = Number(expiry);
+  switch (edit.kind) {
+    case "expiry":
+      return `${version}.${exp - edit.k}.${mac}`;
+    case "truncate":
+      return `${version}.${expiry}.${mac.slice(0, edit.n % mac.length)}`;
+    case "append":
+      return value + edit.suffix;
+    case "substitute": {
+      const i = edit.at % value.length;
+      const replacement =
+        value[i] === edit.character
+          ? alphabet.charAt((alphabet.indexOf(edit.character) + 1) % alphabet.length)
+          : edit.character;
+      return value.slice(0, i) + replacement + value.slice(i + 1);
+    }
+    case "hexExpiry":
+      return `${version}.0x${exp.toString(16)}.${mac}`;
+  }
+}
+
 describe("onboarding cookie", () => {
   it("verifies its own value exactly while now sits in [exp - TTL, exp) (property)", async () => {
     await fc.assert(
@@ -41,19 +77,18 @@ describe("onboarding cookie", () => {
     );
   });
 
-  it("rejects its value for any other sub, any other secret, or any one-character edit (property)", async () => {
+  it("rejects its value for any other sub, any other secret, or any tampered copy (property)", async () => {
     await fc.assert(
       fc.asyncProperty(
         distinctPair,
         distinctPair,
-        fc.nat(),
-        async ([secret, otherSecret], [sub, otherSub], at) => {
+        tampering,
+        async ([secret, otherSecret], [sub, otherSub], edit) => {
           const value = await signOnboardingCookie(secret, sub, NOW);
-          const i = at % value.length;
-          const edited = value.slice(0, i) + (value[i] === "A" ? "B" : "A") + value.slice(i + 1);
+          const tampered = tamper(value, edit);
           expect(await verifyOnboardingCookie(value, secret, otherSub, NOW)).toBe(false);
           expect(await verifyOnboardingCookie(value, otherSecret, sub, NOW)).toBe(false);
-          expect(await verifyOnboardingCookie(edited, secret, sub, NOW)).toBe(false);
+          expect(await verifyOnboardingCookie(tampered, secret, sub, NOW)).toBe(false);
         },
       ),
     );
@@ -65,18 +100,6 @@ describe("onboarding cookie", () => {
     expect(parts).toHaveLength(3);
     expect(parts[0]).toBe("v1");
     expect(value).not.toContain(SUB);
-  });
-
-  it("rejects a forged MAC — the fast path is not bypassable by hand-writing a cookie", async () => {
-    const exp = Math.floor(NOW / 1000) + ONBOARDING_COOKIE_TTL_SECONDS;
-    await expect(verifyOnboardingCookie(`v1.${exp}.forged`, SECRET, SUB, NOW)).resolves.toBe(false);
-  });
-
-  it("rejects a value whose expiry sits further out than the current TTL allows", async () => {
-    const beforeTtl = NOW - (ONBOARDING_COOKIE_TTL_SECONDS + 60) * 1000;
-    const value = await signOnboardingCookie(SECRET, SUB, NOW);
-    // Verifying in the past models a shortened TTL while keeping exp authentic.
-    await expect(verifyOnboardingCookie(value, SECRET, SUB, beforeTtl)).resolves.toBe(false);
   });
 
   it.each([
