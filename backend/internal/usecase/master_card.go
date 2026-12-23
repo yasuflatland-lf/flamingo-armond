@@ -243,7 +243,7 @@ func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMast
 		wrap:    "usecase: master card: import",
 		process: u.processCardImport,
 		// PostgreSQL raises 21000 if one upsert targets the same citext key twice.
-		dedupeKey: func(s string) string { return domain.CardText(s).MatchKey() },
+		dedupeKey: masterFrontKey,
 		newRow: func(front, back domain.CardText, now time.Time) (*domain.MasterCard, error) {
 			return domain.NewMasterCardFromValidated(in.MasterCardgroupID, front, back, 0, now)
 		},

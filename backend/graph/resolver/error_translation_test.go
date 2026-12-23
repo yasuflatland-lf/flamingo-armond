@@ -68,6 +68,22 @@ func TestRootFields_TranslateUsecaseErrors(t *testing.T) {
 	}
 }
 
+func TestValidateCardImport_TranslateValidationError(t *testing.T) {
+	for _, tc := range []struct{ field, message string }{
+		{"target", "target is invalid"},
+		{"payload", "payload must not be empty"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			r := probeResolver(ucerr.NewValidationError(tc.field, tc.message))
+			_, err := r.Query().ValidateCardImport(t.Context(), model.ValidateCardImportInput{})
+			var translated *gqlerror.Error
+			require.ErrorAs(t, err, &translated)
+			require.Equal(t, string(gqlerr.CodeBadUserInput), translated.Extensions["code"])
+			require.Equal(t, tc.field, translated.Extensions["field"])
+		})
+	}
+}
+
 func requireTranslation(t *testing.T, results []reflect.Value, code gqlerr.Code) *gqlerror.Error {
 	t.Helper()
 	err, _ := results[1].Interface().(error)
@@ -238,7 +254,7 @@ func (p probeCardImportUsecase) Import(context.Context, usecase.ImportCardsInput
 	return usecase.ImportCardsOutput{}, p.err
 }
 
-func (p probeCardImportUsecase) Validate(context.Context, string) (usecase.ValidateCardImportOutcome, error) {
+func (p probeCardImportUsecase) Validate(context.Context, usecase.ValidateCardImportInput) (usecase.ValidateCardImportOutcome, error) {
 	return usecase.ValidateCardImportOutcome{}, p.err
 }
 
