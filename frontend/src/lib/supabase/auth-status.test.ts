@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The mock must throw because redirect() throws in the Next.js server runtime.
@@ -29,6 +30,22 @@ function headersWith(entries: Record<string, string>): Headers {
   return h;
 }
 
+const canonicalStatuses = ["authenticated", "anonymous", "stale", "error"];
+const statusValue = fc.oneof(
+  fc.constantFrom(...canonicalStatuses),
+  fc.constantFrom("Authenticated", "authenticated2", "authenticated, anonymous", "true", ""),
+  fc.string(),
+);
+const statusHeader = fc.option(statusValue, { nil: undefined });
+const adminHeader = fc.option(fc.constantFrom("true", "TRUE", "True", "1", "false", ""), {
+  nil: undefined,
+});
+const target = fc.constantFrom("/login", "/");
+
+function optionalHeader(name: string, value: string | undefined) {
+  return value === undefined ? new Headers() : headersWith({ [name]: value });
+}
+
 describe("readAuthContext", () => {
   it("reads an authenticated admin context", () => {
     const ctx = readAuthContext(
@@ -48,16 +65,25 @@ describe("readAuthContext", () => {
     expect(ctx).toEqual({ status: "anonymous", email: null, isAdmin: false });
   });
 
-  it("falls back to anonymous for a missing or invalid status header", () => {
-    expect(readAuthContext(new Headers()).status).toBe("anonymous");
-    expect(readAuthContext(headersWith({ [AUTH_STATUS_HEADER]: "garbage" })).status).toBe(
-      "anonymous",
+  it("readAuthContext keeps a canonical status and maps every other header value to anonymous (property)", () => {
+    fc.assert(
+      fc.property(statusHeader, (value) => {
+        const h = optionalHeader(AUTH_STATUS_HEADER, value);
+        const raw = h.get(AUTH_STATUS_HEADER);
+        expect(readAuthContext(h).status).toBe(
+          raw !== null && canonicalStatuses.includes(raw) ? raw : "anonymous",
+        );
+      }),
     );
   });
 
-  it("passes through the stale and error statuses unchanged", () => {
-    expect(readAuthContext(headersWith({ [AUTH_STATUS_HEADER]: "stale" })).status).toBe("stale");
-    expect(readAuthContext(headersWith({ [AUTH_STATUS_HEADER]: "error" })).status).toBe("error");
+  it('readAuthContext sets isAdmin only when the admin header is exactly "true" (property)', () => {
+    fc.assert(
+      fc.property(adminHeader, (value) => {
+        const h = optionalHeader(USER_IS_ADMIN_HEADER, value);
+        expect(readAuthContext(h).isAdmin).toBe(h.get(USER_IS_ADMIN_HEADER) === "true");
+      }),
+    );
   });
 });
 
@@ -83,26 +109,34 @@ describe("requireAuthenticated", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it.each(["anonymous", "stale", "error"] as const)(
-    "redirects to the supplied target for the %s status",
-    async (status) => {
-      vi.mocked(headers).mockResolvedValue(
-        headersWith({ [AUTH_STATUS_HEADER]: status }) as unknown as Awaited<
-          ReturnType<typeof headers>
-        >,
-      );
-
-      await expect(requireAuthenticated("/login")).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-      expect(redirect).toHaveBeenCalledWith("/login");
-    },
-  );
-
-  it("redirects to a missing status header target, honouring the anonymous fallback", async () => {
-    vi.mocked(headers).mockResolvedValue(
-      new Headers() as unknown as Awaited<ReturnType<typeof headers>>,
+  it('requireAuthenticated redirects to the target unless the status header is exactly "authenticated" (property)', async () => {
+    await fc.assert(
+      fc.asyncProperty(statusHeader, target, async (value, destination) => {
+        vi.mocked(redirect).mockClear();
+        const h = optionalHeader(AUTH_STATUS_HEADER, value);
+        vi.mocked(headers).mockResolvedValue(h as unknown as Awaited<ReturnType<typeof headers>>);
+        if (h.get(AUTH_STATUS_HEADER) === "authenticated") {
+          await expect(requireAuthenticated(destination)).resolves.toMatchObject({
+            status: "authenticated",
+          });
+          expect(redirect).not.toHaveBeenCalled();
+        } else {
+          await expect(requireAuthenticated(destination)).rejects.toThrow(
+            `${REDIRECT_PREFIX}${destination}`,
+          );
+          expect(redirect).toHaveBeenCalledTimes(1);
+          expect(redirect).toHaveBeenCalledWith(destination);
+        }
+      }),
+      {
+        examples: [
+          ["anonymous", "/login"],
+          ["stale", "/login"],
+          ["error", "/"],
+          [undefined, "/login"],
+        ],
+      },
     );
-
-    await expect(requireAuthenticated("/login")).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
   });
 
   it("uses the caller-supplied target rather than a hard-coded /login", async () => {

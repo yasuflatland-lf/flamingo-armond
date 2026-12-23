@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { NextRequest, NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HtmlCspOptions } from "@/lib/security/csp";
@@ -57,6 +58,29 @@ function nonceFromPolicy(policy: string) {
   expect(match).not.toBeNull();
   return match?.[1] ?? "";
 }
+
+const claimsResult = fc.oneof(
+  fc.constant({ kind: "throws" } as const),
+  fc.constant({ kind: "empty" } as const),
+  fc.record({
+    kind: fc.constant("error" as const),
+    name: fc.constantFrom("AuthApiError", "AuthSessionMissingError", "AuthError"),
+    message: fc.oneof(fc.string(), fc.constant("User from sub claim in JWT does not exist")),
+  }),
+  fc.record({
+    kind: fc.constant("claims" as const),
+    email: fc.option(fc.emailAddress(), { nil: undefined }),
+    role: fc.constantFrom(undefined, "admin", "Admin", "ADMIN", " admin", "user"),
+  }),
+);
+const spoof = fc.record(
+  {
+    "x-auth-status": fc.constantFrom("authenticated", "stale"),
+    "x-user-email": fc.constant("spoof@attacker.test"),
+    "x-user-is-admin": fc.constantFrom("true", "TRUE"),
+  },
+  { requiredKeys: [] },
+);
 
 describe("updateSession", () => {
   afterEach(() => {
@@ -206,27 +230,47 @@ describe("updateSession", () => {
     expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe("false");
   });
 
-  it("forwards authenticated identity headers, isAdmin true for an admin user", async () => {
-    mockGetClaims.mockResolvedValueOnce({
-      data: { claims: { email: "admin@example.com", app_metadata: { role: "admin" } } },
-      error: null,
-    });
-    const response = await updateSession(makeRequest());
-    expect(forwardedRequestHeader(response, "x-auth-status")).toBe("authenticated");
-    expect(forwardedRequestHeader(response, "x-user-email")).toBe("admin@example.com");
-    expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe("true");
-    expect(mockGetUser).not.toHaveBeenCalled();
-  });
+  it("forwards admin and email only from verified claims, whatever getClaims() returns and whatever identity headers the request carries (property)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
 
-  it("forwards isAdmin false for a non-admin authenticated user", async () => {
-    mockGetClaims.mockResolvedValueOnce({
-      data: { claims: { email: "u@example.com", app_metadata: {} } },
-      error: null,
-    });
-    const response = await updateSession(makeRequest());
-    expect(forwardedRequestHeader(response, "x-auth-status")).toBe("authenticated");
-    expect(forwardedRequestHeader(response, "x-user-email")).toBe("u@example.com");
-    expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe("false");
+    await fc.assert(
+      fc.asyncProperty(claimsResult, spoof, async (result, inbound) => {
+        switch (result.kind) {
+          case "throws":
+            mockGetClaims.mockRejectedValueOnce(new Error("JWT has expired"));
+            break;
+          case "empty":
+            mockGetClaims.mockResolvedValueOnce({ data: null, error: null });
+            break;
+          case "error":
+            mockGetClaims.mockResolvedValueOnce({
+              data: null,
+              error: { name: result.name, message: result.message },
+            });
+            break;
+          case "claims":
+            mockGetClaims.mockResolvedValueOnce({
+              data: { claims: { email: result.email, app_metadata: { role: result.role } } },
+              error: null,
+            });
+            break;
+        }
+        const req = makeRequest();
+        for (const [name, value] of Object.entries(inbound)) req.headers.set(name, value);
+        const response = await updateSession(req);
+        const status = forwardedRequestHeader(response, "x-auth-status");
+        expect(["authenticated", "anonymous", "stale", "error"]).toContain(status);
+        expect(status === "authenticated").toBe(result.kind === "claims");
+        expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe(
+          result.kind === "claims" && result.role === "admin" ? "true" : "false",
+        );
+        expect(forwardedRequestHeader(response, "x-user-email")).toBe(
+          result.kind === "claims" ? (result.email ?? "") : "",
+        );
+        expect(mockGetUser).not.toHaveBeenCalled();
+      }),
+    );
   });
 
   it("classifies a stale-session error at the token-refresh boundary", async () => {
@@ -264,17 +308,6 @@ describe("updateSession", () => {
     expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe("false");
     expect(consoleWarnSpy).toHaveBeenCalled();
     consoleWarnSpy.mockRestore();
-  });
-
-  it("strips inbound (spoofed) identity headers", async () => {
-    const req = makeRequest();
-    req.headers.set("x-user-is-admin", "true");
-    req.headers.set("x-user-email", "evil@attacker.test");
-    req.headers.set("x-auth-status", "authenticated");
-    const response = await updateSession(req);
-    expect(forwardedRequestHeader(response, "x-auth-status")).toBe("anonymous");
-    expect(forwardedRequestHeader(response, "x-user-email")).toBe("");
-    expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe("false");
   });
 });
 
