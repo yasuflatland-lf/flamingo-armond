@@ -37,7 +37,7 @@ func (panicMasterCardRepo) CountByMasterCardgroup(ctx context.Context, masterCar
 	panic("unexpected count")
 }
 
-func (panicMasterCardRepo) Create(_ context.Context, _ *domain.MasterCard) error {
+func (panicMasterCardRepo) CreateTx(_ context.Context, _ repository.Tx, _ *domain.MasterCard) error {
 	panic("not used in this test")
 }
 
@@ -57,7 +57,7 @@ func (panicMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context,
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) Delete(_ context.Context, _ string) error {
+func (panicMasterCardRepo) DeleteTx(_ context.Context, _ repository.Tx, _ string) error {
 	panic("not used in this test")
 }
 
@@ -65,11 +65,11 @@ func (panicMasterCardRepo) FindByMasterCardgroupAndFront(_ context.Context, _, _
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) Update(_ context.Context, _ string, _ repository.MasterCardUpdate) (*domain.MasterCard, error) {
+func (panicMasterCardRepo) UpdateTx(_ context.Context, _ repository.Tx, _ string, _ repository.MasterCardUpdate) (*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) DeleteMany(_ context.Context, _ []string) (int64, error) {
+func (panicMasterCardRepo) DeleteManyTx(_ context.Context, _ repository.Tx, _ []string) (int64, error) {
 	panic("not used in this test")
 }
 

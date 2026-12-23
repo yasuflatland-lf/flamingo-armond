@@ -279,9 +279,9 @@ func TestEmptyIDs_IssueNoQuery(t *testing.T) {
 			},
 		},
 		{
-			name: "master card DeleteMany",
+			name: "master card DeleteManyTx",
 			run: func(t *testing.T, ctx context.Context, db *gorm.DB, ids []string) {
-				got, err := NewMasterCardRepository(db).DeleteMany(ctx, ids)
+				got, err := NewMasterCardRepository(db).DeleteManyTx(ctx, NewTxForTest(db), ids)
 				require.NoError(t, err)
 				require.Zero(t, got)
 			},
