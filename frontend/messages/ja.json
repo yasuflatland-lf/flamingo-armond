@@ -79,6 +79,8 @@
     "sessionExpired": "セッションの有効期限が切れました。",
     "signInAgain": "再度ログイン",
     "practiceLoadFailed": "今日の練習カードを読み込めませんでした。もう一度お試しください。",
+    "sessionExpired": "セッションの有効期限が切れました。",
+    "signInAgain": "再度ログイン",
     "swipeSaveFailed": "スワイプを保存できませんでした。もう一度お試しください。"
   },
   "LearnSwipeRetry": {

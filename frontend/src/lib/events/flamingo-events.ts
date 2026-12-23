@@ -24,6 +24,7 @@ declare global {
     "flamingo:search-state": CustomEvent<SearchStateDetail>;
     "flamingo:add-cardgroup": CustomEvent<undefined>;
     "flamingo:add-card": CustomEvent<AddCardDetail>;
+    "flamingo:card-added": CustomEvent<AddCardDetail>;
     "flamingo:add-master-card": CustomEvent<AddMasterCardDetail>;
     "flamingo:batch-import": CustomEvent<DeckOwnerDetail>;
     "flamingo:merge": CustomEvent<DeckOwnerDetail>;
@@ -35,6 +36,7 @@ export const FLAMINGO_EVENT = {
   searchState: "flamingo:search-state",
   addCardgroup: "flamingo:add-cardgroup",
   addCard: "flamingo:add-card",
+  cardAdded: "flamingo:card-added",
   addMasterCard: "flamingo:add-master-card",
   batchImport: "flamingo:batch-import",
   merge: "flamingo:merge",

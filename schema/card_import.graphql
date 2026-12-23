@@ -1,7 +1,17 @@
+"""Selects how matching fronts are compared during preview."""
+enum CardImportTarget {
+  """Compare fronts exactly."""
+  CARDGROUP
+  """Compare fronts without regard to case."""
+  MASTER_CARDGROUP
+}
+
 """Base64-encoded card import text payload submitted for validation."""
 input ValidateCardImportInput {
   """Base64-encoded text payload (standard alphabet, with padding). One front/back pair per line."""
   payload: String!
+  """Destination used to resolve duplicate fronts."""
+  target: CardImportTarget! = CARDGROUP
 }
 
 """Single parsed card import entry."""
@@ -16,7 +26,7 @@ type ParsedCard {
 
 """Classifier for a CardImportError. Closed enumeration; branch on this rather than substring-matching `message`."""
 enum CardImportErrorKind {
-  """Hard error: payload-level (oversized / empty) or grammar/lexer error not recovered by skip productions."""
+  """Hard error: the whole payload is rejected (empty, over 1 MiB, or over 5,000 rows)."""
   HARD
   """Skipped: a lone WORD line with no DEFINITION attached."""
   FRONT_ONLY
@@ -24,46 +34,38 @@ enum CardImportErrorKind {
   BACK_ONLY
   """Skipped: an unrecognized character was encountered; the rest of the line is dropped."""
   UNRECOGNIZED
+  """Skipped: the front or the back failed card text validation (too long, a character that cannot be saved, or no visible character)."""
+  INVALID_ROW
   """Post-parse dedupe: a duplicate row was dropped."""
   DUPLICATE
 }
 
-"""Per-line parse failure surfaced by `validateCardImport` / `importCards`. Branch on `kind` rather than substring-matching `message`."""
+"""Warning or payload rejection surfaced by `validateCardImport` / `importCards`. Branch on `kind` rather than substring-matching `message`."""
 type CardImportError implements UserError {
   """1-based line number where the error was detected, or 0 when the error applies to the payload as a whole (e.g. oversized or empty payload)."""
   line: Int!
   """Human-readable, English error message."""
   message: String!
-  """Closed classifier for the parse event."""
+  """Closed classifier for the diagnostic."""
   kind: CardImportErrorKind!
 }
 
-"""
-Result of validating a card import payload. The usecase enforces the
-invariant valid = (len(errors) == 0 && len(parsedCards) > 0); conflicting
-states are representable but never emitted.
-"""
+"""Preview of the cards the import will write for the selected target."""
 type CardImportValidationResult {
-  """True iff the payload parsed without any errors and produced at least one card."""
+  """True when at least one card remains after validation and deduplication."""
   valid: Boolean!
-  """Parsed cards preserving source order."""
+  """The last valid row for each front, in source order."""
   parsedCards: [ParsedCard!]!
-  """Structured per-line errors, empty when valid is true."""
+  """Warnings in line order, or one HARD error with no cards for a rejected payload."""
   errors: [CardImportError!]!
 }
 
 extend type Query {
   """
-  Validate a base64-encoded card import payload without persisting any cards.
-  Requires an authenticated user; no cardgroup ownership check is needed because
-  validation does not read or write a cardgroup.
-  Two payload caps apply: the decoded text may not exceed 1 MiB (1,048,576 bytes),
-  and the payload may not parse to more than 5,000 rows. On this query both
-  violations use the same channel — the call succeeds, `valid` is false,
-  `parsedCards` is empty, and `errors` carries a `HARD` entry on `line: 0`.
-  `importCards` enforces the same two caps but reports both as top-level
-  `BAD_USER_INPUT` on `payload`, so a preview that reports either cap will fail
-  the import outright rather than importing a subset.
+  Preview a base64-encoded import without reading or writing a deck. Requires authentication.
+  An empty argument or malformed base64 returns BAD_USER_INPUT. Whitespace-only text,
+  more than 1 MiB decoded, or more than 5,000 parsed pairs produces one HARD error.
+  Pairs are counted before validation and deduplication. Skipped rows produce warnings.
   """
   validateCardImport(input: ValidateCardImportInput!): CardImportValidationResult!
 }
@@ -81,27 +83,24 @@ input ImportCardsInput {
 
 """
 Result of an `importCards` call. `inserted + updated` is the number of rows that were processed successfully.
-`errors` carries per-line parse failures; the import proceeds with the valid rows when errors are non-empty.
+`errors` carries warnings for skipped rows.
 """
 type ImportCardsPayload {
   """Number of cards newly inserted."""
   inserted: Int!
   """Number of cards that hit the (cardgroup_id, front) conflict key and were re-written. A row whose back text is unchanged still counts here."""
   updated: Int!
-  """Per-line parse errors. Empty when the entire payload parsed cleanly."""
+  """Warnings for skipped rows in line order, including duplicates."""
   errors: [CardImportError!]!
 }
 
 extend type Mutation {
   """
-  Persist parsed cards into the target cardgroup. Only authenticated owners of
-  the target cardgroup may import. Conflict key is (cardgroup_id, front);
-  conflicting rows have their `back` text re-written, others are inserted.
-  Two payload caps apply and both fail the same way: decoded text larger than
-  1 MiB (1,048,576 bytes) and a payload parsing to more than 5,000 rows each
-  return a top-level BAD_USER_INPUT on `payload` and import nothing. Per-line
-  parse diagnostics are different — they do NOT block the import, so a client
-  must still inspect `errors` on a successful response.
+  Import into a cardgroup owned by the caller. The last valid row for each exact
+  front wins and replaces any existing back. Skipped rows produce warnings.
+  Empty or whitespace-only input, malformed base64, more than 1 MiB decoded,
+  or more than 5,000 parsed pairs before validation and deduplication return
+  BAD_USER_INPUT on payload and write nothing.
   """
   importCards(input: ImportCardsInput!): ImportCardsPayload!
 }

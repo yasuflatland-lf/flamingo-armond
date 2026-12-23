@@ -15,6 +15,7 @@ import {
   LearnNextDueCardsDocument,
   SetLastViewedCardgroupDocument,
 } from "@/generated/graphql";
+import { dispatchFlamingo, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
 import { renderWithIntl } from "@/test/render-with-intl";
 import {
   type ApolloMockLeakSpyResult,
@@ -301,6 +302,64 @@ describe("<LearnClient>", () => {
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
     expect(await screen.findByLabelText("Loading flashcards")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("heading", { name: "Today's learning is complete" })).toBeNull();
+  });
+
+  const expiredResult = {
+    errors: [new GraphQLError("expired", { extensions: { code: "UNAUTHENTICATED" } })],
+  };
+
+  it.each([
+    { locale: "en", messages: enMessages },
+    { locale: "ja", messages: jaMessages },
+  ] as const)(
+    "shows a sign-in link instead of Retry when a swipe fails as UNAUTHENTICATED ($locale)",
+    async (intl) => {
+      const { request } = makeSwipeMock(4).mock;
+      renderLearnClient([{ request, result: expiredResult }], [CARD_1], { intl });
+      await userEvent.setup().click(screen.getByRole("button", { name: "Rate as Easy" }));
+      expect(await screen.findByTestId("learn-swipe-auth-error")).toHaveTextContent(
+        intl.messages.Learn.sessionExpired,
+      );
+      expect(screen.getByRole("link", { name: intl.messages.Learn.signInAgain })).toHaveAttribute(
+        "href",
+        "/login",
+      );
+      expect(
+        screen.queryByRole("button", { name: intl.messages.Common.retry }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows a sign-in link when the completion check fails as UNAUTHENTICATED", async () => {
+    const { request } = makePrefetchMock([]).mock;
+    renderLearnClient([
+      makePrefetchMock([]).mock,
+      makeSwipeMock(4).mock,
+      { request, result: expiredResult },
+    ]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Rate as Easy" }));
+    expect(await screen.findByTestId("learn-check-auth-error")).toHaveTextContent(
+      enMessages.Learn.sessionExpired,
+    );
+    expect(screen.getByRole("link", { name: enMessages.Learn.signInAgain })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+    expect(screen.queryByRole("button", { name: enMessages.Common.retry })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: enMessages.Learn.backToCardgroups }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("serves a card added on the complete screen", async () => {
+    renderLearnClient([makePrefetchMock([CARD_1]).mock], []);
+    expect(
+      screen.getByRole("heading", { name: "Today's learning is complete" }),
+    ).toBeInTheDocument();
+    act(() => {
+      dispatchFlamingo(FLAMINGO_EVENT.cardAdded, { detail: { cardgroupId: CG_ID } });
+    });
+    expect(await screen.findByText(CARD_1.front)).toBeInTheDocument();
   });
 
   it("shows a retry banner when the completion check fails", async () => {
