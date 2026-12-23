@@ -146,7 +146,7 @@ func TestCardImportUsecase_TextLengthViolation_BecomesValidationError(t *testing
 
 	assertValidationError(t, err, "back", "back is too long")
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call, got %d", repo.upsertCalls)
 	}
 }
 

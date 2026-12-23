@@ -39,7 +39,7 @@ type masterCardRepoForMasterCard interface {
 	Update(ctx context.Context, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error)
 	Delete(ctx context.Context, id string) error
 	DeleteMany(ctx context.Context, ids []string) (int64, error)
-	UpsertManyTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
+	UpsertManyKeepPositionTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
 		masterCardgroupID string,
@@ -240,7 +240,7 @@ func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMast
 		},
 		tx: u.tx,
 		upsert: func(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
-			return u.masterCardRepo.UpsertManyTx(ctx, tx, cards)
+			return u.masterCardRepo.UpsertManyKeepPositionTx(ctx, tx, cards)
 		},
 		translateTxErr: translateMasterCardgroupNotFound,
 	})

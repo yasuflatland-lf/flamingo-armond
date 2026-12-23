@@ -85,6 +85,7 @@ type CardWriteRepository interface {
 	Delete(ctx context.Context, id string) error
 	DeleteByIDs(ctx context.Context, ownerID string, ids []string) (int64, error)
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
+	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
 	FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID string, fronts []string) (int64, error)
 }
 
