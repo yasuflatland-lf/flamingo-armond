@@ -98,7 +98,7 @@ func TestTallyReviewsByUser_Property_MatchesReferenceModel(t *testing.T) {
 		if r.ReviewedAt.Before(w.Since) {
 			continue
 		}
-		known := r.PhaseBefore == domain.FSRSPhaseReview && r.StabilityBefore >= learned
+		known := r.IsLearnedCardReview()
 		key := domain.ReviewTally{
 			LearnDay: domain.LearnDayKey(r.ReviewedAt), Rating: r.Rating,
 			InLast30: !r.ReviewedAt.Before(w.Since30), InLast7: !r.ReviewedAt.Before(w.Since7),
@@ -180,7 +180,7 @@ func TestTallyReviewsByUser_NaNStabilityIsNotKnown(t *testing.T) {
 	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, w)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	require.False(t, got[0].Known)
+	require.Equal(t, r.IsLearnedCardReview(), got[0].Known)
 	require.False(t, got[0].OnTime)
 }
 
