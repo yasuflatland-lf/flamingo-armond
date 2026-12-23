@@ -14,6 +14,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/rotisserie/eris"
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/notion"
 	"backend/internal/usecase"
@@ -102,6 +103,7 @@ func TestHandlerUnauthorizedVariants(t *testing.T) {
 		name string
 		auth string
 	}{
+		{name: "token without Bearer prefix", auth: "secret"},
 		{name: "wrong token", auth: "Bearer wrong"},
 		{name: "malformed header (no Bearer prefix)", auth: "foo bar"},
 		{name: "lowercase scheme", auth: "bearer secret"},
@@ -261,6 +263,13 @@ func TestHandlerErrorMapping(t *testing.T) {
 		err  error
 		want int
 	}{
+		{name: "unclassified", err: errors.New("boom"), want: http.StatusInternalServerError},
+		{name: "context cancelled", err: context.Canceled, want: http.StatusGatewayTimeout},
+		{
+			name: "fetch failure carrying retry exhaustion",
+			err:  eris.Wrap(errors.Join(usecase.ErrNotionSyncFetch, eris.Wrap(notion.ErrRetryAttempts, "notion: retry request")), "fetch pages"),
+			want: http.StatusGatewayTimeout,
+		},
 		{name: "fetch", err: errors.Join(usecase.ErrNotionSyncFetch, errors.New("boom")), want: http.StatusBadGateway},
 		{name: "retry elapsed", err: errors.Join(notion.ErrRetryElapsed, errors.New("boom")), want: http.StatusGatewayTimeout},
 		{name: "retry attempts", err: errors.Join(notion.ErrRetryAttempts, errors.New("boom")), want: http.StatusGatewayTimeout},
@@ -442,6 +451,22 @@ func TestHandlerSuccess_ResponseJSONGolden(t *testing.T) {
 			if got := rec.Body.String(); got != tc.want {
 				t.Fatalf("body = %q, want %q", got, tc.want)
 			}
+		})
+	}
+}
+
+func TestNew_PanicsOnInvalidArguments(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		uc   SyncUsecase
+		cfg  Config
+	}{
+		{name: "nil usecase", cfg: Config{Token: "secret"}},
+		{name: "empty token", uc: &stubSyncUsecase{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Panics(t, func() { New(tc.uc, tc.cfg) })
 		})
 	}
 }

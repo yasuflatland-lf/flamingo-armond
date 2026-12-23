@@ -5,25 +5,69 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"pgregory.net/rapid"
 )
 
-func TestRetryDelay_Property_BoundedAndNonNegative(t *testing.T) {
+func TestRetryDelay_Property_IntegerHeaderIsSecondsCappedAtMax(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(t *rapid.T) {
-		seconds := rapid.Int64Range(0, math.MaxInt64).Draw(t, "seconds")
+		seconds := rapid.OneOf(rapid.Int64Range(0, 86400), rapid.Int64Range(86401, math.MaxInt64)).Draw(t, "seconds")
 		status := rapid.OneOf(rapid.Just(429), rapid.IntRange(500, 599)).Draw(t, "status")
 		attempt := rapid.Int().Draw(t, "attempt")
 		res := &http.Response{
 			StatusCode: status,
 			Header:     http.Header{"Retry-After": {strconv.FormatInt(seconds, 10)}},
 		}
-		if d := retryDelay(res, attempt); d < 0 || d > maxRetryDelay {
-			t.Fatalf("delay = %v, want [0, %v]", d, maxRetryDelay)
+		want := time.Duration(min(seconds, 86400)) * time.Second
+		if got := retryDelay(res, attempt); got != want {
+			t.Fatalf("delay = %v, want %v", got, want)
 		}
+	})
+}
+
+// Hide testing.T.Deadline from rapid because it panics inside synctest.
+type bubbleTB struct{ testing.TB }
+
+func TestRetryDelay_Property_FutureDateHeaderIsTimeRemaining(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		rapid.Check(bubbleTB{t}, func(t *rapid.T) {
+			status := rapid.OneOf(rapid.Just(429), rapid.IntRange(500, 599)).Draw(t, "status")
+			attempt := rapid.Int().Draw(t, "attempt")
+			d := time.Duration(rapid.IntRange(2, 3600).Draw(t, "seconds")) * time.Second
+			header := time.Now().UTC().Add(d).Format(http.TimeFormat)
+			res := &http.Response{StatusCode: status, Header: http.Header{"Retry-After": {header}}}
+			if got := retryDelay(res, attempt); got <= d-time.Second || got > d {
+				t.Fatalf("delay = %v, want (%v, %v]", got, d-time.Second, d)
+			}
+		})
+	})
+}
+
+func TestRetryDelay_Property_UnusableHeaderEqualsNoHeader(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		rapid.Check(bubbleTB{t}, func(t *rapid.T) {
+			status := rapid.OneOf(rapid.Just(429), rapid.IntRange(500, 599)).Draw(t, "status")
+			attempt := rapid.Int().Draw(t, "attempt")
+			header := rapid.OneOf(
+				rapid.Map(rapid.IntRange(-1000000, -1), strconv.Itoa),
+				rapid.Map(rapid.IntRange(1, 3600), func(seconds int) string {
+					return time.Now().UTC().Add(-time.Duration(seconds) * time.Second).Format(http.TimeFormat)
+				}),
+				rapid.StringMatching(`[a-z]{1,10}`),
+			).Draw(t, "header")
+			res := &http.Response{StatusCode: status}
+			want := retryDelay(res, attempt)
+			res.Header = http.Header{"Retry-After": {header}}
+			if got := retryDelay(res, attempt); got != want {
+				t.Fatalf("delay with header %q = %v, without header = %v", header, got, want)
+			}
+		})
 	})
 }
 
