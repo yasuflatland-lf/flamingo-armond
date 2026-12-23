@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -348,13 +347,13 @@ func TestMasterNotionSyncUsecase_SoftParseFailure(t *testing.T) {
 	tx, txCalls := dictTxRunner()
 	uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, newTestLogger())
 
-	_, err := uc.Sync(context.Background(), SyncToMasterInput{
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
 		PageIDs:             []string{"page-1"},
 		MasterCardgroupName: "English",
 	})
-	if !errors.Is(err, ErrNotionSyncParse) {
-		t.Fatalf("err = %v, want ErrNotionSyncParse", err)
-	}
+	require.NoError(t, err)
+	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	require.Len(t, out.ParseErrors, 1)
 	if cardgroups.calls != 0 {
 		t.Fatalf("EnsureByName calls = %d, want 0 (persistence must be skipped)", cardgroups.calls)
 	}
@@ -374,13 +373,13 @@ func TestMasterNotionSyncUsecase_MixedSkipAndLexerErrorIsNotSkipOnly(t *testing.
 	tx, txCalls := dictTxRunner()
 	uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, newTestLogger())
 
-	_, err := uc.Sync(context.Background(), SyncToMasterInput{
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
 		PageIDs:             []string{"page-1"},
 		MasterCardgroupName: "English",
 	})
-	if !errors.Is(err, ErrNotionSyncParse) {
-		t.Fatalf("err = %v, want ErrNotionSyncParse (mixed skip + lexer error is not skip-only)", err)
-	}
+	require.NoError(t, err)
+	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	require.Len(t, out.ParseErrors, 2)
 	if cardgroups.calls != 0 {
 		t.Fatalf("EnsureByName calls = %d, want 0 (persistence must be skipped)", cardgroups.calls)
 	}
@@ -472,6 +471,8 @@ func TestMasterNotionSyncUsecase_SkippedPageDefersPrune(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
+	require.Equal(t, []NotionKeptPage{{PageID: "page-oversize", Reason: NotionKeptPageOversize}}, out.KeptPages)
+
 	if cards.upsertCalls != 1 {
 		t.Fatalf("upsert calls = %d, want 1 (surviving page still syncs)", cards.upsertCalls)
 	}
@@ -506,7 +507,9 @@ func TestMasterNotionSyncUsecase_SkippedPageDefersPrune(t *testing.T) {
 func TestMasterNotionSyncUsecase_ZeroCardPageDefersPrune(t *testing.T) {
 	t.Parallel()
 
-	errs := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: "orphan\n"}).ParseErrors
+	out := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: "orphan\n"})
+	require.Equal(t, []NotionKeptPage{{PageID: "B", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	errs := out.ParseErrors
 	if len(errs) != 3 || errs[0].Kind != CardImportErrKindFrontOnly {
 		t.Fatalf("ParseErrors = %+v, want a front-only diagnostic followed by two pruning diagnostics", errs)
 	}
@@ -516,7 +519,9 @@ func TestMasterNotionSyncUsecase_ZeroCardPageDefersPrune(t *testing.T) {
 func TestMasterNotionSyncUsecase_EmptyTextPageDefersPrune(t *testing.T) {
 	t.Parallel()
 
-	errs := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: ""}).ParseErrors
+	out := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: ""})
+	require.Equal(t, []NotionKeptPage{{PageID: "B", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	errs := out.ParseErrors
 	want := CardImportError{Line: 1, Kind: CardImportErrKindHard, Message: "empty payload"}
 	if len(errs) != 3 || errs[0] != want {
 		t.Fatalf("ParseErrors = %+v, want %+v followed by two pruning diagnostics", errs, want)
@@ -527,10 +532,12 @@ func TestMasterNotionSyncUsecase_EmptyTextPageDefersPrune(t *testing.T) {
 func TestMasterNotionSyncUsecase_OversizePageAndZeroCardPage_CountedOnce(t *testing.T) {
 	t.Parallel()
 
-	errs := syncWithUnusableNotionPages(t,
+	out := syncWithUnusableNotionPages(t,
 		notion.Page{ID: "oversize", Text: overCapPayload()},
 		notion.Page{ID: "B", Text: "orphan\n"},
-	).ParseErrors
+	)
+	require.Equal(t, []NotionKeptPage{{PageID: "oversize", Reason: NotionKeptPageOversize}, {PageID: "B", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	errs := out.ParseErrors
 	if len(errs) != 4 || errs[0].Message != oversizeMessage() || errs[1].Kind != CardImportErrKindFrontOnly {
 		t.Fatalf("ParseErrors = %+v, want oversize and front-only diagnostics followed by two pruning diagnostics", errs)
 	}
@@ -553,6 +560,7 @@ func TestMasterNotionSyncUsecase_SinglePageSkipOnly_NoZeroCardWarning(t *testing
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
+	require.Equal(t, []NotionKeptPage{{PageID: "B", Reason: NotionKeptPageNoCards}}, out.KeptPages)
 	if len(out.ParseErrors) != 1 || out.ParseErrors[0].Kind != CardImportErrKindFrontOnly {
 		t.Fatalf("ParseErrors = %+v, want only a front-only diagnostic", out.ParseErrors)
 	}
@@ -571,16 +579,68 @@ func TestParseNotionPages_ReportsZeroCardPages(t *testing.T) {
 		{ID: "A", Text: "apple " + uniqueBack(1) + "\n"},
 		{ID: "B", Text: ""},
 	}
-	_, _, skippedPages, zeroCardPageIDs, err := parseNotionPages(context.Background(), newTestLogger(), pages)
-	if err != nil {
-		t.Fatalf("parseNotionPages: %v", err)
-	}
-	if skippedPages != 3 {
-		t.Errorf("skippedPages = %d, want 3", skippedPages)
-	}
-	if want := []string{"Z", "B"}; !slices.Equal(zeroCardPageIDs, want) {
-		t.Errorf("zeroCardPageIDs = %v, want %v", zeroCardPageIDs, want)
-	}
+	_, _, unreadable, err := parseNotionPages(context.Background(), newTestLogger(), pages)
+	require.NoError(t, err)
+	require.Equal(t, []NotionKeptPage{
+		{PageID: "Z", Reason: NotionKeptPageNoCards},
+		{PageID: "oversize", Reason: NotionKeptPageOversize},
+		{PageID: "B", Reason: NotionKeptPageNoCards},
+	}, unreadable)
+}
+
+func TestMasterNotionSyncUsecase_PageWithAllRowsRejectedKeepsItsCards(t *testing.T) {
+	t.Parallel()
+	back := jpRunes(domain.CardTextMax + 1)
+	out := syncWithUnusableNotionPages(t, notion.Page{ID: "B", Text: "banana " + back + "\npear " + back + "\n"})
+	require.Equal(t, []NotionKeptPage{{PageID: "B", Reason: NotionKeptPageAllRowsRejected}}, out.KeptPages)
+	require.Equal(t, []CardImportError{{Kind: CardImportErrKindHard, Message: pruneDeferredMessage(1)}}, out.ParseErrors)
+}
+
+func TestMasterNotionSyncUsecase_NoValidCardsAcrossPages(t *testing.T) {
+	t.Parallel()
+	fetcher := &stubNotionFetcher{pages: []notion.Page{
+		{ID: "A", Text: "apple " + jpRunes(domain.CardTextMax+1) + "\n"},
+		{ID: "B", Text: "orphan\n"},
+	}}
+	groups := &mockMasterCardgroupRepo{}
+	cards := &mockMasterCardRepo{}
+	tx, calls := dictTxRunner()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	uc := NewMasterNotionSyncUsecase(fetcher, groups, cards, tx, logger)
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A", "B"}, MasterCardgroupName: "English"})
+	require.NoError(t, err)
+	require.Equal(t, 1, groups.calls)
+	require.Equal(t, groups.cg.ID, out.CardgroupID)
+	require.Equal(t, []NotionKeptPage{
+		{PageID: "B", Reason: NotionKeptPageNoCards},
+		{PageID: "A", Reason: NotionKeptPageAllRowsRejected},
+	}, out.KeptPages)
+	require.Len(t, out.ParseErrors, 1)
+	require.Equal(t, CardImportErrKindFrontOnly, out.ParseErrors[0].Kind)
+	require.Zero(t, *calls)
+	require.Zero(t, cards.upsertCalls)
+	require.Zero(t, cards.listCalls)
+	require.Zero(t, cards.deleteCalls)
+	assertNoCardWarning(t, buf.Bytes(), 2)
+}
+
+func TestMasterNotionSyncUsecase_PartlyRejectedPageIsNotKept(t *testing.T) {
+	t.Parallel()
+	fetcher := &stubNotionFetcher{pages: []notion.Page{
+		{ID: "A", Text: "apple " + uniqueBack(1) + "\n"},
+		{ID: "B", Text: "banana " + jpRunes(domain.CardTextMax+1) + "\npear " + uniqueBack(2) + "\n"},
+	}}
+	cards := &mockMasterCardRepo{existingFronts: []string{"apple", "banana", "pear"}}
+	tx, _ := dictTxRunner()
+	uc := NewMasterNotionSyncUsecase(fetcher, &mockMasterCardgroupRepo{}, cards, tx, newTestLogger())
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A", "B"}, MasterCardgroupName: "English"})
+	require.NoError(t, err)
+	require.Empty(t, out.KeptPages)
+	require.Len(t, cards.upserted, 2)
+	require.Equal(t, "pear", cards.upserted[1].Front.String())
+	require.Equal(t, 1, cards.deleteCalls)
+	require.Equal(t, []string{"banana"}, cards.deletedFronts)
 }
 
 func syncWithUnusableNotionPages(t *testing.T, unusablePages ...notion.Page) MasterNotionSyncOutput {
@@ -645,12 +705,14 @@ func TestMasterNotionSyncUsecase_PruneDeferredLogFields(t *testing.T) {
 	tx, _ := dictTxRunner()
 	uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, logger)
 
-	if _, err := uc.Sync(context.Background(), SyncToMasterInput{
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
 		PageIDs:             []string{"page-oversize", "page-ok"},
 		MasterCardgroupName: "English",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
+	require.Equal(t, []NotionKeptPage{{PageID: "page-oversize", Reason: NotionKeptPageOversize}}, out.KeptPages)
 
 	var deferRec map[string]any
 	for _, rec := range decodeJSONRecords(t, buf.Bytes()) {
@@ -874,84 +936,26 @@ func TestMasterNotionSyncUsecase_SkipOnlyLogFields(t *testing.T) {
 			cardgroups.calls, cards.upsertCalls, *txCalls)
 	}
 
-	records := decodeJSONRecords(t, buf.Bytes())
-	var skipRec map[string]any
-	for _, rec := range records {
-		if rec["msg"] == "notion sync: skip-only payload, no persistence" {
-			skipRec = rec
-			break
-		}
-	}
-	if skipRec == nil {
-		t.Fatalf("no InfoContext record with msg %q found in log output:\n%s",
-			"notion sync: skip-only payload, no persistence", buf.String())
-	}
-
-	if fl, ok := skipRec["first_line"].(float64); !ok || int(fl) != 1 {
-		t.Errorf("first_line = %v (%T), want 1", skipRec["first_line"], skipRec["first_line"])
-	}
-	if skipRec["first_kind"] != "FRONT_ONLY" {
-		t.Errorf("first_kind = %v, want %q", skipRec["first_kind"], "FRONT_ONLY")
-	}
-	if skipRec["first_snippet"] != "apple" {
-		t.Errorf("first_snippet = %v, want %q", skipRec["first_snippet"], "apple")
-	}
+	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	require.Zero(t, cards.listCalls)
+	require.Zero(t, cards.deleteCalls)
+	require.Equal(t, 1, out.ParseErrors[0].Line)
+	require.Equal(t, CardImportErrKindFrontOnly, out.ParseErrors[0].Kind)
+	require.Equal(t, "apple", out.ParseErrors[0].Snippet)
+	assertNoCardWarning(t, buf.Bytes(), 1)
 }
 
-func TestAllCardImportErrorsSkipped(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		input []CardImportError
-		want  bool
-	}{
-		{
-			name:  "empty slice",
-			input: []CardImportError{},
-			want:  false,
-		},
-		{
-			name:  "FRONT_ONLY only",
-			input: []CardImportError{{Kind: CardImportErrKindFrontOnly}},
-			want:  true,
-		},
-		{
-			name:  "BACK_ONLY only",
-			input: []CardImportError{{Kind: CardImportErrKindBackOnly}},
-			want:  true,
-		},
-		{
-			name:  "FRONT_ONLY and BACK_ONLY",
-			input: []CardImportError{{Kind: CardImportErrKindFrontOnly}, {Kind: CardImportErrKindBackOnly}},
-			want:  true,
-		},
-		{
-			name:  "FRONT_ONLY and UNRECOGNIZED",
-			input: []CardImportError{{Kind: CardImportErrKindFrontOnly}, {Kind: CardImportErrKindUnrecognized}},
-			want:  false,
-		},
-		{
-			name:  "FRONT_ONLY and HARD",
-			input: []CardImportError{{Kind: CardImportErrKindFrontOnly}, {Kind: CardImportErrKindHard}},
-			want:  false,
-		},
-		{
-			name:  "DUPLICATE only",
-			input: []CardImportError{{Kind: CardImportErrKindDuplicate}},
-			want:  false,
-		},
+func assertNoCardWarning(t *testing.T, logs []byte, count int) {
+	t.Helper()
+	var warnings int
+	for _, rec := range decodeJSONRecords(t, logs) {
+		if rec["msg"] == "notion sync: no card to persist, official cards kept" {
+			require.Equal(t, "WARN", rec["level"])
+			require.Equal(t, float64(count), rec["kept_pages"])
+			warnings++
+		}
 	}
-
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := allCardImportErrorsSkipped(tc.input); got != tc.want {
-				t.Errorf("allCardImportErrorsSkipped(%v) = %v, want %v", tc.input, got, tc.want)
-			}
-		})
-	}
+	require.Equal(t, 1, warnings)
 }
 
 func TestMasterNotionSyncUsecase_WarnBranchLogFields(t *testing.T) {
@@ -966,43 +970,24 @@ func TestMasterNotionSyncUsecase_WarnBranchLogFields(t *testing.T) {
 	tx, txCalls := dictTxRunner()
 	uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, logger)
 
-	_, err := uc.Sync(context.Background(), SyncToMasterInput{
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
 		PageIDs:             []string{"page-1"},
 		MasterCardgroupName: "English",
 	})
-	if !errors.Is(err, ErrNotionSyncParse) {
-		t.Fatalf("expected ErrNotionSyncParse, got %v", err)
-	}
+	require.NoError(t, err)
+	require.Len(t, out.ParseErrors, 1)
 	if cardgroups.calls != 0 || cards.upsertCalls != 0 || *txCalls != 0 {
 		t.Fatalf("persistence ran: cardgroups=%d upserts=%d tx=%d, want all zero",
 			cardgroups.calls, cards.upsertCalls, *txCalls)
 	}
 
-	records := decodeJSONRecords(t, buf.Bytes())
-	var warnRec map[string]any
-	for _, rec := range records {
-		if rec["msg"] == "notion sync: all rows failed to parse" {
-			warnRec = rec
-			break
-		}
-	}
-	if warnRec == nil {
-		t.Fatalf("no WarnContext record with msg %q found in log output:\n%s",
-			"notion sync: all rows failed to parse", buf.String())
-	}
-
-	if v, ok := warnRec["parse_error_count"].(float64); !ok || int(v) != 1 {
-		t.Errorf("parse_error_count = %v (%T), want 1", warnRec["parse_error_count"], warnRec["parse_error_count"])
-	}
-	if v, ok := warnRec["first_error_line"].(float64); !ok || int(v) != 1 {
-		t.Errorf("first_error_line = %v (%T), want 1", warnRec["first_error_line"], warnRec["first_error_line"])
-	}
-	if warnRec["first_error_kind"] != "UNRECOGNIZED" {
-		t.Errorf("first_error_kind = %v, want %q", warnRec["first_error_kind"], "UNRECOGNIZED")
-	}
-	if warnRec["first_error_snippet"] != "@broken" {
-		t.Errorf("first_error_snippet = %v, want %q", warnRec["first_error_snippet"], "@broken")
-	}
+	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageNoCards}}, out.KeptPages)
+	require.Zero(t, cards.listCalls)
+	require.Zero(t, cards.deleteCalls)
+	require.Equal(t, 1, out.ParseErrors[0].Line)
+	require.Equal(t, CardImportErrKindUnrecognized, out.ParseErrors[0].Kind)
+	require.Equal(t, "@broken", out.ParseErrors[0].Snippet)
+	assertNoCardWarning(t, buf.Bytes(), 1)
 }
 
 func TestMasterNotionSyncUsecase_SkippedRowWarnFields(t *testing.T) {
@@ -1186,16 +1171,16 @@ func TestMasterNotionSyncUsecase_AllRowsFailDomainValidation(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, logger)
 
-	_, err := uc.Sync(context.Background(), SyncToMasterInput{
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{
 		PageIDs:             []string{"page-1"},
 		MasterCardgroupName: "English",
 	})
-	if err == nil {
-		t.Fatal("Sync error = nil, want ErrNotionSyncInvalidInput")
-	}
-	if !errors.Is(err, ErrNotionSyncInvalidInput) {
-		t.Fatalf("Sync error = %v, want ErrNotionSyncInvalidInput", err)
-	}
+	require.NoError(t, err)
+	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageAllRowsRejected}}, out.KeptPages)
+	require.Equal(t, 1, cardgroups.calls)
+	require.Equal(t, "mcg-target", out.CardgroupID)
+	require.Empty(t, out.ParseErrors)
+	assertNoCardWarning(t, buf.Bytes(), 1)
 	if cards.upsertCalls != 0 || cards.listCalls != 0 || cards.deleteCalls != 0 || *txCalls != 0 {
 		t.Fatalf("persistence ran: upserts=%d list=%d deletes=%d tx=%d, want all zero",
 			cards.upsertCalls, cards.listCalls, cards.deleteCalls, *txCalls)

@@ -84,7 +84,7 @@ func TestAdminMaster_Success(t *testing.T) {
 		},
 		CardCount: 5,
 	}}
-	qr := &queryResolver{&Resolver{MasterCatalogUC: stub}}
+	qr := &queryResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
 	got, err := qr.AdminMaster(context.Background(), "m1")
 	require.NoError(t, err)

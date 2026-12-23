@@ -563,6 +563,7 @@ func TestAdminUser_EditUser_BlockedVerdictsPerformNoWrite(t *testing.T) {
 	}{
 		{name: "CannotRevokeOwnAdmin", target: "admin-1", roleIDs: []string{"r-general"}, wantOwnBlock: true},
 		{name: "unknown role on self edit", target: "admin-1", roleIDs: []string{"r-admin", "r-unknown"}},
+		{name: "unknown role on other-user edit", target: "target", roleIDs: []string{"r-general", "r-unknown"}},
 		{name: "last admin", target: "target", roleIDs: []string{"r-general"}, wantForbidden: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

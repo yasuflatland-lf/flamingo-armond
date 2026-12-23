@@ -1,14 +1,11 @@
+import { useMemo } from "react";
 import {
   AdminMasterCardsConnectionDocument,
   type AdminMasterCardsConnectionQuery,
   type AdminMasterCardsConnectionQueryVariables,
 } from "@/generated/graphql";
 import type { UseConnectionPaginationResult } from "@/lib/pagination/use-connection-pagination";
-import {
-  defineEntityCardsConnectionConfig,
-  type UseEntityCardsConnectionInput,
-  useEntityCardsConnection,
-} from "@/lib/pagination/use-entity-cards-connection";
+import { useSearchableConnection } from "@/lib/pagination/use-searchable-connection";
 import { masterCardsDefaultVars } from "./queries";
 
 type MasterCardEdge =
@@ -18,10 +15,12 @@ type MasterCardConnectionPageInfo =
 
 type MasterCardsConnection = AdminMasterCardsConnectionQuery["adminMasterCardsConnection"];
 
-export type UseMasterCardsConnectionInput = Omit<
-  UseEntityCardsConnectionInput<MasterCardsConnection>,
-  "ownerId"
-> & { masterId: string };
+export type UseMasterCardsConnectionInput = {
+  masterId: string;
+  searchQuery: string | null;
+  initialConnection: MasterCardsConnection | null;
+  fetchMoreErrorMessage: string;
+};
 
 export type UseMasterCardsConnectionResult = UseConnectionPaginationResult<
   AdminMasterCardsConnectionQuery,
@@ -30,17 +29,25 @@ export type UseMasterCardsConnectionResult = UseConnectionPaginationResult<
   AdminMasterCardsConnectionQueryVariables
 >;
 
-const MASTER_CARDS_CONNECTION_CONFIG = defineEntityCardsConnectionConfig({
-  seedMode: "fill",
+const BASE = {
   document: AdminMasterCardsConnectionDocument,
   connectionField: "adminMasterCardsConnection",
-  defaultVars: masterCardsDefaultVars,
   logScope: "[master-cards-client]",
-});
+  surfaceBackendFetchMoreError: true,
+  skeletonOnFirstLoadOnly: false,
+} as const;
 
 export function useMasterCardsConnection(
   input: UseMasterCardsConnectionInput,
 ): UseMasterCardsConnectionResult {
-  const { masterId, ...rest } = input;
-  return useEntityCardsConnection(MASTER_CARDS_CONNECTION_CONFIG, { ownerId: masterId, ...rest });
+  const { masterId, searchQuery, initialConnection, fetchMoreErrorMessage } = input;
+  const config = useMemo(
+    () => ({ ...BASE, defaultVars: masterCardsDefaultVars(masterId) }),
+    [masterId],
+  );
+  return useSearchableConnection(config, {
+    searchQuery,
+    fetchMoreErrorMessage,
+    seed: { connection: initialConnection, mode: "fill" },
+  });
 }

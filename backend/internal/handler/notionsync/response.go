@@ -9,6 +9,12 @@ type syncResponse struct {
 	Deleted     int64                `json:"deleted"`
 	Parsed      []parsedRowResponse  `json:"parsed"`
 	ParseErrors []parseErrorResponse `json:"parseErrors"`
+	KeptPages   []keptPageResponse   `json:"keptPages"`
+}
+
+type keptPageResponse struct {
+	PageID string `json:"pageId"`
+	Reason string `json:"reason"`
 }
 
 type parsedRowResponse struct {
@@ -49,6 +55,12 @@ func toSyncResponse(out usecase.MasterNotionSyncOutput) syncResponse {
 				Line: e.Line, Message: e.Message, Kind: string(e.Kind),
 				Snippet: e.Snippet, Front: e.Front, Back: e.Back,
 			}
+		}
+	}
+	if out.KeptPages != nil {
+		resp.KeptPages = make([]keptPageResponse, len(out.KeptPages))
+		for i, page := range out.KeptPages {
+			resp.KeptPages[i] = keptPageResponse{PageID: page.PageID, Reason: string(page.Reason)}
 		}
 	}
 	return resp

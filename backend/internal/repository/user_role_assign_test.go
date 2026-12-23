@@ -167,7 +167,7 @@ func TestUserRoleRepository_SetUserRolesTx_MalformedRoleID(t *testing.T) {
 	}
 }
 
-func TestUserRoleRepository_SetUserRolesTx_DuplicateRoleIDsDeDupe(t *testing.T) {
+func TestUserRoleRepository_SetUserRolesTx_DuplicateRoleIDs_InsertOnce(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	userID := insertAuthUser(t, ctx)

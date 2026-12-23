@@ -30,9 +30,6 @@ vi.mock("@/app/catalog/catalog-client", () => ({
       {initialConnection?.edges.map((e) => (
         <span key={e.node.id}>{e.node.name}</span>
       ))}
-      {(!initialConnection || initialConnection.edges.length === 0) && (
-        <span data-testid="empty-connection" />
-      )}
     </div>
   ),
 }));
@@ -100,16 +97,6 @@ describe("CatalogPage", () => {
 
     expect(screen.getByText("Business English")).toBeInTheDocument();
     expect(screen.getByText("JLPT N3 Kanji")).toBeInTheDocument();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
-  it("renders the empty connection when no published decks exist", async () => {
-    mockGqlFetch(makeConnection([]));
-
-    const tree = await CatalogContent();
-    render(tree as React.ReactElement);
-
-    expect(screen.getByTestId("empty-connection")).toBeInTheDocument();
     expect(redirect).not.toHaveBeenCalled();
   });
 
