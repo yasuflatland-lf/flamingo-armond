@@ -1,9 +1,13 @@
 import { useApolloClient, useMutation } from "@apollo/client/react";
-import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RATING_META, SWIPE_RATING, type SwipeDirection } from "@/components/learn/types";
 import type { HandleSwipeInput, LearnNextDueCardsQuery } from "@/generated/graphql";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import {
+  classifyMutationAuthError,
+  classifyQueryError,
+  getBackendErrorBanner,
+} from "@/lib/apollo/errors";
+import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import { learnDayKey } from "@/lib/learn/learn-day";
 import {
   HandleSwipeMutation,
@@ -25,52 +29,59 @@ function ratingFromDirection(direction: SwipeDirection): Rating {
   return SWIPE_RATING[RATING_META[direction].tone];
 }
 
+type SwipeFailure =
+  | { kind: "session-expired" }
+  | { kind: "save-failed"; retry: () => void }
+  | { kind: "retry-expired" };
+
+type CompletionCheckFailure =
+  { kind: "session-expired" } | { kind: "other"; message: string | null };
+
 export interface UseLearnQueueInput {
   cardgroupId: string;
   initialCards: LearnCard[];
-  swipeSaveFailedMessage: string;
 }
 
 export interface LearnQueue {
   status: LearnQueueStatus;
-  completionCheckError: string | null;
+  completionCheckFailure: CompletionCheckFailure | null;
   retryCompletionCheck: () => void;
   queue: LearnCard[];
-  errorMessage: string | null;
-  retryFailedSwipe: (() => void) | null;
+  swipeFailure: SwipeFailure | null;
   onSwipe: (card: LearnCard, direction: SwipeDirection) => Promise<void>;
 }
 
-export function useLearnQueue({
-  cardgroupId,
-  initialCards,
-  swipeSaveFailedMessage,
-}: UseLearnQueueInput): LearnQueue {
+export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput): LearnQueue {
   const client = useApolloClient();
-  const tRetry = useTranslations("LearnSwipeRetry");
+  const [recheckNonce, setRecheckNonce] = useState(0);
   const [{ queue, check }, setSession] = useState<{ queue: LearnCard[]; check: CompletionCheck }>({
     queue: initialCards,
     check: initialCards.length === 0 ? "confirmed" : "idle",
   });
   const [pendingSwipes, setPendingSwipes] = useState(0);
-  const [completionCheckError, setCompletionCheckError] = useState<string | null>(null);
+  const [completionCheckFailure, setCompletionCheckFailure] =
+    useState<CompletionCheckFailure | null>(null);
   const generationRef = useRef(0);
   const sentGenerationRef = useRef<number | null>(null);
   const status = learnQueueStatus(queue.length, check);
 
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [failedSwipe, setFailedSwipe] = useState<{
-    card: LearnCard;
-    rating: Rating;
-    learnDay: string;
-  } | null>(null);
-  const [handleSwipe, { error }] = useMutation(HandleSwipeMutation);
-  const backendError = useMemo(() => getBackendErrorBanner(error), [error]);
+  const [swipeFailure, setSwipeFailure] = useState<SwipeFailure | null>(null);
+  const [handleSwipe] = useMutation(HandleSwipeMutation);
+
+  useEffect(() => {
+    return subscribeFlamingo(FLAMINGO_EVENT.cardAdded, (detail) => {
+      if (detail?.cardgroupId !== cardgroupId) return;
+      generationRef.current++;
+      setCompletionCheckFailure(null);
+      setSession((current) => ({ ...current, check: "idle" }));
+      setRecheckNonce((nonce) => nonce + 1);
+    });
+  }, [cardgroupId]);
 
   const retryCompletionCheck = useCallback(() => {
     if (status !== "check-failed") return;
     generationRef.current++;
-    setCompletionCheckError(null);
+    setCompletionCheckFailure(null);
     setSession((current) => ({ ...current, check: "idle" }));
   }, [status]);
 
@@ -148,6 +159,7 @@ export function useLearnQueue({
       });
   }, [queue.length, cardgroupId, client, syncLearnDay]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recheckNonce restarts an in-flight check while check stays idle.
   useEffect(() => {
     if (queue.length !== 0 || pendingSwipes !== 0 || check !== "idle") return;
     const generation = generationRef.current;
@@ -189,19 +201,22 @@ export function useLearnQueue({
           cardgroupId,
           name: err instanceof Error ? err.name : "unknown",
         });
-        setCompletionCheckError(getBackendErrorBanner(err) ?? null);
+        setCompletionCheckFailure(
+          classifyQueryError(err)?.kind === "unauthenticated"
+            ? { kind: "session-expired" }
+            : { kind: "other", message: getBackendErrorBanner(err) ?? null },
+        );
         setSession((current) => ({ ...current, check: "failed" }));
       });
-  }, [queue.length, pendingSwipes, check, cardgroupId, client, syncLearnDay]);
+  }, [queue.length, pendingSwipes, check, recheckNonce, cardgroupId, client, syncLearnDay]);
 
   // Retries need the original rating without another gesture.
   const applySwipe = useCallback(
-    async (card: LearnCard, rating: Rating) => {
+    async function applySwipe(card: LearnCard, rating: Rating) {
       setPendingSwipes((count) => count + 1);
       generationRef.current++;
-      setCompletionCheckError(null);
-      setLocalError(null);
-      setFailedSwipe(null);
+      setCompletionCheckFailure(null);
+      setSwipeFailure(null);
       // Optimistic removal can trigger a prefetch before the mutation continuation runs.
       syncLearnDay();
       const learnDay = learnDayRef.current;
@@ -226,8 +241,20 @@ export function useLearnQueue({
           ...current,
           queue: [card, ...current.queue.filter((candidate) => candidate.id !== card.id)],
         }));
-        setLocalError(swipeSaveFailedMessage);
-        setFailedSwipe({ card, rating, learnDay });
+        if (classifyMutationAuthError(err) === "unauthenticated") {
+          setSwipeFailure({ kind: "session-expired" });
+        } else {
+          setSwipeFailure({
+            kind: "save-failed",
+            retry: () => {
+              if (learnDayKey() !== learnDay) {
+                setSwipeFailure({ kind: "retry-expired" });
+                return;
+              }
+              void applySwipe(card, rating);
+            },
+          });
+        }
         return null;
       });
 
@@ -261,18 +288,8 @@ export function useLearnQueue({
         cardgroupId,
       });
     },
-    [cardgroupId, handleSwipe, syncLearnDay, swipeSaveFailedMessage],
+    [cardgroupId, handleSwipe, syncLearnDay],
   );
-
-  const retrySwipe = useCallback(() => {
-    if (!failedSwipe) return;
-    if (learnDayKey() === failedSwipe.learnDay) {
-      void applySwipe(failedSwipe.card, failedSwipe.rating);
-      return;
-    }
-    setFailedSwipe(null);
-    setLocalError(tRetry("expired"));
-  }, [applySwipe, failedSwipe, tRetry]);
 
   const onSwipe = useCallback(
     (card: LearnCard, direction: SwipeDirection) =>
@@ -283,10 +300,9 @@ export function useLearnQueue({
   return {
     queue,
     status,
-    completionCheckError,
+    completionCheckFailure,
     retryCompletionCheck,
-    errorMessage: localError ?? backendError ?? null,
-    retryFailedSwipe: failedSwipe ? retrySwipe : null,
+    swipeFailure,
     onSwipe,
   };
 }
