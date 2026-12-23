@@ -74,7 +74,7 @@ export function prependConnectionEdge<
       variables,
       data: { [connectionField]: buildColdConnection() } as TData,
     });
-    recordPrependedId(cache, document, canonicalStringify([connectionField, variables]), node.id);
+    recordPrependedNode(cache, document, connectionField, variables, node.id);
     return;
   }
 
@@ -94,7 +94,7 @@ export function prependConnectionEdge<
     variables,
     data: { [connectionField]: nextConnection } as unknown as TData,
   });
-  recordPrependedId(cache, document, canonicalStringify([connectionField, variables]), node.id);
+  recordPrependedNode(cache, document, connectionField, variables, node.id);
 }
 
 export interface RemovedConnectionEdge<TEdge = unknown> {
@@ -171,6 +171,29 @@ function recordPrependedId(cache: ApolloCache, scope: object, key: string, id: s
   let first = Number.POSITIVE_INFINITY;
   for (const position of order.values()) first = Math.min(first, position);
   order.set(id, first - 1);
+}
+
+function recordPrependedNode(
+  cache: ApolloCache,
+  document: object,
+  connectionField: PropertyKey,
+  variables: OperationVariables,
+  id: string,
+): void {
+  recordPrependedId(cache, document, canonicalStringify([connectionField, variables]), id);
+  if (!connectionOrders.get(cache)?.get(VARIANT_SCOPE)) return;
+
+  cache.modify({
+    fields: {
+      [String(connectionField)](existing, { readField, storeFieldName }) {
+        const firstEdge = (existing as CachedVariant).edges?.[0];
+        if (firstEdge && readField<string>("id", firstEdge.node) === id) {
+          recordPrependedId(cache, VARIANT_SCOPE, storeFieldName, id);
+        }
+        return existing;
+      },
+    },
+  });
 }
 
 function getReinsertionIndex(
