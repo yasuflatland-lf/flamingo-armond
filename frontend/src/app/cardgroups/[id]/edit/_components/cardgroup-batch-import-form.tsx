@@ -28,6 +28,7 @@ export function CardgroupBatchImportForm(props: {
       onImport={onImport}
       importing={importing}
       refetchDocument={CardsByCardgroupConnectionDocument}
+      target="CARDGROUP"
       targetId={cardgroupId}
       targetName={cardgroupName}
       onImported={onImported}

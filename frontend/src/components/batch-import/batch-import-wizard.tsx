@@ -8,14 +8,17 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Textarea } from "@/components/ui/textarea";
-import type { ImportCardsMutation as ImportCardsMutationData } from "@/generated/graphql";
+import type {
+  CardImportTarget,
+  ImportCardsMutation as ImportCardsMutationData,
+} from "@/generated/graphql";
 import { getBackendErrorBanner } from "@/lib/apollo/errors";
 // `payload` in ValidateCardImportInput / ImportCardsInput / ImportMasterCardsInput is base64 text.
 import { encodeUtf8Base64 } from "@/lib/encode-utf8-base64";
 import { cn } from "@/lib/utils";
 import { ValidateCardImportQuery } from "./queries";
 import { resolveStep1Button } from "./step1-button";
-import { ErrorList, isWarningKind, ValidateResult, type ValidationResult } from "./validate-result";
+import { ErrorList, ValidateResult, type ValidationResult } from "./validate-result";
 
 export type ImportResult = ImportCardsMutationData["importCards"];
 
@@ -70,13 +73,22 @@ export function BatchImportWizard(props: {
   onImport: (payload: string) => Promise<ImportResult | null>;
   importing: boolean;
   refetchDocument: DocumentNode;
+  target: CardImportTarget;
   targetId: string;
   targetName: string;
   onImported?: () => void;
   onCancel?: () => void;
 }): JSX.Element {
-  const { onImport, importing, refetchDocument, targetId, targetName, onImported, onCancel } =
-    props;
+  const {
+    onImport,
+    importing,
+    refetchDocument,
+    target,
+    targetId,
+    targetName,
+    onImported,
+    onCancel,
+  } = props;
   const t = useTranslations("BatchImport");
 
   const [step, setStep] = useState<1 | 2>(1);
@@ -99,7 +111,7 @@ export function BatchImportWizard(props: {
     setImportResult(null);
     try {
       const payload = encodeUtf8Base64(payloadText);
-      const result = await runValidate({ variables: { input: { payload } } });
+      const result = await runValidate({ variables: { input: { payload, target } } });
       if (result.data?.validateCardImport) {
         setValidationResult(result.data.validateCardImport);
         setValidatedPayload(payloadText);
@@ -143,14 +155,10 @@ export function BatchImportWizard(props: {
   }
 
   const parsedCards = validationResult?.parsedCards ?? [];
-  const importWarningCount = importResult?.errors.filter((e) => isWarningKind(e.kind)).length ?? 0;
-  const importErrorCount = importResult?.errors.filter((e) => !isWarningKind(e.kind)).length ?? 0;
-  // A duplicate warning implies a persisted winner row.
+  const skippedCount = validationResult?.errors.length ?? 0;
+  const importWarningCount = importResult?.errors.length ?? 0;
   const importAllFailed =
-    importResult != null &&
-    importResult.inserted === 0 &&
-    importResult.updated === 0 &&
-    importErrorCount > 0;
+    importResult != null && importResult.inserted === 0 && importResult.updated === 0;
 
   function goBackToStep1() {
     setBannerError("");
@@ -203,14 +211,21 @@ export function BatchImportWizard(props: {
               className={cn(
                 "rounded-md p-3 text-sm",
                 validationResult.valid
-                  ? "bg-green-50 text-green-800"
+                  ? skippedCount > 0
+                    ? "bg-warning/15 text-warning-foreground"
+                    : "bg-green-50 text-green-800"
                   : "bg-destructive/10 text-destructive",
               )}
               role="status"
               data-testid="batch-import-validate-status"
             >
               {validationResult.valid
-                ? t("validResult", { count: parsedCards.length })
+                ? skippedCount > 0
+                  ? t("validWithSkippedResult", {
+                      count: parsedCards.length,
+                      skipped: skippedCount,
+                    })
+                  : t("validResult", { count: parsedCards.length })
                 : t("invalidResult", { count: validationResult.errors.length })}
             </div>
           )}
@@ -242,7 +257,9 @@ export function BatchImportWizard(props: {
             <section className="space-y-4">
               <div role="status">
                 {importAllFailed ? (
-                  <ErrorBanner>{t("importFailed", { count: importErrorCount })}</ErrorBanner>
+                  <ErrorBanner>
+                    {t("importFailed", { count: importResult.errors.length })}
+                  </ErrorBanner>
                 ) : (
                   <div className="rounded-md bg-green-50 p-3 text-sm text-green-800">
                     {t("importComplete", {
@@ -250,7 +267,6 @@ export function BatchImportWizard(props: {
                       updated: importResult.updated,
                     })}
                     {importWarningCount > 0 && t("withWarnings", { count: importWarningCount })}
-                    {importErrorCount > 0 && t("withErrors", { count: importErrorCount })}
                     {"."}
                   </div>
                 )}
@@ -275,6 +291,14 @@ export function BatchImportWizard(props: {
                 {t("confirmHeading", { count: parsedCards.length, cardgroupName: targetName })}
               </h2>
               <p className="text-sm text-muted-foreground">{t("confirmDesc")}</p>
+              {skippedCount > 0 && (
+                <p
+                  className="text-sm text-muted-foreground"
+                  data-testid="batch-import-confirm-skipped"
+                >
+                  {t("confirmSkipped", { count: skippedCount })}
+                </p>
+              )}
               <WizardFooter
                 left={
                   <Button
