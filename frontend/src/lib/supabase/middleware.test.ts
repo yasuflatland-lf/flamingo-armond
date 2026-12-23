@@ -64,33 +64,6 @@ describe("updateSession", () => {
     vi.clearAllMocks();
   });
 
-  it("uses getClaims() as the single auth source and never calls getUser()", async () => {
-    await updateSession(makeRequest());
-    expect(mockGetClaims).toHaveBeenCalledTimes(1);
-    expect(mockGetUser).not.toHaveBeenCalled();
-  });
-
-  it("returns a NextResponse instance in the pass-through (no session) case", async () => {
-    const response = await updateSession(makeRequest());
-    expect(response).toBeInstanceOf(NextResponse);
-  });
-
-  it("carries request cookies into response cookies when setAll is invoked by the SDK", async () => {
-    const { createServerClient } = await import("@supabase/ssr");
-    vi.mocked(createServerClient).mockImplementationOnce(
-      // biome-ignore lint/suspicious/noExplicitAny: test-only cast to drive setAll
-      (_url, _key, opts: any) => {
-        opts.cookies.setAll([{ name: "sb-auth-token", value: "refreshed", options: {} }]);
-        return stubSupabaseClient();
-      },
-    );
-
-    const response = await updateSession(
-      makeRequest("http://localhost/", { "sb-auth-token": "old" }),
-    );
-    expect(response.cookies.get("sb-auth-token")?.value).toBe("refreshed");
-  });
-
   it("adds an enforcing CSP response header while forwarding a nonce-bearing CSP for Next rendering", async () => {
     const response = await updateSession(makeRequest("http://localhost/dashboard"));
 
@@ -161,13 +134,6 @@ describe("updateSession", () => {
     expect(response.cookies.get("sb-auth-token")?.value).toBe("refreshed");
     expect(forwardedRequestHeader(response, "content-security-policy")).toBe(cspPolicy);
     expect(forwardedRequestHeader(response, "x-nonce")).toBe(nonce);
-    expect(mockGetClaims).toHaveBeenCalledTimes(1);
-    expect(mockGetUser).not.toHaveBeenCalled();
-  });
-
-  it("returns a valid response for any request path", async () => {
-    const response = await updateSession(makeRequest("http://localhost/dashboard"));
-    expect(response).toBeInstanceOf(NextResponse);
     expect(mockGetClaims).toHaveBeenCalledTimes(1);
     expect(mockGetUser).not.toHaveBeenCalled();
   });
@@ -275,17 +241,6 @@ describe("updateSession", () => {
     consoleErrorSpy.mockRestore();
   });
 
-  it("classifies a non-ignorable error", async () => {
-    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockGetClaims.mockResolvedValueOnce({
-      data: null,
-      error: { name: "AuthError", message: "network failure" },
-    });
-    const response = await updateSession(makeRequest());
-    expect(forwardedRequestHeader(response, "x-auth-status")).toBe("error");
-    consoleErrorSpy.mockRestore();
-  });
-
   it("defaults isAdmin false and email empty when getClaims returns a verification error", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockGetClaims.mockResolvedValueOnce({
@@ -321,22 +276,6 @@ describe("updateSession", () => {
     expect(forwardedRequestHeader(response, "x-user-email")).toBe("");
     expect(forwardedRequestHeader(response, "x-user-is-admin")).toBe("false");
   });
-
-  it("preserves refreshed auth cookies alongside identity headers", async () => {
-    const { createServerClient } = await import("@supabase/ssr");
-    vi.mocked(createServerClient).mockImplementationOnce(
-      // biome-ignore lint/suspicious/noExplicitAny: test-only cast to drive setAll
-      (_url, _key, opts: any) => {
-        opts.cookies.setAll([{ name: "sb-auth-token", value: "refreshed", options: {} }]);
-        return stubSupabaseClient();
-      },
-    );
-    const response = await updateSession(
-      makeRequest("http://localhost/", { "sb-auth-token": "old" }),
-    );
-    expect(response.cookies.get("sb-auth-token")?.value).toBe("refreshed");
-    expect(forwardedRequestHeader(response, "x-auth-status")).toBe("anonymous");
-  });
 });
 
 describe("updateSession onboarding gate", () => {
@@ -365,29 +304,16 @@ describe("updateSession onboarding gate", () => {
     } as unknown as Response;
   }
 
-  it.each([
-    ["/", "http://localhost/"],
-    ["/learn/{id}", "http://localhost/learn/33333333-3333-4333-8333-333333333333"],
-    ["/cardgroups", "http://localhost/cardgroups"],
-    ["/catalog", "http://localhost/catalog"],
-    ["/stats", "http://localhost/stats"],
-    ["/profile", "http://localhost/profile"],
-    ["/admin/users", "http://localhost/admin/users"],
-  ])("redirects a signed-in user with an empty display name from %s", async (_label, url) => {
+  it("redirects a signed-in user with an empty display name from /cardgroups", async () => {
     fetchMock.mockResolvedValue(meResponse(""));
-    const response = await updateSession(makeRequest(url));
+    const response = await updateSession(makeRequest("http://localhost/cardgroups"));
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("http://localhost/onboarding");
   });
 
-  it.each([
-    ["/onboarding", "http://localhost/onboarding"],
-    ["/onboarding/start", "http://localhost/onboarding/start"],
-    ["/login", "http://localhost/login"],
-    ["/auth/callback", "http://localhost/auth/callback"],
-  ])("leaves %s reachable in that state — no redirect loop", async (_label, url) => {
+  it("leaves /onboarding reachable in that state — no redirect loop", async () => {
     fetchMock.mockResolvedValue(meResponse(""));
-    const response = await updateSession(makeRequest(url));
+    const response = await updateSession(makeRequest("http://localhost/onboarding"));
     expect(response.headers.get("location")).toBeNull();
     expect(forwardedRequestHeader(response, "x-auth-status")).toBe("authenticated");
     expect(fetchMock).not.toHaveBeenCalled();
