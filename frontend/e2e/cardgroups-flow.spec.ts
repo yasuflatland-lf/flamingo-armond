@@ -40,6 +40,44 @@ test.describe
       });
     });
 
+    test("a deleted deck stays deleted after browser Back", async ({ context, page }) => {
+      const credentials = {
+        email: `cg-back-${runId}@example.test`,
+        password: "e2e-password",
+      };
+      const user = await seedUser({
+        ...credentials,
+        role: "general",
+        displayName: "E2E CG Back",
+      });
+      const deleted = await seedCardgroup({ ownerId: user.id, name: `Deleted ${runId}` });
+      const remaining = await seedCardgroup({ ownerId: user.id, name: `Remaining ${runId}` });
+
+      await loginAs(context, credentials);
+      await page.goto("/cardgroups");
+      const row = page.getByRole("listitem").filter({ hasText: deleted.name });
+      await row.hover();
+      const committed = page.waitForResponse((response) => {
+        const request = response.request();
+        if (request.method() !== "POST" || !response.url().endsWith("/api/graphql")) return false;
+        const body = request.postDataJSON();
+        return body.operationName === "DeleteCardgroup" && body.variables.id === deleted.id;
+      });
+      await row.getByRole("button").click();
+      const toast = page.locator("[data-sonner-toast]").filter({ hasText: deleted.name });
+      await expect(toast).toBeVisible();
+      await expect(toast).toHaveCount(0, { timeout: 10_000 });
+      expect(await (await committed).json()).toMatchObject({ data: { deleteCardgroup: true } });
+
+      const link = page.getByRole("link", { name: remaining.name });
+      await link.click();
+      await page.waitForURL(`**/cardgroups/${remaining.id}/edit`);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/cardgroups$/);
+      await expect(link).toBeVisible();
+      await expect(page.getByText(deleted.name, { exact: true })).toHaveCount(0);
+    });
+
     test("primary action on /cardgroups opens the create-cardgroup drawer in place", async ({
       context,
       page,
