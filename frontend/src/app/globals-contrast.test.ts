@@ -30,6 +30,12 @@ function relativeLuminance(token: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
+it("globals.css defines no dark theme and no unused sidebar-primary token", () => {
+  expect(css).not.toContain(".dark");
+  expect(css).not.toContain("@custom-variant dark");
+  expect(css).not.toContain("sidebar-primary");
+});
+
 describe("token contrast in globals.css", () => {
   it.each([
     ["destructive-foreground", "destructive"],
