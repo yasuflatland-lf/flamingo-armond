@@ -478,7 +478,7 @@ describe("<LearnClient>", () => {
     it("retries with the original rating when Retry is pressed on the same learn day", async () => {
       const user = userEvent.setup();
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.setSystemTime(new Date("2026-07-20T14:58:00.000Z"));
+      vi.setSystemTime(new Date("2026-07-20T23:58:00.000Z"));
 
       const capturedVariables: HandleSwipeMutationVariables[] = [];
       const captureVariables = (variables: HandleSwipeMutationVariables) => {
@@ -507,7 +507,7 @@ describe("<LearnClient>", () => {
 
       await user.click(screen.getByRole("button", { name: "Rate as Hard" }));
       const retryButton = await screen.findByRole("button", { name: enMessages.Common.retry });
-      vi.setSystemTime(new Date("2026-07-20T14:59:59.999Z"));
+      vi.setSystemTime(new Date("2026-07-20T23:59:59.999Z"));
       fireEvent.click(retryButton);
 
       await waitFor(() => {
@@ -528,14 +528,14 @@ describe("<LearnClient>", () => {
     async function clickRetryAfterRollover(user: ReturnType<typeof userEvent.setup>) {
       await user.click(screen.getByRole("button", { name: "Rate as Again" }));
       const retryButton = await screen.findByRole("button", { name: enMessages.Common.retry });
-      vi.setSystemTime(new Date("2026-07-20T15:00:00.001Z"));
+      vi.setSystemTime(new Date("2026-07-21T00:00:00.001Z"));
       fireEvent.click(retryButton);
     }
 
-    it("discards the failed swipe when Retry is pressed after the 15:00Z rollover", async () => {
+    it("discards the failed swipe when Retry is pressed after the 00:00Z rollover", async () => {
       const user = userEvent.setup();
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.setSystemTime(new Date("2026-07-20T14:59:00.000Z"));
+      vi.setSystemTime(new Date("2026-07-20T23:59:00.000Z"));
       renderLearnClient([failedAgainMock], [CARD_1, CARD_2]);
 
       await clickRetryAfterRollover(user);
@@ -550,7 +550,7 @@ describe("<LearnClient>", () => {
     it("a new swipe after the rollover clears the expired retry state", async () => {
       const user = userEvent.setup();
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.setSystemTime(new Date("2026-07-20T14:59:00.000Z"));
+      vi.setSystemTime(new Date("2026-07-20T23:59:00.000Z"));
       const recordSwipe = vi.fn(() => ({
         data: { handleSwipe: { __typename: "HandleSwipeSuccess" as const } },
       }));
@@ -1379,10 +1379,10 @@ describe("<LearnClient> queue prefetch", () => {
     });
   });
 
-  it("keeps a swiped id filtered out of a later prefetch within the same JST learn day", async () => {
+  it("keeps a swiped id filtered out of a later prefetch within the same learn day", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-07-20T14:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-07-20T23:00:00.000Z"));
 
     const initial = makeQueue(PREFETCH_THRESHOLD + 1);
     const swipedCard = initial[0] as PrefetchCard;
@@ -1433,11 +1433,10 @@ describe("<LearnClient> queue prefetch", () => {
     vi.useRealTimers();
   });
 
-  it("clears the swiped-id set and the exhaustion verdict when the JST learn day rolls over", async () => {
-    // On the real server, a card reviewed at 23:55 JST stays out of the queue until 09:00 JST.
+  it("clears the swiped-id set and the exhaustion verdict when the learn day rolls over", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-07-20T14:55:00.000Z"));
+    vi.setSystemTime(new Date("2026-07-20T23:55:00.000Z"));
 
     const initial = makeQueue(3);
     const swipedCard = initial[0] as PrefetchCard;
@@ -1472,7 +1471,7 @@ describe("<LearnClient> queue prefetch", () => {
 
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
 
-    vi.setSystemTime(new Date("2026-07-20T15:01:00.000Z"));
+    vi.setSystemTime(new Date("2026-07-21T00:01:00.000Z"));
 
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
 
@@ -1508,7 +1507,7 @@ describe("<LearnClient> queue prefetch", () => {
     // Resetting only in the effect would erase the first swipe of the new day and allow a duplicate review.
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-07-20T14:59:00.000Z"));
+    vi.setSystemTime(new Date("2026-07-20T23:59:00.000Z"));
 
     const initial = makeQueue(PREFETCH_THRESHOLD + 1);
     const swipedCard = initial[0] as PrefetchCard;
@@ -1528,7 +1527,7 @@ describe("<LearnClient> queue prefetch", () => {
       skipDefaultPrefetchMocks: true,
     });
 
-    vi.setSystemTime(new Date("2026-07-20T15:00:01.000Z"));
+    vi.setSystemTime(new Date("2026-07-21T00:00:01.000Z"));
 
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
 

@@ -138,10 +138,9 @@ func TestCardRepository_FindDueCards_UsesPerUserFSRSRows(t *testing.T) {
 	}))
 
 	due, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.Equal(t, []string{dueCard.ID}, repoCardIDs(due))
@@ -167,10 +166,9 @@ func TestCardRepository_FindDueCards_IgnoresOtherUsersFSRSRows(t *testing.T) {
 	}))
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.Equal(t, []string{card.ID}, repoCardIDs(got),
@@ -242,7 +240,6 @@ func TestCardRepository_FindDueCards_ScopedAndLimited(t *testing.T) {
 	cg2 := insertCardgroup(t, ctx, ownerID)
 	repo := repository.NewCardRepository(testDB.GORM)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	// A 25-hour gap keeps the UTC credit cutoff from affecting the due and limit checks.
 	reviewedBefore := now.Add(time.Second)
 	lastReview := now.Add(-25 * time.Hour)
 
@@ -273,10 +270,9 @@ func TestCardRepository_FindDueCards_ScopedAndLimited(t *testing.T) {
 	}))
 
 	window := domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       reviewedBefore,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: reviewedBefore,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}
 
 	// Equal last_review and stability isolate the due-time tiebreaker.
@@ -307,10 +303,9 @@ func TestCardRepository_FindDueCards_NoFSRSRow(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, card))
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
@@ -373,7 +368,6 @@ func TestCardRepository_FindDueCards_FSRSStateMapping(t *testing.T) {
 			ucs := domain.NewUserCardFSRSForNewCard(domain.UserID(ownerID), cards[i].ID, now)
 			ucs.State.Phase = tc.state
 			ucs.State.Due = now.Add(-time.Minute)
-			// The UTC credit cutoff requires an earlier UTC date.
 			ucs.State.LastReview = now.Add(-25 * time.Hour)
 			if err := upsertUserCardFSRSTx(ctx, tx, ucs); err != nil {
 				return err
@@ -383,10 +377,9 @@ func TestCardRepository_FindDueCards_FSRSStateMapping(t *testing.T) {
 	}))
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now.Add(time.Second),
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now.Add(time.Second),
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.Len(t, got, len(cases))
@@ -414,7 +407,6 @@ func TestCardRepository_FindDueCards_InvalidState(t *testing.T) {
 	card := newCard(cg.ID, "invalid-state", "back")
 	require.NoError(t, repo.Create(ctx, card))
 
-	// The row must clear the UTC credit cutoff to reach state validation.
 	sqlDB, err := testDB.GORM.DB()
 	require.NoError(t, err)
 	_, err = sqlDB.ExecContext(ctx,
@@ -426,10 +418,9 @@ func TestCardRepository_FindDueCards_InvalidState(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now.Add(time.Second),
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now.Add(time.Second),
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.ErrorContains(t, err, "invalid FSRSPhase value 99")
 }
@@ -779,7 +770,6 @@ func TestCardRepository_FindDueCards_ReviewRowsPrecedeNewRows(t *testing.T) {
 	newLowPos.Position = 0
 	require.NoError(t, repo.Create(ctx, newLowPos))
 
-	// A 25-hour gap guarantees an earlier UTC date for review credit.
 	require.NoError(t, testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		state := domain.NewUserCardFSRSForNewCard(domain.UserID(ownerID), reviewEarly.ID, now)
 		state.State.Due = now.Add(-2 * time.Hour)
@@ -789,10 +779,9 @@ func TestCardRepository_FindDueCards_ReviewRowsPrecedeNewRows(t *testing.T) {
 	}))
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now.Add(time.Second),
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now.Add(time.Second),
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.Equal(t,
@@ -863,10 +852,9 @@ func TestCardRepository_FindDueCards_ReviewsNotStarvedByNewBacklog(t *testing.T)
 	}))
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now.Add(time.Second),
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now.Add(time.Second),
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 2)
 	require.NoError(t, err)
 	ids := repoCardIDs(got)
@@ -918,20 +906,17 @@ func TestCardRepository_FindDueCards_ExcludesCardsReviewedToday(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, boundary)
 	}))
 
-	// The UTC credit cutoff could mask an inclusive reviewedBefore comparison.
-	openCreditBound := now.Add(time.Second)
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       startOfToday,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: openCreditBound,
+		Now:            now,
+		ReviewedBefore: startOfToday,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.Equal(t, []string{reviewedYesterday.ID}, repoCardIDs(got),
 		"only cards reviewed strictly before the boundary enter the review window")
 }
 
-func TestCardRepository_FindDueCards_ReviewWindowUsesJSTDayEnd(t *testing.T) {
+func TestCardRepository_FindDueCards_ReviewWindowUsesLearnDayEnd(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
@@ -940,32 +925,30 @@ func TestCardRepository_FindDueCards_ReviewWindowUsesJSTDayEnd(t *testing.T) {
 	now := time.Date(2026, 7, 18, 23, 0, 0, 0, time.UTC)
 	start := domain.StartOfLearnDay(now)
 	end := domain.EndOfLearnDay(now)
-	dueAt23JST := time.Date(2026, 7, 19, 14, 0, 0, 0, time.UTC)
+	lateDue := time.Date(2026, 7, 18, 23, 30, 0, 0, time.UTC)
 
-	dueLaterToday := newCard(cg.ID, "review-due-23-jst", "back")
+	dueLaterToday := newCard(cg.ID, "review-due-late", "back")
 	atBoundary := newCard(cg.ID, "review-due-at-day-end", "back")
 	afterBoundary := newCard(cg.ID, "review-due-after-day-end", "back")
 	for _, card := range []*domain.Card{dueLaterToday, atBoundary, afterBoundary} {
 		require.NoError(t, repo.Create(ctx, card))
 	}
-	// An earlier UTC date isolates the due cutoff from the credit cutoff.
 	lastReview := now.Add(-25 * time.Hour)
-	upsertDueCardState(t, ctx, ownerID, dueLaterToday, now, dueAt23JST, lastReview, 20)
+	upsertDueCardState(t, ctx, ownerID, dueLaterToday, now, lateDue, lastReview, 20)
 	upsertDueCardState(t, ctx, ownerID, atBoundary, now, end, lastReview, 20)
 	upsertDueCardState(t, ctx, ownerID, afterBoundary, now, end.Add(time.Second), lastReview, 20)
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       start,
-		DueBefore:            end,
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: start,
+		DueBefore:      end,
 	}, 10)
 	require.NoError(t, err)
 	require.Equal(t, []string{dueLaterToday.ID}, repoCardIDs(got),
 		"reviews due later today are included; reviews due exactly at day end are excluded")
 }
 
-func TestCardRepository_FindDueCards_ReviewWindowUsesUTCCreditBound(t *testing.T) {
+func TestCardRepository_FindDueCards_ReviewWindowExcludesSameLearnDayReviews(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
@@ -974,31 +957,27 @@ func TestCardRepository_FindDueCards_ReviewWindowUsesUTCCreditBound(t *testing.T
 	now := time.Date(2026, 7, 18, 23, 0, 0, 0, time.UTC)
 	start := domain.StartOfLearnDay(now)
 	end := domain.EndOfLearnDay(now)
-	bound := domain.CreditReviewedBefore(now)
-	require.True(t, bound.Before(start),
-		"before 09:00 JST the UTC-date credit bound is the tighter of the two last_review bounds")
 	due := now.Add(-time.Hour)
 
-	sameUTCDate := newCard(cg.ID, "same-utc-date-18-jst", "back")
-	atBound := newCard(cg.ID, "at-credit-bound", "back")
+	sameUTCDate := newCard(cg.ID, "same-utc-date", "back")
+	atBound := newCard(cg.ID, "at-day-start", "back")
 	oneSecondBefore := newCard(cg.ID, "one-second-before-bound", "back")
 	fullDayElapsed := newCard(cg.ID, "reviewed-25h-ago", "back")
 	for _, card := range []*domain.Card{sameUTCDate, atBound, oneSecondBefore, fullDayElapsed} {
 		require.NoError(t, repo.Create(ctx, card))
 	}
-	oneSecondBeforeLastReview := bound.Add(-time.Second)
+	oneSecondBeforeLastReview := start.Add(-time.Second)
 	upsertDueCardState(t, ctx, ownerID, sameUTCDate, now, due,
 		time.Date(2026, 7, 18, 9, 0, 0, 0, time.UTC), 20)
-	upsertDueCardState(t, ctx, ownerID, atBound, now, due, bound, 20)
+	upsertDueCardState(t, ctx, ownerID, atBound, now, due, start, 20)
 	upsertDueCardState(t, ctx, ownerID, oneSecondBefore, now, due,
 		oneSecondBeforeLastReview, 20)
 	upsertDueCardState(t, ctx, ownerID, fullDayElapsed, now, due, now.Add(-25*time.Hour), 20)
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       start,
-		DueBefore:            end,
-		CreditReviewedBefore: bound,
+		Now:            now,
+		ReviewedBefore: start,
+		DueBefore:      end,
 	}, 10)
 	require.NoError(t, err)
 	require.ElementsMatch(t,
@@ -1007,7 +986,7 @@ func TestCardRepository_FindDueCards_ReviewWindowUsesUTCCreditBound(t *testing.T
 	require.NotContains(t, repoCardIDs(got), sameUTCDate.ID,
 		"a repeat on the same UTC date earns zero stability growth and must not take a review slot")
 	require.NotContains(t, repoCardIDs(got), atBound.ID,
-		"the credit bound is exclusive")
+		"the day start is exclusive")
 	require.Less(t, now.Sub(oneSecondBeforeLastReview), 24*time.Hour)
 
 	seen := map[string]bool{}
@@ -1015,44 +994,6 @@ func TestCardRepository_FindDueCards_ReviewWindowUsesUTCCreditBound(t *testing.T
 		require.False(t, seen[dueCard.Card.ID], "the two windows must not return a card twice")
 		seen[dueCard.Card.ID] = true
 	}
-}
-
-func TestCardRepository_FindDueCards_ReviewWindowAdmitsOvernightReviewButNotSameLearnDay(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	cg := insertCardgroup(t, ctx, ownerID)
-	repo := repository.NewCardRepository(testDB.GORM)
-	now := time.Date(2026, 7, 19, 0, 0, 0, 0, time.UTC)
-	start := domain.StartOfLearnDay(now)
-	end := domain.EndOfLearnDay(now)
-	bound := domain.CreditReviewedBefore(now)
-	require.True(t, start.Before(bound),
-		"at or after 09:00 JST the JST day cutoff is the tighter of the two last_review bounds")
-	due := now.Add(-time.Hour)
-
-	overnight := newCard(cg.ID, "reviewed-at-23-jst-last-night", "back")
-	sameLearnDay := newCard(cg.ID, "reviewed-at-00-30-jst-today", "back")
-	for _, card := range []*domain.Card{overnight, sameLearnDay} {
-		require.NoError(t, repo.Create(ctx, card))
-	}
-	overnightLastReview := time.Date(2026, 7, 18, 14, 0, 0, 0, time.UTC)
-	upsertDueCardState(t, ctx, ownerID, overnight, now, due,
-		overnightLastReview, 20)
-	upsertDueCardState(t, ctx, ownerID, sameLearnDay, now, due,
-		time.Date(2026, 7, 18, 15, 30, 0, 0, time.UTC), 20)
-
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       start,
-		DueBefore:            end,
-		CreditReviewedBefore: bound,
-	}, 10)
-	require.NoError(t, err)
-	require.Equal(t, []string{overnight.ID}, repoCardIDs(got),
-		"a review that crossed UTC midnight is served the next morning even under 24 hours elapsed")
-	require.Less(t, now.Sub(overnightLastReview), 24*time.Hour,
-		"the old 24-hour rolling floor withheld exactly this row")
 }
 
 func TestCardRepository_FindDueCards_NewWindowServesNewestAddedFirst(t *testing.T) {
@@ -1074,10 +1015,9 @@ func TestCardRepository_FindDueCards_NewWindowServesNewestAddedFirst(t *testing.
 	}
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 3)
 	require.NoError(t, err)
 	require.Equal(t, []string{cards[4].ID, cards[3].ID, cards[2].ID}, repoCardIDs(got))
@@ -1105,10 +1045,9 @@ func TestCardRepository_FindDueCards_NewWindowBreaksTiesByPositionDesc(t *testin
 	}
 
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       now,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: domain.CreditReviewedBefore(now),
+		Now:            now,
+		ReviewedBefore: now,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 3)
 	require.NoError(t, err)
 	require.Equal(t, []string{cards[0].ID, cards[1].ID, cards[2].ID}, repoCardIDs(got),
@@ -1155,14 +1094,10 @@ func TestCardRepository_FindPracticeCards_BoundaryComplementarity(t *testing.T) 
 		return upsertUserCardFSRSTx(ctx, tx, today)
 	}))
 
-	// The UTC credit cutoff could hide an inclusive learn cutoff at the shared boundary.
-	openCreditBound := now.Add(time.Second)
-
 	learn, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:                  now,
-		ReviewedBefore:       boundary,
-		DueBefore:            domain.EndOfLearnDay(now),
-		CreditReviewedBefore: openCreditBound,
+		Now:            now,
+		ReviewedBefore: boundary,
+		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{reviewedYesterday.ID, neverReviewed.ID}, repoCardIDs(learn),
@@ -1174,7 +1109,7 @@ func TestCardRepository_FindPracticeCards_BoundaryComplementarity(t *testing.T) 
 		"practice pool holds exactly the cards reviewed at-or-after the boundary (inclusive >=)")
 }
 
-func TestCardRepository_FindPracticeCards_CoversUTCCreditBandBeforeNineJST(t *testing.T) {
+func TestCardRepository_FindPracticeCards_ComplementsReviewWindowAtLearnDayStart(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
@@ -1184,27 +1119,27 @@ func TestCardRepository_FindPracticeCards_CoversUTCCreditBandBeforeNineJST(t *te
 	w := domain.NewLearnWindow(now)
 	due := now.Add(-time.Hour)
 
-	eveningBefore := newCard(cg.ID, "reviewed-20-jst-day-before", "back")
-	atCreditBound := newCard(cg.ID, "reviewed-at-credit-bound", "back")
-	beforeCreditBound := newCard(cg.ID, "reviewed-before-credit-bound", "back")
-	for _, card := range []*domain.Card{eveningBefore, atCreditBound, beforeCreditBound} {
+	sameDay := newCard(cg.ID, "reviewed-same-day", "back")
+	atDayStart := newCard(cg.ID, "reviewed-at-day-start", "back")
+	beforeDayStart := newCard(cg.ID, "reviewed-before-day-start", "back")
+	for _, card := range []*domain.Card{sameDay, atDayStart, beforeDayStart} {
 		require.NoError(t, repo.Create(ctx, card))
 	}
-	upsertDueCardState(t, ctx, ownerID, eveningBefore, now, due,
+	upsertDueCardState(t, ctx, ownerID, sameDay, now, due,
 		time.Date(2026, 7, 18, 11, 0, 0, 0, time.UTC), 20)
-	upsertDueCardState(t, ctx, ownerID, atCreditBound, now, due,
-		w.CreditReviewedBefore, 20)
-	upsertDueCardState(t, ctx, ownerID, beforeCreditBound, now, due,
+	upsertDueCardState(t, ctx, ownerID, atDayStart, now, due,
+		w.ReviewedBefore, 20)
+	upsertDueCardState(t, ctx, ownerID, beforeDayStart, now, due,
 		time.Date(2026, 7, 17, 23, 0, 0, 0, time.UTC), 20)
 
 	learn, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, w, 10)
 	require.NoError(t, err)
-	require.Equal(t, []string{beforeCreditBound.ID}, repoCardIDs(learn),
+	require.Equal(t, []string{beforeDayStart.ID}, repoCardIDs(learn),
 		"only the card reviewed before the UTC date start is review-eligible")
 
 	practice, err := repo.FindPracticeCardsForUser(ctx, domain.UserID(ownerID), cg.ID, w.PracticeReviewedAfter(), 10)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{eveningBefore.ID, atCreditBound.ID}, repoCardIDs(practice),
+	require.ElementsMatch(t, []string{sameDay.ID, atDayStart.ID}, repoCardIDs(practice),
 		"practice holds every reviewed card the review window withholds by last_review")
 
 	union := map[string]bool{}
@@ -1488,10 +1423,10 @@ func TestCardRepository_FindDueCards_Property_MatchesTwoWindows(t *testing.T) {
 		reviews, fresh := []string{}, []string{}
 		require.NoError(t, db.Raw(`SELECT c.id FROM cards c
    JOIN user_card_fsrs f ON f.card_id = c.id AND f.user_id = ?
-   WHERE c.cardgroup_id = ? AND f.due < ? AND f.last_review < ? AND f.last_review < ?
+   WHERE c.cardgroup_id = ? AND f.due < ? AND f.last_review < ?
    ORDER BY floor(extract(epoch FROM (?::timestamptz - f.last_review)) / 86400)
             / greatest(f.stability, 0.001), f.due, c.id LIMIT ?`,
-			owner, group.ID, w.DueBefore, w.ReviewedBefore, w.CreditReviewedBefore, now, limit).Scan(&reviews).Error)
+			owner, group.ID, w.DueBefore, w.ReviewedBefore, now, limit).Scan(&reviews).Error)
 		require.NoError(t, db.Raw(`SELECT c.id FROM cards c
    LEFT JOIN user_card_fsrs f ON f.card_id = c.id AND f.user_id = ?
    WHERE c.cardgroup_id = ? AND f.due IS NULL

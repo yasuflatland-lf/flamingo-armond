@@ -56,7 +56,7 @@ describe("mergePrefetchedCards laws (property)", () => {
   });
 });
 
-describe("mergePrefetchedCards across the JST learn-day rollover", () => {
+describe("mergePrefetchedCards across the learn day rollover", () => {
   it("ignores swiped ids recorded on a previous learn day so re-served cards are admitted", () => {
     const current = makeCards(["a"]);
     const incoming = makeCards(["x", "y"]);

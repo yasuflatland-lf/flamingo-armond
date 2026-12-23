@@ -99,10 +99,10 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
   const swipedThisSessionRef = useRef<Set<string>>(new Set());
   // An empty pool would trigger redundant requests on every remaining swipe.
   // Exhaustion is temporary because new cards and newly eligible reviews can refill the pool.
-  // Reviews must be due before the JST day ends and last reviewed before both JST and UTC midnight.
+  // Reviews must be due before the next learning day (00:00 UTC) and last reviewed before the current one.
   const exhaustedRef = useRef(false);
   const exhaustedForCardgroupRef = useRef(cardgroupId);
-  // The server can serve swiped cards again after midnight JST.
+  // The server can serve swiped cards again on the next learning day (00:00 UTC).
   const learnDayRef = useRef(learnDayKey());
 
   // Resetting only in the effect would erase the first swipe ID after midnight, letting a racing prefetch restore that card.
@@ -124,6 +124,7 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
     if (queue.length === 0 || queue.length > PREFETCH_THRESHOLD) return;
     if (prefetchInFlightRef.current) return;
     if (exhaustedRef.current) return;
+    const requestedOn = learnDayRef.current;
     prefetchInFlightRef.current = true;
     client
       .query({
@@ -133,6 +134,8 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
       })
       .then((result) => {
         if (!isMountedRef.current) return;
+        syncLearnDay();
+        if (learnDayRef.current !== requestedOn) return;
         const incoming = result.data?.learnNextDueCards ?? [];
         // A swipe can remove a card while the request is pending.
         // The exhaustion write is idempotent under Strict Mode’s double invocation.

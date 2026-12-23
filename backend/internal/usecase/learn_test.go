@@ -104,12 +104,8 @@ func TestLearnUsecaseNextDueCards(t *testing.T) {
 	require.Equal(t, domain.CardgroupID("cg-1"), cardRepo.cardgroupID)
 	require.Equal(t, now, cardRepo.window.Now)
 	require.Equal(t, 5, cardRepo.limit)
-	require.True(t, cardRepo.window.ReviewedBefore.Equal(time.Date(2026, 5, 12, 15, 0, 0, 0, time.UTC)),
-		"JST start-of-day for 2026-05-13T09:00Z")
-	require.True(t, cardRepo.window.DueBefore.Equal(time.Date(2026, 5, 13, 15, 0, 0, 0, time.UTC)),
-		"JST end-of-day for 2026-05-13T09:00Z")
-	require.True(t, cardRepo.window.CreditReviewedBefore.Equal(time.Date(2026, 5, 13, 0, 0, 0, 0, time.UTC)),
-		"review early-serve bound is UTC midnight of now's UTC calendar date")
+	require.Equal(t, time.Date(2026, 5, 13, 0, 0, 0, 0, time.UTC), cardRepo.window.ReviewedBefore)
+	require.Equal(t, time.Date(2026, 5, 14, 0, 0, 0, 0, time.UTC), cardRepo.window.DueBefore)
 	require.Equal(t, []string{"repo-first", "repo-second"}, learnCardIDs(got))
 }
 
@@ -511,17 +507,16 @@ func TestLearnUsecasePracticeTodaysCardsLimitClamp(t *testing.T) {
 	}
 }
 
-func TestLearnUsecasePracticeTodaysCards_PassesEarlierReviewBoundAsReviewedAfter(t *testing.T) {
+func TestLearnUsecasePracticeTodaysCards_PassesLearnDayStartAsReviewedAfter(t *testing.T) {
 	t.Parallel()
 
-	jst := time.FixedZone("JST", 9*60*60)
 	cases := []struct {
 		name         string
 		now          time.Time
 		wantBoundary time.Time
 	}{
-		{"01:30 JST uses the UTC date start", time.Date(2026, 6, 6, 16, 30, 0, 0, time.UTC), time.Date(2026, 6, 6, 0, 0, 0, 0, time.UTC)},
-		{"12:00 JST uses the JST day start", time.Date(2026, 6, 7, 3, 0, 0, 0, time.UTC), time.Date(2026, 6, 7, 0, 0, 0, 0, jst)},
+		{"evening UTC", time.Date(2026, 6, 6, 16, 30, 0, 0, time.UTC), time.Date(2026, 6, 6, 0, 0, 0, 0, time.UTC)},
+		{"morning UTC", time.Date(2026, 6, 7, 3, 0, 0, 0, time.UTC), time.Date(2026, 6, 7, 0, 0, 0, 0, time.UTC)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -672,7 +667,7 @@ func TestLearnUsecaseNextDueCards_LoadUserPreferencePropagatesCancelled(t *testi
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
 
-func TestLearnUsecaseNextDueCards_PassesJSTStartOfDayAsReviewedBefore(t *testing.T) {
+func TestLearnUsecaseNextDueCards_PassesUTCStartOfDayAsReviewedBefore(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -681,14 +676,14 @@ func TestLearnUsecaseNextDueCards_PassesJSTStartOfDayAsReviewedBefore(t *testing
 		want time.Time
 	}{
 		{
-			name: "before JST midnight",
-			now:  time.Date(2026, 6, 5, 14, 59, 0, 0, time.UTC),
-			want: time.Date(2026, 6, 4, 15, 0, 0, 0, time.UTC),
+			name: "before UTC midnight",
+			now:  time.Date(2026, 6, 5, 23, 59, 0, 0, time.UTC),
+			want: time.Date(2026, 6, 5, 0, 0, 0, 0, time.UTC),
 		},
 		{
-			name: "after JST midnight",
-			now:  time.Date(2026, 6, 5, 15, 0, 0, 0, time.UTC),
-			want: time.Date(2026, 6, 5, 15, 0, 0, 0, time.UTC),
+			name: "after UTC midnight",
+			now:  time.Date(2026, 6, 6, 0, 0, 0, 0, time.UTC),
+			want: time.Date(2026, 6, 6, 0, 0, 0, 0, time.UTC),
 		},
 	}
 	for _, tc := range cases {
