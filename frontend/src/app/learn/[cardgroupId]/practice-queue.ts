@@ -29,3 +29,11 @@ export function advancePracticeQueue<T extends { id: string }>(
   const insertAt = Math.min(PRACTICE_REQUEUE_OFFSET, without.length);
   return [...without.slice(0, insertAt), card, ...without.slice(insertAt)];
 }
+
+export function refreshPracticeQueue<T extends { id: string }>(
+  queue: readonly T[],
+  pool: readonly T[],
+): T[] {
+  const byId = new Map(pool.map((card) => [card.id, card]));
+  return queue.map((card) => byId.get(card.id) ?? card);
+}

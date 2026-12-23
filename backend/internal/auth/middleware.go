@@ -46,6 +46,9 @@ func AuthMiddleware(kf keyfunc.Keyfunc, cfg Config) (echo.MiddlewareFunc, error)
 			if _, err := parser.ParseWithClaims(tokenStr, &claims, kf.Keyfunc); err != nil {
 				return reject(c, err)
 			}
+			if claims.Subject == "" {
+				return reject(c, eris.New("auth: token has no subject"))
+			}
 
 			u := &AuthUser{
 				Sub: claims.Subject,

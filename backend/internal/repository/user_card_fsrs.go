@@ -78,9 +78,9 @@ func (r *userCardFSRSRepo) ListStrugglingCards(ctx context.Context, userID strin
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT card_id, lapses
 		FROM user_card_fsrs
-		WHERE user_id = ? AND lapses >= 1
+		WHERE user_id = ? AND ?
 		ORDER BY lapses DESC, stability ASC, card_id ASC
-		LIMIT ?`, userID, limit).Scan(&cards).Error
+		LIMIT ?`, userID, strugglingExpr(), limit).Scan(&cards).Error
 	if err != nil {
 		return nil, eris.Wrap(err, "repository: user card fsrs: list struggling cards")
 	}

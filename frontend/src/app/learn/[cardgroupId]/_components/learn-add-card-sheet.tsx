@@ -7,7 +7,7 @@ import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
 import { useAddCardSheet } from "@/lib/cards/use-add-card-sheet";
-import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
+import { dispatchFlamingo, FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 
 export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
   const t = useTranslations("Cards");
@@ -15,7 +15,13 @@ export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {
   const { createCard, overwriteBack, creating, overwriting, createError, resetCreateCard } =
     useAddCardMutations();
   const sheet = useAddCardSheet({
-    createCard: (values) => createCard(cardgroupId, values),
+    createCard: async (values) => {
+      const result = await createCard(cardgroupId, values);
+      if (result.status === "success") {
+        dispatchFlamingo(FLAMINGO_EVENT.cardAdded, { detail: { cardgroupId } });
+      }
+      return result;
+    },
     overwriteBack,
     resetCreateCard,
     addFailedMessage: t("addFailed"),
