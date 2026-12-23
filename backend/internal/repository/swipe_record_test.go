@@ -93,39 +93,90 @@ func TestSwipeRecordRepository_SaveReviewTx_WritesBoth(t *testing.T) {
 	require.True(t, sr.ReviewedAt.Equal(rows[0].ReviewedAt))
 }
 
-// A separate deck prevents the card_id cascade from masking a missing cardgroup_id cascade.
-func TestSwipeRecordRepository_OnDeleteCardgroup_CascadesSwipeRecords(t *testing.T) {
+func TestSwipeRecordRepository_OnDeleteCard_KeepsRecordAndNullsCard(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	cgAtSwipe := insertCardgroup(t, ctx, ownerID)
-	cgCurrent := insertCardgroup(t, ctx, ownerID)
-	cardRepo := repository.NewCardRepository(testDB.GORM)
+	sr := swipeReviewFixture(t, ctx).Record
+	require.NoError(t, insertSwipeRecord(ctx, testDB.GORM, sr))
 
-	card := newCard(cgCurrent.ID, "fk cascade front", "back")
-	require.NoError(t, cardRepo.Create(ctx, card))
-	reviewedAt := time.Now().UTC().Truncate(time.Microsecond)
-	state := domain.NewFSRSStateForNewCard(reviewedAt)
-	sr, err := domain.NewSwipeRecord(domain.UserID(ownerID), card.ID, cgAtSwipe.ID, domain.RatingGood, reviewedAt, state, state.Difficulty)
+	db := sqlDBHandle(t)
+	_, err := db.ExecContext(ctx, `DELETE FROM public.cards WHERE id = $1`, sr.CardID)
 	require.NoError(t, err)
-	require.NoError(t, testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return insertSwipeRecord(ctx, tx, sr)
-	}))
+	var missingCard bool
+	var groupID string
+	require.NoError(t, db.QueryRowContext(ctx,
+		`SELECT card_id IS NULL, cardgroup_id FROM public.swipe_records WHERE id = $1`, sr.ID).
+		Scan(&missingCard, &groupID))
+	require.True(t, missingCard)
+	require.Equal(t, string(sr.CardgroupID), groupID)
+}
 
-	sqlDB := sqlDBHandle(t)
+func TestSwipeRecordRepository_OnDeleteCardgroup_KeepsRecordAndNullsBoth(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	sr := swipeReviewFixture(t, ctx).Record
+	require.NoError(t, insertSwipeRecord(ctx, testDB.GORM, sr))
+
+	db := sqlDBHandle(t)
+	_, err := db.ExecContext(ctx, `DELETE FROM public.cardgroups WHERE id = $1`, string(sr.CardgroupID))
+	require.NoError(t, err)
+	var missingCard, missingGroup bool
+	require.NoError(t, db.QueryRowContext(ctx,
+		`SELECT card_id IS NULL, cardgroup_id IS NULL FROM public.swipe_records WHERE id = $1`, sr.ID).
+		Scan(&missingCard, &missingGroup))
+	require.True(t, missingCard)
+	require.True(t, missingGroup)
+}
+
+func TestSwipeRecordRepository_OnDeleteCardgroup_KeepsTallies(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	window := tallyWindow()
+	first := domain.StartOfLearnDay(window.Since7)
+	var reviews []domain.SwipeRecord
+	var days []string
+	for i := range 3 {
+		at := first.AddDate(0, 0, i).Add(time.Hour)
+		reviews = append(reviews, tallyReview(at))
+		days = append(days, domain.LearnDayKey(at))
+	}
+	userID, _ := seedTallyReviews(t, reviews...)
+	repo := repository.NewSwipeRecordRepository(testDB.GORM)
+	before, err := repo.TallyReviewsByUser(ctx, userID, window)
+	require.NoError(t, err)
+	var gotDays []string
+	var total int
+	for _, tally := range before {
+		gotDays = append(gotDays, tally.LearnDay)
+		total += tally.Count
+	}
+	require.ElementsMatch(t, days, gotDays)
+	require.Equal(t, 3, total)
+
+	result, err := sqlDBHandle(t).ExecContext(ctx,
+		`DELETE FROM public.cardgroups WHERE id = $1`, string(reviews[0].CardgroupID))
+	require.NoError(t, err)
+	deleted, err := result.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, deleted)
+	after, err := repo.TallyReviewsByUser(ctx, userID, window)
+	require.NoError(t, err)
+	require.ElementsMatch(t, before, after)
+}
+
+func TestSwipeRecordRepository_OnDeleteUser_DeletesRecords(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	sr := swipeReviewFixture(t, ctx).Record
+	require.NoError(t, insertSwipeRecord(ctx, testDB.GORM, sr))
+
+	db := sqlDBHandle(t)
+	_, err := db.ExecContext(ctx, `DELETE FROM auth.users WHERE id = $1`, string(sr.UserID))
+	require.NoError(t, err)
 	var count int
-	require.NoError(t, sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM public.swipe_records WHERE id = $1`, sr.ID).Scan(&count))
-	require.Equal(t, 1, count, "swipe record must exist before the cardgroup delete")
-
-	_, err = sqlDB.ExecContext(ctx, `DELETE FROM public.cardgroups WHERE id = $1`, string(cgAtSwipe.ID))
-	require.NoError(t, err, "deleting the cardgroup must not be blocked by the foreign key")
-
-	require.NoError(t, sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM public.swipe_records WHERE id = $1`, sr.ID).Scan(&count))
-	require.Zero(t, count, "swipe record survived the cardgroup delete: the FK is not ON DELETE CASCADE")
-
-	survivor, err := cardRepo.FindByID(ctx, string(card.ID))
-	require.NoError(t, err)
-	require.Equal(t, card.ID, survivor.ID)
+	require.NoError(t, db.QueryRowContext(ctx,
+		`SELECT count(*) FROM public.swipe_records WHERE id = $1`, sr.ID).Scan(&count))
+	require.Zero(t, count)
 }
 
 func TestSwipeRecordRepository_SaveReviewTx_FailureWritesNothing(t *testing.T) {

@@ -45,7 +45,7 @@ func (f *APIClientFetcher) FetchPages(ctx context.Context, pageIDs []string) ([]
 		if pageID == "" {
 			continue
 		}
-		blocks, err := f.fetchBlockChildren(ctx, notionapi.BlockID(pageID))
+		blocks, err := f.fetchBlockTree(ctx, notionapi.BlockID(pageID))
 		if err != nil {
 			return nil, eris.Wrapf(err, "notion: fetch block children %s", pageID)
 		}
@@ -55,6 +55,27 @@ func (f *APIClientFetcher) FetchPages(ctx context.Context, pageIDs []string) ([]
 		})
 	}
 	return out, nil
+}
+
+func (f *APIClientFetcher) fetchBlockTree(ctx context.Context, parentID notionapi.BlockID) ([]notionapi.Block, error) {
+	children, err := f.fetchBlockChildren(ctx, parentID)
+	if err != nil {
+		return nil, err
+	}
+
+	blocks := make([]notionapi.Block, 0, len(children))
+	for _, block := range children {
+		blocks = append(blocks, block)
+		if block == nil || !isImportedBlockType(block.GetType()) || !block.GetHasChildren() {
+			continue
+		}
+		descendants, err := f.fetchBlockTree(ctx, block.GetID())
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, descendants...)
+	}
+	return blocks, nil
 }
 
 func (f *APIClientFetcher) fetchBlockChildren(ctx context.Context, blockID notionapi.BlockID) ([]notionapi.Block, error) {

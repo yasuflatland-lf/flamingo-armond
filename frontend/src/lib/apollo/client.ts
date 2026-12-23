@@ -4,6 +4,7 @@ import { from, HttpLink } from "@apollo/client";
 import { ApolloClient, InMemoryCache } from "@apollo/client-integration-nextjs";
 import { makeApqLink } from "./apq-link";
 import { authLink } from "./auth-link";
+import { makeDisplayNameRequiredLink } from "./display-name-required-link";
 import { requestIdLink } from "./request-id-link";
 import { makeRetryLink } from "./retry-link";
 
@@ -21,6 +22,14 @@ export function makeClient() {
     }),
     // Retry must follow requestIdLink to preserve trace IDs and precede authLink to avoid stale auth.
     // It must precede APQ so PersistedQueryNotFound resends share the retry budget.
-    link: from([requestIdLink, makeRetryLink(), authLink, makeApqLink(), httpLink]),
+    // Between retry and auth, the error link sees each authenticated attempt after APQ resolves.
+    link: from([
+      requestIdLink,
+      makeRetryLink(),
+      makeDisplayNameRequiredLink(),
+      authLink,
+      makeApqLink(),
+      httpLink,
+    ]),
   });
 }

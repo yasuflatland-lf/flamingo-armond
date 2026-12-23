@@ -57,7 +57,7 @@ func (db *adminEditDB) usecase() AdminUserUsecase {
 }
 
 func (db *adminEditDB) usecaseFor(caller string) AdminUserUsecase {
-	gate := NewAdminGate(&adminAuthChecker{admins: map[string]bool{caller: true}})
+	gate := NewAdminGate(&adminAuthChecker{admins: map[string]bool{caller: true}}, db)
 	uc := NewAdminUser(nil, db, db, db, gate).(*adminUserUsecase)
 	uc.tx = func(_ context.Context, fn func(repository.Tx) error) error {
 		db.transactions++

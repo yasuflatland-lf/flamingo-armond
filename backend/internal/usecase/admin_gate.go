@@ -18,13 +18,27 @@ type AdminChecker interface {
 
 type AdminGate struct {
 	checker AdminChecker
+	roles   adminCallerTxRepo
 }
 
-func NewAdminGate(checker AdminChecker) *AdminGate {
+func NewAdminGate(checker AdminChecker, roles adminCallerTxRepo) *AdminGate {
 	if checker == nil {
 		panic("usecase: admin gate: checker must not be nil")
 	}
-	return &AdminGate{checker: checker}
+	if roles == nil {
+		panic("usecase: admin gate: role reader must not be nil")
+	}
+	return &AdminGate{checker: checker, roles: roles}
+}
+
+// RunWriteTx re-checks the caller's admin role under the admin lock before running fn.
+func (g *AdminGate) RunWriteTx(ctx context.Context, run repository.TxRunner, callerID, wrapPrefix string, fn func(tx repository.Tx) error) error {
+	return runInTx(ctx, run, func(tx repository.Tx) error {
+		if err := requireAdminCallerTx(ctx, tx, g.roles, callerID, wrapPrefix); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
 }
 
 // An empty callerPrefix produces a malformed error_chain entry.

@@ -164,16 +164,7 @@ func (r *cardRepo) Create(ctx context.Context, card *domain.Card) error {
 	if err := r.db.WithContext(ctx).
 		Clauses(clause.Returning{Columns: []clause.Column{{Name: "updated_at"}}}).
 		Create(row).Error; err != nil {
-		if classified := classifyCardDuplicateFront(err); classified != nil {
-			return classified
-		}
-		if classified := classifyCardFKError(err); classified != nil {
-			return classified
-		}
-		if classified := classifyTextLengthViolation(err); classified != nil {
-			return classified
-		}
-		if classified := classifyFrontIndexRowTooLarge(err, cardsFrontIndex); classified != nil {
+		if classified := classifyCardWriteErr(err, cardsFrontIndex, classifyCardDuplicateFront, classifyCardFKError); classified != nil {
 			return classified
 		}
 		return eris.Wrap(err, "repository: card: create")
@@ -231,13 +222,7 @@ func (r *cardRepo) Update(ctx context.Context, id string, patch CardUpdate) (*do
 
 	res := r.db.WithContext(ctx).Model(&gormCard{}).Where("id = ?", id).Updates(updates)
 	if res.Error != nil {
-		if classified := classifyCardDuplicateFront(res.Error); classified != nil {
-			return nil, classified
-		}
-		if classified := classifyTextLengthViolation(res.Error); classified != nil {
-			return nil, classified
-		}
-		if classified := classifyFrontIndexRowTooLarge(res.Error, cardsFrontIndex); classified != nil {
+		if classified := classifyCardWriteErr(res.Error, cardsFrontIndex, classifyCardDuplicateFront); classified != nil {
 			return nil, classified
 		}
 		return nil, eris.Wrap(res.Error, "repository: card: update")

@@ -40,13 +40,7 @@ func (r *cardRepo) UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card
 	}
 	res, err := upsertManyTx(ctx, tx, rows, "cards", "cardgroup_id")
 	if err != nil {
-		if classified := classifyCardFKError(err); classified != nil {
-			return UpsertManyTxResult{}, classified
-		}
-		if classified := classifyTextLengthViolation(err); classified != nil {
-			return UpsertManyTxResult{}, classified
-		}
-		if classified := classifyFrontIndexRowTooLarge(err, cardsFrontIndex); classified != nil {
+		if classified := classifyCardWriteErr(err, cardsFrontIndex, classifyCardFKError); classified != nil {
 			return UpsertManyTxResult{}, classified
 		}
 		return UpsertManyTxResult{}, eris.Wrap(err, "repository: card: upsert many")
