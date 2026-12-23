@@ -159,14 +159,30 @@ func Classify(
 	// Unresolved selectors would otherwise silently disable emission detection.
 	for _, rm := range resolver.Mappings {
 		for _, c := range rm.UsecaseCalls {
-			if isSelectorResolvable(c.Selector, resolverFieldToUsecaseType, cfg.InterfaceToImpl) {
+			fieldType, ok := resolverFieldToUsecaseType[c.Selector]
+			if !ok {
+				drifts = append(drifts, Drift{
+					ResolverMethod: rm.ResolverMethod,
+					Description: fmt.Sprintf(
+						"classifier: resolver method '%s' has usecase selector 'r.%s.%s' but no corresponding usecase type found (add to interfaceToImpl map?)",
+						rm.ResolverMethod, c.Selector, c.Method,
+					),
+				})
+				continue
+			}
+			implType := resolveImplType(fieldType, cfg.InterfaceToImpl)
+			key := implType + ":" + c.Method
+			if _, found := usecaseByKey["*"+key]; found {
+				continue
+			}
+			if _, found := usecaseByKey[key]; found {
 				continue
 			}
 			drifts = append(drifts, Drift{
 				ResolverMethod: rm.ResolverMethod,
 				Description: fmt.Sprintf(
-					"classifier: resolver method '%s' has usecase selector 'r.%s.%s' but no corresponding usecase type found (add to interfaceToImpl map?)",
-					rm.ResolverMethod, c.Selector, c.Method,
+					"classifier: resolver method '%s' calls 'r.%s.%s' but usecase type '%s' has no method '%s' (missing or wrong interfaceToImpl entry?)",
+					rm.ResolverMethod, c.Selector, c.Method, implType, c.Method,
 				),
 			})
 		}
@@ -245,20 +261,6 @@ func resolveImplType(typeName string, interfaceToImpl map[string]string) string 
 		return impl
 	}
 	return typeName
-}
-
-func isSelectorResolvable(selector string, resolverFieldToUsecaseType, interfaceToImpl map[string]string) bool {
-	_, ok := resolverFieldToUsecaseType[selector]
-	if ok {
-		return true
-	}
-	// Avoid reporting drift when a field shares its name with a mapped interface.
-	if interfaceToImpl != nil {
-		if _, ok := interfaceToImpl[selector]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 func AllowlistRotEntries(

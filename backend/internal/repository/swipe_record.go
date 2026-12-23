@@ -38,22 +38,18 @@ func NewSwipeRecordRepository(db *gorm.DB) SwipeRecordRepository {
 	return &swipeRecordRepo{db: db}
 }
 
-// The UTC offset keeps review and due dates independent of the session time zone.
-// PostgreSQL ranks NaN above every number, so NaN meets the stability threshold in SQL but not in Go.
 func (r *swipeRecordRepo) TallyReviewsByUser(ctx context.Context, userID string, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error) {
 	const query = `
 WITH classified AS (
     SELECT id, rating, difficulty,
-           ((reviewed_at AT TIME ZONE 'UTC') + utc_offset)::date AS review_day,
-           ((due_before AT TIME ZONE 'UTC') + utc_offset)::date AS due_day,
+           ? AS review_day,
+           ? AS due_day,
            reviewed_at >= ? AS in_last30,
            reviewed_at >= ? AS in_last7,
-           phase_before = ? AND stability_before >= ?
-               AND stability_before <> 'NaN'::float8 AS known,
+           ? AS known,
            phase_before NOT BETWEEN ? AND ?
                OR difficulty IN ('NaN'::float8, '-Infinity'::float8, 'Infinity'::float8) AS invalid
     FROM swipe_records
-    CROSS JOIN (SELECT ?::float8 * interval '1 second' AS utc_offset) AS offsets
     WHERE user_id = ? AND reviewed_at >= ?
 )
 SELECT to_char(review_day, 'YYYY-MM-DD') AS learn_day,
@@ -70,10 +66,11 @@ GROUP BY review_day, in_last30, in_last7, rating, known, on_time`
 		InvalidCount int
 		InvalidID    string
 	}
-	err := r.db.WithContext(ctx).Raw(query, window.Since30, window.Since7,
-		domain.FSRSPhaseReview, domain.LearnedStabilityDays,
+	err := r.db.WithContext(ctx).Raw(query,
+		learnDayExpr("reviewed_at"), learnDayExpr("due_before"),
+		window.Since30, window.Since7, learnedCardReviewExpr(),
 		domain.FSRSPhaseNew, domain.FSRSPhaseRelearning,
-		domain.LearnDayUTCOffset.Seconds(), userID, window.Since).Scan(&rows).Error
+		userID, window.Since).Scan(&rows).Error
 	if err != nil {
 		return nil, eris.Wrap(err, "repository: swipe record: tally reviews")
 	}

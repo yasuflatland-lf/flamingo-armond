@@ -207,7 +207,7 @@ func buildAdminUC(
 			}
 		}
 	}
-	uc := NewAdminUser(nil, users, roles, userRoles, NewAdminGate(authChk)).(*adminUserUsecase)
+	uc := NewAdminUser(nil, users, roles, userRoles, NewAdminGate(authChk, userRoles)).(*adminUserUsecase)
 	uc.tx = adminUserTxRunner()
 	return uc, users, roles, userRoles
 }
