@@ -10,6 +10,7 @@ import {
   type UseConnectionPaginationResult,
   useConnectionPagination,
 } from "./use-connection-pagination";
+import { useSeedConnectionCache } from "./use-seed-connection-cache";
 
 const EMPTY_CONNECTION = { edges: [], pageInfo: EMPTY_PAGE_INFO, totalCount: 0 };
 
@@ -43,10 +44,12 @@ export function defineListConnectionConfig<
   return config;
 }
 
-export interface UseSearchableConnectionInput {
+export interface UseSearchableConnectionInput<TConnection = unknown> {
   searchQuery: string | null;
   fetchMoreErrorMessage: string;
   skip?: boolean;
+  // Back navigation can supply a stale server page that would overwrite cached additions and deletions.
+  seed?: { connection: TConnection | null; mode: "replace" | "fill" };
 }
 
 export type UseSearchableConnectionResult<
@@ -68,7 +71,7 @@ export function useSearchableConnection<
   TConnKey extends keyof TData,
 >(
   config: ListConnectionConfig<TData, TVars, TConnKey>,
-  { searchQuery, fetchMoreErrorMessage, skip }: UseSearchableConnectionInput,
+  { searchQuery, fetchMoreErrorMessage, skip, seed }: UseSearchableConnectionInput<TData[TConnKey]>,
 ): UseSearchableConnectionResult<TData, TVars, TConnKey> {
   const {
     document,
@@ -100,6 +103,12 @@ export function useSearchableConnection<
     pageInfo: PageInfoOf<TData[TConnKey]> & typeof EMPTY_PAGE_INFO;
     totalCount: number;
   };
+  useSeedConnectionCache({
+    document,
+    variables: defaultVars,
+    data: { [connectionField]: seed?.connection ?? null },
+    mode: seed?.mode,
+  });
   const pagination = useConnectionPagination({
     document,
     variables,
@@ -109,7 +118,7 @@ export function useSearchableConnection<
     selectConnection: (data) => data?.[connectionField] as Connection | undefined,
     buildFetchMoreVariables,
     mergeConnection,
-    initial: EMPTY_CONNECTION as unknown as Connection,
+    initial: (seed?.connection ?? EMPTY_CONNECTION) as unknown as Connection,
     resolveFetchMoreError: (err) =>
       surfaceBackendFetchMoreError
         ? (getBackendErrorBanner(err) ?? fetchMoreErrorMessage)
