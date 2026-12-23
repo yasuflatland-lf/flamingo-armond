@@ -77,6 +77,8 @@
     "practiceCompleteHeading": "Practice complete",
     "practiceCompleteMessage": "You finished this practice round. Study again for another pass — your progress is never affected.",
     "practiceLoadFailed": "Could not load today's practice cards. Please try again.",
+    "sessionExpired": "Your session has expired.",
+    "signInAgain": "Sign in again",
     "swipeSaveFailed": "Could not save that swipe. Please try again."
   },
   "LearnSwipeRetry": {
