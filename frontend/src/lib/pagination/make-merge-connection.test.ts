@@ -32,33 +32,65 @@ function page(edges: Edge[], pageInfo: PageInfo, totalCount: number): Result {
 describe("makeMergeConnection", () => {
   const merge = makeMergeConnection<Result>("items");
 
-  it("concatenates prev ++ more edges, takes pageInfo from more and totalCount from prev, and leaves both inputs untouched (property)", () => {
-    const pageArb = fc.record({
-      ids: fc.array(fc.uuid(), { maxLength: 5 }),
+  it("appends only incoming edges with a new node id, keeps prev untouched, takes pageInfo from more and totalCount from prev (property)", () => {
+    const id: fc.Arbitrary<string> = fc.constantFrom("a", "b", "c", "d", "e", "f", "g", "h");
+    const fields = {
       hasNextPage: fc.boolean(),
       totalCount: fc.nat(50),
-    });
+    };
+    const prevArb = fc.record({ ...fields, ids: fc.uniqueArray(id, { maxLength: 5 }) });
+    const moreArb = fc.record({ ...fields, ids: fc.array(id, { maxLength: 8 }) });
     fc.assert(
-      fc.property(pageArb, pageArb, (a, b) => {
+      fc.property(prevArb, moreArb, (a, b) => {
         const prev = page(
           a.ids.map(edge),
           { hasNextPage: a.hasNextPage, endCursor: a.ids.at(-1) ?? null },
           a.totalCount,
         );
         const more = page(
-          b.ids.map(edge),
+          b.ids.map((id, index) => ({ ...edge(id), cursor: `more-${index}` })),
           { hasNextPage: b.hasNextPage, endCursor: b.ids.at(-1) ?? null },
           b.totalCount,
         );
         const snapshot = JSON.stringify([prev, more]);
         const merged = merge(prev, more);
-        expect(merged.items.edges).toEqual([...prev.items.edges, ...more.items.edges]);
+        const added = more.items.edges.filter(
+          ({ node }, index) => !a.ids.includes(node.id) && b.ids.indexOf(node.id) === index,
+        );
+        expect(merged.items.edges).toEqual([...prev.items.edges, ...added]);
+        const ids = merged.items.edges.map(({ node }) => node.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const id of b.ids) expect(ids).toContain(id);
         expect(merged.items.pageInfo).toBe(more.items.pageInfo);
         expect(merged.items.totalCount).toBe(prev.items.totalCount);
         expect(merged.items.__typename).toBe("ItemConnection");
         expect(JSON.stringify([prev, more])).toBe(snapshot);
       }),
     );
+  });
+
+  it("drops an incoming edge whose node id the list already holds", () => {
+    const prev = page([edge("a"), edge("b")], { hasNextPage: true, endCursor: "b" }, 3);
+    const more = page([edge("b"), edge("c")], { hasNextPage: false, endCursor: "c" }, 3);
+    expect(merge(prev, more).items.edges).toEqual([edge("a"), edge("b"), edge("c")]);
+  });
+
+  it("merging the same page twice adds nothing", () => {
+    const prev = page([edge("a")], { hasNextPage: true, endCursor: "a" }, 2);
+    const more = page([edge("b")], { hasNextPage: false, endCursor: "b" }, 2);
+    const once = merge(prev, more);
+    expect(merge(once, more)).toEqual(once);
+  });
+
+  it("keeps incoming edges that carry no node id", () => {
+    const mergeNullable = makeMergeConnection<{
+      items: { edges: { cursor: string; node: { id: string } | null }[] };
+    }>("items");
+    const first = { cursor: "first", node: null };
+    const last = { cursor: "last", node: null };
+    const prev = { items: { edges: [edge("a")] } };
+    const more = { items: { edges: [first, edge("a"), last] } };
+    expect(mergeNullable(prev, more).items.edges).toEqual([edge("a"), first, last]);
   });
 
   it("keeps the first page's totalCount when the next page omits it", () => {

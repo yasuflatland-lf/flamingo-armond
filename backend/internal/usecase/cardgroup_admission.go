@@ -25,14 +25,6 @@ func countOwnerCardgroupsTx(ctx context.Context, tx repository.Tx, repo cardgrou
 	return count, wrapInfraErr(err, "count owner cardgroups")
 }
 
-func lockAndCountOwnerCardgroupsTx(ctx context.Context, tx repository.Tx, repo cardgroupAdmissionRepo, owner domain.UserID) (int, error) {
-	if err := lockOwnerCardgroupsTx(ctx, tx, repo, owner); err != nil {
-		return 0, err
-	}
-	count, err := countOwnerCardgroupsTx(ctx, tx, repo, owner)
-	return int(count), err
-}
-
 func admitNewCardgroupTx(ctx context.Context, tx repository.Tx, repo cardgroupAdmissionRepo, roles AdminRoleTxReader, owner domain.UserID) (domain.CardgroupQuota, error) {
 	if err := lockOwnerCardgroupsTx(ctx, tx, repo, owner); err != nil {
 		return domain.CardgroupQuota{}, err

@@ -105,7 +105,7 @@ func TestCardImport_PreviewAndCommitAgreeOnPayloadRejects(t *testing.T) {
 			uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), &mockDictCardRepo{inserted: 1}, tx)
 			uc.processCardImport = tc.process
 			ctx := authedCtx("user-1")
-			preview, previewErr := uc.Validate(ctx, tc.payload)
+			preview, previewErr := uc.Validate(ctx, learnerPreview(tc.payload))
 			_, commitErr := uc.Import(ctx, ImportCardsInput{CardgroupID: "cg-target", Payload: tc.payload})
 			previewReject := previewErr != nil || (!preview.Valid && slices.ContainsFunc(preview.Errors, func(e CardImportError) bool {
 				return e.Line == 0 && e.Kind == CardImportErrKindHard
@@ -180,7 +180,7 @@ func TestCardImportUsecase_Validate_OverSizePayloadIsHardLineZero(t *testing.T) 
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
 	uc.processCardImport = oneWordProcess(t, false)
 
-	out, err := uc.Validate(authedCtx("user-1"), b64(overCapPayload()))
+	out, err := uc.Validate(authedCtx("user-1"), learnerPreview(b64(overCapPayload())))
 
 	require.NoError(t, err)
 	require.False(t, out.Valid)
@@ -224,7 +224,7 @@ func TestMasterCard_ImportMasterCards_UsesTheValidatedConstructor(t *testing.T) 
 	}
 
 	require.Contains(t, body, "domain.NewMasterCardFromValidated(",
-		"the import build loop must reuse validateImportRows' CardText VOs")
+		"the import build loop must reuse the planned CardText values")
 	require.NotContains(t, body, "domain.NewMasterCard(",
 		"domain.NewMasterCard re-parses both sides — a second grapheme scan per row")
 }

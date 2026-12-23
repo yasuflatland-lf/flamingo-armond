@@ -107,16 +107,21 @@ func TestListStrugglingCards_Property_MatchesReferenceModel(t *testing.T) {
 		stability float64
 	}
 	var ranked []candidate
-	for i := range 100 {
-		lapses := rng.IntN(5)
-		stability := float64(1 + rng.IntN(6))
-		if i < 3 {
-			lapses, stability = 5, 7
-		}
+	seed := func(lapses int, stability float64) {
 		id := seedStatsCard(t, user, deck, domain.FSRSPhaseReview, stability, lapses)
-		if lapses > 0 {
+		state := domain.FSRSState{Lapses: lapses, Stability: stability}
+		if state.IsStruggling() {
 			ranked = append(ranked, candidate{domain.StrugglingCard{CardID: id, Lapses: lapses}, stability})
 		}
+	}
+	for range 3 {
+		seed(5, domain.LearnedStabilityDays)
+	}
+	seed(1, math.Nextafter(domain.LearnedStabilityDays, 0))
+	seed(1, domain.LearnedStabilityDays)
+	seed(1, domain.MatureStabilityDays)
+	for range 94 {
+		seed(rng.IntN(5), float64(1+rng.IntN(6)))
 	}
 	sort.Slice(ranked, func(i, j int) bool {
 		a, b := ranked[i], ranked[j]
