@@ -133,6 +133,16 @@ describe("CardgroupsContent", () => {
     await expect(CardgroupsContent()).rejects.toThrow("REDIRECT:/login");
   });
 
+  it("redirects to /onboarding when MyCardgroupsConnectionQuery returns DISPLAY_NAME_REQUIRED", async () => {
+    vi.mocked(gqlFetch).mockRejectedValue(
+      new Error(
+        'GraphQL errors: [{"message":"Display name required","extensions":{"code":"DISPLAY_NAME_REQUIRED"}}]',
+      ),
+    );
+
+    await expect(CardgroupsContent()).rejects.toThrow("REDIRECT:/onboarding");
+  });
+
   it("rethrows non-auth errors so the error boundary handles them", async () => {
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

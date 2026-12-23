@@ -10,14 +10,23 @@ import (
 	"strings"
 )
 
-// Each interface-typed usecase field on Resolver needs a mapping to its exact receiver type.
+// Map every Resolver field type. Tests catch omissions and mutation calls expose them as drift.
 var interfaceToImpl = map[string]string{
-	"AdminUserUsecase":           "adminUserUsecase",
-	"AdminRoleUsecase":           "adminRoleUsecase",
-	"CardImportUsecase":          "cardImportUsecase",
-	"LastViewedCardgroupUsecase": "lastViewedCardgroupUsecase",
-	"MasterCatalogUsecase":       "masterCatalogUsecase",
-	"MasterCardUsecase":          "masterCardUsecase",
+	"AdminUserUsecase":              "adminUserUsecase",
+	"AdminRoleUsecase":              "adminRoleUsecase",
+	"CardImportUsecase":             "cardImportUsecase",
+	"LastViewedCardgroupUsecase":    "lastViewedCardgroupUsecase",
+	"MasterCatalogUsecase":          "masterCatalogUsecase",
+	"MasterCardUsecase":             "masterCardUsecase",
+	"UserUsecase":                   "userUsecase",
+	"CardgroupUsecase":              "cardgroupUsecase",
+	"CardUsecase":                   "cardUsecase",
+	"SwipeUsecase":                  "swipeUsecase",
+	"UpdateLearnDisplayModeUsecase": "updateLearnDisplayModeUsecase",
+	"UpdateNewCardRatioUsecase":     "updateNewCardRatioUsecase",
+	"LearnUsecase":                  "learnUsecase",
+	"StatsUsecase":                  "statsUsecase",
+	"CEFRClassifier":                "CEFRUsecase",
 }
 
 func main() {

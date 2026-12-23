@@ -177,8 +177,7 @@ describe("per-row connection rollback", () => {
     "matches the server in original order when all takes have settled ($name)",
     ({ acrossVariants }) => {
       const ids = ["A", "B", "C"] as const;
-      const kinds = ["take", "reinsert", "commit"];
-      if (!acrossVariants) kinds.push("prepend");
+      const kinds = ["take", "reinsert", "commit", "prepend"];
       const operation = fc.record({
         id: fc.constantFrom(...ids),
         kind: fc.constantFrom(...kinds),
@@ -206,10 +205,9 @@ describe("per-row connection rollback", () => {
               expect(connection?.totalCount).toBe(expected.length);
               if (acrossVariants) {
                 const filtered = read(cache, filteredVars)?.cardsByCardgroupConnection;
-                expect(filtered?.edges.map((edge) => edge.node.id)).toEqual(
-                  [...expected].reverse(),
-                );
-                expect(filtered?.totalCount).toBe(expected.length);
+                const filteredExpected = expected.filter((id) => !id.startsWith("new-")).reverse();
+                expect(filtered?.edges.map((edge) => edge.node.id)).toEqual(filteredExpected);
+                expect(filtered?.totalCount).toBe(filteredExpected.length);
               }
             }
 
