@@ -1,11 +1,19 @@
 name: frontend mutation testing
 
-# Stryker mutation testing is slow (mutants × suite runtime), so it is kept off
-# the per-PR fast-feedback path. It runs on demand (workflow_dispatch) and on a
-# nightly schedule. The run is report-only — `thresholds.break` is null in
+# Pull requests run only the initial test suite to catch changes that break
+# tests in Stryker's sandbox before merge.
+# Full mutation testing runs nightly and on demand. `thresholds.break` is null in
 # stryker.config.mjs, so a low mutation score never fails the job; the HTML
 # report is uploaded as an artifact for inspection.
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'backend/internal/domain/**'
+      - 'schema/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/frontend-mutation.yml'
   workflow_dispatch:
   schedule:
     # 18:00 UTC = 03:00 JST, off-peak.
@@ -57,11 +65,16 @@ jobs:
       - name: Codegen (graphql-codegen)
         run: pnpm --filter frontend codegen
 
+      - name: Run Stryker dry run
+        if: github.event_name == 'pull_request'
+        run: pnpm --filter frontend exec stryker run --dryRunOnly
+
       - name: Run Stryker mutation testing
+        if: github.event_name != 'pull_request'
         run: pnpm --filter frontend test:mutation
 
       - name: Upload mutation report
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-mutation-report

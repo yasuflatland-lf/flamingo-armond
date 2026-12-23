@@ -24,7 +24,8 @@ const CATALOG_CONNECTION_CONFIG = defineListConnectionConfig({
 
 export type MasterCatalogConnection = MasterCatalogQuery["masterCatalog"];
 
-export interface UseMasterCatalogConnectionInput extends UseSearchableConnectionInput {
+export interface UseMasterCatalogConnectionInput
+  extends Omit<UseSearchableConnectionInput, "seed"> {
   logScope: string;
 }
 

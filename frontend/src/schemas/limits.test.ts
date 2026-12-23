@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
+import { repoRoot } from "@/__test-setup__/repo-root";
 import { ADMIN_ROLE_NAME, GENERAL_ROLE_NAME } from "@/lib/auth/roles";
 import {
   BIO_MAX,
+  BULK_DELETE_MAX,
   CARD_TEXT_MAX,
   CARDGROUP_NAME_MAX,
   DESCRIPTION_MAX,
@@ -13,10 +14,7 @@ import {
 } from "./limits";
 import { reservedDisplayNames, updateProfileSchema } from "./profile";
 
-const domainDir = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../backend/internal/domain",
-);
+const domainDir = join(repoRoot(), "backend/internal/domain");
 
 function domainSource(file: string) {
   return readFileSync(join(domainDir, file), "utf8");
@@ -34,6 +32,18 @@ it.each([
   const match = domainSource(file).match(declaration);
   if (!match) throw new Error(`Missing numeric constant ${name} in ${file}`);
   expect(limit).toBe(Number(match[1]));
+});
+
+it("the bulk delete limit equals the backend constant", () => {
+  const usecaseDir = join(repoRoot(), "backend/internal/usecase");
+  const files = readdirSync(usecaseDir).filter(
+    (file) => file.endsWith(".go") && !file.endsWith("_test.go"),
+  );
+  const match = files
+    .map((file) => readFileSync(join(usecaseDir, file), "utf8").match(/maxBulkDelete\s*=\s*(\d+)/))
+    .find((match) => match !== null);
+  if (!match) throw new Error("Missing numeric constant maxBulkDelete in backend/internal/usecase");
+  expect(BULK_DELETE_MAX).toBe(Number(match[1]));
 });
 
 function backendReservedNames() {

@@ -30,6 +30,7 @@ export function MasterBatchImportForm(props: {
       onImport={onImport}
       importing={importing}
       refetchDocument={AdminMasterCardsConnectionDocument}
+      target="MASTER_CARDGROUP"
       targetId={masterId}
       targetName={deckName}
       onImported={onImported}
