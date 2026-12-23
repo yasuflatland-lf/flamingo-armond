@@ -15,8 +15,12 @@ import (
 	"backend/internal/repository"
 )
 
+func tallyNow() time.Time {
+	return time.Date(2026, 7, 18, 3, 0, 0, 0, time.UTC)
+}
+
 func tallyWindow() domain.ReviewTallyWindow {
-	return service.NewReviewTallyWindow(time.Date(2026, 7, 18, 3, 0, 0, 0, time.UTC), 365)
+	return service.NewReviewTallyWindow(tallyNow(), 365)
 }
 
 func tallyReview(at time.Time) domain.SwipeRecord {
@@ -63,7 +67,6 @@ func TestTallyReviewsByUser_Property_MatchesReferenceModel(t *testing.T) {
 	midnight := domain.StartOfLearnDay(w.Since7)
 	for _, delta := range []time.Duration{-time.Microsecond, 0, time.Microsecond} {
 		r := tallyReview(midnight.Add(delta))
-		r.DueBefore = midnight.Add(-time.Hour)
 		reviews = append(reviews, r)
 	}
 	const learned = domain.LearnedStabilityDays
@@ -85,7 +88,6 @@ func TestTallyReviewsByUser_Property_MatchesReferenceModel(t *testing.T) {
 	for range 300 {
 		at := w.Since30.Add(time.Duration(rng.IntN(32*86400)-86400) * time.Second)
 		r := tallyReview(at)
-		r.DueBefore = at.Add(time.Duration(rng.IntN(97)-48) * time.Hour)
 		r.Rating = domain.Rating(1 + rng.IntN(4))
 		r.PhaseBefore = domain.FSRSPhase(rng.IntN(4))
 		r.StabilityBefore = learned + float64(rng.IntN(3)-1)/10
@@ -98,11 +100,10 @@ func TestTallyReviewsByUser_Property_MatchesReferenceModel(t *testing.T) {
 		if r.ReviewedAt.Before(w.Since) {
 			continue
 		}
-		known := r.IsLearnedCardReview()
 		key := domain.ReviewTally{
 			LearnDay: domain.LearnDayKey(r.ReviewedAt), Rating: r.Rating,
 			InLast30: !r.ReviewedAt.Before(w.Since30), InLast7: !r.ReviewedAt.Before(w.Since7),
-			Known: known, OnTime: known && r.ReviewedAt.Before(domain.EndOfLearnDay(r.DueBefore)),
+			Known: r.IsLearnedCardReview(),
 		}
 		group := want[key]
 		group.Count++
@@ -124,11 +125,31 @@ func TestTallyReviewsByUser_Property_MatchesReferenceModel(t *testing.T) {
 	}
 }
 
+func TestTallyReviewsByUser_OverdueRecallsCountAsRetained(t *testing.T) {
+	t.Parallel()
+	now := tallyNow()
+	reviews := make([]domain.SwipeRecord, 30)
+	for i := range reviews {
+		r := tallyReview(now.Add(-time.Duration(i) * time.Minute))
+		r.DueBefore = r.ReviewedAt.Add(-72 * time.Hour)
+		r.Rating = domain.RatingHard
+		if i%2 == 1 {
+			r.Rating = domain.RatingEasy
+		}
+		reviews[i] = r
+	}
+	owner, _ := seedTallyReviews(t, reviews...)
+	tallies, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, tallyWindow())
+	require.NoError(t, err)
+	got := service.ComputeWindowedMetrics(tallies, now).Days365
+	require.Equal(t, 1.0, got.RetentionRate)
+	require.Equal(t, 30, got.KnownReviewCount)
+}
+
 func TestTallyReviewsByUser_IgnoresSessionTimeZone(t *testing.T) {
 	t.Parallel()
 	w := tallyWindow()
 	r := tallyReview(domain.StartOfLearnDay(w.Since7))
-	r.DueBefore = r.ReviewedAt.Add(-time.Microsecond)
 	owner, _ := seedTallyReviews(t, r)
 	ctx := context.Background()
 	tx := testDB.GORM.WithContext(ctx).Begin()
@@ -140,7 +161,6 @@ func TestTallyReviewsByUser_IgnoresSessionTimeZone(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, first, 1)
 	require.Equal(t, domain.LearnDayKey(r.ReviewedAt), first[0].LearnDay)
-	require.False(t, first[0].OnTime)
 	require.NoError(t, tx.Exec("SET LOCAL TIME ZONE 'America/Los_Angeles'").Error)
 	second, err := repo.TallyReviewsByUser(ctx, owner, w)
 	require.NoError(t, err)
@@ -181,7 +201,6 @@ func TestTallyReviewsByUser_NaNStabilityIsNotKnown(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, r.IsLearnedCardReview(), got[0].Known)
-	require.False(t, got[0].OnTime)
 }
 
 func TestTallyReviewsByUser_ScopesByUser(t *testing.T) {

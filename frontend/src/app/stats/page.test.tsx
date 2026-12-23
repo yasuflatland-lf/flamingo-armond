@@ -40,7 +40,6 @@ function makeStatsData() {
         days365: {
           retentionRate: 0.5,
           successRate: 0.5,
-          lapseRate: 0.1,
           studyStreak: 0,
           reviewCount: 0,
           knownReviewCount: 0,
@@ -49,7 +48,6 @@ function makeStatsData() {
         days30: {
           retentionRate: 0.5,
           successRate: 0.5,
-          lapseRate: 0.1,
           studyStreak: 0,
           reviewCount: 0,
           knownReviewCount: 0,
@@ -58,7 +56,6 @@ function makeStatsData() {
         days7: {
           retentionRate: 0.5,
           successRate: 0.5,
-          lapseRate: 0.1,
           studyStreak: 0,
           reviewCount: 0,
           knownReviewCount: 0,
