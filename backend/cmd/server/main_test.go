@@ -211,7 +211,7 @@ func TestBuildResolver_WiresResolverAndHandlers(t *testing.T) {
 
 	repos := newAppRepos(db, slog.New(slog.DiscardHandler))
 	authSvc := auth.NewService(repos.userRole)
-	adminGate := usecase.NewAdminGate(authSvc)
+	adminGate := usecase.NewAdminGate(authSvc, repos.userRole)
 
 	resolvers, pingHandler, notionSyncHandler, err := buildResolver(
 		repos, adminGate, slog.New(slog.DiscardHandler),
@@ -245,7 +245,7 @@ func TestBuildResolver_NotionEnabledRetryConfigError(t *testing.T) {
 
 	repos := newAppRepos(db, slog.New(slog.DiscardHandler))
 	authSvc := auth.NewService(repos.userRole)
-	adminGate := usecase.NewAdminGate(authSvc)
+	adminGate := usecase.NewAdminGate(authSvc, repos.userRole)
 
 	resolvers, _, _, err := buildResolver(
 		repos, adminGate, slog.New(slog.DiscardHandler),

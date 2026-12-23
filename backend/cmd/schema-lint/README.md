@@ -51,10 +51,9 @@ go run ./cmd/schema-lint
 `usecasewalk.go`'s `methodEmitsTypedError` function and add a fixture under
 `testdata/` to cover it.
 
-**Adding a new interface-typed usecase field to `Resolver`** — if the field
-type is an interface (not a `*usecase.XUsecase` concrete pointer), add a
-`"InterfaceName" -> "implName"` entry to the `interfaceToImpl` map in
-`main.go`. Concrete pointer fields are resolved automatically from the struct.
+**Adding a field to `Resolver`** — always map the field's interface name to
+its implementation type in `interfaceToImpl` in `main.go`. A missing entry
+fails the coverage test and causes drift when a mutation calls the usecase.
 
 **Allowlist rot** — when a mutation is promoted, the lint emits
 `allowlist-rot: <mutation> is allowlisted but no longer violates; remove the entry`.
