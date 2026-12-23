@@ -13,15 +13,23 @@ const ioOwningSites = [
 
 const migratedSites = [
   {
-    name: "entity cards connection factory",
-    sourcePath: "src/lib/pagination/use-entity-cards-connection.ts",
-  },
-  {
     name: "searchable connection hook",
     sourcePath: "src/lib/pagination/use-searchable-connection.ts",
   },
 ];
 const searchableConnectionSites = [
+  {
+    name: "master cards connection hook",
+    sourcePath: "src/app/admin/masters/[id]/edit/cards/use-master-cards-connection.ts",
+  },
+  {
+    name: "cards connection hook",
+    sourcePath: "src/app/cardgroups/[id]/edit/cards/use-cards-connection.ts",
+  },
+  {
+    name: "catalog cards connection hook",
+    sourcePath: "src/app/catalog/[id]/use-catalog-cards-connection.ts",
+  },
   {
     name: "cardgroups listing",
     sourcePath: "src/app/cardgroups/cardgroups-client.tsx",

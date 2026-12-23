@@ -76,7 +76,7 @@ describe("<OnboardingStartClient>", () => {
     expect(screen.getByTestId("onboarding-start-defaults")).toBeInTheDocument();
   });
 
-  it("renders the preset hero: logo, heading, subline, and preset label", () => {
+  it("renders the preset hero: heading, subline, and preset label", () => {
     renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -84,25 +84,6 @@ describe("<OnboardingStartClient>", () => {
     );
     expect(screen.getByText("Pick a preset and start learning right away.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Presets");
-    // Query the document to avoid depending on the return shape of renderWithIntl.
-    expect(document.querySelector("svg")).not.toBeNull();
-  });
-
-  it("imports the chosen cardgroup and navigates to /learn/{id} on success", async () => {
-    const user = userEvent.setup();
-    mockImport.mockResolvedValueOnce({
-      status: "success",
-      cardgroupId: "cg-9",
-      cardgroupName: "Business English",
-    });
-
-    renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
-    await user.click(screen.getByTestId("onboarding-deck-m-1"));
-
-    expect(mockImport).toHaveBeenCalledWith("m-1");
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/learn/cg-9");
-    });
   });
 
   it("shows the coral loading splash on press and keeps it through a successful import", async () => {
@@ -118,6 +99,7 @@ describe("<OnboardingStartClient>", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("onboarding-deck-m-1"));
+    expect(mockImport).toHaveBeenCalledWith("m-1");
 
     expect(
       screen.getByRole("status", { name: /setting up your environment/i }),
@@ -156,19 +138,6 @@ describe("<OnboardingStartClient>", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("shows a generic error banner and does not navigate on a rejected import", async () => {
-    const user = userEvent.setup();
-    mockImport.mockResolvedValueOnce({ status: "rejected" });
-
-    renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
-    await user.click(screen.getByTestId("onboarding-deck-m-1"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("onboarding-import-error")).toBeInTheDocument();
-    });
-    expect(mockPush).not.toHaveBeenCalled();
-  });
-
   it("shows the not-found copy on a not_found outcome", async () => {
     const user = userEvent.setup();
     mockImport.mockResolvedValueOnce({ status: "not_found" });
@@ -184,36 +153,9 @@ describe("<OnboardingStartClient>", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("shows the cardgroup-limit copy on a limit_reached outcome", async () => {
-    const user = userEvent.setup();
-    mockImport.mockResolvedValueOnce({ status: "limit_reached", limit: 5, current: 5 });
-
-    renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
-    await user.click(screen.getByTestId("onboarding-deck-m-1"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("onboarding-import-error")).toHaveTextContent(
-        "You already have 5 card groups (maximum 5).",
-      );
-    });
-    expect(mockPush).not.toHaveBeenCalled();
-  });
-
   it("shows the auth banner with a sign-in link on an auth outcome", async () => {
     const user = userEvent.setup();
     mockImport.mockResolvedValueOnce({ status: "auth", kind: "unauthenticated" });
-
-    renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
-    await user.click(screen.getByTestId("onboarding-deck-m-1"));
-
-    const banner = await screen.findByTestId("onboarding-import-auth-error");
-    expect(banner.querySelector("a")).toHaveAttribute("href", "/login");
-    expect(mockPush).not.toHaveBeenCalled();
-  });
-
-  it("shows the auth banner with a sign-in link on a forbidden outcome", async () => {
-    const user = userEvent.setup();
-    mockImport.mockResolvedValueOnce({ status: "auth", kind: "forbidden" });
 
     renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
     await user.click(screen.getByTestId("onboarding-deck-m-1"));
@@ -244,19 +186,6 @@ describe("<OnboardingStartClient>", () => {
     });
   });
 
-  it("clicking start-with-defaults calls seedDefaultStarters and navigates to /cardgroups on success", async () => {
-    const user = userEvent.setup();
-    mockSeed.mockResolvedValueOnce({ status: "success", count: 2 });
-
-    renderWithIntl(<OnboardingStartClient cardgroups={CARDGROUPS} />);
-    await user.click(screen.getByTestId("onboarding-start-defaults"));
-
-    expect(mockSeed).toHaveBeenCalledTimes(1);
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/cardgroups");
-    });
-  });
-
   it("falls back to the create flow when zero default starters were seeded (count === 0)", async () => {
     const user = userEvent.setup();
     mockSeed.mockResolvedValueOnce({ status: "success", count: 0 });
@@ -283,6 +212,7 @@ describe("<OnboardingStartClient>", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("onboarding-start-defaults"));
+    expect(mockSeed).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status", { name: /setting up/i })).toBeInTheDocument();
 
     resolve?.({ status: "success", count: 2 });

@@ -28,7 +28,7 @@ func (r *masterCatalogConnectionResolver) TotalCount(ctx context.Context, obj *m
 // long). Validation failures are "errors as data" — the error return is reserved
 // for auth and infrastructure failures.
 func (r *mutationResolver) AdminCreateMasterCardgroup(ctx context.Context, input model.CreateMasterCardgroupInput) (model.CreateMasterCardgroupResult, error) {
-	out, err := r.MasterCatalogUC.CreateMaster(ctx, usecase.CreateMasterInput{
+	out, err := r.MasterCatalogAdminUC.CreateMaster(ctx, usecase.CreateMasterInput{
 		Name:             input.Name,
 		Description:      input.Description,
 		IsDefaultStarter: input.IsDefaultStarter,
@@ -54,7 +54,7 @@ func (r *mutationResolver) AdminCreateMasterCardgroup(ctx context.Context, input
 // too-long name). Validation failures are "errors as data" — the error return is
 // reserved for auth and infrastructure failures.
 func (r *mutationResolver) AdminUpdateMasterCardgroup(ctx context.Context, id string, input model.UpdateMasterCardgroupInput) (model.UpdateMasterCardgroupResult, error) {
-	out, err := r.MasterCatalogUC.UpdateMaster(ctx, id, usecase.UpdateMasterInput{
+	out, err := r.MasterCatalogAdminUC.UpdateMaster(ctx, id, usecase.UpdateMasterInput{
 		Name:             input.Name,
 		Description:      input.Description,
 		IsDefaultStarter: input.IsDefaultStarter,
@@ -79,7 +79,7 @@ func (r *mutationResolver) AdminUpdateMasterCardgroup(ctx context.Context, id st
 // published. The empty-deck case is "errors as data" — the error return is
 // reserved for auth and infrastructure failures.
 func (r *mutationResolver) AdminPublishMasterCardgroup(ctx context.Context, id string) (model.PublishMasterCardgroupResult, error) {
-	out, err := r.MasterCatalogUC.PublishMaster(ctx, id)
+	out, err := r.MasterCatalogAdminUC.PublishMaster(ctx, id)
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
@@ -94,7 +94,7 @@ func (r *mutationResolver) AdminPublishMasterCardgroup(ctx context.Context, id s
 
 // AdminUnpublishMasterCardgroup is the resolver for the adminUnpublishMasterCardgroup field.
 func (r *mutationResolver) AdminUnpublishMasterCardgroup(ctx context.Context, id string) (*model.MasterCardgroup, error) {
-	res, err := r.MasterCatalogUC.UnpublishMaster(ctx, id)
+	res, err := r.MasterCatalogAdminUC.UnpublishMaster(ctx, id)
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
@@ -106,7 +106,7 @@ func (r *mutationResolver) AdminUnpublishMasterCardgroup(ctx context.Context, id
 
 // AdminDeleteMasterCardgroup is the resolver for the adminDeleteMasterCardgroup field.
 func (r *mutationResolver) AdminDeleteMasterCardgroup(ctx context.Context, id string) (bool, error) {
-	if err := r.MasterCatalogUC.DeleteMaster(ctx, id); err != nil {
+	if err := r.MasterCatalogAdminUC.DeleteMaster(ctx, id); err != nil {
 		return false, gqlerr.FromUsecaseError(ctx, err)
 	}
 	return true, nil
@@ -122,7 +122,7 @@ func (r *mutationResolver) AdminDeleteMasterCardgroup(ctx context.Context, id st
 // cases are "errors as data"; the error return is reserved for auth and
 // infrastructure failures.
 func (r *mutationResolver) ImportMasterCardgroup(ctx context.Context, masterCardgroupID string) (model.ImportMasterCardgroupResult, error) {
-	outcome, err := r.MasterCatalogUC.ImportMaster(ctx, masterCardgroupID)
+	outcome, err := r.MasterCatalogImportUC.ImportMaster(ctx, masterCardgroupID)
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
@@ -150,7 +150,7 @@ func (r *mutationResolver) ImportMasterCardgroup(ctx context.Context, masterCard
 // Copies the published default-starter master decks into the caller's cardgroups
 // (idempotent). Backs the onboarding "start with the default decks" path.
 func (r *mutationResolver) SeedDefaultStarterCardgroups(ctx context.Context) (*model.SeedDefaultStartersPayload, error) {
-	cgs, err := r.MasterCatalogUC.SeedDefaultStarters(ctx)
+	cgs, err := r.MasterCatalogImportUC.SeedDefaultStarters(ctx)
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
@@ -169,7 +169,7 @@ func (r *mutationResolver) SeedDefaultStarterCardgroups(ctx context.Context) (*m
 // Destination cardgroup auth failures (unknown → BAD_USER_INPUT, foreign →
 // UNAUTHENTICATED) travel the error return via FromUsecaseError.
 func (r *mutationResolver) MergeMasterCardgroup(ctx context.Context, input model.MergeMasterCardgroupInput) (model.MergeMasterCardgroupResult, error) {
-	outcome, err := r.MasterCatalogUC.MergeMaster(ctx, input.MasterCardgroupID, domain.CardgroupID(input.CardgroupID))
+	outcome, err := r.MasterCatalogImportUC.MergeMaster(ctx, input.MasterCardgroupID, domain.CardgroupID(input.CardgroupID))
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
@@ -201,7 +201,7 @@ func (r *queryResolver) MasterCatalog(ctx context.Context, first *int, after *st
 
 // AdminMasters is the resolver for the adminMasters field.
 func (r *queryResolver) AdminMasters(ctx context.Context, first *int, after *string, search *string) (*model.MasterCatalogConnection, error) {
-	out, err := r.MasterCatalogUC.ListAdminConnection(ctx, usecase.MasterCatalogConnectionInput{
+	out, err := r.MasterCatalogAdminUC.ListAdminConnection(ctx, usecase.MasterCatalogConnectionInput{
 		First:  first,
 		After:  after,
 		Search: search,
@@ -221,7 +221,7 @@ func (r *queryResolver) AdminMasters(ctx context.Context, first *int, after *str
 // (unknown → BAD_USER_INPUT, foreign → UNAUTHENTICATED) travel the error return via
 // FromUsecaseError.
 func (r *queryResolver) MergeMasterCardgroupPreview(ctx context.Context, input model.MergeMasterCardgroupInput) (model.MergeMasterCardgroupPreviewResult, error) {
-	outcome, err := r.MasterCatalogUC.PreviewMergeMaster(ctx, input.MasterCardgroupID, domain.CardgroupID(input.CardgroupID))
+	outcome, err := r.MasterCatalogImportUC.PreviewMergeMaster(ctx, input.MasterCardgroupID, domain.CardgroupID(input.CardgroupID))
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
