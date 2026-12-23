@@ -15,7 +15,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "__tests__/**/*.test.{ts,tsx}"],
     // React Testing Library needs a global afterEach for automatic DOM cleanup.
     globals: true,
-    // Node schema tests also need the fixed fast-check seed.
+    // Node schema tests also need the shared fast-check configuration.
     setupFiles: ["src/__test-setup__/jest-dom.ts", "src/__test-setup__/fast-check.ts"],
     env: {
       BACKEND_URL: "http://localhost:1323",
