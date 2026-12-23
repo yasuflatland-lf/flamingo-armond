@@ -65,7 +65,7 @@ func TestQueryCache_EvictsBeyondCapacity(t *testing.T) {
 
 func TestNewGraphQLServer_ReusesParsedDocument(t *testing.T) {
 	t.Parallel()
-	srv := newGraphQLServer(&resolver.Resolver{}, false)
+	srv := newGraphQLServer(&resolver.Resolver{}, stubDisplayNameGate{}, false)
 	var docs []*ast.QueryDocument
 	srv.AroundOperations(func(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
 		docs = append(docs, graphql.GetOperationContext(ctx).Doc)
@@ -85,7 +85,7 @@ func TestNewGraphQLServer_ReusesParsedDocument(t *testing.T) {
 
 func TestNewGraphQLServer_CachedDocumentStillChecksComplexity(t *testing.T) {
 	t.Parallel()
-	ts := httptest.NewServer(newGraphQLServer(&resolver.Resolver{}, false))
+	ts := httptest.NewServer(newGraphQLServer(&resolver.Resolver{}, stubDisplayNameGate{}, false))
 	t.Cleanup(ts.Close)
 	body := build101ComplexityQuery()
 

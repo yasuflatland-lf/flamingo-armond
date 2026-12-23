@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"log/slog"
@@ -16,8 +17,10 @@ import (
 	"backend/graph/resolver"
 	"backend/internal/auth"
 	"backend/internal/database"
+	"backend/internal/gqlerr"
 	"backend/internal/handler/notionsync"
 	"backend/internal/usecase"
+	"backend/internal/usecase/ucerr"
 )
 
 func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *database.DB) {
@@ -45,16 +48,43 @@ func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *datab
 	gate := usecase.NewAdminGate(authSvc, repos.userRole)
 	resolvers, ping, syncHandler, err := buildResolver(repos, gate, logger, notionsync.EnvConfig{}, true, "test-token")
 	require.NoError(t, err)
-	ts := httptest.NewServer(newRouter(resolvers, mw, repos.loaderDeps(), ping, syncHandler, false))
+	ts := httptest.NewServer(newRouter(resolvers, usecase.NewDisplayNameGate(repos.user), mw, repos.loaderDeps(), ping, syncHandler, false))
 	t.Cleanup(ts.Close)
 	return ts, db
+}
+
+type stubDisplayNameGate struct{ err error }
+
+func (g stubDisplayNameGate) Require(context.Context) error { return g.err }
+
+func requireDisplayNameError(t *testing.T, resp map[string]any) {
+	t.Helper()
+	require.Contains(t, resp, "data")
+	require.Nil(t, resp["data"])
+	errs, _ := resp["errors"].([]any)
+	require.Len(t, errs, 1)
+	require.Equal(t, string(gqlerr.CodeDisplayNameRequired), errs[0].(map[string]any)["extensions"].(map[string]any)["code"])
+}
+
+func TestGraphQLServer_InstallsDisplayNameGate(t *testing.T) {
+	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	ts := httptest.NewServer(newGraphQLServer(r, stubDisplayNameGate{err: ucerr.ErrDisplayNameMissing}, false))
+	t.Cleanup(ts.Close)
+	requireDisplayNameError(t, postGraphQL(t, ts.URL, `{"query":"{ users(first: 1) { __typename } }"}`, ""))
+	health := postGraphQL(t, ts.URL, `{"query":"{ health }"}`, "")
+	require.Empty(t, health["errors"])
+	require.Equal(t, map[string]any{"health": "ok"}, health["data"])
+}
+
+func TestNewGraphQLServer_PanicsOnNilDisplayNameGate(t *testing.T) {
+	require.Panics(t, func() { newGraphQLServer(&resolver.Resolver{}, nil, false) })
 }
 
 func TestGraphQL_PanicRecovery_ReturnsINTERNAL(t *testing.T) {
 	t.Parallel()
 	// Leave the user usecase nil to trigger a panic in Me.
 	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	ts := httptest.NewServer(newGraphQLServer(r, false))
+	ts := httptest.NewServer(newGraphQLServer(r, stubDisplayNameGate{}, false))
 	t.Cleanup(ts.Close)
 	resp := postGraphQL(t, ts.URL, `{"query": "{ me { id } }"}`, "")
 	errs, _ := resp["errors"].([]any)
@@ -68,7 +98,7 @@ func TestGraphQL_PanicRecovery_ReturnsINTERNAL(t *testing.T) {
 func TestWiring_EveryRootFieldSucceeds(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, db := newGraphQLTestServer(t, f)
-	caller := insertAuthUser(t, t.Context())
+	caller := insertNamedAuthUser(t, t.Context())
 	otherAdmin := insertAuthUser(t, t.Context())
 	for _, id := range []string{caller, otherAdmin} {
 		result := db.GORM.Exec("INSERT INTO user_roles (user_id, role_id) SELECT ?, id FROM roles WHERE name = 'admin'", id)
