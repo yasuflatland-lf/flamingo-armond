@@ -2,7 +2,14 @@
 
 import { useTranslations } from "next-intl";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { type AnimatedCardHandle, SwipeCard, type SwipeCardData } from "./swipe-card";
 import { SwipeDirectionOverlay } from "./swipe-direction-overlay";
@@ -20,6 +27,10 @@ type Props<TCard extends SwipeCardData> = {
   ref?: RefObject<SwipeCardStackHandle | null>;
 };
 
+function cardInstanceKey(cardId: string, commits: number): string {
+  return `${cardId}:${commits}`;
+}
+
 function initialPhaseForDisplayMode(displayMode: LearnDisplayMode): LearnCardPhase {
   return displayMode === "ALWAYS_VISIBLE" ? "revealed" : "front_only";
 }
@@ -35,15 +46,17 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
 }: Props<TCard>) {
   const t = useTranslations("Learn");
   const activeCard = cards[0];
+  const [commitCounts, setCommitCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const activeKey = cardInstanceKey(activeCard.id, commitCounts.get(activeCard.id) ?? 0);
   const [activeCardPhase, setActiveCardPhase] = useState<{
-    cardId: string;
+    cardKey: string;
     phase: LearnCardPhase;
   }>(() => ({
-    cardId: activeCard.id,
+    cardKey: activeKey,
     phase: initialPhaseForDisplayMode(displayMode),
   }));
   const phase =
-    activeCardPhase.cardId === activeCard.id
+    activeCardPhase.cardKey === activeKey
       ? activeCardPhase.phase
       : initialPhaseForDisplayMode(displayMode);
   const activeCardRevealed = phase === "revealed";
@@ -62,9 +75,11 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
 
   // The ref avoids re-registering the keydown listener on every card change.
   const activeCardRef = useRef(activeCard);
-  useEffect(() => {
+  const activeKeyRef = useRef(activeKey);
+  useLayoutEffect(() => {
     activeCardRef.current = activeCard;
-  }, [activeCard]);
+    activeKeyRef.current = activeKey;
+  }, [activeCard, activeKey]);
 
   const activeCardHandleRef = useRef<AnimatedCardHandle | null>(null);
 
@@ -73,13 +88,12 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
 
   // Keep the imperative handle stable even when the parent recreates onCardSwiped.
   const onCardSwipedRef = useRef(onCardSwiped);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onCardSwipedRef.current = onCardSwiped;
   }, [onCardSwiped]);
 
   const handleReveal = useCallback(() => {
-    const card = activeCardRef.current;
-    setActiveCardPhase({ cardId: card.id, phase: "revealed" });
+    setActiveCardPhase({ cardKey: activeKeyRef.current, phase: "revealed" });
   }, []);
 
   const handleSwipeProgress = useCallback((direction: SwipeDirection | null, progress: number) => {
@@ -100,6 +114,7 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
     exitingCardIdRef.current = card.id;
     setSwipeDirection(null);
     setSwipeProgress(0);
+    setCommitCounts((counts) => new Map(counts).set(card.id, (counts.get(card.id) ?? 0) + 1));
     onCardSwipedRef.current(card as TCard, direction);
   }, []);
 
@@ -129,16 +144,16 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
 
   useImperativeHandle(ref, () => ({ triggerSwipe }), [triggerSwipe]);
 
-  // Prevent the outgoing rating label from carrying over to the next card.
-  useEffect(() => {
+  // The new instance can receive a rating before passive effects run.
+  useLayoutEffect(() => {
     setSwipeDirection(null);
     setSwipeProgress(0);
     exitingCardIdRef.current = null;
     setActiveCardPhase({
-      cardId: activeCard.id,
+      cardKey: activeKey,
       phase: initialPhaseForDisplayMode(displayMode),
     });
-  }, [activeCard.id, displayMode]);
+  }, [activeKey, displayMode]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -170,7 +185,7 @@ export function SwipeCardStack<TCard extends SwipeCardData>({
       </div>
       {cards.slice(0, 3).map((card, index) => (
         <div
-          key={card.id}
+          key={cardInstanceKey(card.id, commitCounts.get(card.id) ?? 0)}
           aria-hidden={index !== 0}
           className="absolute inset-0 transition-transform"
           style={{
