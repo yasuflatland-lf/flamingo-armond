@@ -10,7 +10,7 @@ type PrivacyContent = {
 
 export const PRIVACY_EN: PrivacyContent = {
   title: "Privacy Policy",
-  lastUpdated: "Last updated: June 12, 2026",
+  lastUpdated: "Last updated: December 23, 2026",
   backToLogin: "Back to login",
   intro:
     "Your privacy is important to us. This Privacy Policy explains how Flamingo Armond collects, uses, and protects your information.",
@@ -25,7 +25,7 @@ export const PRIVACY_EN: PrivacyContent = {
     },
     {
       title: "3. Data Storage and Security",
-      body: "Your data is stored on Supabase (PostgreSQL) servers. All data is transmitted over HTTPS. We implement reasonable technical and organizational measures to protect your data against unauthorized access, alteration, or destruction. However, no method of transmission over the Internet is completely secure.",
+      body: "Your data is stored on Supabase (PostgreSQL) servers. All data is transmitted over HTTPS. We implement reasonable technical and organizational measures to protect your data against unauthorized access, alteration, or destruction. However, no method of transmission over the Internet is completely secure. Administrators of the Service can read the cardgroups, flashcards, and learning data of every account in order to operate and support the Service.",
     },
     {
       title: "4. Third-Party Services",
@@ -56,7 +56,7 @@ export const PRIVACY_EN: PrivacyContent = {
 
 export const PRIVACY_JA: PrivacyContent = {
   title: "プライバシーポリシー",
-  lastUpdated: "最終更新日：2026年6月12日",
+  lastUpdated: "最終更新日：2026年12月23日",
   backToLogin: "ログインに戻る",
   intro:
     "お客様のプライバシーは私たちにとって重要です。本プライバシーポリシーでは、Flamingo Armondがお客様の情報をどのように収集・利用・保護するかを説明します。",
@@ -71,7 +71,7 @@ export const PRIVACY_JA: PrivacyContent = {
     },
     {
       title: "3. データの保存とセキュリティ",
-      body: "お客様のデータはSupabase（PostgreSQL）サーバーに保存されます。すべてのデータはHTTPSで暗号化して送信されます。不正アクセス・改ざん・破壊からデータを保護するために合理的な技術的・組織的措置を講じていますが、インターネット上の送信に完全なセキュリティはありません。",
+      body: "お客様のデータはSupabase（PostgreSQL）サーバーに保存されます。すべてのデータはHTTPSで暗号化して送信されます。不正アクセス・改ざん・破壊からデータを保護するために合理的な技術的・組織的措置を講じていますが、インターネット上の送信に完全なセキュリティはありません。本サービスの管理者は、運営およびサポートのために、すべてのアカウントのカードグループ、フラッシュカードおよび学習データを閲覧できます。",
     },
     {
       title: "4. 第三者サービス",
