@@ -155,11 +155,10 @@ func (u *masterDeckUsecase) SeedForNewUser(ctx context.Context, userID domain.Us
 	seeded := []*domain.Cardgroup{}
 	if err := u.tx(ctx, func(tx repository.Tx) error {
 		// Concurrent onboarding submissions could both see zero cardgroups without the owner lock.
-		count, err := lockAndCountOwnerCardgroupsTx(ctx, tx, u.userCG, userID)
+		quota, err := admitNewCardgroupTx(ctx, tx, u.userCG, u.roles, userID)
 		if err != nil {
 			return err
 		}
-		quota := domain.NewCardgroupQuota(int64(count), false)
 		if quota.Current() > 0 {
 			return nil
 		}

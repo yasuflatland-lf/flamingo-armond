@@ -68,7 +68,12 @@ func TestFSRSScheduler_Apply_Property_Laws(t *testing.T) {
 			require.Equal(t, in.state.Reps+1, o.Reps)
 			require.True(t, o.LastReview.Equal(effNow))
 			require.GreaterOrEqual(t, o.Due.Sub(effNow), 24*time.Hour)
+			require.LessOrEqual(t, o.ScheduledDays, domain.MaxReviewIntervalDays)
+			require.LessOrEqual(t, o.Due.Sub(effNow), domain.MaxReviewIntervalDays*24*time.Hour)
 		}
+		require.Equal(t, out[domain.RatingGood], out[domain.RatingEasy])
+		require.Equal(t, 1, out[domain.RatingAgain].ScheduledDays)
+		require.True(t, out[domain.RatingAgain].Due.Equal(effNow.Add(24*time.Hour)))
 		for r := domain.RatingHard; r < domain.RatingEasy; r++ {
 			require.LessOrEqual(t, out[r].Stability, out[r+1].Stability, "stability rating %d vs %d", r, r+1)
 			require.False(t, out[r].Due.After(out[r+1].Due), "due rating %d vs %d", r, r+1)

@@ -109,8 +109,8 @@ func TestSwipeRecordsCardgroupIDSchema(t *testing.T) {
 	if dataType != "uuid" {
 		t.Fatalf("swipe_records.cardgroup_id data_type=%q, want uuid", dataType)
 	}
-	if isNullable != "NO" {
-		t.Fatalf("swipe_records.cardgroup_id is_nullable=%q, want NO", isNullable)
+	if isNullable != "YES" {
+		t.Fatalf("swipe_records.cardgroup_id is_nullable=%q, want YES", isNullable)
 	}
 }
 
@@ -125,9 +125,9 @@ func TestSwipeRecordsCardgroupIDForeignKey(t *testing.T) {
 	if !ok {
 		t.Fatalf("foreign key %s is missing from public.swipe_records", swipeRecordsCardgroupFKName)
 	}
-	// NO ACTION or RESTRICT would block cardgroup deletion, and SET NULL would violate NOT NULL.
-	if rule != "c" {
-		t.Fatalf("%s confdeltype=%q, want %q (ON DELETE CASCADE)", swipeRecordsCardgroupFKName, rule, "c")
+	// Deleting a deck must preserve review history.
+	if rule != "n" {
+		t.Fatalf("%s confdeltype=%q, want %q (ON DELETE SET NULL)", swipeRecordsCardgroupFKName, rule, "n")
 	}
 
 	indexdef, ok := swipeRecordsIndexDef(t, ctx, sqlDB, swipeRecordsCardgroupIndexName)

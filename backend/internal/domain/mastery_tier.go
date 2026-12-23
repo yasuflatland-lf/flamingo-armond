@@ -8,6 +8,10 @@ const MatureStabilityDays = 21.0
 // learning phases can reach this stability without reaching Review. Revisit if scheduler mode changes.
 const LearnedStabilityDays = 7.0
 
+func IsLearned(stability float64) bool {
+	return stability >= LearnedStabilityDays
+}
+
 type MasteryTier int
 
 const (
@@ -22,9 +26,4 @@ type MasteryTally struct {
 	CardgroupID CardgroupID
 	Tier        MasteryTier
 	Count       int
-}
-
-type StrugglingCard struct {
-	CardID string
-	Lapses int
 }
