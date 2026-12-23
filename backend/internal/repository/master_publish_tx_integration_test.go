@@ -24,7 +24,7 @@ func newPublishTestUsecase(repo repository.MasterCardgroupRepository) usecase.Ma
 	db := testDB.GORM
 	deckUC := usecase.NewMasterDeckUsecase(repo, repository.NewMasterCardRepository(db),
 		repository.NewCardRepository(db), repository.NewCardgroupRepository(db), repository.NewUserRoleRepository(db), repository.NewTxRunner(db), slog.New(slog.DiscardHandler))
-	return usecase.NewMasterCatalogUsecase(repository.NewTxRunner(db), repo, deckUC, usecase.NewAdminGate(stubPublishAdminChecker{}))
+	return usecase.NewMasterCatalogUsecase(repository.NewTxRunner(db), repo, deckUC, usecase.NewAdminGate(stubPublishAdminChecker{}, repository.NewUserRoleRepository(db)))
 }
 
 func TestPublishMaster_Integration_ConcurrentBumpsVersionExactlyOnce(t *testing.T) {

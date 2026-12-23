@@ -14,6 +14,7 @@ func TestToCardImportErrorKindModel_IsBijection(t *testing.T) {
 		usecase.CardImportErrKindHard:         model.CardImportErrorKindHard,
 		usecase.CardImportErrKindFrontOnly:    model.CardImportErrorKindFrontOnly,
 		usecase.CardImportErrKindBackOnly:     model.CardImportErrorKindBackOnly,
+		usecase.CardImportErrKindInvalidRow:   model.CardImportErrorKindInvalidRow,
 		usecase.CardImportErrKindUnrecognized: model.CardImportErrorKindUnrecognized,
 		usecase.CardImportErrKindDuplicate:    model.CardImportErrorKindDuplicate,
 	}

@@ -21,6 +21,7 @@ func NewFSRSScheduler() *FSRSScheduler {
 	params.EnableShortTerm = false
 	params.LearningSteps = nil
 	params.RelearningSteps = nil
+	params.MaximumInterval = domain.MaxReviewIntervalDays
 	if err := params.Validate(); err != nil {
 		panic(fmt.Sprintf("service: fsrs scheduler: invalid parameters: %v", err))
 	}
@@ -59,12 +60,12 @@ func (s *FSRSScheduler) Apply(state domain.FSRSState, rating domain.Rating, now 
 		Lapses:        uint64(state.Lapses),
 		State:         fsrs.State(state.Phase),
 		LastReview:    state.LastReview,
-	}, now, fsrs.Rating(rating))
+	}, now, fsrs.Rating(domain.FSRSGradeFor(rating)))
 	if err != nil {
 		panic(fmt.Sprintf("service: fsrs scheduler: v4 rejected a validated input: %v", err))
 	}
 
-	return domain.FSRSState{
+	result := domain.FSRSState{
 		Due:           info.Card.Due,
 		Stability:     info.Card.Stability,
 		Difficulty:    info.Card.Difficulty,
@@ -74,4 +75,5 @@ func (s *FSRSScheduler) Apply(state domain.FSRSState, rating domain.Rating, now 
 		Phase:         domain.FSRSPhase(info.Card.State),
 		LastReview:    now,
 	}
+	return domain.RescheduleAfterAgain(result, rating, now)
 }

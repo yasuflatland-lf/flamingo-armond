@@ -13,6 +13,7 @@ import (
 )
 
 type mockAdminRoleRepoForCRUD struct {
+	txs        []repository.Tx
 	findResult *domain.Role
 	findErr    error
 	findCalls  int
@@ -46,13 +47,20 @@ func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, id string) (*doma
 	return m.findResult, nil
 }
 
-func (m *mockAdminRoleRepoForCRUD) Create(_ context.Context, role *domain.Role) error {
+func (m *mockAdminRoleRepoForCRUD) FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.Role, error) {
+	m.txs = append(m.txs, tx)
+	return m.FindByID(ctx, id)
+}
+
+func (m *mockAdminRoleRepoForCRUD) CreateTx(_ context.Context, tx repository.Tx, role *domain.Role) error {
+	m.txs = append(m.txs, tx)
 	m.createCalls++
 	m.lastCreateRole = role
 	return m.createErr
 }
 
-func (m *mockAdminRoleRepoForCRUD) Update(_ context.Context, id string, name domain.RoleName) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) UpdateTx(_ context.Context, tx repository.Tx, id string, name domain.RoleName) (*domain.Role, error) {
+	m.txs = append(m.txs, tx)
 	m.updateCalls++
 	m.lastUpdateID = id
 	m.lastUpdateName = name
@@ -65,7 +73,8 @@ func (m *mockAdminRoleRepoForCRUD) Update(_ context.Context, id string, name dom
 	return &domain.Role{ID: id, Name: name}, nil
 }
 
-func (m *mockAdminRoleRepoForCRUD) Delete(_ context.Context, id string) error {
+func (m *mockAdminRoleRepoForCRUD) DeleteTx(_ context.Context, tx repository.Tx, id string) error {
+	m.txs = append(m.txs, tx)
 	m.deleteCalls++
 	m.lastDeleteID = id
 	return m.deleteErr
@@ -89,7 +98,7 @@ func buildAdminRoleUC(
 	if authChk == nil {
 		authChk = &adminAuthChecker{}
 	}
-	return NewAdminRole(roles, NewAdminGate(authChk)), roles
+	return NewAdminRole(nil, roles, NewAdminGate(authChk, testAdminReader{authChk})), roles
 }
 
 func TestAdminRole_NonAdminForbidden(t *testing.T) {
@@ -885,4 +894,59 @@ func assertCreateRoleOutcomeXOR(t *testing.T, outcome CreateRoleOutcome) {
 	if set != 1 {
 		t.Fatalf("CreateRoleOutcome XOR: expected exactly one variant set, got %d (outcome=%+v)", set, outcome)
 	}
+}
+
+func testAdminRoleWrite(t *testing.T, admin bool, op string) {
+	t.Helper()
+	caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: admin}
+	checker := &adminAuthChecker{admins: map[string]bool{"caller": true}}
+	roles := &mockAdminRoleRepoForCRUD{findResult: &domain.Role{ID: "r", Name: "reviewer"}}
+	uc := NewAdminRole(caller.run, roles, NewAdminGate(checker, caller))
+	ctx := authedCtx("caller")
+	var err error
+	switch op {
+	case "create":
+		_, err = uc.Create(ctx, "editor")
+	case "update":
+		_, err = uc.Update(ctx, "r", "editor")
+	case "delete":
+		err = uc.Delete(ctx, "r")
+	default:
+		t.Fatal(op)
+	}
+	require.Equal(t, 1, checker.calls)
+	require.Equal(t, []string{"lock", "read"}, caller.calls)
+	if !admin {
+		assertForbidden(t, err, "admin only")
+		require.Empty(t, roles.txs)
+		require.Zero(t, roles.findCalls+roles.createCalls+roles.updateCalls+roles.deleteCalls)
+		return
+	}
+	require.NoError(t, err)
+	if op == "create" {
+		require.Len(t, roles.txs, 1)
+	} else {
+		require.Len(t, roles.txs, 2)
+	}
+	for _, tx := range roles.txs {
+		require.Same(t, caller.tx, tx)
+	}
+}
+
+func TestAdminRole_Writes_UseTheGateTransaction(t *testing.T) {
+	for _, op := range []string{"create", "update", "delete"} {
+		t.Run(op, func(t *testing.T) { testAdminRoleWrite(t, true, op) })
+	}
+}
+
+func TestAdminRole_Create_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	testAdminRoleWrite(t, false, "create")
+}
+
+func TestAdminRole_Update_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	testAdminRoleWrite(t, false, "update")
+}
+
+func TestAdminRole_Delete_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	testAdminRoleWrite(t, false, "delete")
 }

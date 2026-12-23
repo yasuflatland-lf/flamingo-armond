@@ -184,17 +184,19 @@ func TestClassifyMalformedClientIDAtRepositoryLookups(t *testing.T) {
 			want: ErrRoleNotFound,
 		},
 		{
-			name: "role Update",
+			name: "role UpdateTx",
 			run: func(ctx context.Context, db *gorm.DB) error {
-				_, err := NewRoleRepository(db).Update(ctx, "malformed", domain.RoleName("x"))
-				return err
+				return NewTxRunner(db)(ctx, func(tx Tx) error {
+					_, err := NewRoleRepository(db).UpdateTx(ctx, tx, "malformed", domain.RoleName("x"))
+					return err
+				})
 			},
 			want: ErrRoleNotFound,
 		},
 		{
-			name: "role Delete",
+			name: "role DeleteTx",
 			run: func(ctx context.Context, db *gorm.DB) error {
-				return NewRoleRepository(db).Delete(ctx, "malformed")
+				return NewTxRunner(db)(ctx, func(tx Tx) error { return NewRoleRepository(db).DeleteTx(ctx, tx, "malformed") })
 			},
 			want: ErrRoleNotFound,
 		},

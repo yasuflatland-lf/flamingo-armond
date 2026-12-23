@@ -11,7 +11,7 @@ function collectSegments(link: ApolloLink): ApolloLink[] {
 }
 
 describe("makeClient link chain", () => {
-  it("chains requestIdLink -> retryLink -> authLink -> apqLink -> httpLink in order (5 segments)", () => {
+  it("chains requestIdLink -> retryLink -> displayNameRequiredLink -> authLink -> apqLink -> httpLink in order (6 segments)", () => {
     const c = makeClient();
     expect(c.link).toBeDefined();
     // @apollo/client-integration-nextjs prepends two streaming links.
@@ -25,10 +25,12 @@ describe("makeClient link chain", () => {
     const authIdx = names.lastIndexOf("SetContextLink");
     expect(requestIdIdx).not.toBe(authIdx);
     const retryIdx = names.indexOf("RetryLink");
+    const errorIdx = names.indexOf("ErrorLink");
     const apqIdx = names.indexOf("PersistedQueryLink");
     const httpIdx = names.indexOf("HttpLink");
     expect(requestIdIdx).toBeLessThan(retryIdx);
-    expect(retryIdx).toBeLessThan(authIdx);
+    expect(retryIdx).toBeLessThan(errorIdx);
+    expect(errorIdx).toBeLessThan(authIdx);
     expect(authIdx).toBeLessThan(apqIdx);
     expect(apqIdx).toBeLessThan(httpIdx);
   });

@@ -16,7 +16,8 @@ import (
 )
 
 func newTestAdminGate(isAdmin bool) *AdminGate {
-	return NewAdminGate(&mockAdminChecker{isAdmin: isAdmin})
+	checker := &mockAdminChecker{isAdmin: isAdmin}
+	return NewAdminGate(checker, testAdminReader{checker})
 }
 
 func masterCardgroup(id string) *domain.MasterCardgroup {
