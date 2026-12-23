@@ -34,7 +34,7 @@ func (r *mutationResolver) ImportCards(ctx context.Context, input model.ImportCa
 
 // ValidateCardImport is the resolver for the validateCardImport field.
 func (r *queryResolver) ValidateCardImport(ctx context.Context, input model.ValidateCardImportInput) (*model.CardImportValidationResult, error) {
-	out, err := r.CardImportUC.Validate(ctx, input.Payload)
+	out, err := r.CardImportUC.Validate(ctx, usecase.ValidateCardImportInput{Payload: input.Payload, Target: usecase.CardImportTarget(input.Target)})
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
