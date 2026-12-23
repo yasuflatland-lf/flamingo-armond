@@ -48,6 +48,19 @@ func TestRoleRepository_FindByID_NotFound(t *testing.T) {
 	}
 }
 
+func TestRoleRepository_FindByIDForUpdateTx_NotFound(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo := repository.NewRoleRepository(testDB.GORM)
+	for _, id := range []string{uuid.NewString(), "not-a-uuid"} {
+		err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+			_, err := repo.FindByIDForUpdateTx(ctx, tx, id)
+			return err
+		})
+		require.ErrorIs(t, err, repository.ErrRoleNotFound)
+	}
+}
+
 func TestRoleRepository_FindByIDsTx_ReturnsRolesInTx(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -131,26 +144,32 @@ func newTestRole(t *testing.T, name string) *domain.Role {
 	return role
 }
 
-func TestRoleRepository_Create_Success(t *testing.T) {
+func TestRoleRepository_CreateTx_Success(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 	role := newTestRole(t, "test-create-"+uuid.NewString())
 
-	require.NoError(t, repo.Create(ctx, role))
+	require.NoError(t, repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.CreateTx(ctx, tx, role)
+	}))
 	fetched, err := repo.FindByID(ctx, role.ID)
 	require.NoError(t, err)
 	require.Equal(t, role, fetched)
 }
 
-func TestRoleRepository_Create_RejectsMissingID(t *testing.T) {
+func TestRoleRepository_CreateTx_RejectsMissingID(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 	role := &domain.Role{Name: domain.RoleName("missing-id-" + uuid.NewString())}
 
-	require.EqualError(t, repo.Create(ctx, nil), "repository: role: create: role id is required")
-	require.EqualError(t, repo.Create(ctx, role), "repository: role: create: role id is required")
+	for _, invalid := range []*domain.Role{nil, role} {
+		err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+			return repo.CreateTx(ctx, tx, invalid)
+		})
+		require.EqualError(t, err, "repository: role: create: role id is required")
+	}
 	var exists bool
 	err := sqlDBHandle(t).QueryRowContext(ctx,
 		"SELECT EXISTS (SELECT 1 FROM public.roles WHERE name = $1)", role.Name,
@@ -159,17 +178,17 @@ func TestRoleRepository_Create_RejectsMissingID(t *testing.T) {
 	require.False(t, exists)
 }
 
-func TestRoleRepository_Create_Duplicate(t *testing.T) {
+func TestRoleRepository_CreateTx_Duplicate(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	name := "dup-role-" + uuid.NewString()
-	if err := repo.Create(ctx, newTestRole(t, name)); err != nil {
-		t.Fatalf("Create (first): %v", err)
-	}
+	insertRole(t, ctx, name)
 
-	err := repo.Create(ctx, newTestRole(t, name))
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.CreateTx(ctx, tx, newTestRole(t, name))
+	})
 	if !errors.Is(err, repository.ErrRoleDuplicate) {
 		t.Fatalf("Create (duplicate): want ErrRoleDuplicate, got %v", err)
 	}
@@ -178,30 +197,32 @@ func TestRoleRepository_Create_Duplicate(t *testing.T) {
 	}
 }
 
-func TestRoleRepository_Update_Success(t *testing.T) {
+func TestRoleRepository_UpdateTx_Success(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	original := "update-before-" + uuid.NewString()
-	created := newTestRole(t, original)
-	if err := repo.Create(ctx, created); err != nil {
-		t.Fatalf("Create: %v", err)
-	}
+	createdID := insertRole(t, ctx, original)
 
 	newName := "update-after-" + uuid.NewString()
-	updated, err := repo.Update(ctx, created.ID, domain.RoleName(newName))
+	var updated *domain.Role
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		var err error
+		updated, err = repo.UpdateTx(ctx, tx, createdID, domain.RoleName(newName))
+		return err
+	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.ID != created.ID {
-		t.Errorf("Update.ID = %q, want %q", updated.ID, created.ID)
+	if updated.ID != createdID {
+		t.Errorf("Update.ID = %q, want %q", updated.ID, createdID)
 	}
 	if updated.Name != domain.RoleName(newName) {
 		t.Errorf("Update.Name = %q, want %q", updated.Name, newName)
 	}
 
-	fetched, err := repo.FindByID(ctx, created.ID)
+	fetched, err := repo.FindByID(ctx, createdID)
 	if err != nil {
 		t.Fatalf("FindByID after Update: %v", err)
 	}
@@ -210,12 +231,15 @@ func TestRoleRepository_Update_Success(t *testing.T) {
 	}
 }
 
-func TestRoleRepository_Update_NotFound(t *testing.T) {
+func TestRoleRepository_UpdateTx_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
-	_, err := repo.Update(ctx, uuid.NewString(), "new-name")
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, uuid.NewString(), "new-name")
+		return err
+	})
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("Update(missing id): want ErrRoleNotFound, got %v", err)
 	}
@@ -224,54 +248,53 @@ func TestRoleRepository_Update_NotFound(t *testing.T) {
 	}
 }
 
-func TestRoleRepository_Update_Duplicate(t *testing.T) {
+func TestRoleRepository_UpdateTx_Duplicate(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	nameA := "upd-dup-a-" + uuid.NewString()
 	nameB := "upd-dup-b-" + uuid.NewString()
-	roleA := newTestRole(t, nameA)
-	if err := repo.Create(ctx, roleA); err != nil {
-		t.Fatalf("Create A: %v", err)
-	}
-	if err := repo.Create(ctx, newTestRole(t, nameB)); err != nil {
-		t.Fatalf("Create B: %v", err)
-	}
+	roleAID := insertRole(t, ctx, nameA)
+	insertRole(t, ctx, nameB)
 
-	_, err := repo.Update(ctx, roleA.ID, domain.RoleName(nameB))
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, roleAID, domain.RoleName(nameB))
+		return err
+	})
 	if !errors.Is(err, repository.ErrRoleDuplicate) {
 		t.Fatalf("Update to duplicate name: want ErrRoleDuplicate, got %v", err)
 	}
 }
 
-func TestRoleRepository_Delete_Success(t *testing.T) {
+func TestRoleRepository_DeleteTx_Success(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	name := "delete-me-" + uuid.NewString()
-	role := newTestRole(t, name)
-	if err := repo.Create(ctx, role); err != nil {
-		t.Fatalf("Create: %v", err)
-	}
+	roleID := insertRole(t, ctx, name)
 
-	if err := repo.Delete(ctx, role.ID); err != nil {
+	if err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.DeleteTx(ctx, tx, roleID)
+	}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 
-	_, err := repo.FindByID(ctx, role.ID)
+	_, err := repo.FindByID(ctx, roleID)
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("FindByID after Delete: want ErrRoleNotFound, got %v", err)
 	}
 }
 
-func TestRoleRepository_Delete_NotFound(t *testing.T) {
+func TestRoleRepository_DeleteTx_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
-	err := repo.Delete(ctx, uuid.NewString())
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.DeleteTx(ctx, tx, uuid.NewString())
+	})
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("Delete(missing id): want ErrRoleNotFound, got %v", err)
 	}
@@ -280,21 +303,20 @@ func TestRoleRepository_Delete_NotFound(t *testing.T) {
 	}
 }
 
-func TestRoleRepository_Delete_CascadesUserRoles(t *testing.T) {
+func TestRoleRepository_DeleteTx_CascadesUserRoles(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 	userRoleRepo := repository.NewUserRoleRepository(testDB.GORM)
 
 	name := "cascade-role-" + uuid.NewString()
-	role := newTestRole(t, name)
-	if err := repo.Create(ctx, role); err != nil {
-		t.Fatalf("Create: %v", err)
-	}
+	roleID := insertRole(t, ctx, name)
 	userID := insertAuthUser(t, ctx)
-	seedUserRole(t, ctx, userID, role.ID)
+	seedUserRole(t, ctx, userID, roleID)
 
-	if err := repo.Delete(ctx, role.ID); err != nil {
+	if err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.DeleteTx(ctx, tx, roleID)
+	}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 

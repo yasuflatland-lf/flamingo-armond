@@ -41,3 +41,8 @@ func NewSwipeRecord(userID UserID, cardID string, cardgroupID CardgroupID, ratin
 		DueBefore:       stateBefore.Due,
 	}, nil
 }
+
+// Require the Review phase to exclude first reviews with placeholder stability.
+func (r SwipeRecord) IsLearnedCardReview() bool {
+	return r.PhaseBefore == FSRSPhaseReview && IsLearned(r.StabilityBefore)
+}

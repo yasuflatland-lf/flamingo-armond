@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -181,5 +182,38 @@ func TestIntegration_PromotedMutations_NotInAllowlist_NotViolation(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+func TestInterfaceToImpl_CoversEveryResolverField(t *testing.T) {
+	t.Parallel()
+
+	fields, err := LoadResolverFieldMap("../../graph/resolver/resolver.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods, err := UsecaseWalk("../../internal/usecase")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fieldTypes := make(map[string]bool)
+	for field, typ := range fields {
+		fieldTypes[typ] = true
+		if _, ok := interfaceToImpl[typ]; !ok {
+			t.Errorf("Resolver.%s has no interfaceToImpl entry for %s", field, typ)
+		}
+	}
+	receivers := make(map[string]bool)
+	for _, method := range methods {
+		receivers[strings.TrimPrefix(method.ReceiverType, "*")] = true
+	}
+	for typ, impl := range interfaceToImpl {
+		if !fieldTypes[typ] {
+			t.Errorf("interfaceToImpl entry %s has no Resolver field", typ)
+		}
+		if !receivers[impl] {
+			t.Errorf("interfaceToImpl maps %s to unknown usecase receiver %s", typ, impl)
+		}
 	}
 }

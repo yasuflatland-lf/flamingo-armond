@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateProfileDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { OnboardingForm } from "./onboarding-form";
 
 const mockPush = vi.fn();
@@ -45,6 +46,18 @@ function makeUpdateProfileMock(
 describe("<OnboardingForm>", () => {
   beforeEach(() => {
     mockPush.mockClear();
+  });
+
+  it("explains that only the user and administrators can see the display name", () => {
+    renderWithIntl(
+      <MockedProvider>
+        <OnboardingForm />
+      </MockedProvider>,
+      { locale: "en", messages: enMessages },
+    );
+
+    expect(screen.getByText(/Only you and administrators can see it\./)).toBeVisible();
+    expect(screen.queryByText(/visible\s+to\s+other\s+users/i)).not.toBeInTheDocument();
   });
 
   it("empty submit is blocked — validation error displayed", async () => {

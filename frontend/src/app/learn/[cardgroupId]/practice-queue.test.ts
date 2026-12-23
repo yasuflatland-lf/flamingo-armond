@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { RatingTone } from "@/components/learn/types";
-import { advancePracticeQueue } from "./practice-queue";
+import { advancePracticeQueue, refreshPracticeQueue } from "./practice-queue";
 
 type Card = { id: string; front: string };
 
@@ -62,5 +62,30 @@ describe("single-card queue with again", () => {
     expect(result).toHaveLength(1);
     const only = result[0];
     expect(only?.id).toBe("card-1");
+  });
+});
+
+describe("refreshPracticeQueue laws (property)", () => {
+  it("preserves queue order and uses matching pool references without mutating either input", () => {
+    const card = fc.record({
+      id: fc.oneof(fc.string(), fc.integer({ min: 0, max: 5 }).map(String)),
+      front: fc.string(),
+    });
+    const poolCards = fc.uniqueArray(card, { selector: (c) => c.id });
+    fc.assert(
+      fc.property(fc.array(card), poolCards, (queue, pool) => {
+        const before = structuredClone({ queue, pool });
+        const result = refreshPracticeQueue(queue, pool);
+
+        expect({ queue, pool }).toEqual(before);
+        expect(result).not.toBe(queue);
+        expect(result).not.toBe(pool);
+        expect(result).toHaveLength(queue.length);
+        expect(ids(result)).toEqual(ids(queue));
+        queue.forEach((original, index) => {
+          expect(result[index]).toBe(pool.find((c) => c.id === original.id) ?? original);
+        });
+      }),
+    );
   });
 });

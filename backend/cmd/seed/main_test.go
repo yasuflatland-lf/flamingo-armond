@@ -114,8 +114,8 @@ func TestDump_WritesValidJSON(t *testing.T) {
 
 	cardID := uuid.New().String()
 	_, err = pool.Exec(ctx,
-		`INSERT INTO public.cards (id, cardgroup_id, front, back, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, now(), now())`,
+		`INSERT INTO public.cards (id, cardgroup_id, front, back, position, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, 4, now(), now())`,
 		cardID, cgID, "Front text", "Back text")
 	require.NoError(t, err)
 
@@ -139,10 +139,159 @@ func TestDump_WritesValidJSON(t *testing.T) {
 
 	assert.Equal(t, 1, df.Version)
 	assert.Len(t, df.Cardgroups, 1)
-	assert.Len(t, df.Cards, 1)
+	require.Len(t, df.Cards, 1)
+	assert.Equal(t, 4, df.Cards[0].Position)
 	assert.Len(t, df.UserCardFSRS, 1)
 	require.Len(t, df.UserMap, 1)
 	assert.Equal(t, email, df.UserMap[0].Email)
+}
+
+func TestDumpImport_RoundTripPreservesPosition(t *testing.T) {
+	pool := openPool(t)
+	cleanTables(t, pool)
+
+	ctx := context.Background()
+	userID := uuid.New().String()
+	insertAuthUser(t, pool, userID, "position-roundtrip@example.com")
+
+	cgID := uuid.New().String()
+	_, err := pool.Exec(ctx,
+		`INSERT INTO public.cardgroups (id, owner_id, name, created_at, updated_at)
+		 VALUES ($1, $2, $3, now(), now())`,
+		cgID, userID, "Position Group")
+	require.NoError(t, err)
+
+	firstCardID := uuid.New().String()
+	secondCardID := uuid.New().String()
+	_, err = pool.Exec(ctx,
+		`INSERT INTO public.cards (id, cardgroup_id, front, back, position, created_at, updated_at)
+		 VALUES ($1, $3, 'First front', 'First back', 7, now(), now()),
+		        ($2, $3, 'Second front', 'Second back', 3, now(), now())`,
+		firstCardID, secondCardID, cgID)
+	require.NoError(t, err)
+
+	tmpFile := t.TempDir() + "/dump.json"
+	err = runDump(testDBURL, tmpFile)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `DELETE FROM public.cards`)
+	require.NoError(t, err)
+
+	err = runImport(testDBURL, tmpFile)
+	require.NoError(t, err)
+
+	assert.Equal(t, 2, countRows(t, pool, "public.cards"))
+	var position int
+	err = pool.QueryRow(ctx,
+		`SELECT position FROM public.cards WHERE id = $1`, firstCardID).Scan(&position)
+	require.NoError(t, err)
+	assert.Equal(t, 7, position)
+
+	err = pool.QueryRow(ctx,
+		`SELECT position FROM public.cards WHERE id = $1`, secondCardID).Scan(&position)
+	require.NoError(t, err)
+	assert.Equal(t, 3, position)
+}
+
+func TestImport_UpdatesPositionOnConflict(t *testing.T) {
+	pool := openPool(t)
+	cleanTables(t, pool)
+
+	ctx := context.Background()
+	userID := uuid.New().String()
+	email := "position-conflict@example.com"
+	insertAuthUser(t, pool, userID, email)
+
+	cgID := uuid.New().String()
+	_, err := pool.Exec(ctx,
+		`INSERT INTO public.cardgroups (id, owner_id, name, created_at, updated_at)
+		 VALUES ($1, $2, $3, now(), now())`,
+		cgID, userID, "Position Group")
+	require.NoError(t, err)
+
+	cardID := uuid.New().String()
+	_, err = pool.Exec(ctx,
+		`INSERT INTO public.cards (id, cardgroup_id, front, back, position, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, 0, now(), now())`,
+		cardID, cgID, "Front", "Back")
+	require.NoError(t, err)
+
+	now := time.Now().UTC()
+	df := DumpFile{
+		Version:  1,
+		DumpedAt: now,
+		UserMap:  []UserEntry{{SourceUUID: userID, Email: email}},
+		Cardgroups: []CGEntry{{
+			ID: cgID, OwnerID: userID, Name: "Position Group",
+			CreatedAt: now, UpdatedAt: now,
+		}},
+		Cards: []CardEntry{{
+			ID: cardID, CardgroupID: cgID, Front: "Front", Back: "Back",
+			Position: 5, CreatedAt: now, UpdatedAt: now,
+		}},
+	}
+
+	data, err := json.MarshalIndent(df, "", "  ")
+	require.NoError(t, err)
+	tmpFile := t.TempDir() + "/dump.json"
+	err = os.WriteFile(tmpFile, data, 0o600)
+	require.NoError(t, err)
+
+	err = runImport(testDBURL, tmpFile)
+	require.NoError(t, err)
+
+	var position int
+	err = pool.QueryRow(ctx,
+		`SELECT position FROM public.cards WHERE id = $1`, cardID).Scan(&position)
+	require.NoError(t, err)
+	assert.Equal(t, 5, position)
+}
+
+func TestImport_DumpWithoutPositionImportsAsZero(t *testing.T) {
+	pool := openPool(t)
+	cleanTables(t, pool)
+
+	ctx := context.Background()
+	userID := uuid.New().String()
+	email := "legacy-position@example.com"
+	insertAuthUser(t, pool, userID, email)
+
+	cgID := uuid.New().String()
+	cardID := uuid.New().String()
+	now := time.Now().UTC()
+	df := map[string]any{
+		"version":   1,
+		"dumped_at": now,
+		"user_map":  []UserEntry{{SourceUUID: userID, Email: email}},
+		"cardgroups": []CGEntry{{
+			ID: cgID, OwnerID: userID, Name: "Legacy Group",
+			CreatedAt: now, UpdatedAt: now,
+		}},
+		"cards": []map[string]any{{
+			"id":           cardID,
+			"cardgroup_id": cgID,
+			"front":        "Front",
+			"back":         "Back",
+			"created_at":   now,
+			"updated_at":   now,
+		}},
+		"user_card_fsrs": []FSRSEntry{},
+	}
+
+	data, err := json.MarshalIndent(df, "", "  ")
+	require.NoError(t, err)
+	tmpFile := t.TempDir() + "/dump.json"
+	err = os.WriteFile(tmpFile, data, 0o600)
+	require.NoError(t, err)
+
+	err = runImport(testDBURL, tmpFile)
+	require.NoError(t, err)
+
+	var position int
+	err = pool.QueryRow(ctx,
+		`SELECT position FROM public.cards WHERE id = $1`, cardID).Scan(&position)
+	require.NoError(t, err)
+	assert.Equal(t, 0, position)
 }
 
 func TestImport_Idempotent(t *testing.T) {
