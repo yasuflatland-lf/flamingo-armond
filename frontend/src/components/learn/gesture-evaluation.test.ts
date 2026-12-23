@@ -13,38 +13,33 @@ const base = {
   mx: 0,
   my: 0,
   vx: 0,
-  vy: 0,
-  yDir: 0,
 };
 
 const px = fc.oneof(
   fc.integer({ min: -500, max: 500 }),
-  // DOWN_COMMIT_PY is private to the module.
+  // DOWN_COMMIT_PX is private to the module.
   fc
     .constantFrom(
-      ...[DIRECTION_LOCK_PX, HORIZONTAL_FLICK_MIN_PX, 96, HORIZONTAL_COMMIT_PX].flatMap((v) => [
+      37,
+      38,
+      39,
+      ...[DIRECTION_LOCK_PX, HORIZONTAL_FLICK_MIN_PX, HORIZONTAL_COMMIT_PX].flatMap((v) => [
         v,
         v + 1,
       ]),
     )
     .chain((v) => fc.constantFrom(v, -v)),
 );
-// fc.double samples mostly tiny magnitudes, so 100 runs can miss the velocity and direction thresholds.
+// fc.double samples mostly tiny magnitudes, so 100 runs can miss the velocity threshold.
 const speed = fc.oneof(
   fc.integer({ min: 0, max: 300 }).map((n) => n / 100),
-  fc.constantFrom(0.35, 0.36, HORIZONTAL_COMMIT_VX, HORIZONTAL_COMMIT_VX + 0.01),
-);
-const unit = fc.oneof(
-  fc.integer({ min: -100, max: 100 }).map((n) => n / 100),
-  fc.constantFrom(0.9, 0.91),
+  fc.constantFrom(HORIZONTAL_COMMIT_VX, HORIZONTAL_COMMIT_VX + 0.01),
 );
 const gesture = fc.record({
   active: fc.boolean(),
   mx: px,
   my: px,
   vx: speed,
-  vy: speed,
-  yDir: unit,
 });
 // The shared generator rarely combines a horizontal release with both commit and flick edges.
 const horizontalGesture = fc.record({
@@ -62,17 +57,13 @@ const horizontalGesture = fc.record({
     .chain((v) => fc.constantFrom(v, -v)),
   my: fc.integer({ min: -DIRECTION_LOCK_PX, max: DIRECTION_LOCK_PX }),
   vx: speed,
-  vy: speed,
-  yDir: unit,
 });
-// The shared generator rarely hits velocity or direction thresholds on short downward releases.
+// The shared generator rarely hits the distance threshold on downward releases.
 const downGesture = fc.record({
   active: fc.constant(false),
   mx: fc.integer({ min: -DIRECTION_LOCK_PX, max: DIRECTION_LOCK_PX }),
-  my: fc.oneof(fc.integer({ min: DIRECTION_LOCK_PX + 1, max: 200 }), fc.constantFrom(96, 97)),
+  my: fc.oneof(fc.integer({ min: DIRECTION_LOCK_PX + 1, max: 200 }), fc.constantFrom(37, 38, 39)),
   vx: speed,
-  vy: speed,
-  yDir: unit,
 });
 
 describe("evaluateSwipeGesture — laws (property)", () => {
@@ -129,13 +120,27 @@ describe("evaluateSwipeGesture — laws (property)", () => {
     );
   });
 
-  it("commits a released down swipe iff travel > 96px, vy > 0.35 or yDir > 0.9", () => {
+  it("commits a released down swipe exactly when its progress is 1, whatever the velocity", () => {
     fc.assert(
       fc.property(downGesture, (g) => {
         const r = evaluateSwipeGesture(g);
         if (r.direction !== "down") return false;
-        return r.shouldSwipe === (Math.abs(g.my) > 96 || g.vy > 0.35 || g.yDir > 0.9);
+        return r.shouldSwipe === (r.progress === 1);
       }),
+    );
+  });
+
+  it("never commits a down release shorter than 38px (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          active: fc.constant(false),
+          mx: fc.integer({ min: -14, max: 14 }),
+          my: fc.integer({ min: 15, max: 37 }),
+          vx: speed,
+        }),
+        (g) => !evaluateSwipeGesture(g).shouldSwipe,
+      ),
     );
   });
 });
@@ -204,10 +209,21 @@ describe("evaluateSwipeGesture — flick path (high velocity, mid distance)", ()
   });
 });
 
-describe("evaluateSwipeGesture — vertical (down) commit unchanged", () => {
-  it("commits a down swipe at the legacy 96px distance threshold", () => {
-    const r = evaluateSwipeGesture({ ...base, active: false, my: 100, vy: 0 });
-    expect(r.shouldSwipe).toBe(true);
+describe("evaluateSwipeGesture — down commit at 1 cm", () => {
+  it("does not commit at 37px", () => {
+    const r = evaluateSwipeGesture({ ...base, active: false, my: 37 });
+    expect(r.shouldSwipe).toBe(false);
     expect(r.direction).toBe("down");
+  });
+
+  it("commits at 38px", () => {
+    const r = evaluateSwipeGesture({ ...base, active: false, my: 38 });
+    expect(r.shouldSwipe).toBe(true);
+    expect(r.progress).toBe(1);
+  });
+
+  it("does not commit while the drag is still active", () => {
+    const r = evaluateSwipeGesture({ ...base, active: true, my: 200 });
+    expect(r.shouldSwipe).toBe(false);
   });
 });

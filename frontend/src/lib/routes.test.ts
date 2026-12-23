@@ -68,4 +68,26 @@ describe("route builders", () => {
       }),
     );
   });
+
+  it("replaces every cardgroup already in the path and keeps the rest (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(
+          "/x?cardgroup=old#h",
+          "/x?a=1&cardgroup=old&cardgroup=older",
+          "/x",
+          "/x?a=b?c#f?y",
+        ),
+        text,
+        (path, id) => {
+          const original = new URL(path, "http://x");
+          const result = new URL(withCardgroupParam(path, id), "http://x");
+          expect(result.searchParams.getAll("cardgroup")).toEqual([id]);
+          expect(result.pathname).toBe(original.pathname);
+          expect(result.hash).toBe(original.hash);
+          expect(result.searchParams.get("a")).toBe(original.searchParams.get("a"));
+        },
+      ),
+    );
+  });
 });

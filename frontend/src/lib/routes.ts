@@ -41,7 +41,9 @@ export function withCardgroupParam(path: string, cardgroupId: string): string {
   const hashIndex = path.indexOf("#");
   const end = hashIndex === -1 ? path.length : hashIndex;
   const beforeHash = path.slice(0, end);
-  const separator = beforeHash.includes("?") ? "&" : "?";
-  const params = new URLSearchParams({ cardgroup: cardgroupId });
-  return `${beforeHash}${separator}${params}${path.slice(end)}`;
+  const queryIndex = beforeHash.indexOf("?");
+  const queryStart = queryIndex === -1 ? beforeHash.length : queryIndex;
+  const params = new URLSearchParams(beforeHash.slice(queryStart));
+  params.set("cardgroup", cardgroupId);
+  return `${beforeHash.slice(0, queryStart)}?${params}${path.slice(end)}`;
 }

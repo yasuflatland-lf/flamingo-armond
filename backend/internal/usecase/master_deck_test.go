@@ -690,12 +690,14 @@ func TestSeedForNewUser_StopsAtGeneralUserLimit(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	runner, _ := recordingTxRunner()
-	uc := NewMasterDeckUsecase(cg, card, user, userCG, &mockAdminRoleTxReader{}, runner, logger)
+	roles := &mockAdminRoleTxReader{}
+	uc := NewMasterDeckUsecase(cg, card, user, userCG, roles, runner, logger)
 
 	seeded, err := uc.SeedForNewUser(context.Background(), "six-starters-user")
 	require.NoError(t, err)
 	require.Len(t, seeded, 5)
 	assert.Equal(t, 5, userCG.createCalls)
+	assert.Equal(t, 1, roles.calls)
 	assert.Contains(t, logs.String(), "usecase: master deck: seed for new user: default starters exceed general-user cardgroup limit; remaining starters skipped")
 	assert.Contains(t, logs.String(), `"level":"WARN"`)
 	assert.Contains(t, logs.String(), `"user_id":"six-starters-user"`)
@@ -1502,7 +1504,47 @@ func TestPreviewMergeMasterIntoCardgroup_MasterUnpublished_ReturnsNotFound(t *te
 	assert.Zero(t, user.countFrontsCalls, "no tally is computed for a deck that has left the catalog")
 }
 
-func TestMasterDeckUsecase_SeedForNewUser_DoesNotReadAdminRole(t *testing.T) {
+func TestPreviewMergeMasterIntoCardgroup_DestNotOwned_RejectedBeforeAnyRead(t *testing.T) {
+	t.Parallel()
+
+	const masterID = "m1"
+	const destID = "cg-1"
+	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Starter")}}
+	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{
+		masterID: {masterCard("mc1", masterID, "Apple", "a", 0)},
+	}}
+	user := &fakeUserCardRepo{}
+	userCG := &fakeUserCG{byID: map[string]*domain.Cardgroup{
+		destID: {ID: domain.CardgroupID(destID), OwnerID: "other-owner", Name: domain.CardgroupName("Other Deck")},
+	}}
+	uc := NewMasterDeckUsecase(cg, card, user, userCG, &mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
+
+	_, err := uc.PreviewMergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), "owner-1")
+	assert.Error(t, err)
+	assert.Zero(t, user.countFrontsCalls)
+	assert.Zero(t, cg.pooledCalls)
+}
+
+func TestPreviewMergeMasterIntoCardgroup_DestNotFound_RejectedBeforeAnyRead(t *testing.T) {
+	t.Parallel()
+
+	const masterID = "m1"
+	const destID = "cg-1"
+	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Starter")}}
+	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{
+		masterID: {masterCard("mc1", masterID, "Apple", "a", 0)},
+	}}
+	user := &fakeUserCardRepo{}
+	userCG := &fakeUserCG{byID: map[string]*domain.Cardgroup{}}
+	uc := NewMasterDeckUsecase(cg, card, user, userCG, &mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
+
+	_, err := uc.PreviewMergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), "owner-1")
+	assert.Error(t, err)
+	assert.Zero(t, user.countFrontsCalls)
+	assert.Zero(t, cg.pooledCalls)
+}
+
+func TestSeedForNewUser_Admin_ReceivesEveryStarterBeyondLimit(t *testing.T) {
 	t.Parallel()
 
 	ids := []string{"s1", "s2", "s3", "s4", "s5", "s6"}
@@ -1522,12 +1564,80 @@ func TestMasterDeckUsecase_SeedForNewUser_DoesNotReadAdminRole(t *testing.T) {
 
 	roles := &mockAdminRoleTxReader{isAdmin: true}
 	runner, _ := recordingTxRunner()
-	uc := NewMasterDeckUsecase(cg, card, user, userCG, roles, runner, newTestLogger())
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	uc := NewMasterDeckUsecase(cg, card, user, userCG, roles, runner, logger)
 
 	seeded, err := uc.SeedForNewUser(context.Background(), "admin-starter-user")
 
 	require.NoError(t, err)
-	require.Len(t, seeded, domain.GeneralUserCardgroupLimit)
-	require.Equal(t, domain.GeneralUserCardgroupLimit, userCG.createCalls)
-	require.Zero(t, roles.calls)
+	require.Len(t, seeded, 6)
+	assert.Equal(t, 6, userCG.createCalls)
+	assert.Equal(t, 1, roles.calls)
+	assert.NotContains(t, logs.String(), `"level":"WARN"`)
+}
+
+func TestSeedForNewUser_AdminRoleReadInsideLockTx(t *testing.T) {
+	t.Parallel()
+
+	userCG := &fakeUserCG{}
+	roles := &mockAdminRoleTxReader{onCall: func() {
+		require.Equal(t, 1, userCG.lockCalls)
+		require.Zero(t, userCG.calls)
+	}}
+	runner, calls := recordingTxRunner()
+	uc := NewMasterDeckUsecase(&fakeMasterCGRepo{}, &fakeMasterCardRepo{}, &fakeUserCardRepo{}, userCG, roles, runner, newTestLogger())
+
+	_, err := uc.SeedForNewUser(context.Background(), "new-user")
+	require.NoError(t, err)
+	assert.Equal(t, 1, *calls)
+	require.NotNil(t, userCG.lockTx)
+	assert.Same(t, userCG.lockTx, userCG.countTx)
+	assert.Equal(t, 1, roles.calls)
+	assert.Same(t, userCG.lockTx, roles.gotTx)
+	assert.Equal(t, "new-user", roles.gotUser)
+	assert.Equal(t, domain.AdminRoleName, roles.gotRole)
+}
+
+func TestSeedForNewUser_AdminRoleReadError_AbortsWithoutCopy(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("db down")
+	cg := &fakeMasterCGRepo{}
+	userCG := &fakeUserCG{}
+	roles := &mockAdminRoleTxReader{err: boom}
+	runner, _ := recordingTxRunner()
+	uc := NewMasterDeckUsecase(cg, &fakeMasterCardRepo{}, &fakeUserCardRepo{}, userCG, roles, runner, newTestLogger())
+
+	seeded, err := uc.SeedForNewUser(context.Background(), "new-user")
+	require.ErrorIs(t, err, boom)
+	assertInternalChain(t, err, "usecase: master deck: seed for new user")
+	assertInternalChain(t, err, "read admin role")
+	assert.Nil(t, seeded)
+	assert.Zero(t, userCG.calls)
+	assert.Zero(t, cg.startersCall)
+	assert.Zero(t, userCG.createCalls)
+}
+
+func TestSeedForNewUser_AdminWithExistingDeck_NoOps(t *testing.T) {
+	t.Parallel()
+
+	const masterID = "m1"
+	starter := masterCG(masterID, "Starter Deck")
+	cg := &fakeMasterCGRepo{
+		byID:     map[string]*domain.MasterCardgroup{masterID: starter},
+		starters: []*domain.MasterCardgroup{starter},
+	}
+	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{masterID: {masterCard("mc1", masterID, "f", "b", 0)}}}
+	userCG := &fakeUserCG{count: 1}
+	roles := &mockAdminRoleTxReader{isAdmin: true}
+	runner, _ := recordingTxRunner()
+	uc := NewMasterDeckUsecase(cg, card, &fakeUserCardRepo{}, userCG, roles, runner, newTestLogger())
+
+	seeded, err := uc.SeedForNewUser(context.Background(), "returning-admin")
+	require.NoError(t, err)
+	assert.Empty(t, seeded)
+	assert.Equal(t, 1, roles.calls)
+	assert.Zero(t, cg.startersCall)
+	assert.Zero(t, userCG.createCalls)
 }

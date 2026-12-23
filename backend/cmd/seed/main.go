@@ -41,6 +41,7 @@ type CardEntry struct {
 	CardgroupID string    `json:"cardgroup_id"`
 	Front       string    `json:"front"`
 	Back        string    `json:"back"`
+	Position    int       `json:"position"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -130,14 +131,14 @@ func runDump(dbURL, outPath string) error {
 	cgRows.Close()
 
 	var cards []CardEntry
-	cardRows, err := db.Query(`SELECT id, cardgroup_id, front, back, created_at, updated_at FROM public.cards`)
+	cardRows, err := db.Query(`SELECT id, cardgroup_id, front, back, position, created_at, updated_at FROM public.cards`)
 	if err != nil {
 		return eris.Wrap(err, "seed: query cards")
 	}
 	defer cardRows.Close()
 	for cardRows.Next() {
 		var c CardEntry
-		if err := cardRows.Scan(&c.ID, &c.CardgroupID, &c.Front, &c.Back, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := cardRows.Scan(&c.ID, &c.CardgroupID, &c.Front, &c.Back, &c.Position, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return eris.Wrap(err, "seed: scan card row")
 		}
 		cards = append(cards, c)
@@ -321,13 +322,14 @@ func runImport(dbURL, inPath string) (retErr error) {
 			continue
 		}
 		_, err = tx.Exec(`
-			INSERT INTO public.cards (id, cardgroup_id, front, back, created_at)
-			VALUES ($1, $2, $3, $4, $5)
+			INSERT INTO public.cards (id, cardgroup_id, front, back, position, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (id) DO UPDATE
 			  SET cardgroup_id = EXCLUDED.cardgroup_id,
 			      front        = EXCLUDED.front,
-			      back         = EXCLUDED.back`,
-			c.ID, c.CardgroupID, c.Front, c.Back, c.CreatedAt,
+			      back         = EXCLUDED.back,
+			      position     = EXCLUDED.position`,
+			c.ID, c.CardgroupID, c.Front, c.Back, c.Position, c.CreatedAt,
 		)
 		if err != nil {
 			return eris.Wrapf(err, "seed: upsert card %s", c.ID)

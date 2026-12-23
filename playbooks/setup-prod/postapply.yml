@@ -287,8 +287,6 @@
           value: "{{ supabase_jwt_issuer }}"
         - key: PING_TOKEN
           value: "{{ ping_token }}"
-        - key: SUPER_USER_EMAILS
-          value: "{{ lookup('env', 'SUPER_USER_EMAILS') | default('') }}"
         - key: NOTION_TOKEN
           value: "{{ lookup('env', 'NOTION_TOKEN') | default('') }}"
         - key: NOTION_PAGE_IDS

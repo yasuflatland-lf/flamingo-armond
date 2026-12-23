@@ -95,7 +95,7 @@
            field BLANK - they are all `sync: false` placeholders. Then
            click "Deploy Blueprint". Phase 6 (postapply) writes the
            dynamic values (SUPABASE_DB_URL / SUPABASE_JWKS_URL /
-           SUPABASE_JWT_ISSUER, PING_TOKEN, SUPER_USER_EMAILS, NOTION_*)
+           SUPABASE_JWT_ISSUER, PING_TOKEN, NOTION_*)
            via the Render API; OTEL_EXPORTER_OTLP_ENDPOINT stays empty
            unless you opt into tracing.
 

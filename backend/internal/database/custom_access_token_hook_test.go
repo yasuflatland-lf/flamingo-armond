@@ -212,3 +212,25 @@ func TestCustomAccessTokenHook_RejectsEventWithoutClaims(t *testing.T) {
 		t.Fatalf("expected error to mention \"malformed event\", got: %v", err)
 	}
 }
+
+func TestCustomAccessTokenHook_NonAdminRoleHolderOmitsRoleClaim(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedDB(t)
+	defer db.Close()
+
+	userID := insertAuthUserForAdmin(t, ctx, db)
+	sqlDB := sqlDBForTest(t, db)
+	roleID := insertRLSRole(t, ctx, sqlDB, uniqueName("member"))
+	if _, err := sqlDB.ExecContext(ctx,
+		`INSERT INTO public.user_roles (user_id, role_id) VALUES ($1, $2)`, userID, roleID); err != nil {
+		t.Fatalf("insert user_roles: %v", err)
+	}
+
+	result := callCustomAccessTokenHook(t, ctx, sqlDB, userID, map[string]any{
+		"app_metadata": map[string]any{},
+	})
+	meta := appMetadataFromClaims(t, claimsFromHookResult(t, result))
+	if _, present := meta["role"]; present {
+		t.Fatalf("app_metadata.role should be absent for non-admin role holder, got: %v", meta)
+	}
+}

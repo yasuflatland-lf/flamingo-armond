@@ -76,9 +76,9 @@
     "practiceEmptyMessage": "まず学習セッションでカードを復習してから、練習しに戻ってきてください。",
     "practiceCompleteHeading": "練習完了",
     "practiceCompleteMessage": "この練習ラウンドを終えました。もう一周したい場合はもう一度学習してください。進捗には影響しません。",
-    "practiceLoadFailed": "今日の練習カードを読み込めませんでした。もう一度お試しください。",
     "sessionExpired": "セッションの有効期限が切れました。",
     "signInAgain": "再度ログイン",
+    "practiceLoadFailed": "今日の練習カードを読み込めませんでした。もう一度お試しください。",
     "swipeSaveFailed": "スワイプを保存できませんでした。もう一度お試しください。"
   },
   "LearnSwipeRetry": {
@@ -305,7 +305,7 @@
     "welcome": "Flamingo Armond へようこそ",
     "subtitle": "あなたの表示名を決めましょう。",
     "displayName": "表示名",
-    "displayNameHint": "1〜50文字。他のユーザーに表示されます。",
+    "displayNameHint": "1〜50文字。あなたと管理者だけに表示されます。",
     "continue": "続ける",
     "sessionExpired": "セッションの有効期限が切れました。もう一度ログインしてください。"
   },

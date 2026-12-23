@@ -13,15 +13,18 @@ import (
 
 func insertRole(t *testing.T, ctx context.Context, name string) string {
 	t.Helper()
-	sqlDB := sqlDBHandle(t)
-	var id string
-	if err := sqlDB.QueryRowContext(ctx,
-		`INSERT INTO public.roles (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
-		name,
-	).Scan(&id); err != nil {
+	role := newTestRole(t, name)
+	repo := repository.NewRoleRepository(testDB.GORM)
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.CreateTx(ctx, tx, role)
+	})
+	if errors.Is(err, repository.ErrRoleDuplicate) {
+		return roleIDByName(t, ctx, name)
+	}
+	if err != nil {
 		t.Fatalf("insertRole %q: %v", name, err)
 	}
-	return id
+	return role.ID
 }
 
 func TestUserRoleRepository_SetUserRolesTx_ReplacesRoleSet(t *testing.T) {

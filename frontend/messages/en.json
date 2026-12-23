@@ -76,9 +76,9 @@
     "practiceEmptyMessage": "Review some cards in a learning session first, then come back to practice them.",
     "practiceCompleteHeading": "Practice complete",
     "practiceCompleteMessage": "You finished this practice round. Study again for another pass — your progress is never affected.",
-    "practiceLoadFailed": "Could not load today's practice cards. Please try again.",
     "sessionExpired": "Your session has expired.",
     "signInAgain": "Sign in again",
+    "practiceLoadFailed": "Could not load today's practice cards. Please try again.",
     "swipeSaveFailed": "Could not save that swipe. Please try again."
   },
   "LearnSwipeRetry": {
@@ -305,7 +305,7 @@
     "welcome": "Welcome to Flamingo Armond",
     "subtitle": "Let's set up how your name appears.",
     "displayName": "Display name",
-    "displayNameHint": "1–50 characters; visible to other users.",
+    "displayNameHint": "1–50 characters. Only you and administrators can see it.",
     "continue": "Continue",
     "sessionExpired": "Your session expired. Please sign in again."
   },

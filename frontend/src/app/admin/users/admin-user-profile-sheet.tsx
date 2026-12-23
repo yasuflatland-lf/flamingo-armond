@@ -21,6 +21,16 @@ import { AdminEditUserMutation, type AdminUserProfileView } from "./queries";
 const displayNameFieldSchema = updateProfileSchema.shape.displayName;
 const bioFieldSchema = updateProfileSchema.shape.bio;
 
+// An account that has not finished onboarding has no display name; an admin may leave it empty.
+function validateDisplayName(
+  value: string,
+  storedDisplayName: string | null,
+): { message: string } | undefined {
+  if (storedDisplayName === null && trimLikeGo(value) === "") return undefined;
+  const result = displayNameFieldSchema.safeParse(value);
+  return result.success ? undefined : result.error.issues[0];
+}
+
 type ProfileFieldValues = { displayName: string; bio: string | undefined };
 
 // Inferring the form type avoids spelling out TanStack’s many useForm generics.
@@ -85,6 +95,7 @@ export function AdminUserProfileSheet({
       if (!user) return;
 
       const profileDirty = formApi.state.isDirty;
+      const displayName = trimLikeGo(value.displayName);
       setSaveError("");
       try {
         const result = await runEdit({
@@ -93,7 +104,7 @@ export function AdminUserProfileSheet({
             expectedVersion: user.version,
             ...(profileDirty
               ? {
-                  displayName: trimLikeGo(value.displayName),
+                  displayName: user.displayName === null && displayName === "" ? null : displayName,
                   // The API treats null as unchanged, so clearing a bio requires an empty string.
                   bio: value.bio || (user.bio ? "" : null),
                 }
@@ -283,9 +294,9 @@ function AdminUserProfileSheetBody({
             <form.Field
               name="displayName"
               validators={{
-                onChange: displayNameFieldSchema,
-                onBlur: displayNameFieldSchema,
-                onSubmit: displayNameFieldSchema,
+                onChange: ({ value }) => validateDisplayName(value, user.displayName ?? null),
+                onBlur: ({ value }) => validateDisplayName(value, user.displayName ?? null),
+                onSubmit: ({ value }) => validateDisplayName(value, user.displayName ?? null),
               }}
             >
               {(field) => <FormField label={t("displayNameLabel")} field={field} />}

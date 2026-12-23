@@ -48,6 +48,8 @@ func TestRLSPolicies_AuthenticatedRole(t *testing.T) {
 			`UPDATE public.users SET display_name = 'self update' WHERE id = $1`, fx.userA), 1)
 		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
 			`UPDATE public.users SET display_name = 'blocked update' WHERE id = $1`, fx.userB), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
+			`UPDATE public.users SET display_name = 'admin update' WHERE id = $1`, fx.userB), 1)
 	})
 
 	t.Run("cardgroups", func(t *testing.T) {
@@ -61,6 +63,15 @@ func TestRLSPolicies_AuthenticatedRole(t *testing.T) {
 		execDeniedAs(t, ctx, probePool, fx.userA,
 			`INSERT INTO public.cardgroups (owner_id, name) VALUES ($1, $2)`,
 			fx.userB, "RLS blocked group")
+
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`UPDATE public.cardgroups SET name = 'updated group' WHERE id = $1`, fx.groupA), 1)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`UPDATE public.cardgroups SET name = 'updated group' WHERE id = $1`, fx.groupB), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`DELETE FROM public.cardgroups WHERE id = $1`, fx.groupB), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`DELETE FROM public.cardgroups WHERE id = $1`, fx.groupA), 1)
 	})
 
 	t.Run("cards", func(t *testing.T) {
@@ -72,6 +83,15 @@ func TestRLSPolicies_AuthenticatedRole(t *testing.T) {
 			uuid.NewString(), fx.groupA, "RLS own card", "Back"), 1)
 		execDeniedAs(t, ctx, probePool, fx.userA, insertCardSQL(),
 			uuid.NewString(), fx.groupB, "RLS blocked card", "Back")
+
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`UPDATE public.cards SET back = 'updated back' WHERE id = $1`, fx.cardA), 1)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`UPDATE public.cards SET back = 'updated back' WHERE id = $1`, fx.cardB), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`DELETE FROM public.cards WHERE id = $1`, fx.cardB), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`DELETE FROM public.cards WHERE id = $1`, fx.cardA), 1)
 	})
 
 	t.Run("swipe_records", func(t *testing.T) {
@@ -138,6 +158,20 @@ func TestRLSPolicies_AuthenticatedRole(t *testing.T) {
 			t.Fatal("admin role insert returned empty id")
 		}
 
+		// insertRoleAs rolls back its transaction, so restore the role for independent probes.
+		if _, err := sqlDBForTest(t, db).ExecContext(ctx,
+			`INSERT INTO public.roles (id, name) VALUES ($1, $2)`, adminCreatedRoleID, uniqueName("admin-created-role")); err != nil {
+			t.Fatalf("insert role for write probes: %v", err)
+		}
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`UPDATE public.roles SET name = $1 WHERE id = $2`, uniqueName("updated-role"), adminCreatedRoleID), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+			`DELETE FROM public.roles WHERE id = $1`, adminCreatedRoleID), 0)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
+			`UPDATE public.roles SET name = $1 WHERE id = $2`, uniqueName("updated-role"), adminCreatedRoleID), 1)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
+			`DELETE FROM public.roles WHERE id = $1`, adminCreatedRoleID), 1)
+
 		roleID := insertRLSRole(t, ctx, sqlDBForTest(t, db), uniqueName("user-roles-probe"))
 
 		t.Run("user_roles", func(t *testing.T) {
@@ -151,7 +185,30 @@ func TestRLSPolicies_AuthenticatedRole(t *testing.T) {
 			assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
 				`INSERT INTO public.user_roles (user_id, role_id) VALUES ($1, $2)`,
 				fx.userB, roleID), 1)
+
+			assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+				`UPDATE public.user_roles SET role_id = $1 WHERE user_id = $2`, roleID, fx.userA), 0)
+			assertRows(t, execOKAs(t, ctx, probePool, fx.userA,
+				`DELETE FROM public.user_roles WHERE user_id = $1`, fx.userA), 0)
+			assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
+				`UPDATE public.user_roles SET role_id = $1 WHERE user_id = $2`, roleID, fx.userA), 1)
+			assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
+				`DELETE FROM public.user_roles WHERE user_id = $1`, fx.userA), 1)
 		})
+	})
+
+	t.Run("ping_records", func(t *testing.T) {
+		var id string
+		if err := sqlDBForTest(t, db).QueryRowContext(ctx,
+			`INSERT INTO public.ping_records DEFAULT VALUES RETURNING id`).Scan(&id); err != nil {
+			t.Fatalf("insert ping record: %v", err)
+		}
+		const count = `SELECT count(*) FROM public.ping_records WHERE id = $1`
+		const insert = `INSERT INTO public.ping_records DEFAULT VALUES`
+		assertCount(t, queryCountAs(t, ctx, authPool, fx.userA, count, id), 0)
+		execDeniedAs(t, ctx, probePool, fx.userA, insert)
+		assertCount(t, queryCountAs(t, ctx, authPool, fx.adminUser, count, id), 1)
+		assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser, insert), 1)
 	})
 
 	t.Run("schema_migrations", func(t *testing.T) {
