@@ -84,7 +84,7 @@ func newCardgroupSrv(repo usecase.CardgroupRepository) *handler.Server {
 
 func newCardgroupSrvWithAdmin(repo usecase.CardgroupRepository, roles usecase.AdminRoleTxReader) *handler.Server {
 	cgUC := usecase.NewCardgroupUsecase(nil, repo, roles)
-	r := resolver.NewResolver(nil, cgUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(nil, cgUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv

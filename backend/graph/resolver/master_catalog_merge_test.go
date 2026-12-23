@@ -16,7 +16,7 @@ func TestMergeMasterCardgroup_Success(t *testing.T) {
 	stub := &stubMasterCatalogUC{
 		mergeOut: usecase.MergeMasterOutcome{Cardgroup: cg, Added: 5, Updated: 2},
 	}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	got, err := r.Mutation().MergeMasterCardgroup(context.Background(), model.MergeMasterCardgroupInput{
 		MasterCardgroupID: "master-id",
@@ -44,7 +44,7 @@ func TestMergeMasterCardgroup_NotFound_AsData(t *testing.T) {
 	t.Parallel()
 
 	stub := &stubMasterCatalogUC{mergeOut: usecase.MergeMasterOutcome{NotFound: true}}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	got, err := r.Mutation().MergeMasterCardgroup(context.Background(), model.MergeMasterCardgroupInput{
 		MasterCardgroupID: "master-id",
@@ -68,7 +68,7 @@ func TestMergeMasterCardgroupPreview_Success(t *testing.T) {
 	stub := &stubMasterCatalogUC{
 		previewOut: usecase.PreviewMergeOutcome{Added: 7, Updated: 2},
 	}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	got, err := r.Query().MergeMasterCardgroupPreview(context.Background(), model.MergeMasterCardgroupInput{
 		MasterCardgroupID: "master-id",
@@ -90,7 +90,7 @@ func TestMergeMasterCardgroupPreview_NotFound(t *testing.T) {
 	t.Parallel()
 
 	stub := &stubMasterCatalogUC{previewOut: usecase.PreviewMergeOutcome{NotFound: true}}
-	r := &Resolver{MasterCatalogUC: stub}
+	r := &Resolver{MasterCatalogImportUC: stub}
 
 	got, err := r.Query().MergeMasterCardgroupPreview(context.Background(), model.MergeMasterCardgroupInput{
 		MasterCardgroupID: "missing",

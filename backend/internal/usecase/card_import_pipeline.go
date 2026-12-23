@@ -168,10 +168,25 @@ func identityKey(front string) string { return front }
 
 func masterFrontKey(front string) string { return domain.CardText(front).MatchKey() }
 
+// The card text grapheme limit does not bound the number of bytes in a grapheme.
+const duplicateWarningTextRuneLimit = 100
+
+func truncateDuplicateWarningText(text domain.CardText) string {
+	s := string(text)
+	count := 0
+	for i := range s {
+		if count == duplicateWarningTextRuneLimit {
+			return s[:i] + "..."
+		}
+		count++
+	}
+	return s
+}
+
 func duplicateFrontDiagnostic(dropped, survivor importRow) CardImportError {
 	return CardImportError{
 		Line:    dropped.line,
-		Message: fmt.Sprintf("duplicated front (%s) was overridden with the new back (%s)", string(dropped.front), survivor.back),
+		Message: fmt.Sprintf("duplicated front (%s) was overridden with the new back (%s)", truncateDuplicateWarningText(dropped.front), truncateDuplicateWarningText(survivor.back)),
 		Kind:    CardImportErrKindDuplicate,
 		Front:   string(dropped.front),
 		Back:    string(dropped.back),

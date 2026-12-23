@@ -148,7 +148,7 @@ func TestCardgroupQuota_Integration_ConcurrentCreateAndImportRespectQuota(t *tes
 	defer cancel()
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	cgUC := usecase.NewCardgroupUsecase(repository.NewTxRunner(testDB.GORM), cgRepo, repository.NewUserRoleRepository(testDB.GORM))
-	catalogUC := newMasterCatalogUsecaseForParityTest(t)
+	catalogUC := newMasterCatalogImportUsecaseForParityTest(t)
 	masterID := seedMasterDeck(t, context.Background(), "Quota Race Master "+uuid.NewString(), []*domain.MasterCard{
 		masterCardFixture("front", "back", 0),
 	})
@@ -192,7 +192,7 @@ func TestCardgroupQuota_Integration_ConcurrentImportsRespectQuota(t *testing.T) 
 	ownerID, authedCtx := seedOwnerWithCardgroups(t, domain.GeneralUserCardgroupLimit-1)
 	ctx, cancel := context.WithTimeout(authedCtx, 15*time.Second)
 	defer cancel()
-	catalogUC := newMasterCatalogUsecaseForParityTest(t)
+	catalogUC := newMasterCatalogImportUsecaseForParityTest(t)
 	masterID := seedMasterDeck(t, ctx, "Quota Import Race Master "+uuid.NewString(), []*domain.MasterCard{
 		masterCardFixture("front", "back", 0),
 	})
@@ -236,7 +236,7 @@ func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testin
 	db := testDB.GORM.WithContext(ctx)
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	roles := repository.NewUserRoleRepository(testDB.GORM)
-	uc := newMasterCatalogUsecaseForParityTest(t)
+	uc := newMasterCatalogImportUsecaseForParityTest(t)
 	masterID := seedMasterDeck(t, ctx, "Demotion Race Master "+uuid.NewString(), []*domain.MasterCard{
 		masterCardFixture("front", "back", 0),
 	})

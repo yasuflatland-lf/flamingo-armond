@@ -1,9 +1,17 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { DISPLAY_NAME_MAX } from "@/schemas/limits";
+import { paddedText } from "@/test/text-arbitraries";
 import { isUserOnboarded } from "./onboarding";
 
 describe("isUserOnboarded", () => {
-  it("returns true when displayName is a non-empty string", () => {
-    expect(isUserOnboarded({ displayName: "Alice" })).toBe(true);
+  it("is true exactly when the display name has content after Go TrimSpace (property)", () => {
+    fc.assert(
+      fc.property(paddedText(DISPLAY_NAME_MAX), ({ raw, graphemes }) => {
+        expect(isUserOnboarded({ displayName: raw })).toBe(graphemes > 0);
+      }),
+      { examples: [[{ raw: "", trimmed: "", graphemes: 0 }]] },
+    );
   });
 
   it("returns false when displayName is null", () => {
@@ -14,20 +22,8 @@ describe("isUserOnboarded", () => {
     expect(isUserOnboarded({ displayName: undefined })).toBe(false);
   });
 
-  it("returns false when displayName is an empty string", () => {
-    expect(isUserOnboarded({ displayName: "" })).toBe(false);
-  });
-
-  it("returns false when displayName is whitespace only", () => {
-    expect(isUserOnboarded({ displayName: "   " })).toBe(false);
-  });
-
   it("returns true when displayName is only U+FEFF, which a stored name may hold", () => {
     expect(isUserOnboarded({ displayName: "\uFEFF" })).toBe(true);
-  });
-
-  it("returns false when displayName is only U+0085, which the backend rejects", () => {
-    expect(isUserOnboarded({ displayName: "\u0085" })).toBe(false);
   });
 
   it("returns false when me is null", () => {

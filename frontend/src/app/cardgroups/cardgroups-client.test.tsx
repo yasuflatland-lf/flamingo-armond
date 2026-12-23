@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hasSeededMyCardgroups, prependMyCardgroupEdge } from "@/features/cardgroups/cache";
 import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import {
   CreateCardgroupDocument,
@@ -178,7 +179,7 @@ function renderClient(
   cache?: InMemoryCache,
   intl?: { locale: "en" | "ja"; messages: typeof enMessages },
 ) {
-  renderWithIntl(
+  return renderWithIntl(
     <MockedProvider mocks={mocks as never} cache={cache}>
       <UndoDeleteProvider>
         <CardgroupsClient initialConnection={initialConnection} />
@@ -193,6 +194,57 @@ function withName(template: string, name: string) {
 }
 
 describe("<CardgroupsClient>", () => {
+  it("a remount with a stale server page keeps a committed deletion", () => {
+    const cache = new InMemoryCache();
+    const initial = makeConnection([CG_1, CG_2]);
+    const { unmount } = renderClient([], initial, cache);
+    expect(screen.getByText(CG_1.name)).toBeInTheDocument();
+
+    const query = { query: MyCardgroupsConnectionDocument, variables: CARDGROUPS_DEFAULT_VARS };
+    act(() => {
+      cache.writeQuery({ ...query, data: { myCardgroupsConnection: makeConnection([CG_2]) } });
+    });
+    unmount();
+
+    renderClient([], initial, cache);
+    expect(screen.getByText(CG_2.name)).toBeInTheDocument();
+    expect(screen.queryByText(CG_1.name)).not.toBeInTheDocument();
+    expect(cache.readQuery(query)?.myCardgroupsConnection.totalCount).toBe(1);
+  });
+
+  it("a remount with a stale server page keeps a deck created after the first visit", () => {
+    const cache = new InMemoryCache();
+    const initial = makeConnection([CG_1]);
+    const { unmount } = renderClient([], initial, cache);
+    unmount();
+    prependMyCardgroupEdge(cache, CG_2);
+
+    renderClient([], initial, cache);
+    expect(screen.getByText(CG_1.name)).toBeInTheDocument();
+    expect(screen.getByText(CG_2.name)).toBeInTheDocument();
+  });
+
+  it("the first mount replaces a list another screen wrote into a cold cache", () => {
+    const cache = new InMemoryCache();
+    prependMyCardgroupEdge(cache, CG_3);
+
+    renderClient([], makeConnection([CG_1, CG_2, CG_3]), cache);
+    expect(screen.getByText(CG_1.name)).toBeInTheDocument();
+    expect(screen.getByText(CG_2.name)).toBeInTheDocument();
+    expect(screen.getByText(CG_3.name)).toBeInTheDocument();
+  });
+
+  it("marks the cache as seeded on mount even without a server page", () => {
+    const cache = new InMemoryCache();
+    const mock = {
+      request: { query: MyCardgroupsConnectionDocument, variables: CARDGROUPS_DEFAULT_VARS },
+      result: { data: { myCardgroupsConnection: makeConnection([]) } },
+    };
+
+    renderClient([mock], null, cache);
+    expect(hasSeededMyCardgroups(cache)).toBe(true);
+  });
+
   it("hides the 'New cardgroup' header button below md", async () => {
     const cache = new InMemoryCache();
     const emptyConn = makeConnection([]);

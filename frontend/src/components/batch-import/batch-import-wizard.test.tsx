@@ -17,6 +17,7 @@ vi.mock("@/lib/encode-utf8-base64", async (importOriginal) => {
 });
 
 import {
+  type CardImportTarget,
   CardsByCardgroupConnectionDocument,
   ValidateCardImportDocument,
 } from "@/generated/graphql";
@@ -70,17 +71,21 @@ const TWO_LINE_TEXT = "apple\tred fruit\nbanana\tyellow fruit";
 // TextEncoder replaces the unpaired low surrogate with U+FFFD.
 const LONE_SURROGATE_TEXT = "a\tb\ude00";
 
-function validateMock(text: string, result: MockedResponse["result"]): MockedResponse {
+function validateMock(
+  text: string,
+  result: MockedResponse["result"],
+  target: CardImportTarget = "CARDGROUP",
+): MockedResponse {
   return {
     request: {
       query: ValidateCardImportDocument,
-      variables: { input: { payload: encodeUtf8Base64(text) } },
+      variables: { input: { payload: encodeUtf8Base64(text), target } },
     },
     result,
   };
 }
 
-const VALID_RESULT: MockedResponse["result"] = {
+const VALID_RESULT = {
   data: {
     validateCardImport: {
       __typename: "CardImportValidationResult" as const,
@@ -90,6 +95,23 @@ const VALID_RESULT: MockedResponse["result"] = {
         { __typename: "ParsedCard" as const, front: "banana", back: "yellow fruit", line: 2 },
       ],
       errors: [],
+    },
+  },
+} satisfies MockedResponse["result"];
+
+const TEXT_WITH_SKIPPED_ROW = `${TWO_LINE_TEXT}\ncherry`;
+const VALID_WITH_SKIPPED_RESULT: MockedResponse["result"] = {
+  data: {
+    validateCardImport: {
+      ...VALID_RESULT.data.validateCardImport,
+      errors: [
+        {
+          __typename: "CardImportError",
+          line: 3,
+          message: "missing back",
+          kind: "FRONT_ONLY",
+        },
+      ],
     },
   },
 };
@@ -124,6 +146,7 @@ function renderWizard(
     mocks?: MockedResponse[];
     onImport?: (payload: string) => Promise<ImportResult | null>;
     importing?: boolean;
+    target?: CardImportTarget;
   } = {},
 ) {
   const onImported = vi.fn();
@@ -135,6 +158,7 @@ function renderWizard(
         onImport={onImport}
         importing={opts.importing ?? false}
         refetchDocument={CardsByCardgroupConnectionDocument}
+        target={opts.target ?? "CARDGROUP"}
         targetId={TARGET_ID}
         targetName={TARGET_NAME}
         onImported={onImported}
@@ -200,6 +224,44 @@ describe("<BatchImportWizard>", () => {
     });
   });
 
+  it("valid with skipped rows: shows the skipped status, an open skipped-row list and an Import button", async () => {
+    const user = userEvent.setup();
+    renderWizard({ mocks: [validateMock(TEXT_WITH_SKIPPED_ROW, VALID_WITH_SKIPPED_RESULT)] });
+    await typePayload(user, TEXT_WITH_SKIPPED_ROW);
+    await user.click(screen.getByRole("button", { name: /^validate$/i }));
+
+    const status = await screen.findByTestId("batch-import-validate-status");
+    expect(status).toHaveTextContent("2 cards ready — 1 row will be skipped");
+    expect(status).toHaveClass("bg-warning/15", "text-warning-foreground");
+    const toggle = screen.getByTestId("batch-import-errors-toggle");
+    expect(toggle).toHaveTextContent("Hide skipped rows");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/missing back/i).closest("ul")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: /^import$/i })).toBeEnabled();
+  });
+
+  it("valid with skipped rows: the confirm step states how many rows will be skipped", async () => {
+    const user = userEvent.setup();
+    renderWizard({ mocks: [validateMock(TEXT_WITH_SKIPPED_ROW, VALID_WITH_SKIPPED_RESULT)] });
+    await advanceToStep2(user, TEXT_WITH_SKIPPED_ROW);
+    expect(screen.getByTestId("batch-import-confirm-skipped")).toHaveTextContent(
+      "1 row will be skipped.",
+    );
+    expect(screen.getByRole("heading")).toHaveTextContent("Import 2 cards into Spanish Vocab?");
+    expect(screen.getByTestId("batch-import-confirm-btn")).toHaveTextContent("Import 2 cards");
+  });
+
+  it("validate sends the target given by the caller", async () => {
+    const user = userEvent.setup();
+    renderWizard({
+      target: "MASTER_CARDGROUP",
+      mocks: [validateMock(TWO_LINE_TEXT, VALID_RESULT, "MASTER_CARDGROUP")],
+    });
+    await typePayload(user, TWO_LINE_TEXT);
+    await user.click(screen.getByRole("button", { name: /^validate$/i }));
+    expect(await screen.findByRole("button", { name: /^import$/i })).toBeEnabled();
+  });
+
   it("editing the textarea after a valid validate reverts the button to Validate", async () => {
     const user = userEvent.setup();
     renderWizard({ mocks: [validateMock(TWO_LINE_TEXT, VALID_RESULT)] });
@@ -223,6 +285,13 @@ describe("<BatchImportWizard>", () => {
     await user.click(screen.getByRole("button", { name: /^validate$/i }));
     expect(await screen.findByText(/missing tab separator/i)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/✕ Invalid — 1 error/i);
+    expect(screen.getByRole("alert")).toHaveTextContent("missing tab separator");
+    const toggle = screen.getByTestId("batch-import-errors-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Hide errors");
+    await user.click(toggle);
+    expect(toggle).toHaveTextContent("Show errors (1)");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByTestId("batch-import-step1-btn")).toHaveTextContent(/validate/i);
   });
 
@@ -340,7 +409,7 @@ describe("<BatchImportWizard>", () => {
             __typename: "CardImportError" as const,
             line: 2,
             message: "boom",
-            kind: "HARD" as const,
+            kind: "FRONT_ONLY" as const,
           },
         ],
       }),
@@ -352,6 +421,8 @@ describe("<BatchImportWizard>", () => {
     await advanceToStep2(user);
     await user.click(await screen.findByTestId("batch-import-confirm-btn"));
     expect(await screen.findByText(/boom/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^done$/i })).toBeInTheDocument();
+    expect(screen.queryByTestId("batch-import-confirm-btn")).not.toBeInTheDocument();
     expect(onImported).not.toHaveBeenCalled();
   });
 
@@ -394,6 +465,43 @@ describe("<BatchImportWizard>", () => {
     expect(onImported).toHaveBeenCalledTimes(1);
   });
 
+  it("import with skipped rows of every non-HARD kind uses warning styling", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(ApolloClient.prototype, "refetchQueries")
+      // biome-ignore lint/suspicious/noExplicitAny: test stub for refetchQueries return
+      .mockResolvedValue({} as any);
+    const kinds = ["FRONT_ONLY", "BACK_ONLY", "UNRECOGNIZED", "INVALID_ROW", "DUPLICATE"] as const;
+    const onImport = vi.fn(
+      async (): Promise<ImportResult> => ({
+        __typename: "ImportCardsPayload",
+        inserted: 0,
+        updated: 2,
+        errors: kinds.map((kind, i) => ({
+          __typename: "CardImportError",
+          line: i + 3,
+          message: `Skipped row ${i + 3}`,
+          kind,
+        })),
+      }),
+    );
+    const { onImported } = renderWizard({
+      mocks: [validateMock(TWO_LINE_TEXT, VALID_RESULT)],
+      onImport,
+    });
+    await advanceToStep2(user);
+    await user.click(await screen.findByTestId("batch-import-confirm-btn"));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "0 inserted, 2 updated, 5 warnings",
+    );
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(kinds.length);
+    for (const row of rows) {
+      expect(row).toHaveClass("bg-warning/15", "text-warning-foreground");
+      expect(row).not.toHaveClass("bg-destructive/10");
+    }
+    expect(onImported).not.toHaveBeenCalled();
+  });
+
   it("clicking the completed progress-bar segment also returns to step 1", async () => {
     const user = userEvent.setup();
     renderWizard({ mocks: [validateMock(TWO_LINE_TEXT, VALID_RESULT)] });
@@ -409,7 +517,7 @@ describe("<BatchImportWizard>", () => {
         {
           request: {
             query: ValidateCardImportDocument,
-            variables: { input: { payload: encodeUtf8Base64(TWO_LINE_TEXT) } },
+            variables: { input: { payload: encodeUtf8Base64(TWO_LINE_TEXT), target: "CARDGROUP" } },
           },
           error: new Error("network error"),
         },
@@ -439,7 +547,7 @@ describe("<BatchImportWizard>", () => {
             __typename: "CardImportError" as const,
             line: 1,
             message: "nope",
-            kind: "HARD" as const,
+            kind: "FRONT_ONLY" as const,
           },
         ],
       }),
@@ -451,7 +559,9 @@ describe("<BatchImportWizard>", () => {
     await advanceToStep2(user);
     await user.click(await screen.findByTestId("batch-import-confirm-btn"));
     await waitFor(() =>
-      expect(screen.getByText(/import failed: no cards persisted/i)).toBeInTheDocument(),
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Import failed: no cards persisted, 1 error.",
+      ),
     );
     expect(onImported).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: /done/i }));
@@ -566,7 +676,7 @@ describe("BatchImportWizard footer layout", () => {
             __typename: "CardImportError" as const,
             line: 2,
             message: "boom",
-            kind: "HARD" as const,
+            kind: "FRONT_ONLY" as const,
           },
         ],
       }),
