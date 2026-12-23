@@ -127,14 +127,7 @@ afterEach(() => {
 });
 
 describe("CatalogDeckPage — broad integration (RSC + deck-detail screen)", () => {
-  it("renders the deck name as the h1 title", async () => {
-    mockDeckPageGql(DECK_RESPONSE, POPULATED);
-    await renderDeckPage();
-
-    expect(screen.getByRole("heading", { level: 1, name: "Business English" })).toBeInTheDocument();
-  });
-
-  it("renders the SSR-seeded card fronts/backs via the embedded ReadOnlyCardRow list", async () => {
+  it("renders the deck header and the SSR-seeded cards", async () => {
     mockDeckPageGql(DECK_RESPONSE, POPULATED);
     await renderDeckPage();
 
@@ -142,12 +135,7 @@ describe("CatalogDeckPage — broad integration (RSC + deck-detail screen)", () 
     expect(screen.getByText("world")).toBeInTheDocument();
     expect(screen.getByText("foo")).toBeInTheDocument();
     expect(screen.getByTestId("catalog-deck-card-list")).toBeInTheDocument();
-  });
-
-  it("renders the back link and the import CTA in the header", async () => {
-    mockDeckPageGql(DECK_RESPONSE, POPULATED);
-    await renderDeckPage();
-
+    expect(screen.getByRole("heading", { level: 1, name: "Business English" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to catalog" })).toHaveAttribute(
       "href",
       "/catalog",
