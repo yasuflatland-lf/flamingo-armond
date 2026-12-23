@@ -27,7 +27,7 @@ func (s *stubAdminGateChecker) IsAdmin(ctx context.Context, userID string) (bool
 
 func TestNewAdminGate_PanicsOnNilChecker(t *testing.T) {
 	require.PanicsWithValue(t, "usecase: admin gate: checker must not be nil", func() {
-		_ = NewAdminGate(nil)
+		_ = NewAdminGate(nil, &callerTxStub{})
 	})
 }
 
@@ -130,7 +130,7 @@ func TestAdminGateRequire(t *testing.T) {
 			t.Parallel()
 
 			stub := &stubAdminGateChecker{fn: tc.stubFn}
-			gate := NewAdminGate(stub)
+			gate := NewAdminGate(stub, testAdminReader{stub})
 
 			callerID, err := gate.Require(tc.ctx(t), tc.callerPrefix)
 
@@ -171,7 +171,7 @@ func TestAdminGateRequire(t *testing.T) {
 		stub := &stubAdminGateChecker{
 			fn: func(_ context.Context, _ string) (bool, error) { return false, downstreamForbidden },
 		}
-		gate := NewAdminGate(stub)
+		gate := NewAdminGate(stub, testAdminReader{stub})
 		_, err := gate.Require(authedCtx("user-1"), callerPfx)
 		require.ErrorIs(t, err, downstreamForbidden,
 			"pass-through ForbiddenError must be the same instance — no additional wrap")
@@ -237,6 +237,61 @@ func TestRequireAdminCallerTx(t *testing.T) {
 				require.NoError(t, err)
 			default:
 				assertForbidden(t, err, "admin only")
+			}
+		})
+	}
+}
+
+type testAdminReader struct{ AdminChecker }
+
+func (testAdminReader) AcquireAdminRoleLockTx(context.Context, repository.Tx) error { return nil }
+func (r testAdminReader) HasRoleTx(ctx context.Context, _ repository.Tx, id string, _ domain.RoleName) (bool, error) {
+	return r.IsAdmin(ctx, id)
+}
+
+func TestNewAdminGate_PanicsOnNilRoles(t *testing.T) {
+	require.PanicsWithValue(t, "usecase: admin gate: role reader must not be nil", func() {
+		NewAdminGate(&adminAuthChecker{}, nil)
+	})
+}
+
+func (s *callerTxStub) run(_ context.Context, fn func(repository.Tx) error) error {
+	return fn(s.tx)
+}
+
+func TestAdminGate_RunWriteTx(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		name           string
+		admin          bool
+		lockErr, fnErr error
+		calls          []string
+	}{
+		{name: "admin", admin: true, calls: []string{"lock", "read", "fn"}},
+		{name: "demoted", calls: []string{"lock", "read"}},
+		{name: "lock failure", lockErr: boom, calls: []string{"lock"}},
+		{name: "callback failure", admin: true, fnErr: boom, calls: []string{"lock", "read", "fn"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &callerTxStub{t: t, tx: &fakeTx{}, admin: tc.admin, lockErr: tc.lockErr}
+			gate := NewAdminGate(&adminAuthChecker{}, repo)
+			err := gate.RunWriteTx(t.Context(), repo.run, "caller", "write", func(tx repository.Tx) error {
+				require.Same(t, repo.tx, tx)
+				repo.calls = append(repo.calls, "fn")
+				return tc.fnErr
+			})
+			require.Equal(t, tc.calls, repo.calls)
+			switch {
+			case tc.lockErr != nil:
+				require.ErrorIs(t, err, tc.lockErr)
+				require.ErrorContains(t, err, "write: lock admin role")
+			case !tc.admin:
+				assertForbidden(t, err, "admin only")
+			case tc.fnErr != nil:
+				require.Same(t, tc.fnErr, err)
+			default:
+				require.NoError(t, err)
 			}
 		})
 	}

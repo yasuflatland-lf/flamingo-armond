@@ -144,7 +144,7 @@ func buildResolver(
 	swipeUC := usecase.NewSwipeUsecase(repos.tx, repos.card, repos.cardgroup, repos.swipeRecord, service.NewFSRSScheduler(), repos.userCardFSRS, logger)
 	cardImportUC := usecase.NewCardImportUsecase(repos.cardgroup, repos.card, repos.tx)
 	adminUserUC := usecase.NewAdminUser(repos.tx, repos.user, repos.role, repos.userRole, adminGate)
-	adminRoleUC := usecase.NewAdminRole(repos.role, adminGate)
+	adminRoleUC := usecase.NewAdminRole(repos.tx, repos.role, adminGate)
 	lastViewedCardgroupUC := usecase.NewLastViewedCardgroup(repos.userPreference, repos.user)
 	updateLearnDisplayModeUC := usecase.NewUpdateLearnDisplayMode(repos.userPreference, repos.user)
 	updateNewCardRatioUC := usecase.NewUpdateNewCardRatio(repos.userPreference, repos.user)
@@ -336,7 +336,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	// Passing the concrete repository directly makes deepScan infer auth -> repository.
 	var roleChk auth.RoleChecker = repos.userRole
 	authSvc := auth.NewService(roleChk)
-	adminGate := usecase.NewAdminGate(authSvc)
+	adminGate := usecase.NewAdminGate(authSvc, repos.userRole)
 
 	warnIfNoAdmin(ctx, logger, repos.userRole)
 

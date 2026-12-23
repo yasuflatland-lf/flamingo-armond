@@ -42,7 +42,7 @@ func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *datab
 	logger := slog.New(slog.DiscardHandler)
 	repos := newAppRepos(db, logger)
 	authSvc := auth.NewService(repos.userRole)
-	gate := usecase.NewAdminGate(authSvc)
+	gate := usecase.NewAdminGate(authSvc, repos.userRole)
 	resolvers, ping, syncHandler, err := buildResolver(repos, gate, logger, notionsync.EnvConfig{}, true, "test-token")
 	require.NoError(t, err)
 	ts := httptest.NewServer(newRouter(resolvers, mw, repos.loaderDeps(), ping, syncHandler, false))
