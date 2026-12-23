@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { expect, it } from "vitest";
+import { repoRoot } from "@/__test-setup__/repo-root";
 import { ADMIN_ROLE_NAME, GENERAL_ROLE_NAME } from "@/lib/auth/roles";
 import {
   BIO_MAX,
@@ -13,10 +13,7 @@ import {
 } from "./limits";
 import { reservedDisplayNames, updateProfileSchema } from "./profile";
 
-const domainDir = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../backend/internal/domain",
-);
+const domainDir = join(repoRoot(), "backend/internal/domain");
 
 function domainSource(file: string) {
   return readFileSync(join(domainDir, file), "utf8");
