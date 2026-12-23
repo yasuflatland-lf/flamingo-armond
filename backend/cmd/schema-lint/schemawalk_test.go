@@ -26,6 +26,13 @@ func TestSchemaWalk(t *testing.T) {
 			},
 		},
 		{
+			name:  "interface return sets IsBare true",
+			files: []string{filepath.Join("testdata", "schemawalk", "interface-return.graphql")},
+			want: []MutationReturn{
+				{Field: "updateNode", ReturnType: "Node!", IsBare: true},
+			},
+		},
+		{
 			name:  "union return sets IsBare false",
 			files: []string{filepath.Join("testdata", "schemawalk", "union-return.graphql")},
 			want: []MutationReturn{

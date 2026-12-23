@@ -1,0 +1,11 @@
+type Query {
+  health: String!
+}
+
+interface Node {
+  id: ID!
+}
+
+type Mutation {
+  updateNode(id: ID!): Node!
+}

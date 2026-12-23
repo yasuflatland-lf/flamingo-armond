@@ -76,7 +76,11 @@ func TestConfigFromEnv_RejectsInvalid(t *testing.T) {
 		{"DB_MIN_CONNS non-numeric", "DB_MIN_CONNS", "abc", "DB_MIN_CONNS"},
 		{"DB_MIN_CONNS negative", "DB_MIN_CONNS", "-1", "DB_MIN_CONNS"},
 		{"DB_MAX_CONN_LIFETIME invalid", "DB_MAX_CONN_LIFETIME", "thirty-minutes", "DB_MAX_CONN_LIFETIME"},
+		{"DB_MAX_CONN_LIFETIME zero", "DB_MAX_CONN_LIFETIME", "0s", "DB_MAX_CONN_LIFETIME"},
+		{"DB_MAX_CONN_LIFETIME negative", "DB_MAX_CONN_LIFETIME", "-1s", "DB_MAX_CONN_LIFETIME"},
 		{"DB_MAX_CONN_IDLE_TIME invalid", "DB_MAX_CONN_IDLE_TIME", "5x", "DB_MAX_CONN_IDLE_TIME"},
+		{"DB_MAX_CONN_IDLE_TIME zero", "DB_MAX_CONN_IDLE_TIME", "0s", "DB_MAX_CONN_IDLE_TIME"},
+		{"DB_MAX_CONN_IDLE_TIME negative", "DB_MAX_CONN_IDLE_TIME", "-1s", "DB_MAX_CONN_IDLE_TIME"},
 	}
 
 	for _, tc := range cases {
