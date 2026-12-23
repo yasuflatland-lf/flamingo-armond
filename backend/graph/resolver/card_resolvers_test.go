@@ -23,7 +23,7 @@ import (
 
 type cardMockRepo struct {
 	deleteByIDsResult int64
-	findDueRows       []domain.DueCard
+	findDueRows       domain.LearnQueueCandidates
 	findDueErr        error
 	findDueLimit      int
 	findPracticeRows  []domain.DueCard
@@ -37,7 +37,7 @@ type cardMockRepo struct {
 func (m *cardMockRepo) FindByID(_ context.Context, _ string) (*domain.Card, error) {
 	return m.findByIDResult, nil
 }
-func (m *cardMockRepo) FindDueCardsForUser(_ context.Context, _ domain.UserID, _ domain.CardgroupID, _ domain.LearnWindow, limit int) ([]domain.DueCard, error) {
+func (m *cardMockRepo) FindDueCardsForUser(_ context.Context, _ domain.UserID, _ domain.CardgroupID, _ domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
 	m.findDueLimit = limit
 	return m.findDueRows, m.findDueErr
 }
@@ -192,7 +192,7 @@ func assertSchedulesNotReloaded(t *testing.T, field string) {
 		{Card: &domain.Card{ID: "reviewed", CreatedAt: created}, Schedule: reviewed},
 		{Card: &domain.Card{ID: "unseen", CreatedAt: created}},
 	}
-	srv := newLearnSrv(&cardMockRepo{findDueRows: rows, findPracticeRows: rows}, &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}})
+	srv := newLearnSrv(&cardMockRepo{findDueRows: domain.LearnQueueCandidates{StrongestReviews: rows}, findPracticeRows: rows}, &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}})
 	reader := &countingScheduleReader{reviewed: reviewed}
 	ctx := loader.WithContext(authedCtx("u1"), loader.NewWithUserCardFSRS(nil, nil, nil, nil, nil, reader, "u1"))
 	body := `{"query":"{ ` + field + `(cardgroupId: \"cg1\", limit: 5) { id userCardState { state due } } }"}`
@@ -218,9 +218,7 @@ func TestResolver_LearnNextDueCards_ReturnsDueCards(t *testing.T) {
 		},
 	}
 	cardRepo := &cardMockRepo{
-		findDueRows: []domain.DueCard{
-			{Card: c1},
-		},
+		findDueRows: domain.LearnQueueCandidates{StrongestReviews: []domain.DueCard{{Card: c1}}},
 	}
 	srv := newLearnSrv(
 		cardRepo,

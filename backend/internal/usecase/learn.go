@@ -16,7 +16,7 @@ const (
 )
 
 type CardRepoForLearn interface {
-	FindDueCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) ([]domain.DueCard, error)
+	FindDueCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error)
 	FindPracticeCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, reviewedAfter time.Time, limit int) ([]domain.DueCard, error)
 }
 
@@ -109,7 +109,7 @@ func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, lim
 	n = u.clampLimit(n)
 	now := u.clock.Now().UTC()
 	// FSRS gives no scheduling credit for repeat reviews on the same UTC date.
-	due, err := u.cardRepo.FindDueCardsForUser(ctx, domain.UserID(user.Sub), domain.CardgroupID(cardgroupID), domain.NewLearnWindow(now), n)
+	candidates, err := u.cardRepo.FindDueCardsForUser(ctx, domain.UserID(user.Sub), domain.CardgroupID(cardgroupID), domain.NewLearnWindow(now), n)
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: learn: find due cards")
 	}
@@ -117,11 +117,7 @@ func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, lim
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: learn: load user preference")
 	}
-	ordered := u.ordering.Apply(due, pref.EffectiveNewCardRatio())
-	if len(ordered) > n {
-		ordered = ordered[:n]
-	}
-	return ordered, nil
+	return u.ordering.Compose(candidates, pref.EffectiveNewCardRatio(), n), nil
 }
 
 func (u *learnUsecase) PracticeTodaysCards(ctx context.Context, cardgroupID string, limit *int) ([]domain.DueCard, error) {
