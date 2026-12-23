@@ -86,6 +86,7 @@
   },
   "Catalog": {
     "title": "Catalog",
+    "loadError": "Could not load the catalog. Please try again.",
     "searchPlaceholder": "Search catalog decks...",
     "searchAriaLabel": "Search catalog cardgroups",
     "import": "Import",
@@ -172,6 +173,7 @@
     "clearSearch": "Clear search",
     "loadingMore": "Loading more cards...",
     "fetchMoreFailed": "Could not load more cards. Please try again.",
+    "loadError": "Could not load cards. Please try again.",
     "addCard": "Add card",
     "editCard": "Edit card",
     "batchImportSrOnly": "Batch import into ",
@@ -198,6 +200,8 @@
     "newCardTitle": "New card",
     "addCardSheetTitle": "Add card",
     "selectedCount": "{count} selected",
+    "bulkDeleteLimit": "You can delete up to {limit} cards at a time. Deselect some cards.",
+    "bulkDeleteError": "Could not delete the selected cards. Please try again.",
     "deleteCardsTitle": "Delete {count} cards?",
     "deleteConfirmCount": "Delete {count}",
     "addedCount": "{count} added"
