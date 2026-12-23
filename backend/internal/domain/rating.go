@@ -2,7 +2,7 @@ package domain
 
 import "github.com/rotisserie/eris"
 
-// Values intentionally match go-fsrs ratings.
+// Values are stored in swipe_records.rating and sent by the swipe UI.
 type Rating int
 
 const (

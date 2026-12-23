@@ -1,9 +1,12 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rotisserie/eris"
@@ -59,44 +62,76 @@ func decodeAndParseImportPayload(
 	return words, parseErrs, nil, nil
 }
 
-func runCardImport[R any](ctx context.Context, payload string, p cardImportPipeline[R]) (cardImportResult, error) {
-	words, parseErrs, v, err := decodeAndParseImportPayload(payload, p.process, p.wrap)
+type importRow struct {
+	line        int
+	front, back domain.CardText
+}
+
+type importPlan struct {
+	rows     []importRow
+	warnings []CardImportError
+}
+
+func planCardImport(
+	payload string,
+	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error),
+	dedupeKey func(string) string,
+	wrap string,
+) (plan importPlan, rejection *capViolation, err error) {
+	words, diagnostics, rejection, err := decodeAndParseImportPayload(payload, process, wrap)
+	if err != nil || rejection != nil {
+		return importPlan{}, rejection, err
+	}
+	if len(words) > cardImportParsedRowCap {
+		return importPlan{}, &capViolation{Field: "payload", Message: fmt.Sprintf("payload exceeds %d row cap", cardImportParsedRowCap)}, nil
+	}
+	for _, d := range diagnostics {
+		if d.Kind == textdic.SkipKindHard {
+			return importPlan{}, &capViolation{Line: d.Line, Field: "payload", Message: d.Message}, nil
+		}
+	}
+	warnings, err := cardImportErrorsFromTextdic(diagnostics)
 	if err != nil {
-		return cardImportResult{}, err
+		return importPlan{}, nil, err
 	}
-	if v != nil {
-		return cardImportResult{}, ucerr.NewValidationError(v.Field, v.Message)
-	}
-
-	// Validate before deduplication so preview and import check the same rows.
-	validated, caps := validateImportRows(words)
-	if len(caps) > 0 {
-		return cardImportResult{}, ucerr.NewValidationError(caps[0].Field, caps[0].Message)
-	}
-
-	mappedErrs, err := cardImportErrorsFromTextdic(parseErrs)
-	if err != nil {
-		return cardImportResult{}, err
-	}
-
-	// The last write must match the survivor chosen by dedupeByKey.
-	voByKey := make(map[string]validatedCard, len(words))
-	for i, w := range words {
-		voByKey[p.dedupeKey(w.Front)] = validated[i]
-	}
-
-	deduped, dupErrs := dedupeByKey(words, func(w textdic.ParsedWord) string { return p.dedupeKey(w.Front) }, duplicateFrontDiagnostic)
-	words = deduped
-	mappedErrs = append(mappedErrs, dupErrs...)
-
-	if len(words) == 0 {
-		return cardImportResult{Errors: mappedErrs}, nil
-	}
-
-	rows := make([]R, 0, len(words))
+	rows := make([]importRow, 0, len(words))
 	for _, w := range words {
-		vc := voByKey[p.dedupeKey(w.Front)]
-		row, err := p.newRow(vc.front, vc.back, p.now)
+		front, err := domain.ParseCardFront(w.Front)
+		var back domain.CardText
+		if err == nil {
+			back, err = domain.ParseCardBack(w.Back)
+		}
+		if err != nil {
+			translated := translateCardErr(err)
+			v, ok := errors.AsType[*ucerr.ValidationError](translated)
+			if !ok {
+				return importPlan{}, nil, translated
+			}
+			warnings = append(warnings, CardImportError{Line: w.Line, Kind: CardImportErrKindInvalidRow, Message: v.Message, Front: w.Front})
+			continue
+		}
+		rows = append(rows, importRow{line: w.Line, front: front, back: back})
+	}
+	kept, duplicates := dedupeByKey(rows, func(row importRow) string { return dedupeKey(string(row.front)) }, duplicateFrontDiagnostic)
+	warnings = append(warnings, duplicates...)
+	slices.SortStableFunc(warnings, func(a, b CardImportError) int { return cmp.Compare(a.Line, b.Line) })
+	return importPlan{rows: kept, warnings: warnings}, nil, nil
+}
+
+func runCardImport[R any](ctx context.Context, payload string, p cardImportPipeline[R]) (cardImportResult, error) {
+	plan, rejection, err := planCardImport(payload, p.process, p.dedupeKey, p.wrap)
+	if err != nil {
+		return cardImportResult{}, err
+	}
+	if rejection != nil {
+		return cardImportResult{}, ucerr.NewValidationError(rejection.Field, rejection.Message)
+	}
+	if len(plan.rows) == 0 {
+		return cardImportResult{Errors: plan.warnings}, nil
+	}
+	rows := make([]R, 0, len(plan.rows))
+	for _, w := range plan.rows {
+		row, err := p.newRow(w.front, w.back, p.now)
 		if err != nil {
 			return cardImportResult{}, translateCardErr(err)
 		}
@@ -126,18 +161,20 @@ func runCardImport[R any](ctx context.Context, payload string, p cardImportPipel
 		return cardImportResult{}, eris.Wrap(err, p.wrap+": tx")
 	}
 
-	return cardImportResult{Inserted: result.Inserted, Updated: result.Updated, Errors: mappedErrs}, nil
+	return cardImportResult{Inserted: result.Inserted, Updated: result.Updated, Errors: plan.warnings}, nil
 }
 
 func identityKey(front string) string { return front }
 
-func duplicateFrontDiagnostic(dropped, survivor textdic.ParsedWord) CardImportError {
+func masterFrontKey(front string) string { return domain.CardText(front).MatchKey() }
+
+func duplicateFrontDiagnostic(dropped, survivor importRow) CardImportError {
 	return CardImportError{
-		Line:    dropped.Line,
-		Message: fmt.Sprintf("duplicated front (%s) was overridden with the new back (%s)", dropped.Front, survivor.Back),
+		Line:    dropped.line,
+		Message: fmt.Sprintf("duplicated front (%s) was overridden with the new back (%s)", string(dropped.front), survivor.back),
 		Kind:    CardImportErrKindDuplicate,
-		Front:   dropped.Front,
-		Back:    dropped.Back,
+		Front:   string(dropped.front),
+		Back:    string(dropped.back),
 	}
 }
 
