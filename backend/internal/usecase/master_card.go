@@ -59,7 +59,7 @@ type masterCardUsecase struct {
 	gate              publishedMasterGate
 	adminGate         *AdminGate
 	tx                repository.TxRunner
-	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
+	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError)
 	logger            *slog.Logger
 }
 

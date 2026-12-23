@@ -37,10 +37,7 @@ var notionDictRepro string
 func TestProcess_EmptyPayload(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("")
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process("")
 	if len(words) != 0 {
 		t.Errorf("expected 0 words, got %d", len(words))
 	}
@@ -64,10 +61,7 @@ func TestProcess_EmptyPayload(t *testing.T) {
 func TestProcess_BareCRSeparatesLines(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("cat \u732b\rdog \u72ac")
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process("cat \u732b\rdog \u72ac")
 	if len(errs) != 0 {
 		t.Errorf("expected no validation errors, got %+v", errs)
 	}
@@ -92,10 +86,7 @@ func TestProcess_RecoversFromUnrecognizedLineWithCRLF(t *testing.T) {
 		"@broken\r\n" +
 		"fine " + defCat + "\r\n"
 
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(input)
 	if len(words) != 2 {
 		t.Fatalf("expected 2 words after recovery, got %d (%+v)", len(words), words)
 	}
@@ -116,10 +107,7 @@ func TestProcess_UnrecognizedCharAtEOFWithoutNewline(t *testing.T) {
 	input := "good " + defDog + "\n" +
 		"@"
 
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(input)
 	if len(words) != 1 {
 		t.Fatalf("expected 1 word before EOF error, got %d (%+v)", len(words), words)
 	}
@@ -137,10 +125,7 @@ func TestProcess_LineWithOnlyParenBackIsSkipped(t *testing.T) {
 	input := "(comment) only\n" +
 		"fine " + defCat + "\n"
 
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(input)
 	if len(words) != 1 {
 		t.Fatalf("expected 1 word after recovery, got %d (%+v)", len(words), words)
 	}
@@ -158,10 +143,7 @@ func TestProcess_LineWithOnlyBracketBackIsSkipped(t *testing.T) {
 	input := "[bracket] only\n" +
 		"fine " + defCat + "\n"
 
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(input)
 	if len(words) != 1 {
 		t.Fatalf("expected 1 word after recovery, got %d (%+v)", len(words), words)
 	}
@@ -179,10 +161,7 @@ func TestProcess_IdeographicSpaceBeforeBracketSplits(t *testing.T) {
 	wantBack := "(" + jp(0x5BB6, 0x5EAD) + ")"
 	input := "breadwinner" + jp(0x3000) + wantBack + "\n"
 
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(input)
 	if len(errs) != 0 {
 		t.Fatalf("expected no validation errors, got %+v", errs)
 	}
@@ -203,10 +182,7 @@ func TestProcess_IdeographicSpaceBeforeBracketSplits(t *testing.T) {
 func TestProcess_NotionDictRepro(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process(notionDictRepro)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(notionDictRepro)
 
 	wantWords := []textdic.ParsedWord{
 		{Front: "alpha", Back: defRingo, Line: 1},
@@ -280,10 +256,7 @@ func TestProcess_LargePayloadParsesEveryEntry(t *testing.T) {
 	repeats := bodyBytes / len(entry)
 	body := strings.Repeat(entry, repeats)
 
-	words, errs, err := textdic.Process(body)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(body)
 	if len(errs) != 0 {
 		t.Fatalf("expected no validation errors, got %d (%+v)", len(errs), errs[:1])
 	}
@@ -295,10 +268,7 @@ func TestProcess_LargePayloadParsesEveryEntry(t *testing.T) {
 func TestProcess_LoneFrontAtEOFWithoutTrailingNewline(t *testing.T) {
 	t.Parallel()
 
-	_, errs, err := textdic.Process("orphan")
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	_, errs := textdic.Process("orphan")
 	if len(errs) != 1 {
 		t.Fatalf("expected exactly 1 validation error, got %d (%+v)", len(errs), errs)
 	}
@@ -319,16 +289,10 @@ func TestProcess_Concurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(goroutines)
 
-	errCh := make(chan error, goroutines)
-
 	for i := 0; i < goroutines; i++ {
 		go func() {
 			defer wg.Done()
-			words, errs, err := textdic.Process(input)
-			if err != nil {
-				errCh <- err
-				return
-			}
+			words, errs := textdic.Process(input)
 			if len(errs) != 0 {
 				t.Errorf("unexpected validation errors: %+v", errs)
 				return
@@ -340,10 +304,6 @@ func TestProcess_Concurrent(t *testing.T) {
 	}
 
 	wg.Wait()
-	close(errCh)
-	for e := range errCh {
-		t.Errorf("goroutine reported error: %v", e)
-	}
 }
 
 func TestProcess_SnippetExtraction(t *testing.T) {
@@ -366,10 +326,7 @@ func TestProcess_SnippetExtraction(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, errs, err := textdic.Process(tc.input)
-			if err != nil {
-				t.Fatalf("unexpected fatal error: %v", err)
-			}
+			_, errs := textdic.Process(tc.input)
 			if len(errs) == 0 {
 				t.Fatalf("expected at least one validation error, got none")
 			}
@@ -390,27 +347,6 @@ func TestProcess_SnippetExtraction(t *testing.T) {
 	}
 }
 
-func TestSkipKindString(t *testing.T) {
-	cases := []struct {
-		kind textdic.SkipKind
-		want string
-	}{
-		{textdic.SkipKindUnknown, "UNKNOWN"},
-		{textdic.SkipKindHard, "HARD"},
-		{textdic.SkipKindFrontOnly, "FRONT_ONLY"},
-		{textdic.SkipKindBackOnly, "BACK_ONLY"},
-		{textdic.SkipKindUnrecognized, "UNRECOGNIZED"},
-	}
-	for _, c := range cases {
-		if got := c.kind.String(); got != c.want {
-			t.Errorf("SkipKind(%d).String() = %q, want %q", c.kind, got, c.want)
-		}
-	}
-	if got := textdic.SkipKind(99).String(); got != "UNKNOWN" {
-		t.Errorf("SkipKind(99).String() = %q, want fallback %q", got, "UNKNOWN")
-	}
-}
-
 func hasValidationError(errs []textdic.ValidationError, line int, contains string) bool {
 	for _, e := range errs {
 		if e.Line == line && strings.Contains(e.Message, contains) {
@@ -423,18 +359,12 @@ func hasValidationError(errs []textdic.ValidationError, line int, contains strin
 func TestProcess_BlankCRLFLineCountsOnce(t *testing.T) {
 	t.Parallel()
 
-	words, errs, err := textdic.Process("a " + defCat + "\r\n\r\nb " + defDog)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process("a " + defCat + "\r\n\r\nb " + defDog)
 	if len(errs) != 0 || len(words) != 2 || words[0].Line != 1 || words[1].Line != 3 {
 		t.Fatalf("want words on lines 1 and 3 and no errors, got words=%+v errs=%+v", words, errs)
 	}
 
-	_, errs, err = textdic.Process("\r\n[")
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	_, errs = textdic.Process("\r\n[")
 	if !hasValidationError(errs, 2, "skipped: back-only line (no front)") {
 		t.Fatalf("want the back-only skip on line 2, got %+v", errs)
 	}
