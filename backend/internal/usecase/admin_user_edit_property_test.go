@@ -207,7 +207,7 @@ func (a adminTarget) editModel(ids []string, stale bool) (result string, noWrite
 	unknown := slices.Contains(ids, "unknown")
 	dropsAdmin := !slices.Contains(ids, "admin")
 	switch {
-	case a.id == "self" && unknown:
+	case unknown:
 		return "roleIds", true
 	case a.id == "self" && dropsAdmin:
 		return "own", true
@@ -217,8 +217,6 @@ func (a adminTarget) editModel(ids []string, stale bool) (result string, noWrite
 		return "id", false
 	case stale:
 		return "concurrent", false
-	case unknown:
-		return "roleIds", false
 	default:
 		return "success", false
 	}
