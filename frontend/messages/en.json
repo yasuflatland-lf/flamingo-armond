@@ -79,8 +79,6 @@
     "sessionExpired": "Your session has expired.",
     "signInAgain": "Sign in again",
     "practiceLoadFailed": "Could not load today's practice cards. Please try again.",
-    "sessionExpired": "Your session has expired.",
-    "signInAgain": "Sign in again",
     "swipeSaveFailed": "Could not save that swipe. Please try again."
   },
   "LearnSwipeRetry": {
