@@ -95,3 +95,29 @@ func TestContextHandler_WithAttrsAndWithGroupPreserveRequestID(t *testing.T) {
 		}
 	})
 }
+
+func TestContextHandler_NilLookupLogsWithoutRequestID(t *testing.T) {
+	var buf bytes.Buffer
+	logger := newBufLogger(&buf, nil)
+	logger.InfoContext(context.Background(), "hello")
+
+	rec := decodeJSON(t, &buf)
+	if _, ok := rec["request_id"]; ok {
+		t.Errorf("unexpected request_id in %v", rec)
+	}
+}
+
+func TestContextHandler_EnabledFollowsInnerLevel(t *testing.T) {
+	var buf bytes.Buffer
+	inner := slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})
+	logger := slog.New(logging.NewContextHandler(inner, emptyLookup))
+	ctx := context.Background()
+	logger.DebugContext(ctx, "debug")
+	if buf.Len() != 0 {
+		t.Fatalf("unexpected debug log: %s", buf.String())
+	}
+	logger.InfoContext(ctx, "info")
+	if rec := decodeJSON(t, &buf); rec["msg"] != "info" {
+		t.Errorf("expected info log, got %v", rec)
+	}
+}

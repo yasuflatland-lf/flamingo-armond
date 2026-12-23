@@ -6,7 +6,7 @@ type LearningStats {
   decks: [DeckMastery!]!
   """Diagnostic performance snapshots over trailing rolling windows."""
   performanceWindows: PerformanceWindows!
-  """Cards the learner struggles with most, ranked by lapses (desc) then stability (asc), filtered to at least one lapse, capped at 10."""
+  """Cards the learner struggles with most: at least one lapse and not yet learned (stability below the 7-day learned threshold). Ranked by lapses (desc) then stability (asc), capped at 10."""
   strugglingCards: [StrugglingCard!]!
   """True iff the caller owns at least one deck (cardgroup), regardless of card count. Distinguishes a brand-new user (owns nothing) from one who created a deck but has not added any cards yet — `decks` omits zero-card decks, so it alone cannot make that distinction."""
   ownsAnyDeck: Boolean!

@@ -12,11 +12,12 @@ import (
 type Code string
 
 const (
-	CodeUnauthenticated Code = "UNAUTHENTICATED"
-	CodeBadUserInput    Code = "BAD_USER_INPUT"
-	CodeInternal        Code = "INTERNAL"
-	CodeForbidden       Code = "FORBIDDEN"
-	CodeCancelled       Code = "CANCELLED"
+	CodeDisplayNameRequired Code = "DISPLAY_NAME_REQUIRED"
+	CodeUnauthenticated     Code = "UNAUTHENTICATED"
+	CodeBadUserInput        Code = "BAD_USER_INPUT"
+	CodeInternal            Code = "INTERNAL"
+	CodeForbidden           Code = "FORBIDDEN"
+	CodeCancelled           Code = "CANCELLED"
 )
 
 func Unauthenticated() *gqlerror.Error {
@@ -25,6 +26,13 @@ func Unauthenticated() *gqlerror.Error {
 		Extensions: map[string]any{
 			"code": string(CodeUnauthenticated),
 		},
+	}
+}
+
+func DisplayNameRequired() *gqlerror.Error {
+	return &gqlerror.Error{
+		Message:    "display name required",
+		Extensions: map[string]any{"code": string(CodeDisplayNameRequired)},
 	}
 }
 

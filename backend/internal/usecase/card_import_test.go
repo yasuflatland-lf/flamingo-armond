@@ -78,7 +78,7 @@ type mockDictCardRepo struct {
 	upsertCalls int
 }
 
-func (m *mockDictCardRepo) UpsertManyTx(_ context.Context, _ repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error) {
+func (m *mockDictCardRepo) UpsertManyKeepPositionTx(_ context.Context, _ repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error) {
 	m.upsertCalls++
 	for _, c := range cards {
 		// Later caller mutations must not affect the captured cards.
@@ -311,7 +311,7 @@ func TestCardImportUsecase_OwnerAllInserts(t *testing.T) {
 		t.Fatalf("expected 1 tx invocation, got %d", *calls)
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call, got %d", repo.upsertCalls)
 	}
 	if len(repo.captured) != n {
 		t.Fatalf("expected %d captured cards, got %d", n, len(repo.captured))
@@ -324,6 +324,24 @@ func TestCardImportUsecase_OwnerAllInserts(t *testing.T) {
 			t.Fatalf("captured[%d] CardgroupID=%q, want cg-target", i, c.CardgroupID)
 		}
 	}
+}
+
+func TestCardImportUsecase_Import_KeepsPositionOfExistingCards(t *testing.T) {
+	t.Parallel()
+	repo := &mockDictCardRepo{updated: 2}
+	tx, _ := dictTxRunner()
+	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
+
+	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
+		CardgroupID: "cg-target",
+		Payload:     buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
+	})
+	require.NoError(t, err)
+	require.Empty(t, out.Errors)
+	require.Zero(t, out.Inserted)
+	require.Equal(t, int64(2), out.Updated)
+	require.Equal(t, 1, repo.upsertCalls, "expected UpsertManyKeepPositionTx to be called once")
+	require.Len(t, repo.captured, 2)
 }
 
 func TestCardImportUsecase_NonOwnerUnauthenticated(t *testing.T) {
@@ -499,7 +517,7 @@ func TestCardImportUsecase_BadRowsSurfaceAsErrors(t *testing.T) {
 		}
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call, got %d", repo.upsertCalls)
 	}
 	if len(repo.captured) != 3 {
 		t.Fatalf("expected 3 captured cards, got %d", len(repo.captured))
@@ -586,7 +604,7 @@ func TestCardImportUsecase_ValidSkipValidMixedPayload(t *testing.T) {
 		t.Fatalf("Errors[0].Front = %q, want empty (skip errors do not carry dedupe token text)", out.Errors[0].Front)
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call (valid rows must still persist), got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call (valid rows must still persist), got %d", repo.upsertCalls)
 	}
 	if len(repo.captured) != 2 {
 		t.Fatalf("expected 2 captured cards, got %d", len(repo.captured))
@@ -687,7 +705,7 @@ func TestCardImportUsecase_RepoErrorBecomesInternal(t *testing.T) {
 	})
 	assertInternalChain(t, err, "usecase: card import: repo")
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call (repo was invoked), got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call (repo was invoked), got %d", repo.upsertCalls)
 	}
 }
 
@@ -820,7 +838,7 @@ func TestCardImportUsecase_Import_ContextCancelledDuringUpsert(t *testing.T) {
 		t.Fatalf("expected errors.Is(err, context.Canceled)=true, got %T: %v", err, err)
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call before cancellation, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call before cancellation, got %d", repo.upsertCalls)
 	}
 }
 

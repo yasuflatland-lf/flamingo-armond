@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -8,13 +9,25 @@ import (
 
 func TestFSRSState_IsStruggling(t *testing.T) {
 	t.Parallel()
-	for _, stability := range []float64{1, 7, 30} {
-		for _, tc := range []struct {
-			lapses int
-			want   bool
-		}{{0, false}, {1, true}, {5, true}} {
-			s := FSRSState{Lapses: tc.lapses, Stability: stability}
-			require.Equal(t, tc.want, s.IsStruggling(), "lapses %d, stability %g", tc.lapses, stability)
-		}
+	for _, tc := range []struct {
+		lapses    int
+		stability float64
+		want      bool
+	}{
+		{0, math.Nextafter(7, 0), false},
+		{0, 7, false},
+		{0, 30, false},
+		{0, math.NaN(), false},
+		{1, math.Nextafter(7, 0), true},
+		{1, 7, false},
+		{1, 30, false},
+		{1, math.NaN(), true},
+		{5, math.Nextafter(7, 0), true},
+		{5, 7, false},
+		{5, 30, false},
+		{5, math.NaN(), true},
+	} {
+		s := FSRSState{Lapses: tc.lapses, Stability: tc.stability}
+		require.Equal(t, tc.want, s.IsStruggling(), "lapses %d, stability %g", tc.lapses, tc.stability)
 	}
 }

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jomei/notionapi"
+	"pgregory.net/rapid"
 )
 
 type stubBlockService struct {
@@ -276,4 +278,72 @@ func TestFetcherFetchPages_ImportedBlockWithoutChildrenCostsNoExtraRequest(t *te
 		)},
 	}}
 	blocks.checkPage("p1\nb1\nn1", "page-1")
+}
+
+type cursorBlockService struct {
+	pages   [][]notionapi.Block
+	visited map[notionapi.Cursor]bool
+	calls   []notionapi.Pagination
+	t       interface{ Fatalf(string, ...any) }
+}
+
+func (s *cursorBlockService) GetChildren(_ context.Context, _ notionapi.BlockID, p *notionapi.Pagination) (*notionapi.GetChildrenResponse, error) {
+	s.calls = append(s.calls, *p)
+	cursor := p.StartCursor
+	if s.visited[cursor] {
+		s.t.Fatalf("repeated cursor %q", cursor)
+	}
+	s.visited[cursor] = true
+	index := 0
+	if cursor != "" {
+		n, err := strconv.Atoi(strings.TrimPrefix(string(cursor), "c"))
+		if err != nil || n < 1 || n >= len(s.pages) || string(cursor) != "c"+strconv.Itoa(n) {
+			s.t.Fatalf("unknown cursor %q", cursor)
+		}
+		index = n
+	}
+	res := &notionapi.GetChildrenResponse{Results: s.pages[index]}
+	if index+1 < len(s.pages) {
+		res.HasMore = true
+		res.NextCursor = "c" + strconv.Itoa(index+1)
+	}
+	return res, nil
+}
+
+func TestFetchBlockChildren_Property_ReturnsEveryBlockInOrder(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		blocks := make([]notionapi.Block, rapid.IntRange(0, 250).Draw(t, "count"))
+		for i := range blocks {
+			blocks[i] = &notionapi.ParagraphBlock{BasicBlock: notionapi.BasicBlock{Type: notionapi.BlockTypeParagraph}}
+		}
+		stub := &cursorBlockService{t: t, visited: make(map[notionapi.Cursor]bool)}
+		if len(blocks) == 0 {
+			stub.pages = append(stub.pages, blocks)
+		}
+		for start := 0; start < len(blocks); {
+			end := start + rapid.IntRange(1, len(blocks)-start).Draw(t, "page size")
+			stub.pages = append(stub.pages, blocks[start:end])
+			start = end
+		}
+
+		fetcher := &APIClientFetcher{blocks: stub}
+		got, err := fetcher.fetchBlockChildren(context.Background(), "page")
+		if err != nil {
+			t.Fatalf("fetchBlockChildren: %v", err)
+		}
+		if !slices.Equal(got, blocks) {
+			t.Fatalf("expected %d original blocks in order, got %d", len(blocks), len(got))
+		}
+		if len(stub.calls) != len(stub.pages) {
+			t.Fatalf("got %d calls for %d pages", len(stub.calls), len(stub.pages))
+		}
+		var want notionapi.Cursor
+		for i, call := range stub.calls {
+			if call.StartCursor != want || call.PageSize != 100 {
+				t.Fatalf("call %d: got %+v, want cursor %q and page size 100", i, call, want)
+			}
+			want = notionapi.Cursor("c" + strconv.Itoa(i+1))
+		}
+	})
 }

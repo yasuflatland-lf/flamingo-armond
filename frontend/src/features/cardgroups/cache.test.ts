@@ -5,7 +5,7 @@ import {
   type MyCardgroupsConnectionQuery,
   type MyCardgroupsConnectionQueryVariables,
 } from "@/generated/graphql";
-import { prependMyCardgroupEdge } from "./cache";
+import { hasSeededMyCardgroups, markMyCardgroupsSeeded, prependMyCardgroupEdge } from "./cache";
 
 const VARS: MyCardgroupsConnectionQueryVariables = {
   first: 20,
@@ -59,6 +59,21 @@ function seed(
 function read(cache: InMemoryCache) {
   return cache.readQuery({ query: MyCardgroupsConnectionDocument, variables: VARS });
 }
+
+it("hasSeededMyCardgroups is false for a new cache and true after markMyCardgroupsSeeded", () => {
+  const cache = new InMemoryCache();
+  expect(hasSeededMyCardgroups(cache)).toBe(false);
+  markMyCardgroupsSeeded(cache);
+  expect(hasSeededMyCardgroups(cache)).toBe(true);
+});
+
+it("the seeded mark belongs to one cache only", () => {
+  const first = new InMemoryCache();
+  const second = new InMemoryCache();
+  markMyCardgroupsSeeded(first);
+  expect(hasSeededMyCardgroups(second)).toBe(false);
+  expect(hasSeededMyCardgroups(first)).toBe(true);
+});
 
 describe("prependMyCardgroupEdge", () => {
   it("prepends a new edge and bumps totalCount on a warm cache", () => {

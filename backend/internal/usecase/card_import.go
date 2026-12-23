@@ -15,7 +15,7 @@ import (
 )
 
 type CardImportCardRepository interface {
-	UpsertManyTx(ctx context.Context, tx repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error)
+	UpsertManyKeepPositionTx(ctx context.Context, tx repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error)
 }
 
 type CardImportUsecase interface {
@@ -157,7 +157,7 @@ func (u *cardImportUsecase) Import(ctx context.Context, input ImportCardsInput) 
 		},
 		tx: u.tx,
 		upsert: func(ctx context.Context, tx repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error) {
-			return u.cardRepo.UpsertManyTx(ctx, tx, cards)
+			return u.cardRepo.UpsertManyKeepPositionTx(ctx, tx, cards)
 		},
 		translateTxErr: translateCardCardgroupNotFound,
 	})
