@@ -11,6 +11,51 @@ import (
 	"backend/internal/usecase/ucerr"
 )
 
+type MasterCatalogAdminRepository interface {
+	FindByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
+	FindPageAnyStatus(
+		ctx context.Context,
+		after *repository.MasterCatalogCursor,
+		first int,
+		search *string,
+	) ([]*repository.MasterCatalogItem, error)
+	CountAnyStatus(ctx context.Context, search *string) (int64, error)
+	CountCards(ctx context.Context, masterCardgroupID string) (int64, error)
+	Create(ctx context.Context, m *domain.MasterCardgroup) error
+	Update(ctx context.Context, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
+	Delete(ctx context.Context, id string) error
+	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error)
+	SaveLifecycleTx(ctx context.Context, tx repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
+	CountCardsTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) (int64, error)
+}
+
+type MasterCatalogAdminUsecase interface {
+	AdminMaster(ctx context.Context, id string) (*MasterWithCount, error)
+	ListAdminConnection(ctx context.Context, in MasterCatalogConnectionInput) (*Connection[*MasterCatalogItem], error)
+	CreateMaster(ctx context.Context, in CreateMasterInput) (CreateMasterOutcome, error)
+	UpdateMaster(ctx context.Context, id string, in UpdateMasterInput) (UpdateMasterOutcome, error)
+	PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error)
+	UnpublishMaster(ctx context.Context, id string) (*MasterWithCount, error)
+	DeleteMaster(ctx context.Context, id string) error
+}
+
+type masterCatalogAdminUsecase struct {
+	clock     Clock
+	tx        repository.TxRunner
+	repo      MasterCatalogAdminRepository
+	adminGate *AdminGate
+}
+
+func NewMasterCatalogAdminUsecase(tx repository.TxRunner, repo MasterCatalogAdminRepository, adminGate *AdminGate) MasterCatalogAdminUsecase {
+	if repo == nil {
+		panic("usecase: master catalog: repo is required")
+	}
+	if adminGate == nil {
+		panic("usecase: master catalog: adminGate is required")
+	}
+	return &masterCatalogAdminUsecase{clock: systemClock{}, tx: tx, repo: repo, adminGate: adminGate}
+}
+
 type MasterWithCount struct {
 	Master    *domain.MasterCardgroup
 	CardCount int64
@@ -54,7 +99,7 @@ func mapMasterAdminErr(err error, wrap string) (*InputValidationInfo, error) {
 	})
 }
 
-func (u *masterCatalogUsecase) AdminMaster(ctx context.Context, id string) (*MasterWithCount, error) {
+func (u *masterCatalogAdminUsecase) AdminMaster(ctx context.Context, id string) (*MasterWithCount, error) {
 	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: admin master"); err != nil {
 		return nil, err
 	}
@@ -72,7 +117,7 @@ func (u *masterCatalogUsecase) AdminMaster(ctx context.Context, id string) (*Mas
 	return &MasterWithCount{Master: master, CardCount: count}, nil
 }
 
-func (u *masterCatalogUsecase) CreateMaster(ctx context.Context, in CreateMasterInput) (CreateMasterOutcome, error) {
+func (u *masterCatalogAdminUsecase) CreateMaster(ctx context.Context, in CreateMasterInput) (CreateMasterOutcome, error) {
 	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: create master"); err != nil {
 		return CreateMasterOutcome{}, err
 	}
@@ -120,7 +165,7 @@ func (u *masterCatalogUsecase) CreateMaster(ctx context.Context, in CreateMaster
 }
 
 // An ApplyPatch method would enforce no additional invariants on IsDefaultStarter or SortOrder.
-func (u *masterCatalogUsecase) UpdateMaster(ctx context.Context, id string, in UpdateMasterInput) (UpdateMasterOutcome, error) {
+func (u *masterCatalogAdminUsecase) UpdateMaster(ctx context.Context, id string, in UpdateMasterInput) (UpdateMasterOutcome, error) {
 	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: update master"); err != nil {
 		return UpdateMasterOutcome{}, err
 	}
@@ -174,7 +219,7 @@ func (u *masterCatalogUsecase) UpdateMaster(ctx context.Context, id string, in U
 	return UpdateMasterOutcome{Master: updated, CardCount: count}, nil
 }
 
-func (u *masterCatalogUsecase) PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error) {
+func (u *masterCatalogAdminUsecase) PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error) {
 	const prefix = "usecase: master catalog: publish master"
 	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
 		return PublishMasterOutcome{}, err
@@ -210,7 +255,7 @@ func (u *masterCatalogUsecase) PublishMaster(ctx context.Context, id string) (Pu
 	return out, nil
 }
 
-func (u *masterCatalogUsecase) UnpublishMaster(ctx context.Context, id string) (*MasterWithCount, error) {
+func (u *masterCatalogAdminUsecase) UnpublishMaster(ctx context.Context, id string) (*MasterWithCount, error) {
 	const prefix = "usecase: master catalog: unpublish master"
 	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
 		return nil, err
@@ -241,7 +286,7 @@ func (u *masterCatalogUsecase) UnpublishMaster(ctx context.Context, id string) (
 }
 
 // Scalar mutations are exempt from the schema-lint rule for bare objects.
-func (u *masterCatalogUsecase) DeleteMaster(ctx context.Context, id string) error {
+func (u *masterCatalogAdminUsecase) DeleteMaster(ctx context.Context, id string) error {
 	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: delete master"); err != nil {
 		return err
 	}
@@ -251,14 +296,14 @@ func (u *masterCatalogUsecase) DeleteMaster(ctx context.Context, id string) erro
 	return nil
 }
 
-func (u *masterCatalogUsecase) ListAdminConnection(
+func (u *masterCatalogAdminUsecase) ListAdminConnection(
 	ctx context.Context, in MasterCatalogConnectionInput,
 ) (*Connection[*MasterCatalogItem], error) {
-	return u.listMasterCatalogCore(ctx, in, false, "usecase: master catalog: find admin page",
+	return listMasterCatalogConnection(ctx, in, "usecase: master catalog: find admin page",
 		func(ctx context.Context) error {
 			_, err := u.adminGate.Require(ctx, "usecase: master catalog: list admin")
 			return err
 		},
-		u.repo.FindPageAnyStatus, u.repo.CountAnyStatus,
+		u.repo.FindByID, u.repo.FindPageAnyStatus, u.repo.CountAnyStatus,
 	)
 }

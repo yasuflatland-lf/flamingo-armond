@@ -54,7 +54,7 @@ func dnPtr(s string) *domain.DisplayName {
 
 func newServer(mock *mockUserRepository) *handler.Server {
 	uc := usecase.NewUserUsecase(nil, mock, nil, newDiscardLogger())
-	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv
@@ -280,7 +280,7 @@ func TestResolver_UpdateProfile_InputValidation(t *testing.T) {
 
 func newDeleteMyAccountSrv(repo *mockUserRepository) *handler.Server {
 	uc := usecase.NewUserUsecase(nil, repo, &mockRoleByUserIDRepo{}, newDiscardLogger())
-	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 	return srv
