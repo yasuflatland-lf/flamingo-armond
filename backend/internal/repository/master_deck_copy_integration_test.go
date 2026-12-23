@@ -82,7 +82,8 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
 
-	masterID := seedMasterDeck(t, ctx, "Integration Starter", []*domain.MasterCard{
+	name := "Integration Starter " + uuid.NewString()
+	masterID := seedMasterDeck(t, ctx, name, []*domain.MasterCard{
 		masterCardFixture("front-1", "back-1", 0),
 		masterCardFixture("front-2", "back-2", 1),
 		masterCardFixture("front-3", "back-3", 2),
@@ -96,14 +97,14 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 
 	require.NotEmpty(t, cg.ID)
 	assert.Equal(t, ownerID, string(cg.OwnerID))
-	assert.Equal(t, domain.CardgroupName("Integration Starter"), cg.Name)
+	assert.Equal(t, domain.CardgroupName(name), cg.Name)
 	assert.Equal(t, 1, countCardgroupsForOwner(t, ctx, ownerID))
 
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
 	persisted, err := cgRepo.FindByID(ctx, string(cg.ID))
 	require.NoError(t, err)
 	assert.Equal(t, ownerID, string(persisted.OwnerID))
-	assert.Equal(t, domain.CardgroupName("Integration Starter"), persisted.Name)
+	assert.Equal(t, domain.CardgroupName(name), persisted.Name)
 
 	got := listCardsByCardgroup(t, ctx, string(cg.ID))
 	require.Len(t, got, 3)

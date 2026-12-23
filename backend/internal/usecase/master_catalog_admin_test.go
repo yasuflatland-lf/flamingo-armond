@@ -710,3 +710,27 @@ func TestMasterCatalog_UpdateMaster_CountsCardsOnTheWriteTransaction(t *testing.
 	require.Same(t, caller.tx, repo.txs[0])
 	require.Same(t, repo.txs[0], repo.txs[1])
 }
+
+func TestMasterCatalog_CreateMaster_DuplicateName_Validation(t *testing.T) {
+	t.Parallel()
+	repo := &mockMasterCatalogRepository{createErr: repository.ErrMasterCardgroupDuplicateName}
+	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
+
+	out, err := uc.CreateMaster(authedCtx("admin1"), CreateMasterInput{Name: "Deck"})
+	require.NoError(t, err)
+	require.Nil(t, out.Master)
+	require.Equal(t, &InputValidationInfo{Field: "name", Message: "master cardgroup name already exists"}, out.Validation)
+}
+
+func TestMasterCatalog_UpdateMaster_DuplicateName_Validation(t *testing.T) {
+	t.Parallel()
+	repo := &mockMasterCatalogRepository{updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+		return nil, repository.ErrMasterCardgroupDuplicateName
+	}}
+	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
+	name := "Deck"
+	out, err := uc.UpdateMaster(authedCtx("admin1"), "id-1", UpdateMasterInput{Name: &name})
+	require.NoError(t, err)
+	require.Nil(t, out.Master)
+	require.Equal(t, &InputValidationInfo{Field: "name", Message: "master cardgroup name already exists"}, out.Validation)
+}
