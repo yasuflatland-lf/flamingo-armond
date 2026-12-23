@@ -1,5 +1,6 @@
 "use client";
 
+import { useApolloClient } from "@apollo/client/react";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
+import { hasSeededMyCardgroups, markMyCardgroupsSeeded } from "@/features/cardgroups/cache";
 import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import {
   MyCardgroupsConnectionDocument,
@@ -147,6 +149,10 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
     }
   }
 
+  const apollo = useApolloClient();
+  const [seedMode] = useState<"fill" | "replace">(() =>
+    hasSeededMyCardgroups(apollo.cache) ? "fill" : "replace",
+  );
   const [seedConnection] = useState(() => {
     if (!initialConnection) return null;
     const edges = initialConnection.edges.filter((edge) => !isDeleting(edge.node.id));
@@ -164,8 +170,13 @@ export default function CardgroupsClient({ initialConnection }: CardgroupsClient
     document: MyCardgroupsConnectionDocument,
     variables: CARDGROUPS_DEFAULT_VARS,
     data: { myCardgroupsConnection: seedConnection },
+    mode: seedMode,
     warnScope: "cardgroups-client",
   });
+
+  useEffect(() => {
+    markMyCardgroupsSeeded(apollo.cache);
+  }, [apollo.cache]);
 
   const connection = useSearchableConnection(CARDGROUPS_CONNECTION_CONFIG, {
     searchQuery,
