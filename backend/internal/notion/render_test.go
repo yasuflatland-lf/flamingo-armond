@@ -72,55 +72,15 @@ func TestRenderBlocksSkipsNilEntries(t *testing.T) {
 	}
 }
 
-func TestRenderBlocksUnsupportedParentDropsChildren(t *testing.T) {
+func TestRenderBlocks_SkipsBlocksOfOtherTypes(t *testing.T) {
 	t.Parallel()
 
 	blocks := []notionapi.Block{
-		&notionapi.ToggleBlock{
-			BasicBlock: notionapi.BasicBlock{Type: notionapi.BlockTypeToggle},
-			Toggle: notionapi.Toggle{
-				RichText: []notionapi.RichText{{PlainText: "toggle-header"}},
-				Children: []notionapi.Block{
-					&notionapi.ParagraphBlock{
-						BasicBlock: notionapi.BasicBlock{Type: notionapi.BlockTypeParagraph},
-						Paragraph: notionapi.Paragraph{
-							RichText: []notionapi.RichText{{PlainText: "child-of-toggle"}},
-						},
-					},
-				},
-			},
-		},
+		testBlock("paragraph", notionapi.BlockTypeParagraph, false),
+		testBlock("toggle", notionapi.BlockTypeToggle, true),
+		testBlock("bullet", notionapi.BlockTypeBulletedListItem, false),
 	}
-
-	got := RenderBlocks(blocks)
-	if got != "" {
-		t.Fatalf("RenderBlocks() = %q, want empty (unsupported toggle drops both header and children)", got)
-	}
-}
-
-func TestRenderBlocksNestedChildren(t *testing.T) {
-	t.Parallel()
-
-	blocks := []notionapi.Block{
-		&notionapi.BulletedListItemBlock{
-			BasicBlock: notionapi.BasicBlock{Type: notionapi.BlockTypeBulletedListItem},
-			BulletedListItem: notionapi.ListItem{
-				RichText: []notionapi.RichText{{PlainText: "parent \u89aa"}},
-				Children: []notionapi.Block{
-					&notionapi.ParagraphBlock{
-						BasicBlock: notionapi.BasicBlock{Type: notionapi.BlockTypeParagraph},
-						Paragraph: notionapi.Paragraph{
-							RichText: []notionapi.RichText{{PlainText: "child \u5b50"}},
-						},
-					},
-				},
-			},
-		},
-	}
-
-	got := RenderBlocks(blocks)
-	want := "parent \u89aa\nchild \u5b50"
-	if got != want {
+	if got, want := RenderBlocks(blocks), "paragraph\nbullet"; got != want {
 		t.Fatalf("RenderBlocks() = %q, want %q", got, want)
 	}
 }

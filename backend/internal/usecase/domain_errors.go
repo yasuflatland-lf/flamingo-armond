@@ -7,17 +7,8 @@ import (
 	"github.com/rotisserie/eris"
 
 	"backend/internal/domain"
-	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
-
-// Without a positive first, the repository would apply an unrequested page size or silently drop the cursor.
-func validateRelayArgs(first *int, after *string) error {
-	if after != nil && (first == nil || *first <= 0) {
-		return ucerr.NewValidationError("after", "after requires first")
-	}
-	return nil
-}
 
 func invalidCharacterError(field string) error {
 	return ucerr.NewValidationError(field, field+" contains a character that cannot be saved")
@@ -61,29 +52,6 @@ func translateCardErr(err error) error {
 	default:
 		return eris.Wrap(err, "usecase: translate card err: unexpected domain error")
 	}
-}
-
-// Even text within the grapheme limit can exceed database limits, so learners need a length message.
-func translateTextLengthViolation(err error) error {
-	if v, ok := errors.AsType[*repository.TextLengthViolationError](err); ok {
-		return ucerr.NewValidationError(v.Field, fmt.Sprintf("%s is too long", v.Field))
-	}
-	return nil
-}
-
-func translateMasterCardgroupNotFound(err error) error {
-	if errors.Is(err, repository.ErrMasterCardgroupNotFound) {
-		return ucerr.NewValidationError("masterCardgroupId", "master cardgroup not found")
-	}
-	return nil
-}
-
-// The cardgroup can be deleted between the ownership check and the insert.
-func translateCardCardgroupNotFound(err error) error {
-	if errors.Is(err, repository.ErrCardCardgroupNotFound) {
-		return ucerr.NewValidationError("cardgroupId", "cardgroup not found")
-	}
-	return nil
 }
 
 func translateCardgroupNameErr(err error) error {
@@ -138,42 +106,4 @@ func translateRoleNameErr(err error) error {
 	default:
 		return eris.Wrap(err, "usecase: translate role name error")
 	}
-}
-
-type InputValidationInfo struct {
-	Field   string
-	Message string
-}
-
-// The frontend cannot associate an empty field name with an input.
-func NewInputValidationInfo(field, message string) *InputValidationInfo {
-	if field == "" {
-		panic("usecase.NewInputValidationInfo: field must be non-empty")
-	}
-	return &InputValidationInfo{Field: field, Message: message}
-}
-
-func liftValidationErr(err error) (*InputValidationInfo, error) {
-	if err == nil {
-		return nil, nil
-	}
-	if ve, ok := errors.AsType[*ucerr.ValidationError](err); ok {
-		return NewInputValidationInfo(ve.Field, ve.Message), nil
-	}
-	return nil, err
-}
-
-type SentinelMapping struct {
-	Sentinel error
-	Field    string
-	Message  string
-}
-
-func classifyRepoErr(err error, wrap string, mappings []SentinelMapping) (*InputValidationInfo, error) {
-	for _, m := range mappings {
-		if errors.Is(err, m.Sentinel) {
-			return NewInputValidationInfo(m.Field, m.Message), nil
-		}
-	}
-	return nil, wrapInfraErr(err, wrap)
 }

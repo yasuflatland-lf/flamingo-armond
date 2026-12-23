@@ -3,6 +3,7 @@ package notion
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ type stubBlockService struct {
 	t         *testing.T
 	responses map[notionapi.BlockID][]*notionapi.GetChildrenResponse
 	err       error
+	errs      map[notionapi.BlockID]error
 	calls     []notionapi.BlockID
 }
 
@@ -20,6 +22,9 @@ func (s *stubBlockService) GetChildren(_ context.Context, id notionapi.BlockID, 
 	s.calls = append(s.calls, id)
 	if s.err != nil {
 		return nil, s.err
+	}
+	if err := s.errs[id]; err != nil {
+		return nil, err
 	}
 	if len(s.responses[id]) == 0 {
 		s.t.Fatalf("stubBlockService: unexpected GetChildren call for id=%q (responses exhausted)", id)
@@ -149,4 +154,126 @@ func TestFetcherAbortOnFetchError(t *testing.T) {
 	if got := err.Error(); !strings.Contains(got, "page-1") {
 		t.Fatalf("err = %q, want substring 'page-1'", got)
 	}
+}
+
+type stubBlock struct {
+	notionapi.BasicBlock
+}
+
+func (b stubBlock) GetRichTextString() string {
+	return string(b.ID)
+}
+
+func testBlock(id notionapi.BlockID, typ notionapi.BlockType, hasChildren bool) notionapi.Block {
+	return stubBlock{notionapi.BasicBlock{ID: id, Type: typ, HasChildren: hasChildren}}
+}
+
+func children(blocks ...notionapi.Block) *notionapi.GetChildrenResponse {
+	return &notionapi.GetChildrenResponse{Results: blocks}
+}
+
+func (s *stubBlockService) checkPage(wantText string, wantCalls ...notionapi.BlockID) {
+	s.t.Helper()
+	pages, err := (&APIClientFetcher{blocks: s}).FetchPages(context.Background(), []string{"page-1"})
+	if err != nil {
+		s.t.Fatalf("FetchPages: %v", err)
+	}
+	if len(pages) != 1 || pages[0].Text != wantText {
+		s.t.Errorf("pages = %+v, want one page with text %q", pages, wantText)
+	}
+	if !slices.Equal(s.calls, wantCalls) {
+		s.t.Errorf("calls = %v, want %v", s.calls, wantCalls)
+	}
+}
+
+func TestFetcherFetchPages_FollowsChildrenOfImportedBlocks(t *testing.T) {
+	t.Parallel()
+
+	blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
+		"page-1": {children(
+			testBlock("b1", notionapi.BlockTypeBulletedListItem, true),
+			testBlock("p2", notionapi.BlockTypeParagraph, false),
+		)},
+		"b1": {children(testBlock("n1", notionapi.BlockTypeNumberedListItem, true))},
+		"n1": {children(testBlock("p1", notionapi.BlockTypeParagraph, false))},
+	}}
+	blocks.checkPage("b1\nn1\np1\np2", "page-1", "b1", "n1")
+}
+
+func TestFetcherFetchPages_DoesNotFetchChildrenOfOtherBlocks(t *testing.T) {
+	t.Parallel()
+
+	for _, typ := range []notionapi.BlockType{
+		notionapi.BlockTypeToggle,
+		notionapi.BlockTypeToDo,
+		notionapi.BlockTypeHeading1,
+		notionapi.BlockTypeTableBlock,
+		notionapi.BlockTypeQuote,
+		notionapi.BlockTypeCallout,
+		notionapi.BlockTypeColumnList,
+	} {
+		t.Run(string(typ), func(t *testing.T) {
+			blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
+				"page-1": {children(testBlock("ignored", typ, true))},
+			}}
+			blocks.checkPage("", "page-1")
+		})
+	}
+}
+
+func TestFetcherFetchPages_OtherBlockNestedUnderImportedBlockIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
+		"page-1": {children(testBlock("b1", notionapi.BlockTypeBulletedListItem, true))},
+		"b1":     {children(testBlock("ignored", notionapi.BlockTypeToggle, true))},
+	}}
+	blocks.checkPage("b1", "page-1", "b1")
+}
+
+func TestFetcherFetchPages_PaginatesNestedChildren(t *testing.T) {
+	t.Parallel()
+
+	first := children(testBlock("first", notionapi.BlockTypeParagraph, false))
+	first.HasMore = true
+	first.NextCursor = "next"
+	blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
+		"page-1": {children(testBlock("p1", notionapi.BlockTypeParagraph, true))},
+		"p1":     {first, children(testBlock("second", notionapi.BlockTypeParagraph, false))},
+	}}
+	blocks.checkPage("p1\nfirst\nsecond", "page-1", "p1", "p1")
+}
+
+func TestFetcherFetchPages_NestedFetchErrorAbortsSync(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("nested fetch failed")
+	blocks := &stubBlockService{
+		t: t,
+		responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
+			"page-1": {children(testBlock("p1", notionapi.BlockTypeParagraph, false))},
+			"page-2": {children(testBlock("b1", notionapi.BlockTypeBulletedListItem, true))},
+		},
+		errs: map[notionapi.BlockID]error{"b1": boom},
+	}
+	pages, err := (&APIClientFetcher{blocks: blocks}).FetchPages(context.Background(), []string{"page-1", "page-2"})
+	if !errors.Is(err, boom) || len(pages) != 0 {
+		t.Errorf("FetchPages = (%+v, %v), want no pages and nested fetch error", pages, err)
+	}
+	if want := []notionapi.BlockID{"page-1", "page-2", "b1"}; !slices.Equal(blocks.calls, want) {
+		t.Errorf("calls = %v, want %v", blocks.calls, want)
+	}
+}
+
+func TestFetcherFetchPages_ImportedBlockWithoutChildrenCostsNoExtraRequest(t *testing.T) {
+	t.Parallel()
+
+	blocks := &stubBlockService{t: t, responses: map[notionapi.BlockID][]*notionapi.GetChildrenResponse{
+		"page-1": {children(
+			testBlock("p1", notionapi.BlockTypeParagraph, false),
+			testBlock("b1", notionapi.BlockTypeBulletedListItem, false),
+			testBlock("n1", notionapi.BlockTypeNumberedListItem, false),
+		)},
+	}}
+	blocks.checkPage("p1\nb1\nn1", "page-1")
 }

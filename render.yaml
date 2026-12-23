@@ -14,10 +14,6 @@
 #     by `playbooks/setup-prod/postapply.yml` via
 #     `PUT /v1/services/{id}/env-vars/{key}` after the relevant setup phases
 #     have produced the derived values.
-#   - SUPER_USER_EMAILS is declared `sync: false`.
-#     `playbooks/setup-prod/postapply.yml` copies the operator's environment
-#     value when it is non-empty. The backend ignores it; the admin seed reads
-#     the operator's environment.
 #   - OTEL_EXPORTER_OTLP_ENDPOINT is operator-discretionary: declared
 #     `sync: false` and left for the operator to set manually in the
 #     dashboard. Empty means no-op tracing.
@@ -70,8 +66,6 @@ services:
       - key: OTEL_EXPORTER_OTLP_ENDPOINT
         sync: false
       - key: PING_TOKEN
-        sync: false
-      - key: SUPER_USER_EMAILS
         sync: false
       - key: NOTION_TOKEN
         sync: false
