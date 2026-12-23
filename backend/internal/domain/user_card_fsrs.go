@@ -41,8 +41,7 @@ const (
 )
 
 func (u *UserCardFSRS) AdmitReview(now time.Time) ReviewAdmission {
-	// Both checks are needed because swipes can cross JST midnight on the same UTC date or UTC midnight within one JST learn day.
-	if ReviewedWithinLearnDay(u.State.LastReview, now) || !EarnsSchedulingCredit(u.State.LastReview, now) {
+	if ReviewedWithinLearnDay(u.State.LastReview, now) {
 		return ReviewIgnoredRepeat
 	}
 	if !DueBeforeEndOfLearnDay(u.State.Due, now) {
