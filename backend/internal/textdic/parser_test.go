@@ -14,10 +14,7 @@ func TestGrammar_FrontOnlyLineIsSkippedInPlace(t *testing.T) {
 		"beta " + defCat + "\n" +
 		"gamma " + defBird + "\n"
 
-	words, errs, err := textdic.Process(input)
-	if err != nil {
-		t.Fatalf("unexpected fatal error: %v", err)
-	}
+	words, errs := textdic.Process(input)
 
 	fronts := make(map[string]int, len(words))
 	for _, w := range words {
@@ -55,11 +52,7 @@ func TestProcess_WhitespaceOnlyIsEmptyPayload(t *testing.T) {
 
 	want := textdic.ValidationError{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard}
 	for _, input := range []string{" ", "\t", "\n", "\r", "\u3000", "   \n  \t  \n  "} {
-		words, errs, err := textdic.Process(input)
-		if err != nil {
-			t.Errorf("Process(%q): unexpected fatal error: %v", input, err)
-			continue
-		}
+		words, errs := textdic.Process(input)
 		if len(words) != 0 {
 			t.Errorf("Process(%q): expected 0 words, got %+v", input, words)
 		}

@@ -108,7 +108,7 @@ func newMasterCardImportUC(
 	mc repository.MasterCardRepository,
 	tx repository.TxRunner,
 	isAdmin bool,
-	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error),
+	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError),
 ) MasterCardUsecase {
 	t.Helper()
 	uc := NewMasterCardUsecase(tx, mc, &mockMasterCardgroupReadRepo{}, newTestAdminGate(isAdmin), newTestLogger())
@@ -590,11 +590,11 @@ func TestMasterCardUsecase_ImportStampsClockInstant(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "back-a", Line: 1},
 			{Front: "Banana", Back: "back-b", Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1, Updated: 1}}
 	tx, calls := dictTxRunner()
@@ -643,10 +643,9 @@ func TestMasterCard_ImportMasterCards_KeepsPositionOfExistingCards(t *testing.T)
 
 func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}},
-			[]textdic.ValidationError{{Line: 2, Message: "lone front", Kind: textdic.SkipKindFrontOnly, Snippet: "Lone"}},
-			nil
+			[]textdic.ValidationError{{Line: 2, Message: "lone front", Kind: textdic.SkipKindFrontOnly, Snippet: "Lone"}}
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1}}
 	tx, _ := dictTxRunner()
@@ -670,11 +669,11 @@ func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {
 // Case variants collide under citext, and PostgreSQL rejects updating the same row twice in one upsert (SQLSTATE 21000).
 func TestMasterCard_ImportMasterCards_DeduplicatesCaseInsensitiveFront(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "first", Line: 1},
 			{Front: "apple", Back: "second", Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1}}
 	tx, _ := dictTxRunner()
@@ -692,12 +691,12 @@ func TestMasterCard_ImportMasterCards_DeduplicatesCaseInsensitiveFront(t *testin
 
 func TestMasterCard_ImportMasterCards_OverCap(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		words := make([]textdic.ParsedWord, cardImportParsedRowCap+1)
 		for i := range words {
 			words[i] = textdic.ParsedWord{Front: "f", Back: "b", Line: i + 1}
 		}
-		return words, nil, nil
+		return words, nil
 	}
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
@@ -712,11 +711,11 @@ func TestMasterCard_ImportMasterCards_OverCap(t *testing.T) {
 func TestMasterCard_ImportMasterCards_OverLengthFront(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a", domain.CardTextMax+1)
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "back-a", Line: 1},
 			{Front: long, Back: "back-b", Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
@@ -735,11 +734,11 @@ func TestMasterCard_ImportMasterCards_OverLengthFront(t *testing.T) {
 func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("b", domain.CardTextMax+1)
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "back-a", Line: 1},
 			{Front: "Banana", Back: long, Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
@@ -757,8 +756,8 @@ func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return nil, []textdic.ValidationError{{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard}}, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return nil, []textdic.ValidationError{{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard}}
 	}
 	mc := &mockMasterCardWriteRepo{}
 	tx, calls := dictTxRunner()
@@ -773,8 +772,8 @@ func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertErr: context.Canceled}
 	tx, _ := dictTxRunner()
@@ -785,8 +784,8 @@ func TestMasterCard_ImportMasterCards_PropagatesCancelled(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_RepoErrorWrapped(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertErr: eris.New("db boom")}
 	tx, _ := dictTxRunner()
@@ -805,8 +804,8 @@ func TestMasterCard_CreateMasterCard_NonexistentGroupValidation(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_NonexistentGroupValidation(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertErr: repository.ErrMasterCardgroupNotFound}
 	tx, _ := dictTxRunner()

@@ -64,8 +64,7 @@ func TestProcess_Property_SerializeParseRoundTrip(t *testing.T) {
 			}
 		}
 
-		words, errs, err := textdic.Process(doc.String())
-		require.NoError(t, err)
+		words, errs := textdic.Process(doc.String())
 		require.Empty(t, errs)
 		require.Equal(t, want, words)
 	})
@@ -83,8 +82,7 @@ func TestProcess_Property_LinesInRange(t *testing.T) {
 			}
 		}
 		doc := b.String()
-		words, errs, err := textdic.Process(doc)
-		require.NoError(t, err)
+		words, errs := textdic.Process(doc)
 		for _, w := range words {
 			require.True(t, w.Line >= 1 && w.Line <= len(lines), "word %+v outside [1,%d] in %q", w, len(lines), doc)
 			require.NotEmpty(t, w.Front)
@@ -93,7 +91,8 @@ func TestProcess_Property_LinesInRange(t *testing.T) {
 			require.Equal(t, strings.TrimSpace(w.Back), w.Back)
 		}
 		for _, e := range errs {
-			require.NotEqual(t, textdic.SkipKindUnknown, e.Kind)
+			require.GreaterOrEqual(t, e.Kind, textdic.SkipKindHard)
+			require.LessOrEqual(t, e.Kind, textdic.SkipKindUnrecognized)
 			if len(doc) > 0 {
 				require.True(t, e.Line >= 1 && e.Line <= len(lines), "error %+v outside [1,%d] in %q", e, len(lines), doc)
 			}
@@ -123,8 +122,7 @@ func TestProcess_Property_LineLocality(t *testing.T) {
 		if strings.TrimSpace(doc) == "" {
 			return
 		}
-		words, errs, err := textdic.Process(doc)
-		require.NoError(t, err)
+		words, errs := textdic.Process(doc)
 
 		wantWords := []textdic.ParsedWord{}
 		wantErrs := []textdic.ValidationError{}
@@ -132,8 +130,7 @@ func TestProcess_Property_LineLocality(t *testing.T) {
 			if l == "" {
 				continue
 			}
-			ws, es, err := textdic.Process(l)
-			require.NoError(t, err)
+			ws, es := textdic.Process(l)
 			for _, w := range ws {
 				w.Line = i + 1
 				wantWords = append(wantWords, w)
@@ -153,14 +150,14 @@ func FuzzProcess(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		words, errs, err := textdic.Process(s)
-		require.NoError(t, err)
+		words, errs := textdic.Process(s)
 		for _, w := range words {
 			require.NotEmpty(t, w.Front)
 			require.NotEmpty(t, w.Back)
 		}
 		for _, e := range errs {
-			require.NotEqual(t, textdic.SkipKindUnknown, e.Kind)
+			require.GreaterOrEqual(t, e.Kind, textdic.SkipKindHard)
+			require.LessOrEqual(t, e.Kind, textdic.SkipKindUnrecognized)
 			require.False(t, strings.HasPrefix(e.Message, "syntax error"), "unexpected syntax error: %+v", e)
 		}
 	})
@@ -175,8 +172,7 @@ func TestProcess_Property_OneLineOneOutcome(t *testing.T) {
 		if strings.TrimSpace(doc) == "" {
 			return
 		}
-		words, diagnostics, err := textdic.Process(doc)
-		require.NoError(t, err)
+		words, diagnostics := textdic.Process(doc)
 		want, got := map[int]int{}, map[int]int{}
 		for i, line := range lines {
 			if strings.TrimSpace(line) != "" {

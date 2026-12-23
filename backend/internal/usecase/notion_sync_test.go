@@ -579,7 +579,7 @@ func TestParseNotionPages_ReportsZeroCardPages(t *testing.T) {
 		{ID: "A", Text: "apple " + uniqueBack(1) + "\n"},
 		{ID: "B", Text: ""},
 	}
-	_, _, unreadable, err := parseNotionPages(context.Background(), newTestLogger(), pages)
+	_, _, unreadable, err := parseNotionPages(pages)
 	require.NoError(t, err)
 	require.Equal(t, []NotionKeptPage{
 		{PageID: "Z", Reason: NotionKeptPageNoCards},
