@@ -165,3 +165,30 @@ func FuzzProcess(f *testing.F) {
 		}
 	})
 }
+
+func TestProcess_Property_OneLineOneOutcome(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		lines := rapid.SliceOfN(genLine(), 1, 8).Draw(t, "lines")
+		eol := rapid.SampledFrom([]string{"\n", "\r\n", "\r"}).Draw(t, "eol")
+		doc := strings.Join(lines, eol)
+		if strings.TrimSpace(doc) == "" {
+			return
+		}
+		words, diagnostics, err := textdic.Process(doc)
+		require.NoError(t, err)
+		want, got := map[int]int{}, map[int]int{}
+		for i, line := range lines {
+			if strings.TrimSpace(line) != "" {
+				want[i+1] = 1
+			}
+		}
+		for _, w := range words {
+			got[w.Line]++
+		}
+		for _, d := range diagnostics {
+			got[d.Line]++
+		}
+		require.Equal(t, want, got)
+	})
+}
