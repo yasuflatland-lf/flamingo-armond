@@ -19,6 +19,11 @@ import (
 	"backend/internal/repository"
 )
 
+func createMasterCardgroupForTest(t *testing.T, ctx context.Context, repo repository.MasterCardgroupRepository, m *domain.MasterCardgroup) {
+	t.Helper()
+	require.NoError(t, repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.CreateTx(ctx, tx, m) }))
+}
+
 func newMasterCardgroup(name string) *domain.MasterCardgroup {
 	now := time.Now().UTC()
 	desc := "Test description"
@@ -61,7 +66,7 @@ func TestMasterCardgroupRepository_CreateAndFindByID_AllFields(t *testing.T) {
 
 	m := newMasterCardgroup("All Fields " + uuid.NewString())
 	m.UpdatedAt = time.Unix(1, 0).UTC()
-	require.NoError(t, repo.Create(ctx, m))
+	require.NoError(t, repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.CreateTx(ctx, tx, m) }))
 
 	got, err := repo.FindByID(ctx, m.ID)
 	require.NoError(t, err)
@@ -87,7 +92,7 @@ func TestMasterCardgroupRepository_CreateAndFindByID_NullOptionalFields(t *testi
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
 	m := newMasterCardgroupMinimal("Nil Fields " + uuid.NewString())
-	require.NoError(t, repo.Create(ctx, m))
+	require.NoError(t, repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.CreateTx(ctx, tx, m) }))
 
 	got, err := repo.FindByID(ctx, m.ID)
 	require.NoError(t, err)
@@ -246,11 +251,16 @@ func TestMasterCardgroupRepository_Update_PartialPatch(t *testing.T) {
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
 	m := newMasterCardgroupMinimal("Update Patch " + uuid.NewString())
-	require.NoError(t, repo.Create(ctx, m))
+	createMasterCardgroupForTest(t, ctx, repo, m)
 
 	sortOrder := 5
-	got, err := repo.Update(ctx, m.ID, repository.MasterCardgroupUpdate{
-		SortOrder: &sortOrder,
+	var got *domain.MasterCardgroup
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		var err error
+		got, err = repo.UpdateTx(ctx, tx, m.ID, repository.MasterCardgroupUpdate{
+			SortOrder: &sortOrder,
+		})
+		return err
 	})
 	require.NoError(t, err)
 
@@ -277,7 +287,7 @@ func TestMasterCardgroupRepository_Update_Property_ChangesOnlyGivenFields(t *tes
 		t.Run(fmt.Sprintf("fields-%04b", mask), func(t *testing.T) {
 			before := newMasterCardgroup("Original " + uuid.NewString())
 			before.Status = domain.MasterStatusDraft
-			require.NoError(t, repo.Create(ctx, before))
+			createMasterCardgroupForTest(t, ctx, repo, before)
 
 			name := "Updated " + uuid.NewString()
 			description := "Updated description"
@@ -302,7 +312,10 @@ func TestMasterCardgroupRepository_Update_Property_ChangesOnlyGivenFields(t *tes
 				want.IsDefaultStarter = isStarter
 			}
 
-			_, err := repo.Update(ctx, before.ID, patch)
+			err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+				_, err := repo.UpdateTx(ctx, tx, before.ID, patch)
+				return err
+			})
 			require.NoError(t, err)
 			got, err := repo.FindByID(ctx, before.ID)
 			require.NoError(t, err)
@@ -322,8 +335,11 @@ func TestMasterCardgroupRepository_Update_NotFound(t *testing.T) {
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
 	sortOrder := 5
-	_, err := repo.Update(ctx, uuid.NewString(), repository.MasterCardgroupUpdate{
-		SortOrder: &sortOrder,
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, uuid.NewString(), repository.MasterCardgroupUpdate{
+			SortOrder: &sortOrder,
+		})
+		return err
 	})
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound for non-existent id, got %v", err)
@@ -335,9 +351,9 @@ func TestMasterCardgroupRepository_Delete_Success(t *testing.T) {
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
 	m := newMasterCardgroupMinimal("Delete Me " + uuid.NewString())
-	require.NoError(t, repo.Create(ctx, m))
+	createMasterCardgroupForTest(t, ctx, repo, m)
 
-	require.NoError(t, repo.Delete(ctx, m.ID))
+	require.NoError(t, repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.DeleteTx(ctx, tx, m.ID) }))
 
 	_, err := repo.FindByID(ctx, m.ID)
 	require.True(t, errors.Is(err, repository.ErrNotFound),
@@ -349,7 +365,7 @@ func TestMasterCardgroupRepository_Delete_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
-	err := repo.Delete(ctx, uuid.NewString())
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.DeleteTx(ctx, tx, uuid.NewString()) })
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound for non-existent id, got %v", err)
 }
@@ -363,26 +379,26 @@ func TestMasterCardgroupRepository_ListPublishedDefaultStartersTx_FilterAndOrder
 	mA.Status = domain.MasterStatusPublished
 	mA.IsDefaultStarter = true
 	mA.SortOrder = 2
-	require.NoError(t, repo.Create(ctx, mA))
+	createMasterCardgroupForTest(t, ctx, repo, mA)
 	insertMasterCards(t, ctx, mA.ID, 1)
 
 	mB := newMasterCardgroupMinimal("Starter B " + uuid.NewString())
 	mB.Status = domain.MasterStatusPublished
 	mB.IsDefaultStarter = true
 	mB.SortOrder = 1
-	require.NoError(t, repo.Create(ctx, mB))
+	createMasterCardgroupForTest(t, ctx, repo, mB)
 	insertMasterCards(t, ctx, mB.ID, 1)
 
 	mC := newMasterCardgroupMinimal("Not Starter " + uuid.NewString())
 	mC.Status = domain.MasterStatusPublished
 	mC.IsDefaultStarter = false
-	require.NoError(t, repo.Create(ctx, mC))
+	createMasterCardgroupForTest(t, ctx, repo, mC)
 	insertMasterCards(t, ctx, mC.ID, 1)
 
 	mD := newMasterCardgroupMinimal("Draft Starter " + uuid.NewString())
 	mD.Status = domain.MasterStatusDraft
 	mD.IsDefaultStarter = true
-	require.NoError(t, repo.Create(ctx, mD))
+	createMasterCardgroupForTest(t, ctx, repo, mD)
 	insertMasterCards(t, ctx, mD.ID, 1)
 
 	// Giving a learner an empty deck is worse than giving them no deck.
@@ -390,7 +406,7 @@ func TestMasterCardgroupRepository_ListPublishedDefaultStartersTx_FilterAndOrder
 	mE.Status = domain.MasterStatusPublished
 	mE.IsDefaultStarter = true
 	mE.SortOrder = 3
-	require.NoError(t, repo.Create(ctx, mE))
+	createMasterCardgroupForTest(t, ctx, repo, mE)
 
 	all, err := repo.ListPublishedDefaultStartersTx(ctx, repository.NewTxForTest(testDB.GORM))
 	require.NoError(t, err)
