@@ -21,6 +21,7 @@ import {
 
 const PAGE_SIZE = 20;
 const DEFAULT_VARS: MyCardgroupsConnectionQueryVariables = { first: PAGE_SIZE, search: null };
+const SEARCH_VARS = { ...DEFAULT_VARS, search: "x" };
 
 const CG_1 = {
   __typename: "Cardgroup" as const,
@@ -40,6 +41,8 @@ const CG_3 = {
   name: "Gamma",
   updatedAt: "2024-04-10T06:00:00.000Z",
 };
+
+const CG_9 = { ...CG_1, id: "cg-9", name: "X" };
 
 type CgLike = typeof CG_1;
 type CgConnection = MyCardgroupsConnectionQuery["myCardgroupsConnection"];
@@ -78,10 +81,13 @@ const selectConnection = (data: MyCardgroupsConnectionQuery | undefined) => {
   return conn ? { ...conn, totalCount: conn.totalCount ?? 0 } : undefined;
 };
 
-const buildFetchMoreVariables = (
-  after: string | null,
-  search: string | null,
-): MyCardgroupsConnectionQueryVariables => ({ ...DEFAULT_VARS, after, search });
+const buildFetchMoreVariables = vi.fn(
+  (after: string | null, search: string | null): MyCardgroupsConnectionQueryVariables => ({
+    ...DEFAULT_VARS,
+    after,
+    search,
+  }),
+);
 
 const mergeConnection = (
   prev: MyCardgroupsConnectionQuery,
@@ -138,6 +144,7 @@ function fireIntersect() {
 let leakSpy: ApolloMockLeakSpyResult;
 
 beforeEach(() => {
+  buildFetchMoreVariables.mockClear();
   leakSpy = installApolloMockLeakSpy({ operationNames: ["MyCardgroupsConnection"] });
   observers = [];
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
@@ -606,6 +613,91 @@ describe("useConnectionPagination", () => {
       expect(result.current.edges).toHaveLength(3);
     });
     expect(result.current.edges[2]?.node.id).toBe(CG_3.id);
+    expect(result.current.fetchMoreError).toBeNull();
+  });
+
+  function changeSearchDuringFetch(fail = false) {
+    vi.useFakeTimers();
+    const cache = new InMemoryCache();
+    seedCache(cache, connection([CG_1], true));
+    const query = MyCardgroupsConnectionDocument;
+    cache.writeQuery({
+      query,
+      variables: SEARCH_VARS,
+      data: { myCardgroupsConnection: connection([CG_9], true) },
+    });
+    const mocks = [
+      {
+        request: { query, variables: { ...DEFAULT_VARS, after: CG_1.id } },
+        delay: 50,
+        ...(fail
+          ? { error: new Error("network down") }
+          : { result: { data: { myCardgroupsConnection: connection([CG_2], true) } } }),
+      },
+      {
+        request: { query, variables: { ...SEARCH_VARS, after: CG_9.id } },
+        delay: 100,
+        result: { data: { myCardgroupsConnection: connection([CG_3]) } },
+      },
+    ];
+    const { result, rerender } = renderProbe({ mocks, cache });
+    act(fireIntersect);
+    expect(buildFetchMoreVariables).toHaveBeenCalledExactlyOnceWith(CG_1.id, null);
+    rerender("x");
+    expect(result.current.edges).toEqual([cgEdge(CG_9)]);
+    return { result, cache };
+  }
+
+  it("drops a next page that resolves after the search changed", async () => {
+    const { result, cache } = changeSearchDuringFetch();
+    await act(() => vi.advanceTimersByTimeAsync(60));
+
+    expect(result.current.edges).toEqual([cgEdge(CG_9)]);
+    const cached = cache.readQuery({
+      query: MyCardgroupsConnectionDocument,
+      variables: SEARCH_VARS,
+    });
+    expect(cached?.myCardgroupsConnection.edges).toEqual([cgEdge(CG_9)]);
+  });
+
+  it("a stale next-page failure does not surface on the new search", async () => {
+    const { result } = changeSearchDuringFetch(true);
+    await act(() => vi.advanceTimersByTimeAsync(60));
+
+    expect(result.current.fetchMoreError).toBeNull();
+    expect(console.warn).not.toHaveBeenCalledWith("[test] fetchMore failed", expect.anything());
+  });
+
+  it("a stale completion does not release the new search's in-flight guard", async () => {
+    changeSearchDuringFetch();
+    act(fireIntersect);
+    expect(buildFetchMoreVariables).toHaveBeenCalledTimes(2);
+    expect(buildFetchMoreVariables).toHaveBeenLastCalledWith(CG_9.id, "x");
+    await act(() => vi.advanceTimersByTimeAsync(60));
+
+    expect(latestObserver()).toBeDefined();
+    act(fireIntersect);
+    expect(buildFetchMoreVariables).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(50));
+  });
+
+  it("a page for the current search still merges", async () => {
+    const cache = new InMemoryCache();
+    seedCache(cache, connection([CG_1], true));
+    const page2Mock = {
+      request: {
+        query: MyCardgroupsConnectionDocument,
+        variables: { ...DEFAULT_VARS, after: CG_1.id },
+      },
+      result: { data: { myCardgroupsConnection: connection([CG_2]) } },
+    };
+    const { result } = renderProbe({ mocks: [page2Mock], cache });
+
+    act(fireIntersect);
+
+    await waitFor(() => {
+      expect(result.current.edges).toEqual([cgEdge(CG_1), cgEdge(CG_2)]);
+    });
     expect(result.current.fetchMoreError).toBeNull();
   });
 

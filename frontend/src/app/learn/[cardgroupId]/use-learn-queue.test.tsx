@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { act, renderHook } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, expect, it, vi } from "vitest";
+import { dispatchFlamingo, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
 import { LEARN_PAGE_LIMIT } from "../queries";
 import { type LearnCard, useLearnQueue } from "./use-learn-queue";
 
@@ -10,7 +12,6 @@ vi.mock("@apollo/client/react", () => ({
   useApolloClient: () => client,
   useMutation: () => [client.mutate, {}],
 }));
-vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -19,7 +20,7 @@ afterEach(() => {
 
 function session(count: number) {
   const due = new Map<string, LearnCard>();
-  for (let i = 1; i <= count; i++) {
+  function addCard(i: number) {
     const id = String(i);
     due.set(id, {
       __typename: "Card",
@@ -31,6 +32,7 @@ function session(count: number) {
       userCardState: { __typename: "UserCardState", due: "2026-01-01T00:00:00Z", state: 0 },
     });
   }
+  for (let i = 1; i <= count; i++) addCard(i);
   const page = () => [...due.values()].slice(0, LEARN_PAGE_LIMIT);
   const saves: ((fail?: boolean) => void)[] = [];
   const reads: ((fail?: boolean) => void)[] = [];
@@ -64,7 +66,6 @@ function session(count: number) {
       useLearnQueue({
         cardgroupId: "group",
         initialCards,
-        swipeSaveFailedMessage: "Failed",
       }),
     { reactStrictMode: true },
   );
@@ -75,8 +76,78 @@ function session(count: number) {
       void result.current.onSwipe(card, "right");
     });
   }
-  return { result, swipe, due, saves, reads, unmount };
+  return { result, swipe, addCard, due, saves, reads, unmount };
 }
+
+function announceCard(cardgroupId = "group") {
+  act(() => {
+    dispatchFlamingo(FLAMINGO_EVENT.cardAdded, { detail: { cardgroupId } });
+  });
+}
+
+it("re-checks and serves a card added while the queue is complete", async () => {
+  const { result, addCard, reads } = session(0);
+  expect(result.current.status).toBe("complete");
+  addCard(1);
+  announceCard();
+  expect(result.current.status).toBe("checking");
+  expect(reads).toHaveLength(1);
+  await act(async () => reads.shift()?.());
+  expect(result.current.status).toBe("active");
+  expect(result.current.queue.map((card) => card.id)).toEqual(["1"]);
+});
+
+it("ignores a card-added event for another cardgroup", () => {
+  const { result } = session(0);
+  announceCard("other");
+  expect(result.current.status).toBe("complete");
+  expect(client.query).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  "supersedes an in-flight completion check when a card is added (rejected: %s)",
+  async (reject) => {
+    const { result, swipe, saves, reads, addCard } = session(1);
+    swipe();
+    await act(async () => reads.shift()?.());
+    await act(async () => saves.pop()?.());
+    expect(reads).toHaveLength(1);
+    addCard(2);
+    announceCard();
+    expect(reads).toHaveLength(2);
+    await act(async () => reads.shift()?.(reject));
+    expect(result.current.status).toBe("checking");
+    expect(result.current.completionCheckFailure).toBeNull();
+    await act(async () => reads.shift()?.());
+    expect(result.current.status).toBe("active");
+    expect(result.current.queue.map((card) => card.id)).toEqual(["2"]);
+  },
+);
+
+const unauthenticated = new CombinedGraphQLErrors({
+  errors: [{ message: "expired", extensions: { code: "UNAUTHENTICATED" } }],
+});
+
+it("reports session-expired without a retry when the swipe is rejected as UNAUTHENTICATED", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { result } = session(1);
+  const card = result.current.queue[0];
+  if (!card) throw new Error("No card to swipe");
+  client.mutate.mockRejectedValueOnce(unauthenticated);
+  await act(async () => result.current.onSwipe(card, "right"));
+  expect(result.current.swipeFailure).toStrictEqual({ kind: "session-expired" });
+  expect(result.current.queue[0]).toEqual(card);
+});
+
+it("reports session-expired when the completion check is rejected as UNAUTHENTICATED", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { result, swipe, saves } = session(1);
+  client.query.mockRejectedValueOnce(unauthenticated);
+  swipe();
+  await act(async () => saves.pop()?.());
+  expect(result.current.status).toBe("check-failed");
+  expect(result.current.completionCheckFailure).toEqual({ kind: "session-expired" });
+});
 
 it("serves the 21st due card when every prefetch raced the first 20 swipes", async () => {
   const { result, swipe, saves, reads } = session(21);
@@ -134,7 +205,7 @@ it("a failed check reports check-failed and retry recovers", async () => {
   expect(reads).toHaveLength(1);
   act(() => result.current.retryCompletionCheck());
   expect(result.current.status).toBe("checking");
-  expect(result.current.completionCheckError).toBeNull();
+  expect(result.current.completionCheckFailure).toBeNull();
   await act(async () => reads.pop()?.());
   expect(result.current.status).toBe("complete");
   act(() => result.current.retryCompletionCheck());

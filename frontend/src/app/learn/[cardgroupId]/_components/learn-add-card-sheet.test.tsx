@@ -5,6 +5,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CreateCardDocument, UpdateCardDocument } from "@/generated/graphql";
+import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { LearnAddCardSheet } from "./learn-add-card-sheet";
 
@@ -57,7 +58,7 @@ describe("<LearnAddCardSheet>", () => {
     expect(screen.queryByRole("textbox", { name: /front/i })).toBeNull();
   });
 
-  it("creates a card and closes the drawer on success", async () => {
+  async function submitCard() {
     const user = userEvent.setup();
     const createMock = {
       request: {
@@ -92,7 +93,22 @@ describe("<LearnAddCardSheet>", () => {
     await user.type(await screen.findByRole("textbox", { name: /front/i }), "Hello");
     await user.type(screen.getByRole("textbox", { name: /back/i }), "World");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
+  }
 
+  it("announces a created card on the event bus", async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeFlamingo(FLAMINGO_EVENT.cardAdded, listener);
+    try {
+      await submitCard();
+      await waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+      expect(listener).toHaveBeenCalledWith({ cardgroupId: "cg-1" }, expect.any(CustomEvent));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("creates a card and closes the drawer on success", async () => {
+    await submitCard();
     await waitFor(() => {
       expect(screen.queryByRole("textbox", { name: /front/i })).toBeNull();
     });
@@ -159,6 +175,19 @@ async function submitDuplicate(delay?: number) {
 }
 
 describe("<LearnAddCardSheet> duplicate overwrite", () => {
+  it("does not announce when the back of a duplicate is overwritten", async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeFlamingo(FLAMINGO_EVENT.cardAdded, listener);
+    try {
+      const user = await submitDuplicate(0);
+      await user.click(screen.getByRole("button", { name: "Overwrite" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("closes the drawer after a successful overwrite", async () => {
     const user = await submitDuplicate(0);
     const front = screen.getByLabelText(/front/i);
