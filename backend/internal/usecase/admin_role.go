@@ -25,22 +25,24 @@ type CreateRoleOutcome struct {
 
 type adminRoleRepoForCRUD interface {
 	FindByID(ctx context.Context, id string) (*domain.Role, error)
-	Create(ctx context.Context, role *domain.Role) error
-	Update(ctx context.Context, id string, name domain.RoleName) (*domain.Role, error)
-	Delete(ctx context.Context, id string) error
+	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.Role, error)
+	CreateTx(ctx context.Context, tx repository.Tx, role *domain.Role) error
+	UpdateTx(ctx context.Context, tx repository.Tx, id string, name domain.RoleName) (*domain.Role, error)
+	DeleteTx(ctx context.Context, tx repository.Tx, id string) error
 	ListAll(ctx context.Context) ([]*domain.Role, error)
 }
 
 type adminRoleUsecase struct {
+	tx        repository.TxRunner
 	roles     adminRoleRepoForCRUD
 	adminGate *AdminGate
 }
 
-func NewAdminRole(roles adminRoleRepoForCRUD, adminGate *AdminGate) AdminRoleUsecase {
+func NewAdminRole(tx repository.TxRunner, roles adminRoleRepoForCRUD, adminGate *AdminGate) AdminRoleUsecase {
 	if adminGate == nil {
 		panic("usecase: admin role: adminGate is required")
 	}
-	return &adminRoleUsecase{roles: roles, adminGate: adminGate}
+	return &adminRoleUsecase{tx: tx, roles: roles, adminGate: adminGate}
 }
 
 func (u *adminRoleUsecase) List(ctx context.Context) ([]*domain.Role, error) {
@@ -69,7 +71,8 @@ func (u *adminRoleUsecase) Get(ctx context.Context, id string) (*domain.Role, er
 }
 
 func (u *adminRoleUsecase) Create(ctx context.Context, name string) (CreateRoleOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: admin role: check admin"); err != nil {
+	callerID, err := u.adminGate.Require(ctx, "usecase: admin role: check admin")
+	if err != nil {
 		return CreateRoleOutcome{}, err
 	}
 	parsed, err := domain.ParseRoleName(name)
@@ -84,12 +87,15 @@ func (u *adminRoleUsecase) Create(ctx context.Context, name string) (CreateRoleO
 	if err != nil {
 		return CreateRoleOutcome{}, wrapInfraErr(err, "usecase: admin role create: new role")
 	}
-	if err := u.roles.Create(ctx, role); err != nil {
-		info, perr := mapAdminRoleError(err, "name", "usecase: admin role create")
-		if perr != nil {
-			return CreateRoleOutcome{}, perr
-		}
-		return CreateRoleOutcome{Validation: info}, nil
+	const prefix = "usecase: admin role create"
+	var repoErr error
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		repoErr = u.roles.CreateTx(ctx, tx, role)
+		return repoErr
+	})
+	if err != nil {
+		info, err := mapAdminRoleTxError(err, repoErr, "name", prefix, prefix)
+		return CreateRoleOutcome{Validation: info}, err
 	}
 	return CreateRoleOutcome{Role: role}, nil
 }
@@ -105,9 +111,9 @@ type SystemRoleConflictInfo struct {
 	Name string
 }
 
-// A concurrent delete can remove the role between lookup and update or during the subsequent fetch.
 func (u *adminRoleUsecase) Update(ctx context.Context, id, name string) (UpdateRoleOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: admin role: check admin"); err != nil {
+	callerID, err := u.adminGate.Require(ctx, "usecase: admin role: check admin")
+	if err != nil {
 		return UpdateRoleOutcome{}, err
 	}
 	parsed, err := domain.ParseRoleName(name)
@@ -119,59 +125,79 @@ func (u *adminRoleUsecase) Update(ctx context.Context, id, name string) (UpdateR
 		return UpdateRoleOutcome{Validation: info}, nil
 	}
 
-	existing, err := u.roles.FindByID(ctx, id)
+	const prefix = "usecase: admin role update"
+	var out UpdateRoleOutcome
+	var repoErr error
+	operation := prefix + ": find"
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, id)
+		if err != nil {
+			repoErr = err
+			return err
+		}
+		if err := existing.Rename(parsed); err != nil {
+			if !errors.Is(err, domain.ErrSystemRoleImmutable) {
+				return wrapInfraErr(err, prefix+": rename")
+			}
+			out.SystemRoleConflict = &SystemRoleConflictInfo{ID: existing.ID, Name: string(existing.Name)}
+			return nil
+		}
+		operation = prefix
+		out.Role, repoErr = u.roles.UpdateTx(ctx, tx, id, existing.Name)
+		return repoErr
+	})
 	if err != nil {
-		info, perr := mapAdminRoleError(err, "id", "usecase: admin role update: find")
-		if perr != nil {
-			return UpdateRoleOutcome{}, perr
-		}
-		return UpdateRoleOutcome{Validation: info}, nil
+		info, err := mapAdminRoleTxError(err, repoErr, "id", prefix, operation)
+		return UpdateRoleOutcome{Validation: info}, err
 	}
-	if err := existing.Rename(parsed); err != nil {
-		if !errors.Is(err, domain.ErrSystemRoleImmutable) {
-			return UpdateRoleOutcome{}, wrapInfraErr(err, "usecase: admin role update: rename")
-		}
-		return UpdateRoleOutcome{SystemRoleConflict: &SystemRoleConflictInfo{
-			ID:   existing.ID,
-			Name: string(existing.Name),
-		}}, nil
-	}
-
-	role, err := u.roles.Update(ctx, id, existing.Name)
-	if err != nil {
-		info, perr := mapAdminRoleError(err, "id", "usecase: admin role update")
-		if perr != nil {
-			return UpdateRoleOutcome{}, perr
-		}
-		return UpdateRoleOutcome{Validation: info}, nil
-	}
-	return UpdateRoleOutcome{Role: role}, nil
+	return out, nil
 }
 
 // Losing admin would lock all operators out of the management API.
 // Deployments may reference general by name.
 // Migrations provision system roles by name, so the guard must use names too.
-// Another admin can delete the role between lookup and deletion.
 func (u *adminRoleUsecase) Delete(ctx context.Context, id string) error {
-	if _, err := u.adminGate.Require(ctx, "usecase: admin role: check admin"); err != nil {
+	callerID, err := u.adminGate.Require(ctx, "usecase: admin role: check admin")
+	if err != nil {
 		return err
 	}
 
-	existing, err := u.roles.FindByID(ctx, id)
-	if err != nil {
-		return lowerValidationInfo(mapAdminRoleError(err, "id", "usecase: admin role delete: find"))
-	}
-	if err := existing.EnsureMutable(); err != nil {
-		if !errors.Is(err, domain.ErrSystemRoleImmutable) {
-			return wrapInfraErr(err, "usecase: admin role delete: guard")
+	const prefix = "usecase: admin role delete"
+	var repoErr error
+	operation := prefix + ": find"
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, id)
+		if err != nil {
+			repoErr = err
+			return err
 		}
-		return ucerr.NewForbiddenError(fmt.Sprintf("cannot delete system role %q", existing.Name))
-	}
-
-	if err := u.roles.Delete(ctx, id); err != nil {
-		return lowerValidationInfo(mapAdminRoleError(err, "id", "usecase: admin role delete"))
+		if err := existing.EnsureMutable(); err != nil {
+			if !errors.Is(err, domain.ErrSystemRoleImmutable) {
+				return wrapInfraErr(err, prefix+": guard")
+			}
+			return ucerr.NewForbiddenError(fmt.Sprintf("cannot delete system role %q", existing.Name))
+		}
+		operation = prefix
+		repoErr = u.roles.DeleteTx(ctx, tx, id)
+		return repoErr
+	})
+	if err != nil {
+		return lowerValidationInfo(mapAdminRoleTxError(err, repoErr, "id", prefix, operation))
 	}
 	return nil
+}
+
+func mapAdminRoleTxError(err, repoErr error, field, prefix, operation string) (*InputValidationInfo, error) {
+	if isContextDone(err) {
+		return nil, err
+	}
+	if _, ok := errors.AsType[*ucerr.ForbiddenError](err); ok {
+		return nil, err
+	}
+	if repoErr != nil {
+		return mapAdminRoleError(repoErr, field, operation)
+	}
+	return nil, wrapInfraErr(err, prefix+": tx")
 }
 
 func mapAdminRoleError(err error, notFoundField, wrap string) (*InputValidationInfo, error) {
