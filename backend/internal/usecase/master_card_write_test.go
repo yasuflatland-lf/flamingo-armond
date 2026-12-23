@@ -86,7 +86,7 @@ func (m *mockMasterCardWriteRepo) DeleteMany(_ context.Context, ids []string) (i
 	return m.deleteManyResult, nil
 }
 
-func (m *mockMasterCardWriteRepo) UpsertManyTx(_ context.Context, _ repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
+func (m *mockMasterCardWriteRepo) UpsertManyKeepPositionTx(_ context.Context, _ repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
 	m.upsertCalls++
 	for _, c := range cards {
 		clone := *c
@@ -614,13 +614,31 @@ func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 		t.Fatalf("expected the tx runner to run once, got %d", *calls)
 	}
 	if mc.upsertCalls != 1 || len(mc.upsertCaptured) != 2 {
-		t.Fatalf("expected UpsertManyTx called once with 2 cards, got calls=%d cards=%d", mc.upsertCalls, len(mc.upsertCaptured))
+		t.Fatalf("expected UpsertManyKeepPositionTx called once with 2 cards, got calls=%d cards=%d", mc.upsertCalls, len(mc.upsertCaptured))
 	}
 	for _, c := range mc.upsertCaptured {
 		if c.MasterCardgroupID != "m1" {
 			t.Fatalf("imported card must target deck m1, got %q", c.MasterCardgroupID)
 		}
 	}
+}
+
+func TestMasterCard_ImportMasterCards_KeepsPositionOfExistingCards(t *testing.T) {
+	t.Parallel()
+	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Updated: 2}}
+	tx, _ := dictTxRunner()
+	uc := newMasterCardImportUC(t, mc, tx, true, nil)
+
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{
+		MasterCardgroupID: "m1",
+		Payload:           buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
+	})
+	require.NoError(t, err)
+	require.Empty(t, out.Errors)
+	require.Zero(t, out.Inserted)
+	require.Equal(t, int64(2), out.Updated)
+	require.Equal(t, 1, mc.upsertCalls, "expected UpsertManyKeepPositionTx to be called once")
+	require.Len(t, mc.upsertCaptured, 2)
 }
 
 func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {

@@ -24,6 +24,16 @@ export function getBackendFieldErrors(err: unknown): Record<string, string> {
   return out;
 }
 
+// True when every GraphQL error in `err` is a BAD_USER_INPUT whose `field` is one of `fields`.
+export function isHandledFieldError(err: unknown, fields: readonly string[]): boolean {
+  if (!CombinedGraphQLErrors.is(err) || err.errors.length === 0) return false;
+  return err.errors.every((ge) => {
+    const code = extensionString(ge.extensions, "code");
+    const field = extensionString(ge.extensions, "field");
+    return code === "BAD_USER_INPUT" && field !== undefined && fields.includes(field);
+  });
+}
+
 export function getBackendErrorBanner(err: unknown): string | undefined {
   if (!err) return undefined;
   if (!CombinedGraphQLErrors.is(err)) return NETWORK_ERROR;

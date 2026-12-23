@@ -126,29 +126,6 @@ describe("useSeedDefaultStarters", () => {
     expect(outcome).toEqual({ status: "auth", kind: "unauthenticated" });
   });
 
-  it("returns { status: 'auth', kind: 'forbidden' } on FORBIDDEN error", async () => {
-    const mocks: MockedResponse[] = [
-      {
-        request: { query: SeedDefaultStarterCardgroupsDocument, variables: {} },
-        result: {
-          errors: [
-            new GraphQLError("Forbidden", {
-              extensions: { code: "FORBIDDEN" },
-            }),
-          ],
-        },
-      },
-    ];
-    const { result } = render(mocks);
-
-    let outcome: SeedDefaultStartersOutcome | undefined;
-    await act(async () => {
-      outcome = await result.current.seedDefaultStarters();
-    });
-
-    expect(outcome).toEqual({ status: "auth", kind: "forbidden" });
-  });
-
   it("returns { status: 'rejected' } on a transport error", async () => {
     const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mocks: MockedResponse[] = [

@@ -105,50 +105,26 @@ func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID string,
 		return err
 	}
 
-	uniqueRoleIDs := make([]string, 0, len(roleIDs))
-	seen := make(map[string]bool, len(roleIDs))
 	for _, roleID := range roleIDs {
-		if seen[roleID] {
-			continue
-		}
 		// Postgres uuid_in accepts braced and hyphenless UUIDs that findRolesByIDs rejects.
 		if !isCanonicalUUID(roleID) {
-			return ErrRoleNotFound
-		}
-		seen[roleID] = true
-		uniqueRoleIDs = append(uniqueRoleIDs, roleID)
-	}
-	// Batching avoids a round trip per role while holding the row lock.
-	// GORM can drop an empty IN clause and scan the entire table.
-	if len(uniqueRoleIDs) > 0 {
-		var n int64
-		if err := tx.conn().WithContext(ctx).
-			Table("roles").
-			Where("id IN ?", uniqueRoleIDs).
-			Count(&n).Error; err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return err
-			}
-			return eris.Wrap(err, "repository: user role: set: check roles")
-		}
-		if n != int64(len(uniqueRoleIDs)) {
 			return ErrRoleNotFound
 		}
 	}
 
 	q := tx.conn().WithContext(ctx).Where("user_id = ?", userID)
-	if len(uniqueRoleIDs) > 0 {
-		q = q.Where("role_id NOT IN ?", uniqueRoleIDs)
+	if len(roleIDs) > 0 {
+		q = q.Where("role_id NOT IN ?", roleIDs)
 	}
 	if err := q.Delete(&gormUserRole{}).Error; err != nil {
 		return eris.Wrap(err, "repository: user role: set: delete removed roles")
 	}
 
-	if len(uniqueRoleIDs) == 0 {
+	if len(roleIDs) == 0 {
 		return nil
 	}
-	rows := make([]gormUserRole, 0, len(uniqueRoleIDs))
-	for _, roleID := range uniqueRoleIDs {
+	rows := make([]gormUserRole, 0, len(roleIDs))
+	for _, roleID := range roleIDs {
 		rows = append(rows, gormUserRole{UserID: userID, RoleID: roleID})
 	}
 	if err := tx.conn().WithContext(ctx).

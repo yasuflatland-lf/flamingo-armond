@@ -8,6 +8,7 @@ import (
 
 	"backend/internal/domain"
 	"backend/internal/repository"
+	"backend/internal/usecase/ucerr"
 
 	"github.com/google/uuid"
 	"github.com/rotisserie/eris"
@@ -28,6 +29,82 @@ func TestFilterParseableIDs(t *testing.T) {
 	require.Empty(t, filterParseableIDs([]string{}), "empty input yields an empty slice")
 	require.Empty(t, filterParseableIDs([]string{"junk", "more-junk"}),
 		"all-malformed input yields an empty slice")
+}
+
+func TestBulkDeleteCards(t *testing.T) {
+	t.Parallel()
+
+	valid := []string{uuid.NewString(), uuid.NewString()}
+	cause := eris.New("delete failed")
+	for _, tc := range []struct {
+		name          string
+		ids           []string
+		wantValid     []string
+		deleted       int64
+		delErr        error
+		wantDeleted   int64
+		wantCapError  bool
+		wantDelCalls  int
+		wantPartial   int
+		wantRequested int
+	}{
+		{name: "over cap", ids: make([]string, maxBulkDelete+1), wantCapError: true},
+		{name: "empty", ids: []string{}},
+		{name: "nil"},
+		{name: "all malformed", ids: []string{"junk", ""}},
+		{
+			name:          "partial match",
+			ids:           []string{valid[0], "junk", valid[1]},
+			wantValid:     valid,
+			deleted:       2,
+			wantDeleted:   2,
+			wantDelCalls:  1,
+			wantPartial:   1,
+			wantRequested: 3,
+		},
+		{
+			name:         "full match",
+			ids:          valid,
+			wantValid:    valid,
+			deleted:      2,
+			wantDeleted:  2,
+			wantDelCalls: 1,
+		},
+		{
+			name:         "delete error",
+			ids:          valid,
+			wantValid:    valid,
+			delErr:       cause,
+			wantDelCalls: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var delCalls, partialCalls int
+			deleted, err := bulkDeleteCards(tc.ids, func(ids []string) (int64, error) {
+				delCalls++
+				require.Equal(t, tc.wantValid, ids)
+				return tc.deleted, tc.delErr
+			}, func(requested int, deleted int64) {
+				partialCalls++
+				require.Equal(t, tc.wantRequested, requested)
+				require.Equal(t, tc.wantDeleted, deleted)
+			})
+			if tc.wantCapError {
+				var validationErr *ucerr.ValidationError
+				require.ErrorAs(t, err, &validationErr)
+				require.Equal(t, "ids", validationErr.Field)
+			} else if tc.delErr != nil {
+				require.Same(t, tc.delErr, err)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, tc.wantDeleted, deleted)
+			require.Equal(t, tc.wantDelCalls, delCalls)
+			require.Equal(t, tc.wantPartial, partialCalls)
+		})
+	}
 }
 
 func TestStageCardFacePatch(t *testing.T) {

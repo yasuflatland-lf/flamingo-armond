@@ -33,6 +33,8 @@ type mockMasterCatalogRepository struct {
 	findAdminCalls         []findPublishedPageCall
 	countCardsRes          int64
 	countCardsErr          error
+	txs                    []repository.Tx
+	operations             []string
 	createCalls            []*domain.MasterCardgroup
 	createErr              error
 	updateFn               func(id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
@@ -108,7 +110,10 @@ func (m *mockMasterCatalogRepository) CountCards(_ context.Context, _ string) (i
 	return m.countCardsRes, m.countCardsErr
 }
 
-func (m *mockMasterCatalogRepository) Create(_ context.Context, mc *domain.MasterCardgroup) error {
+func (m *mockMasterCatalogRepository) CreateTx(_ context.Context, tx repository.Tx, mc *domain.MasterCardgroup) error {
+	m.txs = append(m.txs, tx)
+	m.operations = append(m.operations, "CreateTx")
+
 	if m.createErr != nil {
 		return m.createErr
 	}
@@ -116,16 +121,26 @@ func (m *mockMasterCatalogRepository) Create(_ context.Context, mc *domain.Maste
 	return nil
 }
 
-func (m *mockMasterCatalogRepository) Update(_ context.Context, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCatalogRepository) UpdateTx(_ context.Context, tx repository.Tx, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+	m.txs = append(m.txs, tx)
+	m.operations = append(m.operations, "UpdateTx")
+
 	if m.updateFn != nil {
 		return m.updateFn(id, patch)
 	}
 	return nil, repository.ErrNotFound
 }
 
-func (m *mockMasterCatalogRepository) Delete(_ context.Context, _ string) error { return m.deleteErr }
+func (m *mockMasterCatalogRepository) DeleteTx(_ context.Context, tx repository.Tx, _ string) error {
+	m.txs = append(m.txs, tx)
+	m.operations = append(m.operations, "DeleteTx")
+	return m.deleteErr
+}
 
 func (m *mockMasterCatalogRepository) FindByIDForUpdateTx(_ context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error) {
+	m.txs = append(m.txs, tx)
+	m.operations = append(m.operations, "FindByIDForUpdateTx")
+
 	if m.findByIDForUpdateTxFn != nil {
 		return m.findByIDForUpdateTxFn(tx, id)
 	}
@@ -133,10 +148,16 @@ func (m *mockMasterCatalogRepository) FindByIDForUpdateTx(_ context.Context, tx 
 }
 
 func (m *mockMasterCatalogRepository) CountCardsTx(_ context.Context, tx repository.Tx, id string) (int64, error) {
+	m.txs = append(m.txs, tx)
+	m.operations = append(m.operations, "CountCardsTx")
+
 	return m.countCardsTxFn(tx, id)
 }
 
 func (m *mockMasterCatalogRepository) SaveLifecycleTx(_ context.Context, tx repository.Tx, master *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
+	m.txs = append(m.txs, tx)
+	m.operations = append(m.operations, "SaveLifecycleTx")
+
 	return m.saveLifecycleTxFn(tx, master)
 }
 

@@ -106,8 +106,11 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_OrderBySortOrder(t *testing
 	m1 := insertPublishedMCG(t, ctx, "AdminOrder1 "+base, 10)
 	m2 := insertDraftMCG(t, ctx, "AdminOrder2 "+base)
 	m2SortOrder := 20
-	_, err := repo.Update(context.Background(), m2.ID, repository.MasterCardgroupUpdate{
-		SortOrder: &m2SortOrder,
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, m2.ID, repository.MasterCardgroupUpdate{
+			SortOrder: &m2SortOrder,
+		})
+		return err
 	})
 	require.NoError(t, err)
 	m3 := insertPublishedMCG(t, ctx, "AdminOrder3 "+base, 30)
@@ -156,7 +159,10 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_ForwardPagination(t *testin
 	m1 := insertPublishedMCG(t, ctx, "AdminPag1 "+base, 1)
 	m2 := insertDraftMCG(t, ctx, "AdminPag2 "+base)
 	sortOrder2 := 2
-	_, err := repo.Update(ctx, m2.ID, repository.MasterCardgroupUpdate{SortOrder: &sortOrder2})
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, m2.ID, repository.MasterCardgroupUpdate{SortOrder: &sortOrder2})
+		return err
+	})
 	require.NoError(t, err)
 	m3 := insertPublishedMCG(t, ctx, "AdminPag3 "+base, 3)
 	ourIDs := []string{m1.ID, m2.ID, m3.ID}
@@ -268,4 +274,23 @@ func TestMasterCardgroupRepository_CountCardsTx_CountsOwnedCards(t *testing.T) {
 	count, err = repo.CountCardsTx(ctx, repository.NewTxForTest(tx), draft.ID)
 	require.NoError(t, err)
 	require.Zero(t, count)
+}
+
+func TestMasterCardgroupRepository_UpdateTx_EmptyPatch_ReadsOnTx(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	m := newMasterCardgroupMinimal("Empty patch " + uuid.NewString())
+	var got *domain.MasterCardgroup
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		if err := repo.CreateTx(ctx, tx, m); err != nil {
+			return err
+		}
+		var err error
+		got, err = repo.UpdateTx(ctx, tx, m.ID, repository.MasterCardgroupUpdate{})
+		return err
+	})
+	require.NoError(t, err)
+	require.Equal(t, m.ID, got.ID)
+	require.Equal(t, m.Name, got.Name)
 }

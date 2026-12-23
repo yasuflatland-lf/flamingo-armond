@@ -3,6 +3,7 @@ package ucerr
 
 import "errors"
 
+var ErrDisplayNameMissing = errors.New("usecase: display name missing")
 var ErrUnauthenticated = errors.New("usecase: not authenticated")
 
 // Pointer receivers prevent value errors from bypassing errors.As checks for pointer types.

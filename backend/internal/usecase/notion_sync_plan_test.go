@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,13 @@ func TestComputeSyncPlan_Property_MatchesRules(t *testing.T) {
 
 	rapid.Check(t, func(t *rapid.T) {
 		words := genImportWords().Draw(t, "words")
-		skippedPages := rapid.IntRange(0, 2).Draw(t, "skippedPages")
+		unreadable := []NotionKeptPage{
+			{PageID: "empty", Reason: NotionKeptPageNoCards},
+			{PageID: "large", Reason: NotionKeptPageOversize},
+		}[:rapid.IntRange(0, 2).Draw(t, "unreadable")]
+		wantPages := slices.Clone(unreadable)
+		var pageOrder []string
+		validCount := make(map[string]int)
 		rows := make([]ParsedRow, len(words))
 		var valid []textdic.ParsedWord
 		var wantSkips []expectedSkip
@@ -46,12 +53,17 @@ func TestComputeSyncPlan_Property_MatchesRules(t *testing.T) {
 				w.Back = invalidText.Draw(t, "invalidBackText")
 			}
 			rows[i] = ParsedRow{Front: w.Front, Back: w.Back, Line: w.Line, SourcePageID: pageID.Draw(t, "page")}
+			id := rows[i].SourcePageID
+			if !slices.Contains(pageOrder, id) {
+				pageOrder = append(pageOrder, id)
+			}
 			switch {
 			case invalidFront:
 				wantSkips = append(wantSkips, expectedSkip{position: i, field: "front"})
 			case invalidBack:
 				wantSkips = append(wantSkips, expectedSkip{position: i, field: "back"})
 			default:
+				validCount[id]++
 				valid = append(valid, w)
 			}
 		}
@@ -63,7 +75,12 @@ func TestComputeSyncPlan_Property_MatchesRules(t *testing.T) {
 			wantKeys[citextImportKey(w.Front)] = struct{}{}
 		}
 
-		plan := computeSyncPlan(rows, nil, skippedPages, testPlanCardgroupID, testSyncNow)
+		for _, id := range pageOrder {
+			if validCount[id] == 0 {
+				wantPages = append(wantPages, NotionKeptPage{PageID: id, Reason: NotionKeptPageAllRowsRejected})
+			}
+		}
+		plan := computeSyncPlan(rows, nil, unreadable, testPlanCardgroupID, testSyncNow)
 		require.Equal(t, wantRows, plan.Rows)
 		require.Len(t, plan.Cards, len(kept))
 		for i, w := range kept {
@@ -88,9 +105,9 @@ func TestComputeSyncPlan_Property_MatchesRules(t *testing.T) {
 			require.Error(t, skip.Reason)
 			require.Equal(t, want.field, masterRowErrorField(skip.Reason))
 		}
-		require.Equal(t, len(kept) == 0 && len(wantSkips) > 0, plan.NothingValidToPersist())
-		require.Equal(t, skippedPages, plan.SkippedPages)
-		require.Equal(t, skippedPages == 0, plan.PruneSafe())
+		require.Equal(t, len(kept) == 0, plan.NothingValidToPersist())
+		require.Equal(t, wantPages, plan.KeptPages)
+		require.Equal(t, len(wantPages) == 0, plan.PruneSafe())
 
 		var lines []int
 		for _, d := range plan.ParseErrors {
@@ -109,7 +126,7 @@ func TestComputeSyncPlan_Property_MatchesRules(t *testing.T) {
 func TestComputeSyncPlan_EmptyInput(t *testing.T) {
 	t.Parallel()
 
-	plan := computeSyncPlan(nil, nil, 0, testPlanCardgroupID, testSyncNow)
+	plan := computeSyncPlan(nil, nil, nil, testPlanCardgroupID, testSyncNow)
 
 	if len(plan.Rows) != 0 || len(plan.Cards) != 0 || len(plan.DomainSkips) != 0 {
 		t.Fatalf("plan = %+v, want empty rows, cards and skips", plan)
@@ -117,8 +134,8 @@ func TestComputeSyncPlan_EmptyInput(t *testing.T) {
 	if len(plan.KeepFronts) != 0 {
 		t.Fatalf("len(plan.KeepFronts) = %d, want 0", len(plan.KeepFronts))
 	}
-	if plan.NothingValidToPersist() {
-		t.Error("NothingValidToPersist() = true, want false (an empty payload is not a wipe)")
+	if !plan.NothingValidToPersist() {
+		t.Error("NothingValidToPersist() = false, want true")
 	}
 }
 
@@ -129,7 +146,7 @@ func TestComputeSyncPlan_InvalidLaterDuplicateKeepsValidRow(t *testing.T) {
 		{Front: "Drive", Back: "operate a car", Line: 1},
 		{Front: "drive", Back: strings.Repeat("x", 501), Line: 2},
 	}
-	plan := computeSyncPlan(rows, nil, 0, testPlanCardgroupID, testSyncNow)
+	plan := computeSyncPlan(rows, nil, nil, testPlanCardgroupID, testSyncNow)
 
 	if len(plan.Cards) != 1 || plan.Cards[0].Front != "Drive" {
 		t.Errorf("plan.Cards = %+v, want one card for Drive", plan.Cards)
