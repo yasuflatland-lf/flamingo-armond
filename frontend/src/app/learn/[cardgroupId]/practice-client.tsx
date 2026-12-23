@@ -6,14 +6,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
 import { SwipeSession } from "@/components/learn/swipe-session";
 import { hasCards, RATING_META, type SwipeDirection } from "@/components/learn/types";
+import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { PracticeTodaysCardsQuery } from "@/generated/graphql";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { classifyQueryError, getBackendErrorBanner } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { PracticeTodaysCardsQuery as PracticeTodaysCardsDocument } from "../queries";
 import { LearnSkeleton } from "./_components/learn-skeleton";
-import { advancePracticeQueue } from "./practice-queue";
+import { advancePracticeQueue, refreshPracticeQueue } from "./practice-queue";
 
 type PracticeCard = PracticeTodaysCardsQuery["practiceTodaysCards"][number];
 
@@ -27,17 +28,18 @@ export function PracticeClient({ cardgroupId }: { cardgroupId: string }) {
   });
 
   const [queue, setQueue] = useState<PracticeCard[]>([]);
-  const seededForRef = useRef<readonly PracticeCard[] | null>(null);
+  const needsSeedRef = useRef(true);
 
   const pool = data?.practiceTodaysCards;
   useEffect(() => {
     // Apollo retains the old pool during refetch, so seeding now could flash finished cards.
-    // Reusing the same pool must not undo swipes.
-    if (loading) return;
-    if (!pool) return;
-    if (seededForRef.current === pool) return;
-    seededForRef.current = pool;
-    setQueue([...pool]);
+    if (loading || !pool) return;
+    if (needsSeedRef.current) {
+      needsSeedRef.current = false;
+      setQueue([...pool]);
+    } else {
+      setQueue((current) => refreshPracticeQueue(current, pool));
+    }
   }, [pool, loading]);
 
   // Error messages may expose user-authored card content.
@@ -56,28 +58,37 @@ export function PracticeClient({ cardgroupId }: { cardgroupId: string }) {
 
   const studyAgain = useCallback(() => {
     // A new round can reuse the same pool reference.
-    seededForRef.current = null;
+    needsSeedRef.current = true;
     setQueue([]);
     // Apollo v4 exposes refetch failures through the hook and handles promise rejections.
     void refetch();
   }, [refetch]);
 
   const retry = useCallback(() => {
-    seededForRef.current = null;
+    needsSeedRef.current = true;
     void refetch();
   }, [refetch]);
 
   if (error) {
     return (
       <section className="flex flex-1 items-center justify-center">
-        <ErrorBanner className="w-full max-w-xl">
-          <p>{getBackendErrorBanner(error) ?? t("practiceLoadFailed")}</p>
-          <div className="mt-3">
-            <Button type="button" variant="outline" onClick={retry}>
-              {tCommon("retry")}
-            </Button>
-          </div>
-        </ErrorBanner>
+        {classifyQueryError(error)?.kind === "unauthenticated" ? (
+          <AuthErrorBanner
+            testId="practice-auth-error"
+            className="w-full max-w-xl"
+            message={t("sessionExpired")}
+            signInLabel={t("signInAgain")}
+          />
+        ) : (
+          <ErrorBanner className="w-full max-w-xl">
+            <p>{getBackendErrorBanner(error) ?? t("practiceLoadFailed")}</p>
+            <div className="mt-3">
+              <Button type="button" variant="outline" onClick={retry}>
+                {tCommon("retry")}
+              </Button>
+            </div>
+          </ErrorBanner>
+        )}
       </section>
     );
   }
