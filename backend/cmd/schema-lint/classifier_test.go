@@ -205,7 +205,7 @@ func TestClassify_ResolverSideDrift_NoMutationField(t *testing.T) {
 			},
 		},
 	}
-	usecase := []UsecaseMethod{}
+	usecase := []UsecaseMethod{{ReceiverType: "*adminRoleUsecase", Method: "Update"}}
 	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
 	allowlist := makeAllowlist()
 
@@ -388,12 +388,20 @@ func TestClassify_UnresolvableSelector_EmitsDrift(t *testing.T) {
 	}
 }
 
-func TestClassify_ResolvableSelectorButMissingMethod_NoDrift(t *testing.T) {
+func TestClassify_ResolvableSelectorButMissingMethod_ReportsDrift(t *testing.T) {
 	t.Parallel()
 
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "Role!", IsBare: true},
-	}
+	checkMissingMethodDrift(t, MutationReturn{Field: "updateRole", ReturnType: "Role!", IsBare: true})
+}
+
+func TestClassify_MissingMethodDrift_AppliesToUnionReturningMutations(t *testing.T) {
+	t.Parallel()
+	checkMissingMethodDrift(t, MutationReturn{Field: "updateRole", ReturnType: "UpdateRoleResult!", IsBare: false})
+}
+
+func checkMissingMethodDrift(t *testing.T, mutation MutationReturn) {
+	t.Helper()
+	schema := []MutationReturn{mutation}
 	resolver := ResolverWalkResult{
 		Mappings: []ResolverMapping{
 			{
@@ -413,10 +421,33 @@ func TestClassify_ResolvableSelectorButMissingMethod_NoDrift(t *testing.T) {
 
 	_, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
 
-	for _, d := range drifts {
-		if d.ResolverMethod == "UpdateRole" && strings.Contains(d.Description, "no corresponding usecase type found") {
-			t.Errorf("did not expect an unresolvable-selector drift for a method-not-found case; got: %v", d)
-		}
+	if len(drifts) != 1 || drifts[0].ResolverMethod != "UpdateRole" ||
+		!strings.Contains(drifts[0].Description, "has no method 'MethodThatDoesNotExist'") ||
+		strings.Contains(drifts[0].Description, "no corresponding usecase type found") {
+		t.Fatalf("expected only a missing method drift for UpdateRole, got %v", drifts)
+	}
+}
+
+func TestClassify_InterfaceFieldWithoutMapping_ReportsDrift(t *testing.T) {
+	t.Parallel()
+
+	schema := []MutationReturn{{Field: "deleteCards", ReturnType: "Boolean!", IsBare: true}}
+	resolver := ResolverWalkResult{Mappings: []ResolverMapping{{
+		MutationField: "deleteCards", ResolverMethod: "DeleteCards",
+		UsecaseCalls: []UsecaseCall{{Selector: "CardUC", Method: "BulkDelete"}},
+	}}}
+	usecase := []UsecaseMethod{{ReceiverType: "*cardUsecase", Method: "BulkDelete"}}
+	fieldMap := map[string]string{"CardUC": "CardUsecase"}
+	cfg := ClassifierConfig{InterfaceToImpl: map[string]string{}}
+	_, drifts := Classify(schema, resolver, usecase, fieldMap, nil, cfg)
+	if len(drifts) != 1 || drifts[0].ResolverMethod != "DeleteCards" || !strings.Contains(drifts[0].Description, "usecase type 'CardUsecase' has no method 'BulkDelete'") {
+		t.Fatalf("expected a missing method drift for DeleteCards, got %v", drifts)
+	}
+
+	cfg.InterfaceToImpl["CardUsecase"] = "cardUsecase"
+	_, drifts = Classify(schema, resolver, usecase, fieldMap, nil, cfg)
+	if len(drifts) != 0 {
+		t.Errorf("expected no drift with mapping, got %v", drifts)
 	}
 }
 

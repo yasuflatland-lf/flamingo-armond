@@ -3,7 +3,10 @@ package resolver_test
 import (
 	"context"
 	"encoding/base64"
+	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
@@ -77,20 +80,17 @@ func TestValidateCardImport_AuthenticatedHappyPath(t *testing.T) {
 }
 
 type mockCardImportUsecase struct {
-	returnOut   usecase.ImportCardsOutput
-	validateOut usecase.ValidateCardImportOutcome
-	validateErr error
+	returnOut  usecase.ImportCardsOutput
+	validateIn usecase.ValidateCardImportInput
 }
 
 func (m *mockCardImportUsecase) Import(_ context.Context, _ usecase.ImportCardsInput) (usecase.ImportCardsOutput, error) {
 	return m.returnOut, nil
 }
 
-func (m *mockCardImportUsecase) Validate(_ context.Context, _ string) (usecase.ValidateCardImportOutcome, error) {
-	if m.validateErr != nil {
-		return usecase.ValidateCardImportOutcome{}, m.validateErr
-	}
-	return m.validateOut, nil
+func (m *mockCardImportUsecase) Validate(_ context.Context, in usecase.ValidateCardImportInput) (usecase.ValidateCardImportOutcome, error) {
+	m.validateIn = in
+	return usecase.ValidateCardImportOutcome{}, nil
 }
 
 func newImportCardsSrv(cardImportUC usecase.CardImportUsecase) *handler.Server {
@@ -112,7 +112,7 @@ func TestImportCards_ResolverHappyPath(t *testing.T) {
 			Inserted: 7,
 			Updated:  3,
 			Errors: []usecase.CardImportError{
-				{Line: 5, Message: "duplicate", Kind: usecase.CardImportErrKindHard},
+				{Line: 5, Message: "duplicate", Kind: usecase.CardImportErrKindDuplicate},
 			},
 		},
 	}
@@ -190,72 +190,45 @@ func TestImportCards_ResolverMapsValidationErrorLine(t *testing.T) {
 	}
 }
 
-func TestValidateCardImport_ResolverKind(t *testing.T) {
+func TestValidateCardImport_PassesTarget(t *testing.T) {
 	t.Parallel()
-
-	srv := newCardImportOnlySrv()
-
-	raw := "orphan"
-	payload := base64.StdEncoding.EncodeToString([]byte(raw))
-	resp := gqlRequest(t, srv, authedCtx("u1"), validateCardImportQuery(payload))
-
-	if _, hasErrs := resp["errors"]; hasErrs {
-		t.Fatalf("unexpected top-level errors: %v", resp["errors"])
-	}
-	data, _ := resp["data"].(map[string]any)
-	result, _ := data["validateCardImport"].(map[string]any)
-	if result == nil {
-		t.Fatalf("expected data.validateCardImport, got nil; response: %v", resp)
-	}
-	errs, _ := result["errors"].([]any)
-	if len(errs) != 1 {
-		t.Fatalf("expected 1 validation error, got %d: %v", len(errs), errs)
-	}
-	entry, _ := errs[0].(map[string]any)
-
-	if kind, _ := entry["kind"].(string); kind != "FRONT_ONLY" {
-		t.Fatalf("errors[0].kind = %q, want %q", kind, "FRONT_ONLY")
+	for _, tc := range []struct {
+		arg  string
+		want usecase.CardImportTarget
+	}{
+		{"", usecase.CardImportTargetCardgroup},
+		{"target: MASTER_CARDGROUP,", usecase.CardImportTargetMasterCardgroup},
+	} {
+		mock := &mockCardImportUsecase{}
+		query := strings.Replace(validateCardImportQuery("YQ=="), "payload:", tc.arg+" payload:", 1)
+		resp := gqlRequest(t, newImportCardsSrv(mock), authedCtx("u1"), query)
+		require.NotContains(t, resp, "errors")
+		require.Equal(t, usecase.ValidateCardImportInput{Payload: "YQ==", Target: tc.want}, mock.validateIn)
 	}
 }
 
-// Inject HARD directly because whole-payload rejections bypass the resolver mapper.
-func TestImportCards_ResolverKindHard(t *testing.T) {
+func TestValidateCardImport_ResolverKind(t *testing.T) {
 	t.Parallel()
+	raw := "orphan\napple " + strings.Repeat(string(rune(0x3042)), domain.CardTextMax+1)
+	payload := base64.StdEncoding.EncodeToString([]byte(raw))
+	resp := gqlRequest(t, newCardImportOnlySrv(), authedCtx("u1"), validateCardImportQuery(payload))
+	require.NotContains(t, resp, "errors")
+	result := resp["data"].(map[string]any)["validateCardImport"].(map[string]any)
+	errs := result["errors"].([]any)
+	require.Len(t, errs, 2)
+	require.Equal(t, "FRONT_ONLY", errs[0].(map[string]any)["kind"])
+	require.Equal(t, "INVALID_ROW", errs[1].(map[string]any)["kind"])
+}
 
-	mock := &mockCardImportUsecase{
-		returnOut: usecase.ImportCardsOutput{
-			Inserted: 0,
-			Updated:  0,
-			Errors: []usecase.CardImportError{
-				{
-					Line:    0,
-					Message: "unrecoverable parse failure",
-					Kind:    usecase.CardImportErrKindHard,
-				},
-			},
-		},
-	}
-	srv := newImportCardsSrv(mock)
-	payload := base64.StdEncoding.EncodeToString([]byte("apple fruit"))
-	resp := gqlRequest(t, srv, authedCtx("u1"), importCardsMutation("cg-1", payload))
-
-	if _, hasErrs := resp["errors"]; hasErrs {
-		t.Fatalf("unexpected top-level errors: %v", resp["errors"])
-	}
-	data, _ := resp["data"].(map[string]any)
-	result, _ := data["importCards"].(map[string]any)
-	if result == nil {
-		t.Fatalf("expected data.importCards, got nil; response: %v", resp)
-	}
-	errs, _ := result["errors"].([]any)
-	if len(errs) != 1 {
-		t.Fatalf("expected 1 error entry, got %d: %v", len(errs), errs)
-	}
-	entry, _ := errs[0].(map[string]any)
-
-	if kind, _ := entry["kind"].(string); kind != "HARD" {
-		t.Fatalf("errors[0].kind = %q, want %q", kind, "HARD")
-	}
+func TestValidateCardImport_ResolverKindHard(t *testing.T) {
+	t.Parallel()
+	payload := base64.StdEncoding.EncodeToString([]byte("   "))
+	resp := gqlRequest(t, newCardImportOnlySrv(), authedCtx("u1"), validateCardImportQuery(payload))
+	require.NotContains(t, resp, "errors")
+	result := resp["data"].(map[string]any)["validateCardImport"].(map[string]any)
+	errs := result["errors"].([]any)
+	require.Len(t, errs, 1)
+	require.Equal(t, "HARD", errs[0].(map[string]any)["kind"])
 }
 
 func TestImportCards_ResolverKindDuplicate(t *testing.T) {

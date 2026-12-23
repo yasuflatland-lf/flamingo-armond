@@ -703,11 +703,15 @@ func TestMasterCard_ImportMasterCards_OverLengthFront(t *testing.T) {
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
-	assertValidationError(t, err, "front", fmt.Sprintf("front must be at most %d characters", domain.CardTextMax))
-	if *calls != 0 || mc.upsertCalls != 0 {
-		t.Fatalf("over-length front must not persist, got tx=%d upserts=%d", *calls, mc.upsertCalls)
-	}
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
+	require.NoError(t, err)
+	require.Equal(t, 1, *calls)
+	require.Len(t, mc.upsertCaptured, 1)
+	require.Equal(t, domain.CardText("Apple"), mc.upsertCaptured[0].Front)
+	require.Len(t, out.Errors, 1)
+	require.Equal(t, CardImportErrKindInvalidRow, out.Errors[0].Kind)
+	require.Equal(t, 2, out.Errors[0].Line)
+	require.Equal(t, fmt.Sprintf("front must be at most %d characters", domain.CardTextMax), out.Errors[0].Message)
 }
 
 func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
@@ -722,11 +726,15 @@ func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
-	assertValidationError(t, err, "back", fmt.Sprintf("back must be at most %d characters", domain.CardTextMax))
-	if *calls != 0 || mc.upsertCalls != 0 {
-		t.Fatalf("over-length back must not persist, got tx=%d upserts=%d", *calls, mc.upsertCalls)
-	}
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
+	require.NoError(t, err)
+	require.Equal(t, 1, *calls)
+	require.Len(t, mc.upsertCaptured, 1)
+	require.Equal(t, domain.CardText("Apple"), mc.upsertCaptured[0].Front)
+	require.Len(t, out.Errors, 1)
+	require.Equal(t, CardImportErrKindInvalidRow, out.Errors[0].Kind)
+	require.Equal(t, 2, out.Errors[0].Line)
+	require.Equal(t, fmt.Sprintf("back must be at most %d characters", domain.CardTextMax), out.Errors[0].Message)
 }
 
 func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
@@ -738,16 +746,8 @@ func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
 	tx, calls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if out.Inserted != 0 || out.Updated != 0 {
-		t.Fatalf("expected nothing persisted, got %d/%d", out.Inserted, out.Updated)
-	}
-	if len(out.Errors) != 1 {
-		t.Fatalf("expected the parser diagnostic surfaced, got %d", len(out.Errors))
-	}
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
+	assertValidationError(t, err, "payload", "empty payload")
 	if *calls != 0 || mc.upsertCalls != 0 {
 		t.Fatalf("empty parse must not open a tx or upsert, got calls=%d upserts=%d", *calls, mc.upsertCalls)
 	}
