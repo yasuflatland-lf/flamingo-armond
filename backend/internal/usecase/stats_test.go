@@ -227,9 +227,8 @@ func TestStatsUsecase_MyLearningStats_WindowsReflectComputeWindowedMetrics(t *te
 	require.NoError(t, err)
 	require.NotNil(t, res)
 
-	want := service.ComputeWindowedMetrics(tallies, fixedNow)
-	assert.Equal(t, want, res.Windows,
-		"Windows is ComputeWindowedMetrics over the loaded tallies at the injected now")
+	want := service.ComputeWindowedMetrics(tallies)
+	assert.Equal(t, want, res.Windows)
 }
 
 func TestStatsUsecase_MyLearningStats_StreakCappedAtStatsWindowDays(t *testing.T) {
@@ -252,12 +251,23 @@ func TestStatsUsecase_MyLearningStats_StreakCappedAtStatsWindowDays(t *testing.T
 
 	require.Equal(t, fixedNow.AddDate(0, 0, -statsWindowDays), swipeRepo.windowArg.Since,
 		"the earliest fixture lands exactly on the inclusive cutoff")
-	raw := service.ComputeWindowedMetrics(tallies, fixedNow)
-	require.Equal(t, statsWindowDays+1, raw.Days365.StudyStreak,
-		"the uncapped walk sees one learn-day more than the window length")
-	assert.Equal(t, statsWindowDays, res.Windows.Days365.StudyStreak)
-	assert.Equal(t, statsWindowDays, res.Windows.Days30.StudyStreak)
-	assert.Equal(t, statsWindowDays, res.Windows.Days7.StudyStreak)
+	assert.Equal(t, domain.StudyStreak{Days: statsWindowDays}, res.StudyStreak)
+}
+
+func TestStatsUsecase_MyLearningStats_StreakThroughPreviousDay(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
+	today := domain.StartOfLearnDay(now)
+	swipeRepo := &fakeStatsSwipeRepo{tallies: []domain.ReviewTally{
+		{LearnDay: domain.LearnDayKey(today.AddDate(0, 0, -1)), Count: 1, Rating: domain.RatingGood},
+		{LearnDay: domain.LearnDayKey(today.AddDate(0, 0, -2)), Count: 1, Rating: domain.RatingGood},
+	}}
+	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, swipeRepo, fixedClock{now: now})
+
+	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, domain.StudyStreak{Days: 2, ThroughPreviousDay: true}, res.StudyStreak)
 }
 
 func TestStatsUsecase_MyLearningStats_StrugglingCardsFromFSRSRows(t *testing.T) {

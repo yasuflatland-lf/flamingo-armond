@@ -44,8 +44,9 @@ func NewStats(fsrsRepo statsFSRSRepo, swipeRepo statsSwipeRepo, clock Clock) Sta
 }
 
 type LearningStatsResult struct {
-	Mastery service.MasteryBreakdown
-	Decks   []service.DeckMastery
+	StudyStreak domain.StudyStreak
+	Mastery     service.MasteryBreakdown
+	Decks       []service.DeckMastery
 	// Decks omits empty decks, so clients cannot distinguish an empty deck from no decks using that list alone.
 	OwnsAnyDeck     bool
 	Windows         service.WindowedMetrics
@@ -96,28 +97,17 @@ func (u *statsUsecase) MyLearningStats(ctx context.Context) (*LearningStatsResul
 		return nil, eris.Wrap(err, "usecase: stats: aggregate mastery")
 	}
 
-	windows := service.ComputeWindowedMetrics(tallies, now)
-	windows.Days365 = capStreak(windows.Days365)
-	windows.Days30 = capStreak(windows.Days30)
-	windows.Days7 = capStreak(windows.Days7)
-
 	if struggling == nil {
 		struggling = []domain.StrugglingCard{}
 	}
 	return &LearningStatsResult{
-		Mastery:         mastery,
-		Decks:           decks,
-		OwnsAnyDeck:     len(totals) > 0,
-		Windows:         windows,
+		Mastery:     mastery,
+		Decks:       decks,
+		OwnsAnyDeck: len(totals) > 0,
+		Windows:     service.ComputeWindowedMetrics(tallies),
+		// The inclusive window can span 366 learning days, but the schema and client promise a 365-day cap.
+		// Without the cap, a streak can appear to lose a day even when the learner misses none.
+		StudyStreak:     domain.StudyStreakFromTallies(tallies, now).CappedAt(statsWindowDays),
 		StrugglingCards: struggling,
 	}, nil
-}
-
-// The inclusive window can span 366 learning days, but the schema and client promise a 365-day cap.
-// Without the cap, a streak can appear to lose a day even when the learner misses none.
-func capStreak(m service.PerformanceMetrics) service.PerformanceMetrics {
-	if m.StudyStreak > statsWindowDays {
-		m.StudyStreak = statsWindowDays
-	}
-	return m
 }

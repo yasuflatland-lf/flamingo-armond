@@ -75,7 +75,6 @@ type PerformanceMetrics struct {
 	SuccessRate      float64
 	AvgDifficulty    float64
 	RetentionRate    float64
-	StudyStreak      int
 	ReviewCount      int
 	KnownReviewCount int
 }
@@ -99,11 +98,9 @@ func NewReviewTallyWindow(now time.Time, days int) domain.ReviewTallyWindow {
 	}
 }
 
-func ComputeWindowedMetrics(tallies []domain.ReviewTally, now time.Time) WindowedMetrics {
+func ComputeWindowedMetrics(tallies []domain.ReviewTally) WindowedMetrics {
 	var full, month, week reviewTotals
-	daysSeen := make(map[string]struct{})
 	for _, t := range tallies {
-		daysSeen[t.LearnDay] = struct{}{}
 		full.add(t)
 		if t.InLast30 {
 			month.add(t)
@@ -112,8 +109,7 @@ func ComputeWindowedMetrics(tallies []domain.ReviewTally, now time.Time) Windowe
 			week.add(t)
 		}
 	}
-	streak := studyStreak(daysSeen, now)
-	return WindowedMetrics{Days365: full.metrics(streak), Days30: month.metrics(streak), Days7: week.metrics(streak)}
+	return WindowedMetrics{Days365: full.metrics(), Days30: month.metrics(), Days7: week.metrics()}
 }
 
 type reviewTotals struct {
@@ -137,27 +133,16 @@ func (r *reviewTotals) add(t domain.ReviewTally) {
 
 func countsAsRetained(t domain.ReviewTally) bool { return t.Known && t.Rating != domain.RatingAgain }
 
-func (r reviewTotals) metrics(streak int) PerformanceMetrics {
+func (r reviewTotals) metrics() PerformanceMetrics {
 	if r.reviews == 0 {
-		return PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5, StudyStreak: streak}
+		return PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5}
 	}
 	return PerformanceMetrics{
 		SuccessRate:      ratio(r.successes, r.reviews),
 		AvgDifficulty:    r.difficultySum / float64(r.reviews),
 		RetentionRate:    ratio(r.retained, r.known),
-		StudyStreak:      streak,
 		ReviewCount:      r.reviews,
 		KnownReviewCount: r.known,
-	}
-}
-
-func studyStreak(daysSeen map[string]struct{}, now time.Time) int {
-	streak := 0
-	for day := domain.StartOfLearnDay(now); ; day = day.AddDate(0, 0, -1) {
-		if _, ok := daysSeen[domain.LearnDayKey(day)]; !ok {
-			return streak
-		}
-		streak++
 	}
 }
 

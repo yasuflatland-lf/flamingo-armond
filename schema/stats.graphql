@@ -6,13 +6,23 @@ type LearningStats {
   decks: [DeckMastery!]!
   """Diagnostic performance snapshots over trailing rolling windows."""
   performanceWindows: PerformanceWindows!
+  """The learner's current run of consecutive learning days with at least one review, computed from the trailing 365 days and capped at 365."""
+  studyStreak: StudyStreak!
   """Cards the learner struggles with most: at least one lapse and not yet learned (stability below the 7-day learned threshold). Ranked by lapses (desc) then stability (asc), capped at 10."""
   strugglingCards: [StrugglingCard!]!
   """True iff the caller owns at least one deck (cardgroup), regardless of card count. Distinguishes a brand-new user (owns nothing) from one who created a deck but has not added any cards yet — `decks` omits zero-card decks, so it alone cannot make that distinction."""
   ownsAnyDeck: Boolean!
 }
 
-"""Trailing rolling-window diagnostic snapshots. days30/days7 are computed from the swipes inside each window; studyStreak is always computed from the full 365-day set, so every window reports the same value. Because the source window is 365 days, the reported streak is capped at 365 days."""
+"""A run of consecutive learning days with at least one review."""
+type StudyStreak {
+  """Length of the run in learning days."""
+  days: Int!
+  """True when the current learning day has no review yet and days counts the run that ended on the previous learning day. False when the run includes the current learning day, and false when days is 0."""
+  throughPreviousDay: Boolean!
+}
+
+"""Trailing rolling-window diagnostic snapshots. days30 and days7 are computed from the swipes inside each window."""
 type PerformanceWindows {
   """Snapshot over the trailing 365-day window."""
   days365: PerformanceMetrics!
@@ -28,7 +38,6 @@ type PerformanceMetrics {
   avgDifficulty: Float!
   """Share of reviews not rated Again among reviews of learned cards in the window. A review after its due date counts the same as one on its due date."""
   retentionRate: Float!
-  studyStreak: Int!
   reviewCount: Int!
   """Number of reviews of learned cards in the window; the denominator of retentionRate. When the window has reviews but none of a learned card, retentionRate is 0. When the window is empty (reviewCount is 0), retentionRate carries a neutral 0.5 placeholder. Either way, render an explicit empty state instead of the value."""
   knownReviewCount: Int!

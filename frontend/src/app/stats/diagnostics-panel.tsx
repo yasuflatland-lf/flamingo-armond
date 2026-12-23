@@ -23,8 +23,10 @@ const NO_RATE_VALUE = "—";
 
 export function DiagnosticsPanel({
   performanceWindows,
+  studyStreak,
 }: {
   performanceWindows: PerformanceWindows;
+  studyStreak: MyLearningStatsQuery["myLearningStats"]["studyStreak"];
 }) {
   const t = useTranslations("Stats");
   const format = useFormatter();
@@ -55,8 +57,10 @@ export function DiagnosticsPanel({
     {
       key: "streak",
       label: t("diagnosticsStreak"),
-      value: t("diagnosticsStreakValue", { days: performance.studyStreak }),
-      caption: t("diagnosticsStreakCaption"),
+      value: t("diagnosticsStreakValue", { days: studyStreak.days }),
+      caption: studyStreak.throughPreviousDay
+        ? t("diagnosticsStreakCaptionThroughYesterday")
+        : t("diagnosticsStreakCaption"),
       hint: t("diagnosticsStreakHint"),
     },
     {
