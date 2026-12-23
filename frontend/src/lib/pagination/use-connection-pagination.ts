@@ -6,7 +6,7 @@ import {
 } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { getBackendFieldErrors } from "@/lib/apollo/errors";
 import type { ConnectionShape, FetchNextPageInput, PageInfoLike } from "@/lib/pagination/types";
 
@@ -83,6 +83,12 @@ export function useConnectionPagination<
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const fetchingRef = useRef(false);
   const deadCursorRef = useRef(false);
+  const searchEpochRef = useRef(0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Each committed search change invalidates earlier requests, even when returning to the same search.
+  useLayoutEffect(() => {
+    searchEpochRef.current += 1;
+  }, [searchQuery]);
 
   // In-flight page requests hold stale cursors when the search changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: searchQuery is an intentional trigger dependency; it is not referenced in the body because the effect resets derived IO state, not searchQuery itself.
@@ -115,19 +121,22 @@ export function useConnectionPagination<
     ({ hasNextPage, endCursor, searchQuery }: FetchNextPageInput) => {
       if (fetchingRef.current || !hasNextPage) return;
 
+      const epoch = searchEpochRef.current;
       fetchingRef.current = true;
       fetchMore({
         variables: buildFetchMoreVariables(endCursor, searchQuery),
         updateQuery: (prev, { fetchMoreResult }) => {
-          if (!fetchMoreResult) return prev;
+          if (epoch !== searchEpochRef.current || !fetchMoreResult) return prev;
           return mergeConnection(prev, fetchMoreResult);
         },
       })
         .then(() => {
+          if (epoch !== searchEpochRef.current) return;
           deadCursorRef.current = false;
           setFetchMoreError(null);
         })
         .catch((err) => {
+          if (epoch !== searchEpochRef.current) return;
           deadCursorRef.current = isDeadCursorError(err);
           // Backend error messages may carry user-authored content.
           console.warn(`${logScope} fetchMore failed`, {
@@ -138,6 +147,7 @@ export function useConnectionPagination<
           setFetchMoreError(resolveFetchMoreError(err));
         })
         .finally(() => {
+          if (epoch !== searchEpochRef.current) return;
           fetchingRef.current = false;
         });
     },
