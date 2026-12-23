@@ -14,7 +14,6 @@ const performanceWindows: PerformanceWindows = {
     __typename: "PerformanceMetrics",
     retentionRate: 0.78,
     successRate: 0.84,
-    lapseRate: 0.12,
     studyStreak: 9,
     reviewCount: 1430,
     knownReviewCount: 1200,
@@ -24,7 +23,6 @@ const performanceWindows: PerformanceWindows = {
     __typename: "PerformanceMetrics",
     retentionRate: 0.65,
     successRate: 0.75,
-    lapseRate: 0.25,
     studyStreak: 9,
     reviewCount: 300,
     knownReviewCount: 250,
@@ -34,7 +32,6 @@ const performanceWindows: PerformanceWindows = {
     __typename: "PerformanceMetrics",
     retentionRate: 0.7,
     successRate: 0.8,
-    lapseRate: 0.2,
     studyStreak: 9,
     reviewCount: 70,
     knownReviewCount: 60,
@@ -91,7 +88,7 @@ describe("<DiagnosticsPanel>", () => {
     expect(screen.queryByText("No reviews in the last 7 days.")).not.toBeInTheDocument();
   });
 
-  it("replaces the gated rates with an explanatory empty state when no learned-card reviews exist", () => {
+  it("replaces retention with an explanatory empty state when no learned-card reviews exist", () => {
     renderPanel({
       ...performanceWindows,
       days365: { ...performanceWindows.days365, knownReviewCount: 0 },
@@ -99,8 +96,6 @@ describe("<DiagnosticsPanel>", () => {
 
     expect(tile("Retention").getByText("—")).toBeInTheDocument();
     expect(tile("Retention").getByText("No reviews of learned cards yet")).toBeInTheDocument();
-    expect(tile("Lapse").getByText("—")).toBeInTheDocument();
-    expect(tile("Lapse").getByText("No reviews of learned cards yet")).toBeInTheDocument();
 
     expect(tile("Success").getByText("84%")).toBeInTheDocument();
     expect(tile("Streak").getByText("9 days")).toBeInTheDocument();
@@ -117,19 +112,15 @@ describe("<DiagnosticsPanel>", () => {
 
     expect(tile("Retention").getByText("—")).toBeInTheDocument();
     expect(tile("Retention").getByText("No reviews of learned cards yet")).toBeInTheDocument();
-    expect(tile("Lapse").getByText("—")).toBeInTheDocument();
-    expect(tile("Lapse").getByText("No reviews of learned cards yet")).toBeInTheDocument();
     expect(screen.queryByText("78%")).not.toBeInTheDocument();
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
   });
 
-  it("renders the gated rates as percentages when learned-card reviews exist", () => {
+  it("renders retention as a percentage when learned-card reviews exist", () => {
     renderPanel();
 
     expect(tile("Retention").getByText("78%")).toBeInTheDocument();
     expect(tile("Retention").getByText("recall success")).toBeInTheDocument();
-    expect(tile("Lapse").getByText("12%")).toBeInTheDocument();
-    expect(tile("Lapse").getByText("forgotten again")).toBeInTheDocument();
     expect(screen.queryByText("No reviews of learned cards yet")).not.toBeInTheDocument();
   });
 

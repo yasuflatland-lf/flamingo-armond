@@ -220,4 +220,9 @@ func TestRecoverFunc(t *testing.T) {
 	if !strings.Contains(buf.String(), "graphql: panic recovered") {
 		t.Errorf("expected log to contain panic message, got %q", buf.String())
 	}
+	for _, want := range []string{"deliberate panic", "goroutine "} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("expected log to contain %q, got %q", want, buf.String())
+		}
+	}
 }
