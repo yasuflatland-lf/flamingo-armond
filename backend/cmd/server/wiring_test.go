@@ -53,7 +53,7 @@ func newGraphQLTestServer(t *testing.T, f *jwtFixture) (*httptest.Server, *datab
 func TestGraphQL_PanicRecovery_ReturnsINTERNAL(t *testing.T) {
 	t.Parallel()
 	// Leave the user usecase nil to trigger a panic in Me.
-	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	ts := httptest.NewServer(newGraphQLServer(r, false))
 	t.Cleanup(ts.Close)
 	resp := postGraphQL(t, ts.URL, `{"query": "{ me { id } }"}`, "")

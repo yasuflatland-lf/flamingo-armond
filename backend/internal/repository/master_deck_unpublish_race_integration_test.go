@@ -39,7 +39,7 @@ func TestMergeMaster_Integration_UnpublishCommitsBeforeTxBody_NoCardsImported(t 
 		`UPDATE master_cardgroups SET status = 'draft' WHERE id = $1`, masterID)
 	require.NoError(t, err)
 
-	uc := newMasterCatalogUsecaseForParityTest(t)
+	uc := newMasterCatalogImportUsecaseForParityTest(t)
 
 	type mergeResult struct {
 		out usecase.MergeMasterOutcome
