@@ -303,7 +303,7 @@
     "welcome": "Welcome to Flamingo Armond",
     "subtitle": "Let's set up how your name appears.",
     "displayName": "Display name",
-    "displayNameHint": "1–50 characters; visible to other users.",
+    "displayNameHint": "1–50 characters. Only you and administrators can see it.",
     "continue": "Continue",
     "sessionExpired": "Your session expired. Please sign in again."
   },

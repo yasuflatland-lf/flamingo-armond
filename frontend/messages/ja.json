@@ -303,7 +303,7 @@
     "welcome": "Flamingo Armond へようこそ",
     "subtitle": "あなたの表示名を決めましょう。",
     "displayName": "表示名",
-    "displayNameHint": "1〜50文字。他のユーザーに表示されます。",
+    "displayNameHint": "1〜50文字。あなたと管理者だけに表示されます。",
     "continue": "続ける",
     "sessionExpired": "セッションの有効期限が切れました。もう一度ログインしてください。"
   },
