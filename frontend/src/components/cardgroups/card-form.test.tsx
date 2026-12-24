@@ -20,6 +20,7 @@ function renderForm(props: Partial<Parameters<typeof CardForm>[0]> = {}) {
         submitLabel={props.submitLabel}
         submitting={props.submitting}
         error={props.error}
+        validationError={props.validationError}
         onCancel={props.onCancel}
         onDirtyChange={props.onDirtyChange}
       />
@@ -87,9 +88,31 @@ describe("<CardForm>", () => {
     },
   );
 
-  it("shows the add-failed banner when the backend rejects a field the form does not render", () => {
+  it("shows the not-found banner when the validation error names the id field", () => {
+    renderForm({
+      mode: "edit",
+      validationError: { field: "id", message: enMessages.Validation.rejected },
+      error: new Error("Network failure"),
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(enMessages.Errors.notFound);
+    expect(screen.queryByText(enMessages.Validation.rejected)).not.toBeInTheDocument();
+    expect(screen.queryByText(enMessages.Errors.network)).not.toBeInTheDocument();
+  });
+
+  it("shows the not-found banner when createCard is rejected with BAD_USER_INPUT on cardgroupId", () => {
     const gqlError = new GraphQLError("Missing cardgroup", {
       extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+    });
+    renderForm({ error: new CombinedGraphQLErrors({ errors: [gqlError] }) });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(enMessages.Errors.notFound);
+    expect(screen.queryByText("Missing cardgroup")).not.toBeInTheDocument();
+  });
+
+  it("shows the add-failed banner when the backend rejects a field the form does not render", () => {
+    const gqlError = new GraphQLError("Missing cardgroup", {
+      extensions: { code: "BAD_USER_INPUT", field: "payload" },
     });
     renderForm({ error: new CombinedGraphQLErrors({ errors: [gqlError] }) });
 
@@ -99,7 +122,7 @@ describe("<CardForm>", () => {
 
   it("shows the save-failed banner in edit mode for a field the form does not render", () => {
     const gqlError = new GraphQLError("Missing cardgroup", {
-      extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+      extensions: { code: "BAD_USER_INPUT", field: "payload" },
     });
     renderForm({ mode: "edit", error: new CombinedGraphQLErrors({ errors: [gqlError] }) });
 

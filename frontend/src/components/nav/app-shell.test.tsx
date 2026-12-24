@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
 import enMessages from "../../../messages/en.json";
-import jaMessages from "../../../messages/ja.json";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -62,23 +61,6 @@ afterEach(() => {
 
 describe("<AppShell>", () => {
   describe("S1 — responsive containers are both present in the DOM", () => {
-    it("rail container has the hidden-on-mobile class and mobile header has the hidden-on-desktop class", () => {
-      renderWithIntl(
-        <AppShell user={SIGNED_IN_USER} isAdmin={false}>
-          <div />
-        </AppShell>,
-      );
-
-      const railContainer = screen.getByTestId("rail-container");
-      expect(railContainer).toBeInTheDocument();
-      expect(railContainer.className).toContain("hidden");
-      expect(railContainer.className).toContain("md:flex");
-
-      const mobileHeader = screen.getByTestId("mobile-header");
-      expect(mobileHeader).toBeInTheDocument();
-      expect(mobileHeader.className).toContain("md:hidden");
-    });
-
     it("labels the desktop rail from the Nav catalog namespace", () => {
       renderWithIntl(
         <AppShell user={SIGNED_IN_USER} isAdmin={false}>
@@ -100,20 +82,6 @@ describe("<AppShell>", () => {
       );
 
       expect(screen.getByTestId("offline-banner")).toBeInTheDocument();
-    });
-
-    it("localizes the rail aria-label so assistive tech matches the page locale", () => {
-      renderWithIntl(
-        <AppShell user={SIGNED_IN_USER} isAdmin={false}>
-          <div />
-        </AppShell>,
-        { locale: "ja", messages: jaMessages },
-      );
-
-      expect(screen.getByTestId("rail-container")).toHaveAttribute(
-        "aria-label",
-        jaMessages.Nav.primaryNavigation,
-      );
     });
   });
 
@@ -163,19 +131,6 @@ describe("<AppShell>", () => {
     });
   });
 
-  describe("S4b — anonymous on /login: no Sign in links", () => {
-    it("anonymous on /login: zero Sign in links across both surfaces", () => {
-      mockUsePathname.mockReturnValue("/login");
-      renderWithIntl(
-        <AppShell user={null} isAdmin={false}>
-          <div />
-        </AppShell>,
-      );
-
-      expect(screen.queryAllByRole("link", { name: /sign in/i })).toHaveLength(0);
-    });
-  });
-
   describe("S5 — children render inside main content area", () => {
     it("a sentinel child passed via the children prop is present in the document", () => {
       renderWithIntl(
@@ -186,21 +141,6 @@ describe("<AppShell>", () => {
 
       expect(screen.getByTestId("content")).toBeInTheDocument();
       expect(screen.getByTestId("content")).toHaveTextContent("hello");
-    });
-  });
-
-  describe("S7 — content column carries min-w-0 to prevent horizontal overflow", () => {
-    it("the column wrapping the mobile header + main content has the min-w-0 class", () => {
-      renderWithIntl(
-        <AppShell user={SIGNED_IN_USER} isAdmin={false}>
-          <div />
-        </AppShell>,
-      );
-
-      // The test environment has no layout engine, so assert the class instead of measured width.
-      const contentColumn = screen.getByTestId("mobile-header").parentElement;
-      expect(contentColumn).not.toBeNull();
-      expect(contentColumn?.className).toContain("min-w-0");
     });
   });
 

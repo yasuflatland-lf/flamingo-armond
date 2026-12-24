@@ -7,8 +7,8 @@ import {
   CardsByCardgroupConnectionDocument,
   type CardsByCardgroupConnectionQueryVariables,
 } from "@/generated/graphql";
-import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import type { MutationOutcome } from "@/lib/apollo/mutation-outcome";
+import { runTypedMutation } from "@/lib/apollo/run-typed-mutation";
 import { MergeMasterCardgroupMutation } from "./queries";
 
 export type MergeFromCatalogOutcome = MutationOutcome<
@@ -24,61 +24,56 @@ export function useMergeFromCatalog(targetCardgroupId: string) {
   const [mergeMasterCardgroup, { loading }] = useMutation(MergeMasterCardgroupMutation);
 
   const mergeFromCatalog = useCallback(
-    async (masterCardgroupId: string): Promise<MergeFromCatalogOutcome> => {
-      try {
-        const result = await mergeMasterCardgroup({
-          variables: {
-            input: {
-              masterCardgroupId,
-              cardgroupId: targetCardgroupId,
-            },
-          },
-        });
-        const payload = result.data?.mergeMasterCardgroup;
-        const typename = payload?.__typename ?? null;
-
-        if (payload?.__typename === "MasterNotFoundError") {
-          return { status: "not_found" };
-        }
-        if (payload?.__typename === "MergeMasterCardgroupSuccess") {
-          try {
-            await apollo.refetchQueries({
-              include: [CardsByCardgroupConnectionDocument],
-              onQueryUpdated: (observableQuery) => {
-                const variables = observableQuery.options.variables as
-                  | CardsByCardgroupConnectionQueryVariables
-                  | undefined;
-                if (!variables || variables.cardgroupId !== refetchVariables.cardgroupId) {
-                  return false;
-                }
-                // Keep the active search filter and page.
-                return true;
+    (masterCardgroupId: string): Promise<MergeFromCatalogOutcome> =>
+      runTypedMutation({
+        scope: "useMergeFromCatalog",
+        op: "mergeMasterCardgroup",
+        extra: { targetCardgroupId },
+        run: async () => {
+          const result = await mergeMasterCardgroup({
+            variables: {
+              input: {
+                masterCardgroupId,
+                cardgroupId: targetCardgroupId,
               },
-            });
-          } catch (refetchErr) {
-            console.warn("[useMergeFromCatalog] refetch after successful merge failed", {
-              targetCardgroupId,
-              name: refetchErr instanceof Error ? refetchErr.name : "unknown",
-            });
+            },
+          });
+          return { payload: result.data?.mergeMasterCardgroup };
+        },
+        onPayload: async (payload): Promise<MergeFromCatalogOutcome | undefined> => {
+          if (payload.__typename === "MasterNotFoundError") {
+            return { status: "not_found" };
           }
-          return {
-            status: "success",
-            addedCount: payload.addedCount,
-            updatedCount: payload.updatedCount,
-          };
-        }
-
-        console.warn("[useMergeFromCatalog] unexpected mergeMasterCardgroup payload", {
-          typename,
-          targetCardgroupId,
-        });
-        return { status: "rejected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useMergeFromCatalog", "mergeMasterCardgroup", {
-          targetCardgroupId,
-        });
-      }
-    },
+          if (payload.__typename === "MergeMasterCardgroupSuccess") {
+            try {
+              await apollo.refetchQueries({
+                include: [CardsByCardgroupConnectionDocument],
+                onQueryUpdated: (observableQuery) => {
+                  const variables = observableQuery.options.variables as
+                    | CardsByCardgroupConnectionQueryVariables
+                    | undefined;
+                  if (!variables || variables.cardgroupId !== refetchVariables.cardgroupId) {
+                    return false;
+                  }
+                  // Keep the active search filter and page.
+                  return true;
+                },
+              });
+            } catch (refetchErr) {
+              console.warn("[useMergeFromCatalog] refetch after successful merge failed", {
+                targetCardgroupId,
+                name: refetchErr instanceof Error ? refetchErr.name : "unknown",
+              });
+            }
+            return {
+              status: "success",
+              addedCount: payload.addedCount,
+              updatedCount: payload.updatedCount,
+            };
+          }
+        },
+        unexpected: { status: "rejected" },
+      }),
     [apollo, mergeMasterCardgroup, refetchVariables, targetCardgroupId],
   );
 

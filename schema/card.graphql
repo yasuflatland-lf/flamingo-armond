@@ -154,7 +154,7 @@ extend type Query {
   behaves identically.
   Optional case-insensitive substring search on front OR back (ILIKE partial match).
   Nil or empty string skips the search filter.
-  Cards are returned in insertion order (`id ASC`); the ordering is fixed.
+  Cards are returned newest batch first and keep their original order inside a batch (created_at DESC, position ASC, id ASC); the ordering is fixed. A cursor issued under another ordering is rejected with BAD_USER_INPUT on after.
   """
   cardsByCardgroupConnection(
     cardgroupId: ID!,

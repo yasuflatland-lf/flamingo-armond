@@ -10,7 +10,6 @@ import (
 
 	"github.com/rotisserie/eris"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -137,7 +136,7 @@ func mcWalkIDs(out *Connection[*domain.MasterCard]) []string {
 	return ids
 }
 
-func mcFetchWalkPage(t *testing.T, uc MasterCardUsecase, after *string) *Connection[*domain.MasterCard] {
+func mcFetchWalkPage(t *testing.T, uc MasterCardUsecase, after *PageCursor) *Connection[*domain.MasterCard] {
 	t.Helper()
 	first := 2
 	out, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
@@ -175,17 +174,12 @@ func TestResolveMasterCardCursor_V2ForeignDeck_ReturnsCursorNotFound(t *testing.
 	t.Parallel()
 
 	uc := newMasterCardWalkUsecase(newMasterCardWalkFixture())
-	cur := cursor.EncodeV2(cursor.Payload{
-		ID:        "mc-foreign",
-		OrderBy:   "position",
-		Direction: "ASC",
-		OrderKey:  "3",
-	})
+	cur := orderedCursor("mc-foreign", PageOrdering{OrderBy: "position", Direction: "ASC"}, "3")
 	first := 2
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: mcWalkDeckID,
 		First:             &first,
-		After:             &cur,
+		After:             cur,
 	})
 	assertValidationError(t, err, "after", "cursor not found")
 }

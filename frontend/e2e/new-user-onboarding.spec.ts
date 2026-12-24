@@ -34,11 +34,18 @@ test.describe
 
       await page.goto("/");
       await page.waitForURL("**/cardgroups/new?welcome=1", { timeout: 10_000 });
-      // The redirect can briefly leave two welcome headings mounted after waitForURL (#1183).
-      await expect(page.locator("#welcome-heading").first()).toBeVisible();
+      // The redirect can briefly leave two copies of the welcome page mounted after waitForURL (#1183).
+      const welcomeHeading = page.locator("#welcome-heading");
+      await expect(welcomeHeading).toHaveCount(1);
+      await expect(welcomeHeading).toBeVisible();
 
-      await page.locator('input[name="name"]').fill(cardgroupName);
-      await page.getByTestId("cardgroup-form-submit").click();
+      const nameInput = page.locator('input[name="name"]');
+      await expect(nameInput).toHaveCount(1);
+      await nameInput.fill(cardgroupName);
+
+      const submitButton = page.getByTestId("cardgroup-form-submit");
+      await expect(submitButton).toHaveCount(1);
+      await submitButton.click();
       await page.waitForURL(/\/cardgroups\/[0-9a-f-]{36}\/edit$/, { timeout: 15_000 });
       const newCardgroupId = page.url().split("/").slice(-2, -1)[0] ?? "";
       expect(newCardgroupId).toMatch(UUID_RE);

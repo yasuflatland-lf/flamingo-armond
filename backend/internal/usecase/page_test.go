@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"backend/internal/cursor"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -67,9 +66,9 @@ func TestResolveRelayPage_ValidArgsCallsClamp(t *testing.T) {
 
 func TestResolveRelayPage_InvalidComboSkipsClamp(t *testing.T) {
 	t.Parallel()
-	after := "cursor"
+	after := idCursor("cursor")
 	clampCalled := false
-	_, err := resolveRelayPage(nil, &after,
+	_, err := resolveRelayPage(nil, after,
 		func(f *int) (int, error) {
 			clampCalled = true
 			return 0, nil
@@ -99,13 +98,13 @@ func TestPageCursor_MalformedInputPins(t *testing.T) {
 
 	for _, version := range []string{"v1", "v2"} {
 		t.Run("malformed "+version, func(t *testing.T) {
-			raw := version + ":!!!not-base64!!!"
-			got, present, err := decodeCursorOrBadInput(&raw, "after")
+			raw := &PageCursor{Malformed: true}
+			got, present, err := requirePageCursor(raw, "after")
 			var ve *ucerr.ValidationError
-			if !errors.As(err, &ve) || ve.Field != "after" {
+			if !errors.As(err, &ve) || ve.Field != "after" || ve.Message != "invalid cursor" {
 				t.Fatalf("want ValidationError for after, got %+v", err)
 			}
-			if present || got != (cursor.Payload{}) {
+			if present || got != (PageCursor{}) {
 				t.Fatalf("want absent cursor with zero payload, got present=%v payload=%+v", present, got)
 			}
 		})
@@ -113,14 +112,14 @@ func TestPageCursor_MalformedInputPins(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		raw  *string
+		raw  *PageCursor
 	}{
 		{"nil", nil},
-		{"empty", strPtr("")},
+		{"empty", &PageCursor{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, present, err := decodeCursorOrBadInput(tc.raw, "after")
-			if err != nil || present || got != (cursor.Payload{}) {
+			got, present, err := requirePageCursor(tc.raw, "after")
+			if err != nil || present || got != (PageCursor{}) {
 				t.Fatalf("want absent cursor with zero payload and no error, got present=%v payload=%+v err=%v", present, got, err)
 			}
 		})
