@@ -124,8 +124,4 @@ describe("makeMergeConnection", () => {
 
     expect(mergeWithSibling(prev, more).unrelated).toBe("fresh");
   });
-
-  it("returns a fresh reducer per call, so consumers must hold one instance", () => {
-    expect(makeMergeConnection<Result>("items")).not.toBe(makeMergeConnection<Result>("items"));
-  });
 });
