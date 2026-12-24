@@ -290,6 +290,9 @@ func TestSwipeUsecase_HandleSwipe_CardNotFound_ValidationVariant(t *testing.T) {
 	if outcome.Validation.Field != "cardId" {
 		t.Fatalf("expected Validation.Field=%q, got %q", "cardId", outcome.Validation.Field)
 	}
+	if outcome.Validation.Message != "card not found" {
+		t.Fatalf("expected Validation.Message=%q, got %q", "card not found", outcome.Validation.Message)
+	}
 	require.Equal(t, "cg-1", cardgroupRepo.gotID)
 }
 
@@ -330,46 +333,5 @@ func TestSwipeUsecase_HandleSwipe_CardgroupNotFound_ValidationVariant(t *testing
 	}
 	if outcome.Validation.Message != "cardgroup not found" {
 		t.Fatalf("expected Validation.Message=%q, got %q", "cardgroup not found", outcome.Validation.Message)
-	}
-}
-
-func TestSwipeUsecase_HandleSwipe_CardCrossCardgroup_ValidationVariant(t *testing.T) {
-	t.Parallel()
-
-	cardRepo := &mockCardRepository{findErr: repository.ErrNotFound}
-	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
-	}
-	tx := fakeTxRunner()
-	uc := NewSwipeUsecase(
-		tx,
-		cardRepo,
-		cardgroupRepo,
-		&mockSwipeRecordRepoForSwipe{},
-		service.NewFSRSScheduler(),
-		&mockUserCardFSRSRepository{byCardID: map[string]*domain.UserCardFSRS{}},
-		newTestLogger(),
-	)
-
-	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-1",
-		Rating:      int(domain.RatingEasy),
-	})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Swipe != nil {
-		t.Fatal("expected nil Swipe on cross-cardgroup mismatch")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on cross-cardgroup mismatch")
-	}
-	if outcome.Validation.Field != "cardId" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "cardId", outcome.Validation.Field)
-	}
-	if outcome.Validation.Message != "card not found" {
-		t.Fatalf("expected Validation.Message=%q, got %q", "card not found", outcome.Validation.Message)
 	}
 }
