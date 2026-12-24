@@ -21,7 +21,7 @@ import {
 
 export type LearnCard = LearnNextDueCardsQuery["learnNextDueCards"][number];
 type Rating = HandleSwipeInput["rating"];
-export const PREFETCH_THRESHOLD = 5;
+const PREFETCH_THRESHOLD = 5;
 
 function ratingFromDirection(direction: SwipeDirection): Rating {
   return SWIPE_RATING[RATING_META[direction].tone];

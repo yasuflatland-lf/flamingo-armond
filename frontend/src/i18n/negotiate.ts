@@ -3,7 +3,7 @@ import { defaultLocale, type Locale, toLocale } from "./config";
 type Ranked = { tag: string; q: number };
 
 // RFC 7231 defines q=0 as explicit rejection.
-export function negotiateLocale(acceptLanguage: string | null | undefined): Locale {
+function negotiateLocale(acceptLanguage: string | null | undefined): Locale {
   if (!acceptLanguage) return defaultLocale;
 
   const ranked: Ranked[] = acceptLanguage

@@ -10,6 +10,7 @@ import { BIO_MAX, DISPLAY_NAME_MAX } from "./limits";
 
 // The backend enforces reserved names. This copy avoids a round trip for inline feedback.
 // Role constants must already be in reservedNameKey form.
+/** @public */
 export const reservedDisplayNames: ReadonlySet<string> = new Set<string>([
   ADMIN_ROLE_NAME,
   "administrator",
