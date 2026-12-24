@@ -156,12 +156,19 @@ describe("useRoleMutations.createRole", () => {
     expect(outcome).toEqual({ status: "rejected" });
   });
 
-  it("returns unexpected and warns on an unknown payload variant", async () => {
+  it.each([
+    {
+      label: "an unknown payload variant",
+      payload: { __typename: "SomeFutureVariant" },
+      typename: "SomeFutureVariant",
+    },
+    { label: "a null payload", payload: null, typename: null },
+  ])("returns unexpected and warns on $label", async ({ payload, typename }) => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mocks: MockedResponse[] = [
       {
         request: { query: AdminCreateRoleMutation, variables: { name: "moderator" } },
-        result: { data: { createRole: { __typename: "SomeFutureVariant" } } },
+        result: { data: { createRole: payload } },
       },
     ];
     const { result } = render(mocks);
@@ -174,7 +181,7 @@ describe("useRoleMutations.createRole", () => {
     expect(outcome).toEqual({ status: "unexpected" });
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("unexpected createRole payload"),
-      expect.objectContaining({ typename: "SomeFutureVariant" }),
+      expect.objectContaining({ typename }),
     );
   });
 });
@@ -300,12 +307,19 @@ describe("useRoleMutations.updateRole", () => {
     expect(outcome).toEqual({ status: "auth", kind: "unauthenticated" });
   });
 
-  it("returns unexpected and warns on an unknown payload variant", async () => {
+  it.each([
+    {
+      label: "an unknown payload variant",
+      payload: { __typename: "SomeFutureVariant" },
+      typename: "SomeFutureVariant",
+    },
+    { label: "a null payload", payload: null, typename: null },
+  ])("returns unexpected and warns on $label", async ({ payload, typename }) => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mocks: MockedResponse[] = [
       {
         request: { query: AdminUpdateRoleMutation, variables: { id: "r-1", name: "reviewer" } },
-        result: { data: { updateRole: { __typename: "SomeFutureVariant" } } },
+        result: { data: { updateRole: payload } },
       },
     ];
     const { result } = render(mocks);
@@ -318,7 +332,7 @@ describe("useRoleMutations.updateRole", () => {
     expect(outcome).toEqual({ status: "unexpected" });
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("unexpected updateRole payload"),
-      expect.objectContaining({ typename: "SomeFutureVariant" }),
+      expect.objectContaining({ typename }),
     );
   });
 

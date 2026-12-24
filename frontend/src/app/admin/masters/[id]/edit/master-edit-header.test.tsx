@@ -181,7 +181,7 @@ describe("MasterEditHeader", () => {
     expect(await screen.findByTestId("master-field-name")).toBeInTheDocument();
     await user.click(screen.getByTestId("master-form-submit"));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(toast.success).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith(enMessages.AdminMasters.updateSuccess);
   });
 
   it("deck-settings save validation error: shows the backend field error for name", async () => {
@@ -225,7 +225,9 @@ describe("MasterEditHeader", () => {
     ];
     renderHeader({}, mocks);
     await user.click(screen.getByTestId("master-edit-publish"));
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(enMessages.AdminMasters.forbidden),
+    );
     expect(refresh).not.toHaveBeenCalled();
   });
 
