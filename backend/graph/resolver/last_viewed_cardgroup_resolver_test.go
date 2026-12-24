@@ -142,21 +142,13 @@ func TestSetLastViewedCardgroup_InputValidation(t *testing.T) {
 	}
 }
 
-func newMeServer(userMock *mockUserRepository) *handler.Server {
-	uc := usecase.NewUserUsecase(nil, userMock, nil, newDiscardLogger())
-	r := resolver.NewResolver(uc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
-	srv.AddTransport(transport.POST{})
-	return srv
-}
-
 func TestUserLastViewedCardgroup_NoPreferenceRowReturnsNull(t *testing.T) {
 	t.Parallel()
 
 	userMock := &mockUserRepository{
 		findResult: &domain.User{ID: "u-1", DisplayName: dnPtr("Alice")},
 	}
-	srv := newMeServer(userMock)
+	srv := newServer(userMock)
 
 	ctx := ctxWithBothLoaders(
 		authedCtx("u-1"),
@@ -188,7 +180,7 @@ func TestUserLastViewedCardgroup_NilCardgroupIDReturnsNull(t *testing.T) {
 	userMock := &mockUserRepository{
 		findResult: &domain.User{ID: "u-1", DisplayName: dnPtr("Alice")},
 	}
-	srv := newMeServer(userMock)
+	srv := newServer(userMock)
 
 	prefs := map[string]*domain.UserPreference{
 		"u-1": {UserID: "u-1", LastViewedCardgroupID: nil},
@@ -221,7 +213,7 @@ func TestUserLastViewedCardgroup_PopulatedResolvesViaDataLoader(t *testing.T) {
 	userMock := &mockUserRepository{
 		findResult: &domain.User{ID: "u-1", DisplayName: dnPtr("Alice")},
 	}
-	srv := newMeServer(userMock)
+	srv := newServer(userMock)
 
 	prefs := map[string]*domain.UserPreference{
 		"u-1": {UserID: "u-1", LastViewedCardgroupID: (*domain.CardgroupID)(&cgID)},
@@ -260,7 +252,7 @@ func TestUserLastViewedCardgroup_DanglingIDResolvesNull(t *testing.T) {
 	userMock := &mockUserRepository{
 		findResult: &domain.User{ID: "u-1", DisplayName: dnPtr("Alice")},
 	}
-	srv := newMeServer(userMock)
+	srv := newServer(userMock)
 
 	prefs := map[string]*domain.UserPreference{
 		"u-1": {UserID: "u-1", LastViewedCardgroupID: (*domain.CardgroupID)(&cgID)},
