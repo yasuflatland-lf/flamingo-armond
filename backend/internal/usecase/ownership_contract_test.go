@@ -38,7 +38,7 @@ func (f *ownershipFixture) learn() LearnUsecase {
 }
 
 func (f *ownershipFixture) catalog() MasterCatalogImportUsecase {
-	masters := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{"master": {}}}
+	masters := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterTestDeckID: {ID: masterTestDeckID}}}
 	decks := NewMasterDeckUsecase(masters, &fakeMasterCardRepo{}, &f.merged, &f.destinations,
 		&mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
 	return NewMasterCatalogImportUsecase(masters, decks)
@@ -84,10 +84,10 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 			return f.learn().PracticeTodaysCards(f.ctx, f.id, nil)
 		}},
 		{"mergeMasterCardgroup", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
-			return f.catalog().MergeMaster(f.ctx, "master", domain.CardgroupID(f.id))
+			return f.catalog().MergeMaster(f.ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: f.id})
 		}},
 		{"mergeMasterCardgroupPreview", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
-			return f.catalog().PreviewMergeMaster(f.ctx, "master", domain.CardgroupID(f.id))
+			return f.catalog().PreviewMergeMaster(f.ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: f.id})
 		}},
 		{"handleSwipe", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
 			// The owner-scoped lock cannot see a card in a foreign deck.

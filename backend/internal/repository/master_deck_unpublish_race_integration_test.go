@@ -47,7 +47,7 @@ func TestMergeMaster_Integration_UnpublishCommitsBeforeTxBody_NoCardsImported(t 
 	}
 	done := make(chan mergeResult, 1)
 	go func() {
-		out, mergeErr := uc.MergeMaster(authedCtx, masterID, destID)
+		out, mergeErr := uc.MergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 		done <- mergeResult{out: out, err: mergeErr}
 	}()
 

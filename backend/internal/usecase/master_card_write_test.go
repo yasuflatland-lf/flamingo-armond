@@ -138,14 +138,14 @@ func newMasterCardImportUC(
 func TestMasterCard_CreateMasterCard_NonAdminForbidden(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, false)
-	_, err := uc.CreateMasterCard(authedCtx("u1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "f", Back: "b"})
+	_, err := uc.CreateMasterCard(authedCtx("u1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "f", Back: "b"})
 	assertForbidden(t, err, "admin only")
 }
 
 func TestMasterCard_CreateMasterCard_Anonymous(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
-	_, err := uc.CreateMasterCard(anonCtx(), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "f", Back: "b"})
+	_, err := uc.CreateMasterCard(anonCtx(), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "f", Back: "b"})
 	assertUnauthenticated(t, err)
 }
 
@@ -157,7 +157,7 @@ func TestMasterCard_CreateMasterCard_StampsUTCInstant(t *testing.T) {
 	now := time.Date(2024, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+9", 9*60*60))
 	uc.clock = fixedClock{now: now}
 
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "hello", Back: "world"})
 	require.NoError(t, err)
 	require.Len(t, mc.createCalls, 1)
 	createdAt := mc.createCalls[0].CreatedAt
@@ -169,7 +169,7 @@ func TestMasterCard_CreateMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardWriteUC(t, mc, true)
-	out, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "  hello  ", Back: "world"})
+	out, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "  hello  ", Back: "world"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -182,8 +182,8 @@ func TestMasterCard_CreateMasterCard_Success(t *testing.T) {
 	if out.Card.Front != domain.CardText("hello") {
 		t.Fatalf("front must be trimmed to %q, got %q", "hello", out.Card.Front)
 	}
-	if out.Card.MasterCardgroupID != "m1" {
-		t.Fatalf("masterCardgroupID: want m1, got %q", out.Card.MasterCardgroupID)
+	if out.Card.MasterCardgroupID != masterTestDeckID {
+		t.Fatalf("masterCardgroupID: want %q, got %q", masterTestDeckID, out.Card.MasterCardgroupID)
 	}
 	if len(mc.createCalls) != 1 {
 		t.Fatalf("expected 1 Create call, got %d", len(mc.createCalls))
@@ -192,14 +192,14 @@ func TestMasterCard_CreateMasterCard_Success(t *testing.T) {
 
 func TestMasterCard_CreateMasterCard_DuplicateAsData(t *testing.T) {
 	t.Parallel()
-	existing := &domain.MasterCard{ID: "existing-id", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("Cat"), Back: domain.CardText("existing-back")}}
+	existing := &domain.MasterCard{ID: "existing-id", MasterCardgroupID: masterTestDeckID, CardFace: domain.CardFace{Front: domain.CardText("Cat"), Back: domain.CardText("existing-back")}}
 	mc := &mockMasterCardWriteRepo{
 		createErr:         repository.ErrCardDuplicateFront,
 		findByFrontResult: existing,
 	}
 	uc := newMasterCardWriteUC(t, mc, true)
 
-	out, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "  cat  ", Back: "new-back"})
+	out, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "  cat  ", Back: "new-back"})
 	if err != nil {
 		t.Fatalf("expected nil error (duplicate is data), got %v", err)
 	}
@@ -219,8 +219,8 @@ func TestMasterCard_CreateMasterCard_DuplicateAsData(t *testing.T) {
 	if mc.findByFrontValue != "cat" {
 		t.Errorf("duplicate lookup front: want trimmed %q, got %q", "cat", mc.findByFrontValue)
 	}
-	if mc.findByFrontGroup != "m1" {
-		t.Errorf("duplicate lookup group: want m1, got %q", mc.findByFrontGroup)
+	if mc.findByFrontGroup != masterTestDeckID {
+		t.Errorf("duplicate lookup group: want %q, got %q", masterTestDeckID, mc.findByFrontGroup)
 	}
 }
 
@@ -231,7 +231,7 @@ func TestMasterCard_CreateMasterCard_DuplicateLookupRace(t *testing.T) {
 		findByFrontErr: eris.New("db: connection reset"),
 	}
 	uc := newMasterCardWriteUC(t, mc, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "hello", Back: "world"})
 	assertInternalChain(t, err, "usecase: master card: lookup duplicate after 23505")
 }
 
@@ -242,7 +242,7 @@ func TestMasterCard_CreateMasterCard_DuplicateLookup_PropagatesCancelled(t *test
 		findByFrontErr: context.Canceled,
 	}
 	uc := newMasterCardWriteUC(t, mc, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "hello", Back: "world"})
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
@@ -258,7 +258,7 @@ func TestMasterCard_CreateMasterCard_BackTooLongValidation(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
 	long := strings.Repeat("x", domain.CardTextMax+1)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "f", Back: long})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "f", Back: long})
 	assertValidationError(t, err, "back", "")
 }
 
@@ -266,7 +266,7 @@ func TestMasterCard_CreateMasterCard_RepoErrorWrapped(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{createErr: eris.New("db boom")}
 	uc := newMasterCardWriteUC(t, mc, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "f", Back: "b"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "f", Back: "b"})
 	assertInternalChain(t, err, "usecase: master card: create")
 }
 
@@ -274,7 +274,7 @@ func TestMasterCard_CreateMasterCard_CreateRepo_PropagatesCancelled(t *testing.T
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{createErr: context.Canceled}
 	uc := newMasterCardWriteUC(t, mc, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "f", Back: "b"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "f", Back: "b"})
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
@@ -283,27 +283,27 @@ func TestMasterCard_UpdateMasterCard_NonAdminForbidden(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, false)
 	front := "f"
-	_, err := uc.UpdateMasterCard(authedCtx("u1"), "id-1", UpdateMasterCardInput{Front: &front})
+	_, err := uc.UpdateMasterCard(authedCtx("u1"), masterTestCardID, UpdateMasterCardInput{Front: &front})
 	assertForbidden(t, err, "admin only")
 }
 
 func TestMasterCard_UpdateMasterCard_Success(t *testing.T) {
 	t.Parallel()
-	updated := &domain.MasterCard{ID: "id-1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}}
+	updated := &domain.MasterCard{ID: masterTestCardID, MasterCardgroupID: masterTestDeckID, CardFace: domain.CardFace{Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}}
 	mc := &mockMasterCardWriteRepo{updateResult: updated}
 	uc := newMasterCardWriteUC(t, mc, true)
 
 	front := "  new-front  "
 	back := "new-back"
-	out, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Front: &front, Back: &back})
+	out, err := uc.UpdateMasterCard(authedCtx("admin1"), masterTestCardID, UpdateMasterCardInput{Front: &front, Back: &back})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if out.Validation != nil {
 		t.Fatalf("expected no validation, got %+v", out.Validation)
 	}
-	if out.Card == nil || out.Card.ID != "id-1" {
-		t.Fatalf("expected updated card id-1, got %+v", out.Card)
+	if out.Card == nil || out.Card.ID != masterTestCardID {
+		t.Fatalf("expected updated card %q, got %+v", masterTestCardID, out.Card)
 	}
 	if mc.updatePatch.Front == nil || *mc.updatePatch.Front != "new-front" {
 		t.Fatalf("patch front must be trimmed to %q, got %v", "new-front", mc.updatePatch.Front)
@@ -318,7 +318,7 @@ func TestMasterCard_UpdateMasterCard_EmptyFrontValidationVariant(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardWriteUC(t, mc, true)
 	empty := "   "
-	out, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Front: &empty})
+	out, err := uc.UpdateMasterCard(authedCtx("admin1"), masterTestCardID, UpdateMasterCardInput{Front: &empty})
 	if err != nil {
 		t.Fatalf("expected nil error (validation is data), got %v", err)
 	}
@@ -338,7 +338,7 @@ func TestMasterCard_UpdateMasterCard_NotFound(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{updateErr: repository.ErrNotFound}
 	uc := newMasterCardWriteUC(t, mc, true)
 	front := "f"
-	_, err := uc.UpdateMasterCard(authedCtx("admin1"), "missing", UpdateMasterCardInput{Front: &front})
+	_, err := uc.UpdateMasterCard(authedCtx("admin1"), masterTestCardID, UpdateMasterCardInput{Front: &front})
 	assertValidationError(t, err, "id", "")
 }
 
@@ -347,7 +347,7 @@ func TestMasterCard_UpdateMasterCard_DuplicateFrontValidation(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{updateErr: repository.ErrCardDuplicateFront}
 	uc := newMasterCardWriteUC(t, mc, true)
 	front := "existing-front"
-	_, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Front: &front})
+	_, err := uc.UpdateMasterCard(authedCtx("admin1"), masterTestCardID, UpdateMasterCardInput{Front: &front})
 	assertValidationError(t, err, "front", "A card with this front already exists in this cardgroup")
 }
 
@@ -356,7 +356,7 @@ func TestMasterCard_UpdateMasterCard_RepoErrorWrapped(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{updateErr: eris.New("db boom")}
 	uc := newMasterCardWriteUC(t, mc, true)
 	front := "f"
-	_, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Front: &front})
+	_, err := uc.UpdateMasterCard(authedCtx("admin1"), masterTestCardID, UpdateMasterCardInput{Front: &front})
 	assertInternalChain(t, err, "usecase: master card: update")
 }
 
@@ -364,7 +364,7 @@ func TestMasterCard_UpdateMasterCard_Anonymous(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
 	front := "f"
-	_, err := uc.UpdateMasterCard(anonCtx(), "id-1", UpdateMasterCardInput{Front: &front})
+	_, err := uc.UpdateMasterCard(anonCtx(), masterTestCardID, UpdateMasterCardInput{Front: &front})
 	assertUnauthenticated(t, err)
 }
 
@@ -373,7 +373,7 @@ func TestMasterCard_UpdateMasterCard_Update_PropagatesCancelled(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{updateErr: context.Canceled}
 	uc := newMasterCardWriteUC(t, mc, true)
 	front := "f"
-	_, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Front: &front})
+	_, err := uc.UpdateMasterCard(authedCtx("admin1"), masterTestCardID, UpdateMasterCardInput{Front: &front})
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
@@ -381,7 +381,7 @@ func TestMasterCard_UpdateMasterCard_Update_PropagatesCancelled(t *testing.T) {
 func TestMasterCard_DeleteMasterCard_NonAdminForbidden(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, false)
-	err := uc.DeleteMasterCard(authedCtx("u1"), "id-1")
+	err := uc.DeleteMasterCard(authedCtx("u1"), masterTestCardID)
 	assertForbidden(t, err, "admin only")
 }
 
@@ -389,11 +389,11 @@ func TestMasterCard_DeleteMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardWriteUC(t, mc, true)
-	if err := uc.DeleteMasterCard(authedCtx("admin1"), "id-1"); err != nil {
+	if err := uc.DeleteMasterCard(authedCtx("admin1"), masterTestCardID); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !mc.deleteCalled || mc.deleteID != "id-1" {
-		t.Fatalf("expected Delete called with id-1, got called=%v id=%q", mc.deleteCalled, mc.deleteID)
+	if !mc.deleteCalled || mc.deleteID != masterTestCardID {
+		t.Fatalf("expected Delete called with %q, got called=%v id=%q", masterTestCardID, mc.deleteCalled, mc.deleteID)
 	}
 }
 
@@ -401,7 +401,7 @@ func TestMasterCard_DeleteMasterCard_NotFound(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{deleteErr: repository.ErrNotFound}
 	uc := newMasterCardWriteUC(t, mc, true)
-	err := uc.DeleteMasterCard(authedCtx("admin1"), "missing")
+	err := uc.DeleteMasterCard(authedCtx("admin1"), masterTestCardID)
 	assertValidationError(t, err, "id", "")
 }
 
@@ -409,14 +409,14 @@ func TestMasterCard_DeleteMasterCard_RepoErrorWrapped(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{deleteErr: eris.New("db boom")}
 	uc := newMasterCardWriteUC(t, mc, true)
-	err := uc.DeleteMasterCard(authedCtx("admin1"), "id-1")
+	err := uc.DeleteMasterCard(authedCtx("admin1"), masterTestCardID)
 	assertInternalChain(t, err, "usecase: master card: delete")
 }
 
 func TestMasterCard_DeleteMasterCard_Anonymous(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
-	err := uc.DeleteMasterCard(anonCtx(), "id-1")
+	err := uc.DeleteMasterCard(anonCtx(), masterTestCardID)
 	assertUnauthenticated(t, err)
 }
 
@@ -424,7 +424,7 @@ func TestMasterCard_DeleteMasterCard_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{deleteErr: context.Canceled}
 	uc := newMasterCardWriteUC(t, mc, true)
-	err := uc.DeleteMasterCard(authedCtx("admin1"), "id-1")
+	err := uc.DeleteMasterCard(authedCtx("admin1"), masterTestCardID)
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
@@ -556,7 +556,7 @@ func TestMasterCard_ImportMasterCards_NonAdminForbidden(t *testing.T) {
 	t.Parallel()
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, &mockMasterCardWriteRepo{}, tx, false, nil)
-	_, err := uc.ImportMasterCards(authedCtx("u1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "x"}})
+	_, err := uc.ImportMasterCards(authedCtx("u1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "x"}})
 	assertForbidden(t, err, "admin only")
 }
 
@@ -564,7 +564,7 @@ func TestMasterCard_ImportMasterCards_Anonymous(t *testing.T) {
 	t.Parallel()
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, &mockMasterCardWriteRepo{}, tx, true, nil)
-	_, err := uc.ImportMasterCards(anonCtx(), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "x"}})
+	_, err := uc.ImportMasterCards(anonCtx(), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "x"}})
 	assertUnauthenticated(t, err)
 }
 
@@ -580,7 +580,7 @@ func TestMasterCard_ImportMasterCards_EmptyPayload(t *testing.T) {
 	t.Parallel()
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, &mockMasterCardWriteRepo{}, tx, true, nil)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{}})
 	assertValidationError(t, err, "payload", "")
 }
 
@@ -588,7 +588,7 @@ func TestMasterCard_ImportMasterCards_BadBase64(t *testing.T) {
 	t.Parallel()
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, &mockMasterCardWriteRepo{}, tx, true, nil)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Malformed: true}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Malformed: true}})
 	assertValidationError(t, err, "payload", "")
 }
 
@@ -601,7 +601,7 @@ func TestMasterCardUsecase_ImportStampsClockInstant(t *testing.T) {
 	uc.clock = fixedClock{now: now}
 
 	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{
-		MasterCardgroupID: "m1",
+		MasterCardgroupID: masterTestDeckID,
 		Payload:           buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
 	})
 	require.NoError(t, err)
@@ -624,7 +624,7 @@ func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 	tx, calls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -641,8 +641,8 @@ func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 		t.Fatalf("expected UpsertManyKeepPositionTx called once with 2 cards, got calls=%d cards=%d", mc.upsertCalls, len(mc.upsertCaptured))
 	}
 	for _, c := range mc.upsertCaptured {
-		if c.MasterCardgroupID != "m1" {
-			t.Fatalf("imported card must target deck m1, got %q", c.MasterCardgroupID)
+		if c.MasterCardgroupID != masterTestDeckID {
+			t.Fatalf("imported card must target deck %q, got %q", masterTestDeckID, c.MasterCardgroupID)
 		}
 	}
 }
@@ -654,7 +654,7 @@ func TestMasterCard_ImportMasterCards_KeepsPositionOfExistingCards(t *testing.T)
 	uc := newMasterCardImportUC(t, mc, tx, true, nil)
 
 	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{
-		MasterCardgroupID: "m1",
+		MasterCardgroupID: masterTestDeckID,
 		Payload:           buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
 	})
 	require.NoError(t, err)
@@ -675,7 +675,7 @@ func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -703,7 +703,7 @@ func TestMasterCard_ImportMasterCards_DeduplicatesCaseInsensitiveFront(t *testin
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	require.NoError(t, err)
 	require.Len(t, mc.upsertCaptured, 1, "case-differing fronts must dedup to one row (citext)")
 	require.Equal(t, domain.CardText("second"), mc.upsertCaptured[0].Back, "last occurrence wins")
@@ -725,7 +725,7 @@ func TestMasterCard_ImportMasterCards_OverCap(t *testing.T) {
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	assertValidationError(t, err, "payload", fmt.Sprintf("payload exceeds %d row cap", cardImportParsedRowCap))
 	if *calls != 0 || mc.upsertCalls != 0 {
 		t.Fatalf("over-cap payload must not persist, got tx=%d upserts=%d", *calls, mc.upsertCalls)
@@ -744,7 +744,7 @@ func TestMasterCard_ImportMasterCards_OverLengthFront(t *testing.T) {
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	require.NoError(t, err)
 	require.Equal(t, 1, *calls)
 	require.Len(t, mc.upsertCaptured, 1)
@@ -767,7 +767,7 @@ func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	require.NoError(t, err)
 	require.Equal(t, 1, *calls)
 	require.Len(t, mc.upsertCaptured, 1)
@@ -787,7 +787,7 @@ func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
 	tx, calls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	assertValidationError(t, err, "payload", "empty payload")
 	if *calls != 0 || mc.upsertCalls != 0 {
 		t.Fatalf("empty parse must not open a tx or upsert, got calls=%d upserts=%d", *calls, mc.upsertCalls)
@@ -802,7 +802,7 @@ func TestMasterCard_ImportMasterCards_PropagatesCancelled(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{upsertErr: context.Canceled}
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	assertCancelled(t, err)
 	if err != context.Canceled {
 		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
@@ -817,7 +817,7 @@ func TestMasterCard_ImportMasterCards_RepoErrorWrapped(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{upsertErr: eris.New("db boom")}
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	assertInternalChain(t, err, "usecase: master card: import")
 }
 
@@ -825,7 +825,7 @@ func TestMasterCard_CreateMasterCard_NonexistentGroupValidation(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{createErr: repository.ErrMasterCardgroupNotFound}
 	uc := newMasterCardWriteUC(t, mc, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m-missing", Front: "f", Back: "b"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "f", Back: "b"})
 	assertValidationError(t, err, "masterCardgroupId", "")
 }
 
@@ -837,7 +837,7 @@ func TestMasterCard_ImportMasterCards_NonexistentGroupValidation(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{upsertErr: repository.ErrMasterCardgroupNotFound}
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m-missing", Payload: ImportText{Text: "ignored"}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: ImportText{Text: "ignored"}})
 	assertValidationError(t, err, "masterCardgroupId", "")
 }
 
@@ -864,15 +864,15 @@ func testMasterCardAdminWrites(t *testing.T, admin bool) {
 			var err error
 			switch tc.op {
 			case "create":
-				_, err = uc.CreateMasterCard(ctx, CreateMasterCardInput{MasterCardgroupID: "m1", Front: "front", Back: "back"})
+				_, err = uc.CreateMasterCard(ctx, CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "front", Back: "back"})
 			case "update":
-				_, err = uc.UpdateMasterCard(ctx, "id", UpdateMasterCardInput{})
+				_, err = uc.UpdateMasterCard(ctx, masterTestCardID, UpdateMasterCardInput{})
 			case "delete":
-				err = uc.DeleteMasterCard(ctx, "id")
+				err = uc.DeleteMasterCard(ctx, masterTestCardID)
 			case "bulk delete":
 				_, err = uc.DeleteMasterCards(ctx, []string{uuid.NewString()})
 			case "import":
-				_, err = uc.ImportMasterCards(ctx, ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: buildPayload(t, [][2]string{{"apple", uniqueBack(1)}})})
+				_, err = uc.ImportMasterCards(ctx, ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: buildPayload(t, [][2]string{{"apple", uniqueBack(1)}})})
 			}
 			require.Equal(t, 1, checker.calls)
 			require.Equal(t, []string{"lock", "read"}, caller.calls)
@@ -905,7 +905,7 @@ func TestMasterCard_Create_DuplicateFront_LooksUpAfterTheTransactionEnds(t *test
 		onLookup:          func() { require.True(t, ended) },
 	}
 	uc := NewMasterCardUsecase(run, repo, &mockMasterCardgroupReadRepo{}, newTestAdminGate(true), newTestLogger())
-	out, err := uc.CreateMasterCard(authedCtx("caller"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "front", Back: "back"})
+	out, err := uc.CreateMasterCard(authedCtx("caller"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "front", Back: "back"})
 	require.NoError(t, err)
 	require.NotNil(t, out.Duplicate)
 	require.Equal(t, "front", repo.findByFrontValue)
@@ -919,4 +919,74 @@ func TestMasterCard_DeleteMasterCards_NoParseableIDs_OpensNoTransaction(t *testi
 	require.NoError(t, err)
 	require.Zero(t, deleted)
 	require.Zero(t, *calls)
+}
+
+func TestCreateMasterCard_MalformedDeckID_DeckNotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		out, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: id})
+		assertValidationError(t, err, "masterCardgroupId", "master cardgroup not found")
+		require.Zero(t, out)
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
+}
+
+func TestImportMasterCards_MalformedDeckID_DeckNotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: id})
+		assertValidationError(t, err, "masterCardgroupId", "master cardgroup not found")
+		require.Zero(t, out)
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
+}
+
+func TestUpdateMasterCard_MalformedID_NotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		out, err := uc.UpdateMasterCard(authedCtx("admin1"), id, UpdateMasterCardInput{Front: ptr("valid")})
+		assertValidationError(t, err, "id", "master card not found")
+		require.Zero(t, out)
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
+}
+
+func TestUpdateMasterCard_InvalidFront_ReportedBeforeMalformedID(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		out, err := uc.UpdateMasterCard(authedCtx("admin1"), id, UpdateMasterCardInput{Front: ptr(" ")})
+		require.NoError(t, err)
+		require.NotNil(t, out.Validation)
+		require.Equal(t, "front", out.Validation.Field)
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
+}
+
+func TestDeleteMasterCard_MalformedID_NotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		err := uc.DeleteMasterCard(authedCtx("admin1"), id)
+		assertValidationError(t, err, "id", "master card not found")
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
 }

@@ -94,7 +94,7 @@ func TestMasterCardUsecase_Create_TextLengthViolation_BecomesValidationError(t *
 	}}
 	uc := newMasterCardWriteUC(t, mc, true)
 
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "hello", Back: "world"})
 	assertValidationError(t, err, "back", "back is too long")
 }
 
@@ -122,7 +122,7 @@ func TestMasterCatalog_UpdateMaster_TextLengthViolation_SurfacesAsValidationOutc
 	uc := NewMasterCatalogAdminUsecase(nil, repo, newTestAdminGate(true))
 
 	name := "Updated"
-	out, err := uc.UpdateMaster(authedCtx("admin1"), "id-1", UpdateMasterInput{Name: &name})
+	out, err := uc.UpdateMaster(authedCtx("admin1"), masterTestDeckID, UpdateMasterInput{Name: &name})
 	require.NoError(t, err)
 	require.NotNil(t, out.Validation)
 	require.Equal(t, "name", out.Validation.Field)

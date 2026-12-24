@@ -101,14 +101,18 @@ func mapMasterAdminErr(err error, wrap string) (*InputValidationInfo, error) {
 }
 
 func (u *masterCatalogAdminUsecase) AdminMaster(ctx context.Context, id string) (*MasterWithCount, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: admin master"); err != nil {
+	const prefix = "usecase: master catalog: admin master"
+	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
 		return nil, err
 	}
-	masterCardgroupID := domain.MasterCardgroupID(id)
+	masterCardgroupID, ok := domain.ParseID[domain.MasterCardgroupID](id)
+	if !ok {
+		return nil, lowerValidationInfo(mapMasterAdminErr(repository.ErrNotFound, prefix))
+	}
 	master, err := u.repo.FindByID(ctx, masterCardgroupID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ucerr.NewValidationError("id", "master cardgroup not found")
+			return nil, lowerValidationInfo(mapMasterAdminErr(err, prefix))
 		}
 		return nil, wrapInfraErr(err, "usecase: master catalog: admin master: find by id")
 	}
@@ -220,10 +224,14 @@ func (u *masterCatalogAdminUsecase) UpdateMaster(ctx context.Context, id string,
 		patch.Name = &nameStr
 	}
 
+	masterCardgroupID, ok := domain.ParseID[domain.MasterCardgroupID](id)
+	if !ok {
+		info, err = mapMasterAdminErr(repository.ErrNotFound, prefix)
+		return UpdateMasterOutcome{Validation: info}, err
+	}
 	var out UpdateMasterOutcome
 	var updateErr, countErr error
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		masterCardgroupID := domain.MasterCardgroupID(id)
 		out.Master, updateErr = u.repo.UpdateTx(ctx, tx, masterCardgroupID, patch)
 		if updateErr != nil {
 			return updateErr
@@ -258,9 +266,12 @@ func (u *masterCatalogAdminUsecase) PublishMaster(ctx context.Context, id string
 		return PublishMasterOutcome{}, err
 	}
 
+	masterCardgroupID, ok := domain.ParseID[domain.MasterCardgroupID](id)
+	if !ok {
+		return PublishMasterOutcome{}, lowerValidationInfo(mapMasterAdminErr(repository.ErrNotFound, prefix))
+	}
 	var out PublishMasterOutcome
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		masterCardgroupID := domain.MasterCardgroupID(id)
 		m, err := u.repo.FindByIDForUpdateTx(ctx, tx, masterCardgroupID)
 		if err != nil {
 			return lowerValidationInfo(mapMasterAdminErr(err, prefix+": find"))
@@ -296,9 +307,12 @@ func (u *masterCatalogAdminUsecase) UnpublishMaster(ctx context.Context, id stri
 		return nil, err
 	}
 
+	masterCardgroupID, ok := domain.ParseID[domain.MasterCardgroupID](id)
+	if !ok {
+		return nil, lowerValidationInfo(mapMasterAdminErr(repository.ErrNotFound, prefix))
+	}
 	var out *MasterWithCount
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		masterCardgroupID := domain.MasterCardgroupID(id)
 		m, err := u.repo.FindByIDForUpdateTx(ctx, tx, masterCardgroupID)
 		if err != nil {
 			return lowerValidationInfo(mapMasterAdminErr(err, prefix))
@@ -328,8 +342,12 @@ func (u *masterCatalogAdminUsecase) DeleteMaster(ctx context.Context, id string)
 	if err != nil {
 		return err
 	}
+	masterCardgroupID, ok := domain.ParseID[domain.MasterCardgroupID](id)
+	if !ok {
+		return lowerValidationInfo(mapMasterAdminErr(repository.ErrNotFound, prefix))
+	}
 	return u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		if err := u.repo.DeleteTx(ctx, tx, domain.MasterCardgroupID(id)); err != nil {
+		if err := u.repo.DeleteTx(ctx, tx, masterCardgroupID); err != nil {
 			return lowerValidationInfo(mapMasterAdminErr(err, prefix))
 		}
 		return nil

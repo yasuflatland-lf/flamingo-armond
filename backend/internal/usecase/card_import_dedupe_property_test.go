@@ -146,7 +146,7 @@ func TestCardImport_Property_PreviewMatchesImport(t *testing.T) {
 				if target == CardImportTargetMasterCardgroup {
 					mc := &mockMasterCardWriteRepo{}
 					master := newMasterCardImportUC(t, mc, tx, true, nil)
-					out, err := master.ImportMasterCards(ctx, ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: payload})
+					out, err := master.ImportMasterCards(ctx, ImportMasterCardsInput{MasterCardgroupID: masterTestDeckID, Payload: payload})
 					require.NoError(rt, err)
 					warnings = out.Errors
 					for _, c := range mc.upsertCaptured {

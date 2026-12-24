@@ -332,11 +332,11 @@ func (p probeMasterCatalogUsecase) ImportMaster(context.Context, string) (usecas
 	return usecase.ImportMasterOutcome{}, p.err
 }
 
-func (p probeMasterCatalogUsecase) MergeMaster(context.Context, string, domain.CardgroupID) (usecase.MergeMasterOutcome, error) {
+func (p probeMasterCatalogUsecase) MergeMaster(context.Context, usecase.MergeMasterInput) (usecase.MergeMasterOutcome, error) {
 	return usecase.MergeMasterOutcome{}, p.err
 }
 
-func (p probeMasterCatalogUsecase) PreviewMergeMaster(context.Context, string, domain.CardgroupID) (usecase.PreviewMergeOutcome, error) {
+func (p probeMasterCatalogUsecase) PreviewMergeMaster(context.Context, usecase.MergeMasterInput) (usecase.PreviewMergeOutcome, error) {
 	return usecase.PreviewMergeOutcome{}, p.err
 }
 

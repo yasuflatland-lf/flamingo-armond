@@ -147,8 +147,8 @@ func resolveMasterCatalogCursor(
 ) (*repository.MasterCatalogCursor, error) {
 	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.MasterCardgroup, repository.MasterCatalogCursor]{
 		ordering: masterCatalogOrdering,
-		find: func(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
-			return find(ctx, domain.MasterCardgroupID(id))
+		find: func(ctx context.Context, cursorID string) (*domain.MasterCardgroup, error) {
+			return find(ctx, domain.MasterCardgroupID(cursorID))
 		},
 		newCursor: func(id string) *repository.MasterCatalogCursor {
 			return &repository.MasterCatalogCursor{ID: id}
@@ -173,7 +173,7 @@ func (u *masterCatalogUsecase) FindPublishedMaster(ctx context.Context, id strin
 	if notFound {
 		return nil, nil // Do not reveal whether a hidden deck exists.
 	}
-	count, err := u.repo.CountCards(ctx, domain.MasterCardgroupID(id))
+	count, err := u.repo.CountCards(ctx, deck.ID)
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: master catalog: find published master: count cards")
 	}
