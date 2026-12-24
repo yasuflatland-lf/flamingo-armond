@@ -1,30 +1,15 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/react";
-import { type RefObject, useImperativeHandle, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { SwipeCardData } from "@/components/learn/swipe-card";
-import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
 import { SwipeSession } from "@/components/learn/swipe-session";
 import type { NonEmptyCards } from "@/components/learn/types";
 
 // Mock the children to avoid loading AnimatedCard or setting up an intl provider.
-type Direction = "left" | "down" | "right";
-
 vi.mock("@/components/learn/swipe-card-stack", () => ({
-  SwipeCardStack: (props: {
-    cards: NonEmptyCards<SwipeCardData>;
-    onCardSwiped: (card: SwipeCardData, direction: Direction) => void;
-    ref?: RefObject<SwipeCardStackHandle | null>;
-  }) => {
-    const activeCardRef = useRef(props.cards[0]);
-    activeCardRef.current = props.cards[0];
-    useImperativeHandle(props.ref, () => ({
-      triggerSwipe: (direction: Direction) => {
-        props.onCardSwiped(activeCardRef.current, direction);
-      },
-    }));
-    return <div data-testid="swipe-card-stack">{props.cards.length} cards</div>;
-  },
+  SwipeCardStack: ({ cards }: { cards: NonEmptyCards<SwipeCardData> }) => (
+    <div data-testid="swipe-card-stack">{cards.length} cards</div>
+  ),
 }));
 
 vi.mock("@/components/learn/learn-action-bar", () => ({
@@ -50,7 +35,11 @@ describe("<SwipeSession>", () => {
       />,
     );
 
-    expect(screen.getByTestId("top-slot")).toBeInTheDocument();
-    expect(screen.getByTestId("swipe-card-stack")).toBeInTheDocument();
+    const topSlot = screen.getByTestId("top-slot");
+    const stack = screen.getByTestId("swipe-card-stack");
+    expect(topSlot).toBeInTheDocument();
+    expect(stack).toBeInTheDocument();
+    expect(topSlot.parentElement?.firstElementChild).toBe(topSlot);
+    expect(topSlot.compareDocumentPosition(stack) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

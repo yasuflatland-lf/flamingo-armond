@@ -12,10 +12,21 @@ import (
 	"backend/internal/repository"
 )
 
+type recordingCardgroupRepoForSwipe struct {
+	result *domain.Cardgroup
+	gotID  string
+}
+
+func (r *recordingCardgroupRepoForSwipe) FindByID(_ context.Context, id string) (*domain.Cardgroup, error) {
+	r.gotID = id
+	return r.result, nil
+}
+
 type mockSwipeRecordRepoForSwipe struct {
-	schedule *domain.UserCardFSRS
-	saveErr  error
-	created  *domain.SwipeRecord
+	saveCalls int
+	schedule  *domain.UserCardFSRS
+	saveErr   error
+	created   *domain.SwipeRecord
 	// Snapshot both values at save time so later mutations cannot affect the assertions.
 	phaseBeforeAtCreate domain.FSRSPhase
 
@@ -23,6 +34,7 @@ type mockSwipeRecordRepoForSwipe struct {
 }
 
 func (m *mockSwipeRecordRepoForSwipe) SaveReviewTx(_ context.Context, _ repository.Tx, review domain.CardReview) error {
+	m.saveCalls++
 	sr := review.Record
 	m.schedule = review.Schedule
 	if m.saveErr != nil {
@@ -149,7 +161,7 @@ func TestSwipeUsecase_HandleSwipe_RecordsPreRatingPhase(t *testing.T) {
 	}
 }
 
-func TestSwipeUsecase_HandleSwipe_NonOwner_Unauthenticated(t *testing.T) {
+func TestSwipeUsecase_HandleSwipe_NonOwner_Validation(t *testing.T) {
 	t.Parallel()
 
 	cardgroupRepo := &mockCardgroupRepoForCard{
@@ -166,13 +178,16 @@ func TestSwipeUsecase_HandleSwipe_NonOwner_Unauthenticated(t *testing.T) {
 		newTestLogger(),
 	)
 
-	_, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
+	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
 		CardID:      "card-1",
 		CardgroupID: "cg-1",
 		Rating:      int(domain.RatingEasy),
 	})
 
-	assertUnauthenticated(t, err)
+	require.NoError(t, err)
+	require.NotNil(t, outcome.Validation)
+	require.Equal(t, "cardgroupId", outcome.Validation.Field)
+	require.Equal(t, "cardgroup not found", outcome.Validation.Message)
 }
 
 func TestSwipeUsecase_HandleSwipe_AnonymousRejectedBeforeRead(t *testing.T) {
@@ -242,8 +257,8 @@ func TestSwipeUsecase_HandleSwipe_CardNotFound_ValidationVariant(t *testing.T) {
 	cardRepo := &mockCardRepository{
 		findErr: repository.ErrNotFound,
 	}
-	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
+	cardgroupRepo := &recordingCardgroupRepoForSwipe{
+		result: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
 	}
 	swipeRepo := &mockSwipeRecordRepoForSwipe{}
 	tx := fakeTxRunner()
@@ -275,6 +290,7 @@ func TestSwipeUsecase_HandleSwipe_CardNotFound_ValidationVariant(t *testing.T) {
 	if outcome.Validation.Field != "cardId" {
 		t.Fatalf("expected Validation.Field=%q, got %q", "cardId", outcome.Validation.Field)
 	}
+	require.Equal(t, "cg-1", cardgroupRepo.gotID)
 }
 
 func TestSwipeUsecase_HandleSwipe_CardgroupNotFound_ValidationVariant(t *testing.T) {

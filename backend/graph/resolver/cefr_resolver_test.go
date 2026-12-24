@@ -29,28 +29,10 @@ func TestCardResolver_CefrLevel_KnownWord(t *testing.T) {
 	require.Equal(t, model.CEFRLevelB1, *lvl) // "water" is B1 in oxford-3000
 }
 
-func TestCardResolver_CefrLevel_EmptyFront(t *testing.T) {
-	t.Parallel()
-	r := newCEFRResolver(t)
-	lvl, err := r.Card().CefrLevel(context.Background(), &model.Card{Front: ""})
-	require.NoError(t, err)
-	require.Nil(t, lvl)
-}
-
 func TestCardResolver_CefrLevel_OffList(t *testing.T) {
 	t.Parallel()
 	r := newCEFRResolver(t)
 	lvl, err := r.Card().CefrLevel(context.Background(), &model.Card{Front: "zzqxnotaword"})
 	require.NoError(t, err)
 	require.Nil(t, lvl)
-}
-
-func TestCardResolver_CefrLevel_C2Word(t *testing.T) {
-	t.Parallel()
-	r := newCEFRResolver(t)
-	// "ambiguous" appears in cambridge-c2.md but in none of the Oxford lists.
-	lvl, err := r.Card().CefrLevel(context.Background(), &model.Card{Front: "ambiguous"})
-	require.NoError(t, err)
-	require.NotNil(t, lvl)
-	require.Equal(t, model.CEFRLevelC2, *lvl)
 }

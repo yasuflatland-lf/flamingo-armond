@@ -3,8 +3,8 @@
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import { RoleForm } from "@/components/admin/role-form";
-import { RoleListItem } from "@/components/admin/role-list-item";
+import { RoleForm } from "@/app/admin/roles/_components/role-form";
+import { RoleListItem } from "@/app/admin/roles/_components/role-list-item";
 import { ListingPageShell } from "@/components/layout/listing-page-shell";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";

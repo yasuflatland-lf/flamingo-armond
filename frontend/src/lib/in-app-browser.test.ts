@@ -60,6 +60,14 @@ describe("detectInAppBrowser", () => {
     expect(detectInAppBrowser(ua)).toBe(expected);
   });
 
+  it.each(IN_APP.filter(([, kind]) => kind !== "webview"))(
+    "keeps %s flagged as %s when an Android WebView marker is appended",
+    (ua, expected) => {
+      expect(detectInAppBrowser(`${ua} (Linux; Android 14; wv)`)).toBe(expected);
+      expect(detectInAppBrowser(`${ua} (Linux; Android 14;wv;`)).toBe(expected);
+    },
+  );
+
   it.each(STANDALONE)("returns null for standalone browser %s", (ua) => {
     expect(detectInAppBrowser(ua)).toBeNull();
   });

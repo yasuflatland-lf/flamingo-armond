@@ -871,7 +871,7 @@ func TestSeedDefaultStarters_ContextCancelled_PassesThrough(t *testing.T) {
 	deck := &mockCopyMasterToUserUC{seedErr: context.Canceled}
 	uc := newMasterCatalogUsecasesForTest(nil, &mockMasterCatalogRepository{}, deck, newTestAdminGate(true))
 	_, err := uc.SeedDefaultStarters(authedCtx("user-1"))
-	if !errors.Is(err, context.Canceled) {
+	if err != context.Canceled {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }
@@ -1152,6 +1152,30 @@ func TestPreviewMergeMaster_HappyPathDelegatesToDeckUC(t *testing.T) {
 	if out.Added != 3 || out.Updated != 1 {
 		t.Fatalf("expected Added=3 Updated=1, got Added=%d Updated=%d", out.Added, out.Updated)
 	}
+}
+
+func TestListPublishedConnection_V1Cursor_HydratesSortOrderFromRow(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockMasterCatalogRepository{
+		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+			mcg := catalogItem(id, 0).Cardgroup
+			mcg.SortOrder = 7
+			return mcg, nil
+		},
+	}
+	uc := NewMasterCatalogUsecase(repo)
+
+	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{
+		First: intPtr(2),
+		After: idCursor("cur-1"),
+	})
+	require.NoError(t, err)
+	require.Len(t, repo.findPageCalls, 1)
+	after := repo.findPageCalls[0].After
+	require.NotNil(t, after)
+	require.NotNil(t, after.SortOrder, "expected sort order from the cursor row")
+	require.Equal(t, 7, *after.SortOrder)
 }
 
 // An admin can change sort_order between page requests.

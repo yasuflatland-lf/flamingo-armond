@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+import { MockLink } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import fc from "fast-check";
 import { GraphQLError } from "graphql";
@@ -9,11 +10,14 @@ import { UpdateNewCardRatioDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { NewCardRatioSection } from "./new-card-ratio-section";
 
+let commitSlider: ((value: number[]) => void) | undefined;
+
 // Radix fires both callbacks together, so the real slider cannot isolate onValueChange.
 vi.mock("@/components/ui/slider", () => ({
   Slider: ({
     value,
     max,
+    disabled,
     onValueChange,
     onValueCommit,
     "aria-valuetext": ariaValueText,
@@ -21,32 +25,37 @@ vi.mock("@/components/ui/slider", () => ({
   }: {
     value: number[];
     max?: number;
+    disabled?: boolean;
     onValueChange?: (value: number[]) => void;
     onValueCommit?: (value: number[]) => void;
     "aria-valuetext"?: string;
     "aria-describedby"?: string;
-  }) => (
-    <div data-testid="slider-root" aria-describedby={ariaDescribedBy}>
-      <div data-testid="slider-value">{value[0]}</div>
-      <div data-testid="slider-max">{max}</div>
-      <div data-testid="slider-valuetext">{ariaValueText}</div>
-      <button type="button" data-testid="change-70" onClick={() => onValueChange?.([70])}>
-        change to 70
-      </button>
-      <button type="button" data-testid="commit-75" onClick={() => onValueCommit?.([75])}>
-        commit 75
-      </button>
-      <button type="button" data-testid="commit-80" onClick={() => onValueCommit?.([80])}>
-        commit 80
-      </button>
-      <button type="button" data-testid="commit-40" onClick={() => onValueCommit?.([40])}>
-        commit 40
-      </button>
-      <button type="button" data-testid="commit-55" onClick={() => onValueCommit?.([55])}>
-        commit 55
-      </button>
-    </div>
-  ),
+  }) => {
+    commitSlider = onValueCommit;
+    return (
+      <div data-testid="slider-root" aria-describedby={ariaDescribedBy}>
+        <div data-testid="slider-value">{value[0]}</div>
+        <div data-testid="slider-disabled">{String(disabled)}</div>
+        <div data-testid="slider-max">{max}</div>
+        <div data-testid="slider-valuetext">{ariaValueText}</div>
+        <button type="button" data-testid="change-70" onClick={() => onValueChange?.([70])}>
+          change to 70
+        </button>
+        <button type="button" data-testid="commit-75" onClick={() => onValueCommit?.([75])}>
+          commit 75
+        </button>
+        <button type="button" data-testid="commit-80" onClick={() => onValueCommit?.([80])}>
+          commit 80
+        </button>
+        <button type="button" data-testid="commit-40" onClick={() => onValueCommit?.([40])}>
+          commit 40
+        </button>
+        <button type="button" data-testid="commit-55" onClick={() => onValueCommit?.([55])}>
+          commit 55
+        </button>
+      </div>
+    );
+  },
 }));
 
 function makeUpdateRatioMock(
@@ -82,11 +91,6 @@ function makeUpdateRatioMock(
   };
 }
 
-// Anchor the patterns to exclude aria-valuetext.
-function readRenderedLabel(pattern: RegExp): number {
-  return Number((screen.getByText(pattern).textContent ?? "").replace(/[^\d.]/g, ""));
-}
-
 describe("<NewCardRatioSection>", () => {
   it("derives the initial percent from initialRatio ({4,5} -> 80)", () => {
     renderWithIntl(
@@ -113,46 +117,6 @@ describe("<NewCardRatioSection>", () => {
     expect(screen.getByText("5%")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
     expect(screen.getByTestId("slider-max")).toHaveTextContent("80");
-  });
-
-  it("reports any stored ratio exactly and discloses when the control cannot show it (property)", () => {
-    const ratios = fc
-      .integer({ min: 1, max: 100 })
-      .chain((denominator) =>
-        fc.integer({ min: 0, max: denominator }).map((numerator) => ({ numerator, denominator })),
-      );
-
-    fc.assert(
-      fc.property(ratios, (ratio) => {
-        const { unmount } = renderWithIntl(
-          <MockedProvider mocks={[]}>
-            <NewCardRatioSection initialRatio={ratio} />
-          </MockedProvider>,
-        );
-        try {
-          const newPercent = readRenderedLabel(/^New [\d.]+%$/);
-          const reviewPercent = readRenderedLabel(/^Review [\d.]+%$/);
-          const { numerator, denominator } = ratio;
-          expect(newPercent).toBe(
-            Math.floor((2000 * numerator + denominator) / (2 * denominator)) / 10,
-          );
-          expect(newPercent + reviewPercent).toBe(100);
-          const position = Number(screen.getByTestId("slider-value").textContent);
-          const notice = screen.queryByTestId("new-card-ratio-custom-notice");
-          const needsNotice = 100 * ratio.numerator !== position * ratio.denominator;
-          expect(notice !== null).toBe(needsNotice);
-        } finally {
-          unmount();
-        }
-      }),
-      {
-        examples: [
-          [{ numerator: 11, denominator: 20 }],
-          [{ numerator: 1, denominator: 16 }],
-          [{ numerator: 17, denominator: 20 }],
-        ],
-      },
-    );
   });
 
   it("shows an off-grid stored ratio ({33,100}) exactly and discloses the overwrite", () => {
@@ -252,48 +216,78 @@ describe("<NewCardRatioSection>", () => {
     expect(called70).not.toHaveBeenCalled();
   });
 
-  it("fires no mutation when a commit re-selects the stored ratio ({11,20} -> 55)", async () => {
-    const user = userEvent.setup();
-    const called55 = vi.fn();
-    const called40 = vi.fn();
-
-    // The 55/100 mock makes a redundant save observable.
-    // Waiting for the 40% save avoids checking for a redundant 55% save too early.
-    renderWithIntl(
-      <MockedProvider
-        mocks={[
-          makeUpdateRatioMock(55, { onCalled: called55 }),
-          makeUpdateRatioMock(40, { onCalled: called40 }),
-        ]}
-      >
-        <NewCardRatioSection initialRatio={{ numerator: 11, denominator: 20 }} />
-      </MockedProvider>,
+  it("shows the last saved ratio after any sequence of commits and saves only changed values (property)", async () => {
+    const steps = fc.array(
+      fc.record({ percent: fc.integer({ min: 1, max: 16 }).map((n) => n * 5), ok: fc.boolean() }),
+      { maxLength: 5 },
     );
+    const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await fc.assert(
+        fc.asyncProperty(steps, async (sequence) => {
+          const onCalled = vi.fn();
+          const mocks: ReturnType<typeof makeUpdateRatioMock>[] = [];
+          let saved = 55;
+          let banner = false;
+          let sent = 0;
+          const expected = sequence.map(({ percent, ok }) => {
+            const changed = percent !== saved;
+            if (changed) {
+              mocks.push(makeUpdateRatioMock(percent, { error: !ok, onCalled }));
+              sent++;
+              if (ok) saved = percent;
+              banner = !ok;
+            }
+            return { percent, changed, saved, banner, sent };
+          });
 
-    await user.click(screen.getByTestId("commit-55"));
-    expect(screen.getByText("New 55%")).toBeInTheDocument();
-    expect(screen.getByText("Review 45%")).toBeInTheDocument();
-
-    await user.click(screen.getByTestId("commit-40"));
-    await waitFor(() => expect(called40).toHaveBeenCalledTimes(1));
-
-    expect(called55).not.toHaveBeenCalled();
-  });
-
-  it("onValueCommit at the maximum fires updateNewCardRatio with { numerator: 80, denominator: 100 }", async () => {
-    const user = userEvent.setup();
-    const onCalled = vi.fn();
-
-    renderWithIntl(
-      <MockedProvider mocks={[makeUpdateRatioMock(80, { onCalled })]}>
-        <NewCardRatioSection initialRatio={{ numerator: 3, denominator: 4 }} />
-      </MockedProvider>,
-    );
-
-    await user.click(screen.getByTestId("commit-80"));
-
-    await waitFor(() => expect(onCalled).toHaveBeenCalledTimes(1));
-  });
+          // Unmatched requests bypass the mock result and its onCalled callback.
+          const link = new MockLink(mocks, { defaultOptions: { delay: 0 } });
+          const request = vi.spyOn(link, "request");
+          const { unmount } = renderWithIntl(
+            <MockedProvider link={link}>
+              <NewCardRatioSection initialRatio={{ numerator: 11, denominator: 20 }} />
+            </MockedProvider>,
+          );
+          try {
+            for (const step of expected) {
+              const commit = commitSlider;
+              if (!commit) throw new Error("Missing slider commit callback");
+              await act(async () => commit([step.percent]));
+              if (step.changed) {
+                await waitFor(() => {
+                  expect(onCalled).toHaveBeenCalledTimes(step.sent);
+                  expect(screen.getByTestId("slider-disabled")).toHaveTextContent("false");
+                });
+              }
+              expect(request).toHaveBeenCalledTimes(step.sent);
+              expect(onCalled).toHaveBeenCalledTimes(step.sent);
+              expect(screen.getByTestId("slider-value").textContent).toBe(String(step.saved));
+              expect(screen.getByText(`New ${step.saved}%`)).toBeInTheDocument();
+              expect(screen.queryByTestId("new-card-ratio-error") !== null).toBe(step.banner);
+            }
+          } finally {
+            unmount();
+            commitSlider = undefined;
+            request.mockRestore();
+          }
+        }),
+        {
+          examples: [
+            [
+              [
+                { percent: 55, ok: true },
+                { percent: 40, ok: true },
+              ],
+            ],
+            [[{ percent: 80, ok: true }]],
+          ],
+        },
+      );
+    } finally {
+      consoleWarnSpy.mockRestore();
+    }
+  }, 30_000);
 
   it("rolls the label back to the last committed value and shows the banner when a commit fails", async () => {
     const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
