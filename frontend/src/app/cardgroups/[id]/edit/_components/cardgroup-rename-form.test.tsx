@@ -7,6 +7,7 @@ import { GraphQLError } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateCardgroupDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../../../../messages/en.json";
 import { CardgroupRenameForm } from "./cardgroup-rename-form";
 
 const mockRefresh = vi.fn();
@@ -109,7 +110,7 @@ describe("<CardgroupRenameForm>", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Errors.network)).toBeInTheDocument();
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
@@ -133,7 +134,7 @@ describe("<CardgroupRenameForm>", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Errors.unauthenticated)).toBeInTheDocument();
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();

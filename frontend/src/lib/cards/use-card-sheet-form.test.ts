@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { IntlWrapper } from "@/test/render-with-intl";
 import type { CardMutationOutcome, CreateCardOutcome } from "./card-mutation-outcomes";
 import { useCardSheetForm } from "./use-card-sheet-form";
 
@@ -15,16 +16,18 @@ function setup(overrides?: {
     async () => overrides?.updateOutcome ?? ({ status: "success" } as const),
   );
   const resetCreateCard = vi.fn();
-  const hook = renderHook(() =>
-    useCardSheetForm({
-      createCard,
-      updateCard,
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard,
-      addFailedMessage: "Could not add",
-      saveFailedMessage: "Could not save",
-    }),
+  const hook = renderHook(
+    () =>
+      useCardSheetForm({
+        createCard,
+        updateCard,
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard,
+        addFailedMessage: "Could not add",
+        saveFailedMessage: "Could not save",
+      }),
+    { wrapper: IntlWrapper },
   );
   return { ...hook, createCard, updateCard, resetCreateCard };
 }
@@ -171,16 +174,18 @@ describe("useCardSheetForm", () => {
 });
 
 function setupContinuous(createResult: { status: string } = { status: "success" }) {
-  return renderHook(() =>
-    useCardSheetForm({
-      createCard: vi.fn().mockResolvedValue(createResult),
-      updateCard: vi.fn().mockResolvedValue({ status: "success" }),
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard: vi.fn(),
-      addFailedMessage: "add failed",
-      saveFailedMessage: "save failed",
-    }),
+  return renderHook(
+    () =>
+      useCardSheetForm({
+        createCard: vi.fn().mockResolvedValue(createResult),
+        updateCard: vi.fn().mockResolvedValue({ status: "success" }),
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard: vi.fn(),
+        addFailedMessage: "add failed",
+        saveFailedMessage: "save failed",
+      }),
+    { wrapper: IntlWrapper },
   );
 }
 

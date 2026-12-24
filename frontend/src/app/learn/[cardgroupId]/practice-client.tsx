@@ -10,8 +10,9 @@ import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { PracticeTodaysCardsQuery } from "@/generated/graphql";
-import { classifyQueryError, getBackendErrorBanner } from "@/lib/apollo/errors";
+import { classifyQueryError } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { PracticeTodaysCardsQuery as PracticeTodaysCardsDocument } from "../queries";
 import { LearnSkeleton } from "./_components/learn-skeleton";
 import { advancePracticeQueue, refreshPracticeQueue } from "./practice-queue";
@@ -20,6 +21,7 @@ type PracticeCard = PracticeTodaysCardsQuery["practiceTodaysCards"][number];
 
 export function PracticeClient({ cardgroupId }: { cardgroupId: string }) {
   const t = useTranslations("Learn");
+  const { bannerOf } = useBackendErrorText();
   const tCommon = useTranslations("Common");
   const { data, loading, error, refetch } = useQuery(PracticeTodaysCardsDocument, {
     variables: { cardgroupId },
@@ -81,7 +83,7 @@ export function PracticeClient({ cardgroupId }: { cardgroupId: string }) {
           />
         ) : (
           <ErrorBanner className="w-full max-w-xl">
-            <p>{getBackendErrorBanner(error) ?? t("practiceLoadFailed")}</p>
+            <p>{bannerOf(error, t("practiceLoadFailed"))}</p>
             <div className="mt-3">
               <Button type="button" variant="outline" onClick={retry}>
                 {tCommon("retry")}

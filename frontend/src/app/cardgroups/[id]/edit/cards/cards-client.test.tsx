@@ -18,6 +18,7 @@ import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
 } from "../../../../../../__tests__/utils/mock-apollo-paginated";
+import enMessages from "../../../../../../messages/en.json";
 import jaMessages from "../../../../../../messages/ja.json";
 
 let lastUndoAction: (() => void) | undefined;
@@ -472,7 +473,7 @@ describe("<CardsClient>", () => {
     await user.type(screen.getByLabelText(/back/i), "Hola");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("backend exploded");
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.internal);
     expect(screen.getByRole("heading", { name: /add card/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/front/i)).toHaveValue("Hello");
 
@@ -499,7 +500,7 @@ describe("<CardsClient>", () => {
     await user.type(screen.getByLabelText(/back/i), "Hola");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("backend exploded");
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.internal);
     await user.click(screen.getByRole("button", { name: /cancel/i }));
     await user.click(screen.getByRole("button", { name: /discard/i }));
 
@@ -1019,7 +1020,7 @@ describe("<CardsClient>", () => {
     await waitFor(() => {
       expect(screen.getByTestId("cards-delete-error")).toBeInTheDocument();
     });
-    expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
+    expect(screen.getByText(enMessages.Errors.unauthenticated)).toBeInTheDocument();
   });
 
   it("useQuery error renders banner with cards-query-error testid", async () => {
@@ -1036,7 +1037,7 @@ describe("<CardsClient>", () => {
     renderClient([queryErrorMock], null);
 
     const banner = await screen.findByTestId("cards-query-error");
-    expect(banner).toHaveTextContent("boom");
+    expect(banner).toHaveTextContent(enMessages.Errors.internal);
   });
 
   it("wraps each card row in SwipeableRow", () => {

@@ -12,7 +12,6 @@ import (
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -685,10 +684,10 @@ func TestCardUsecase_ListCardsByCardgroupConnection_AfterWithoutFirst(t *testing
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	after := cursor.Encode("card-abc")
+	after := idCursor("card-abc")
 	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
 		CardgroupID: "cg1",
-		After:       &after,
+		After:       after,
 	})
 	assertValidationError(t, err, "after", "after requires first")
 	if cardRepo.capturedFindPage.first != 0 || cardRepo.capturedFindPage.after != nil {
@@ -747,9 +746,9 @@ func TestCardUsecase_ResolveCursor_MalformedV1_ReturnsBadUserInput(t *testing.T)
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	malformed := "v1:!!!not-base64!!!"
+	malformed := &PageCursor{Malformed: true}
 	_, err := uc.(*cardUsecase).resolveCardCursor(
-		&malformed, cardIDOrdering(), "after",
+		malformed, cardIDOrdering(), "after",
 	)
 	assertValidationError(t, err, "after", "")
 }
@@ -770,31 +769,26 @@ func TestCardUsecase_ResolveCursor_V2OrderingMismatch_Rejected(t *testing.T) {
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	v2 := cursor.EncodeV2(cursor.Payload{
-		ID:        "card-abc",
-		OrderBy:   "updated_at",
-		Direction: "DESC",
-		OrderKey:  "2026-07-20T00:00:00Z",
-	})
+	v2 := orderedCursor("card-abc", PageOrdering{OrderBy: "updated_at", Direction: "DESC"}, "2026-07-20T00:00:00Z")
 	_, err := uc.(*cardUsecase).resolveCardCursor(
-		&v2, cardIDOrdering(), "after",
+		v2, cardIDOrdering(), "after",
 	)
 	assertValidationError(t, err, "after", "cursor does not match the requested ordering")
 }
 
-func TestCardUsecase_ResolveCursor_V1EncodedID(t *testing.T) {
+func TestCardUsecase_ResolveCursor_IDOnly(t *testing.T) {
 	t.Parallel()
 
 	uc := NewCardUsecase(&mockCardRepository{},
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	encoded := "v1:Y2FyZC1hYmM"
+	after := idCursor("card-abc")
 	c, err := uc.(*cardUsecase).resolveCardCursor(
-		&encoded, cardIDOrdering(), "after",
+		after, cardIDOrdering(), "after",
 	)
 	if err != nil {
-		t.Fatalf("unexpected error for v1 encoded cursor: %v", err)
+		t.Fatalf("unexpected error for ID-only cursor: %v", err)
 	}
 	if c == nil {
 		t.Fatal("expected non-nil cursor, got nil")

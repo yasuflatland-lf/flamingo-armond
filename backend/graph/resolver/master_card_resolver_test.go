@@ -131,7 +131,7 @@ func TestAdminMasterCardsConnection_TranslatesNonNilInputs(t *testing.T) {
 	t.Parallel()
 
 	first := 5
-	afterCur := cursor.Encode("after-id")
+	afterCur := cursor.EncodeV2(cursor.Payload{ID: "after-id", OrderBy: "position", Direction: "ASC", OrderKey: "3"})
 	search := "foo"
 
 	stub := &stubMasterCardUC{listOut: &usecase.Connection[*domain.MasterCard]{}}
@@ -156,7 +156,7 @@ func TestAdminMasterCardsConnection_TranslatesNonNilInputs(t *testing.T) {
 	assert.Equal(t, 5, *in.First, "First must pass through as-is")
 
 	require.NotNil(t, in.After, "After must be non-nil when provided")
-	assert.Equal(t, afterCur, *in.After, "After must pass through unchanged")
+	assert.Equal(t, &usecase.PageCursor{ID: "after-id", HasOrdering: true, Ordering: usecase.PageOrdering{OrderBy: "position", Direction: "ASC"}, OrderKey: "3"}, in.After)
 }
 
 // An ID-only cursor would move if a batch import changed the card's position.

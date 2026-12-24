@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { UpdateProfileDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { ProfileForm } from "./profile-form";
 
 vi.mock("next/navigation", () => ({
@@ -280,7 +281,7 @@ describe("<ProfileForm>", () => {
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Profile.sessionExpired)).toBeInTheDocument();
     });
   });
 
@@ -311,7 +312,7 @@ describe("<ProfileForm>", () => {
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Errors.network)).toBeInTheDocument();
     });
     expect(onSaved).not.toHaveBeenCalled();
   });
