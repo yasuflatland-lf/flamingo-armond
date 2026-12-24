@@ -15,7 +15,6 @@ import { redirect } from "next/navigation";
 import {
   isBadUserInputGraphQLError,
   isDisplayNameRequiredGraphQLError,
-  isForbiddenGraphQLError,
   isUnauthenticatedGraphQLError,
   liftGraphQLCodes,
   redirectIfAuthError,
@@ -106,7 +105,6 @@ const payloadArb = fc.array(
 describe.each([
   ["isUnauthenticatedGraphQLError", isUnauthenticatedGraphQLError, "UNAUTHENTICATED"],
   ["isDisplayNameRequiredGraphQLError", isDisplayNameRequiredGraphQLError, "DISPLAY_NAME_REQUIRED"],
-  ["isForbiddenGraphQLError", isForbiddenGraphQLError, "FORBIDDEN"],
   ["isBadUserInputGraphQLError", isBadUserInputGraphQLError, "BAD_USER_INPUT"],
 ] as const)("%s", (_, matches, code) => {
   test("matches exactly when one of the errors carries the code (property)", () => {
