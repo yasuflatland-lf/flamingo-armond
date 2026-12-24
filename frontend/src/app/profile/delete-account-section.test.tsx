@@ -82,13 +82,15 @@ describe("<DeleteAccountSection>", () => {
 
     const spaces = fc.integer({ min: 0, max: 2 }).map((count) => " ".repeat(count));
     const split = fc.integer({ min: 1, max: CONFIRM_PHRASE.length - 1 });
+    const prefix = fc.string({ minLength: 1, maxLength: 8 }).filter((s) => s.trim() !== "");
 
     fc.assert(
-      fc.property(spaces, spaces, split, (leading, trailing, index) => {
+      fc.property(spaces, spaces, split, prefix, (leading, trailing, index, prefix) => {
         fireEvent.change(input, { target: { value: leading + CONFIRM_PHRASE + trailing } });
         expect(confirm).toBeEnabled();
 
         for (const invalid of [
+          prefix + CONFIRM_PHRASE,
           CONFIRM_PHRASE.slice(0, index),
           CONFIRM_PHRASE.slice(index),
           CONFIRM_PHRASE.toUpperCase(),
