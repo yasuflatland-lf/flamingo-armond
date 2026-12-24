@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 
 // Both test packages share TestMain. Without Docker, DB-backed tests would dereference a nil testDB.
 const dockerFreeTests = "^(TestBulkStatementChunk_|TestClassify|TestConstraintClassifiers_|TestCursorWhere_|" +
-	"TestClampPageSize_|TestSearchLikePattern_|TestEmptyIDs_|TestEscapeLikePattern|TestFindRolesByIDs_|TestIncompressibleFront_|" +
+	"TestClampPageSize_|TestSearchLikePattern_|TestEmptyIDs_|TestEscapeLikePattern|TestIncompressibleFront_|" +
 	"TestCursorSpec_|TestPageSortKey_|TestPgInvalidTextRepresentation|" +
 	"TestMasterCardgroupToDomain_|TestOrderClause_|TestPgConstraintViolation|" +
 	"TestNewTxRunner_NilDB_ReturnsNil|" +
