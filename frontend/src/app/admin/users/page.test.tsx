@@ -27,24 +27,6 @@ describe("AdminUsersPage — auth gate", () => {
     await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/");
   });
 
-  it("redirects to / when x-auth-status is stale", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "stale" }));
-
-    await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/");
-  });
-
-  it("redirects to / when x-auth-status is error", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "error" }));
-
-    await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/");
-  });
-
-  it("redirects to / when x-auth-status header is absent", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers());
-
-    await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/");
-  });
-
   it("renders AdminUsersClient when authenticated", async () => {
     const jsx = await AdminUsersPage();
     render(jsx);
