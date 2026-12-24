@@ -40,6 +40,7 @@ type CompletionCheckFailure =
 export interface UseLearnQueueInput {
   cardgroupId: string;
   initialCards: LearnCard[];
+  onRatingNotCounted: () => void;
 }
 
 export interface LearnQueue {
@@ -51,7 +52,11 @@ export interface LearnQueue {
   onSwipe: (card: LearnCard, direction: SwipeDirection) => Promise<void>;
 }
 
-export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput): LearnQueue {
+export function useLearnQueue({
+  cardgroupId,
+  initialCards,
+  onRatingNotCounted,
+}: UseLearnQueueInput): LearnQueue {
   const client = useApolloClient();
   const [recheckNonce, setRecheckNonce] = useState(0);
   const [{ queue, check }, setSession] = useState<{ queue: LearnCard[]; check: CompletionCheck }>({
@@ -67,6 +72,10 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
 
   const [swipeFailure, setSwipeFailure] = useState<SwipeFailure | null>(null);
   const [handleSwipe] = useMutation(HandleSwipeMutation);
+  const onRatingNotCountedRef = useRef(onRatingNotCounted);
+  useEffect(() => {
+    onRatingNotCountedRef.current = onRatingNotCounted;
+  }, [onRatingNotCounted]);
 
   useEffect(() => {
     return subscribeFlamingo(FLAMINGO_EVENT.cardAdded, (detail) => {
@@ -268,6 +277,10 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
 
       const payload = result.data?.handleSwipe;
       if (payload?.__typename === "HandleSwipeSuccess") {
+        if (!payload.counted) {
+          swipedThisSessionRef.current.delete(card.id);
+          if (isMountedRef.current) onRatingNotCountedRef.current();
+        }
         // Other cards may have become eligible since the last prefetch.
         exhaustedRef.current = false;
         return;
