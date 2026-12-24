@@ -76,6 +76,7 @@
             <column ascending="true" name="status"/>
             <column ascending="true" name="is_default_starter"/>
          </index>
+         <index name="uq_master_cardgroups_name_lower" unique="true"/>
          <checkConstraint constraint="((char_length(TRIM(BOTH FROM name)) &gt;= 1) AND (char_length(TRIM(BOTH FROM name)) &lt;= 2000))" name="master_cardgroups_name_length"/>
          <checkConstraint constraint="(status = ANY (ARRAY['draft'::text, 'published'::text]))" name="master_cardgroups_status_values"/>
       </table>
