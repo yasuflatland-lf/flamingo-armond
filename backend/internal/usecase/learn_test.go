@@ -3,10 +3,12 @@ package usecase
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"backend/internal/domain"
 	"backend/internal/domain/service"
@@ -163,45 +165,50 @@ func TestLearnUsecaseNextDueCardsAuthAndCardgroupErrors(t *testing.T) {
 	})
 }
 
-func TestLearnUsecaseNextDueCardsLimitClampAndEmpty(t *testing.T) {
+func TestLearnUsecase_Property_LimitClamp(t *testing.T) {
 	t.Parallel()
+	limits := rapid.OneOf(
+		rapid.Just[*int](nil),
+		rapid.Map(rapid.IntRange(-5, 0), learnIntPtr),
+		rapid.Map(rapid.IntRange(1, 100), learnIntPtr),
+		rapid.Map(rapid.IntRange(101, math.MaxInt32), learnIntPtr),
+	)
+	rapid.Check(t, func(t *rapid.T) {
+		limit := limits.Draw(t, "limit")
+		wantNext, wantPractice := 20, 100
+		if limit != nil && *limit > 0 {
+			wantNext = min(*limit, 100)
+			wantPractice = wantNext
+		}
 
-	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
-	cases := []struct {
-		name      string
-		in        *int
-		wantLimit int
-	}{
-		{"nil uses default", nil, 20},
-		{"zero uses default", learnIntPtr(0), 20},
-		{"negative uses default", learnIntPtr(-1), 20},
-		{"over max clamps", learnIntPtr(1000), 100},
-		{"explicit passes through", learnIntPtr(5), 5},
-		{"max passes through", learnIntPtr(100), 100},
-	}
+		now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
+		cardRepo := &mockLearnCardRepo{
+			candidates: domain.LearnQueueCandidates{
+				StrongestReviews: []domain.DueCard{},
+				WeakestReviews:   []domain.DueCard{},
+				NewCards:         []domain.DueCard{},
+			},
+			practiceRows: []domain.DueCard{},
+		}
+		uc := NewLearnUsecase(
+			cardRepo,
+			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: "cg-1", OwnerID: "u-1"}},
+			notFoundPrefs(),
+			service.NewOrderingPolicy(),
+			0, 0,
+			fixedClock{now: now},
+		)
+		ctx := authedCtx("u-1")
+		got, err := uc.NextDueCards(ctx, "cg-1", limit)
+		require.NoError(t, err)
+		require.Empty(t, got)
+		require.Equal(t, wantNext, cardRepo.limit)
+		require.Equal(t, now, cardRepo.window.Now)
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			cardRepo := &mockLearnCardRepo{}
-			uc := NewLearnUsecase(
-				cardRepo,
-				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
-				notFoundPrefs(),
-				service.NewOrderingPolicy(),
-				20,
-				100,
-				fixedClock{now: now},
-			)
-
-			got, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", tc.in)
-
-			require.NoError(t, err)
-			require.Empty(t, got)
-			require.Equal(t, tc.wantLimit, cardRepo.limit)
-			require.Equal(t, now, cardRepo.window.Now)
-		})
-	}
+		_, err = uc.PracticeTodaysCards(ctx, "cg-1", limit)
+		require.NoError(t, err)
+		require.Equal(t, wantPractice, cardRepo.practiceLimit)
+	})
 }
 
 func TestLearnUsecaseNextDueCardsRepoError(t *testing.T) {
@@ -471,38 +478,6 @@ func TestLearnUsecasePracticeTodaysCards_PropagatesCancelled(t *testing.T) {
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
 
-func TestLearnUsecasePracticeTodaysCardsLimitClamp(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
-	cases := []struct {
-		name      string
-		in        *int
-		wantLimit int
-	}{
-		// Practice treats the day's pool as a single unit.
-		{"nil uses cap", nil, 100},
-		{"zero uses cap", learnIntPtr(0), 100},
-		{"over cap clamps", learnIntPtr(250), 100},
-		{"explicit passes through", learnIntPtr(7), 7},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			cardRepo := &mockLearnCardRepo{practiceRows: []domain.DueCard{}}
-			uc := newPracticeUsecase(
-				cardRepo,
-				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
-				now,
-			)
-			_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", tc.in)
-			require.NoError(t, err)
-			require.Equal(t, tc.wantLimit, cardRepo.practiceLimit)
-		})
-	}
-}
-
 func TestLearnUsecasePracticeTodaysCards_PassesLearnDayStartAsReviewedAfter(t *testing.T) {
 	t.Parallel()
 
@@ -536,7 +511,7 @@ func TestLearnUsecasePracticeTodaysCards_PassesLearnDayStartAsReviewedAfter(t *t
 func TestLearnUsecasePracticeTodaysCards_EmptyIsNonNilSlice(t *testing.T) {
 	t.Parallel()
 
-	cardRepo := &mockLearnCardRepo{practiceRows: []domain.DueCard{}}
+	cardRepo := &mockLearnCardRepo{practiceRows: nil}
 	uc := newPracticeUsecase(
 		cardRepo,
 		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},

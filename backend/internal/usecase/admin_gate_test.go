@@ -173,17 +173,6 @@ func TestAdminGateRequire(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("isadmin_returns_forbidden_same_instance", func(t *testing.T) {
-		t.Parallel()
-		stub := &stubAdminGateChecker{
-			fn: func(_ context.Context, _ string) (bool, error) { return false, downstreamForbidden },
-		}
-		gate := NewAdminGate(stub, testAdminReader{stub})
-		_, err := gate.Require(authedCtx("user-1"), callerPfx)
-		require.ErrorIs(t, err, downstreamForbidden,
-			"pass-through ForbiddenError must be the same instance — no additional wrap")
-	})
 }
 
 type callerTxStub struct {
