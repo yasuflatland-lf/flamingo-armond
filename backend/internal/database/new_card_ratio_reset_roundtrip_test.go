@@ -154,3 +154,20 @@ func requireStoredRatio(t *testing.T, ctx context.Context, sqlDB *sql.DB, userID
 		t.Fatalf("updated_at for %s: got %s, want later than the sentinel %s", userID, updatedAt, seedUpdatedAt)
 	}
 }
+
+func requireDefaultRatio(t *testing.T, ctx context.Context, sqlDB *sql.DB, wantNum, wantDen int) {
+	t.Helper()
+	userID := insertRLSAuthUser(t, ctx, sqlDB)
+
+	var gotNum, gotDen int
+	if err := sqlDB.QueryRowContext(ctx, `
+		INSERT INTO public.user_preferences (user_id)
+		VALUES ($1)
+		RETURNING new_card_ratio_num, new_card_ratio_den
+	`, userID).Scan(&gotNum, &gotDen); err != nil {
+		t.Fatalf("insert user_preferences with defaults: %v", err)
+	}
+	if gotNum != wantNum || gotDen != wantDen {
+		t.Fatalf("default ratio: got %d/%d, want %d/%d", gotNum, gotDen, wantNum, wantDen)
+	}
+}

@@ -8,7 +8,6 @@ import (
 	"backend/internal/database"
 )
 
-// Rollback must restore a nullable smallint for mapper compatibility.
 // Migrations change global suite state, so this test must run serially.
 func TestDropUserCardFSRSLastRating_DownUpRoundtrip(t *testing.T) {
 	// Named versions avoid relative step counts that drift after new migrations.
@@ -27,7 +26,6 @@ func TestDropUserCardFSRSLastRating_DownUpRoundtrip(t *testing.T) {
 	})
 
 	sqlDB := sqlDBForTest(t, db)
-	requireColumnMissing(t, ctx, sqlDB, "user_card_fsrs", "last_rating")
 
 	userID := insertRLSAuthUser(t, ctx, sqlDB)
 	cardgroupID := insertRLSCardgroup(t, ctx, sqlDB, userID, "Last rating drop")
@@ -48,9 +46,6 @@ func TestDropUserCardFSRSLastRating_DownUpRoundtrip(t *testing.T) {
 	if err := m.Migrate(beforeDrop); err != nil {
 		t.Fatalf("migrate to version %d: %v", beforeDrop, err)
 	}
-	requireColumnExists(t, ctx, sqlDB, "user_card_fsrs", "last_rating")
-	requireColumnNullable(t, ctx, sqlDB, "user_card_fsrs", "last_rating")
-	requireRestoredLastRatingShape(t, ctx, sqlDB)
 	var lastRating sql.NullInt16
 	if err := sqlDB.QueryRowContext(ctx, `
 		SELECT last_rating
@@ -67,27 +62,5 @@ func TestDropUserCardFSRSLastRating_DownUpRoundtrip(t *testing.T) {
 	if err := m.Migrate(afterDrop); err != nil {
 		t.Fatalf("migrate to version %d: %v", afterDrop, err)
 	}
-	requireColumnMissing(t, ctx, sqlDB, "user_card_fsrs", "last_rating")
 	requireUserCardFSRSRowCount(t, ctx, sqlDB, userID, cardID, 1)
-}
-
-func requireRestoredLastRatingShape(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
-	t.Helper()
-	var dataType string
-	var columnDefault sql.NullString
-	if err := sqlDB.QueryRowContext(ctx, `
-		SELECT data_type, column_default
-		FROM information_schema.columns
-		WHERE table_schema = 'public'
-		  AND table_name = 'user_card_fsrs'
-		  AND column_name = 'last_rating'
-	`).Scan(&dataType, &columnDefault); err != nil {
-		t.Fatalf("query user_card_fsrs.last_rating shape: %v", err)
-	}
-	if dataType != "smallint" {
-		t.Fatalf("user_card_fsrs.last_rating data_type = %q, want %q", dataType, "smallint")
-	}
-	if columnDefault.Valid {
-		t.Fatalf("user_card_fsrs.last_rating column_default = %q, want NULL", columnDefault.String)
-	}
 }

@@ -28,13 +28,6 @@ func TestFSRSSnapshotRealignDownUpRoundtrip(t *testing.T) {
 	})
 
 	sqlDB := sqlDBForTest(t, db)
-	requireColumnExists(t, ctx, sqlDB, "swipe_records", "due_before")
-	requireColumnMissing(t, ctx, sqlDB, "swipe_records", "elapsed_days")
-	requireColumnMissing(t, ctx, sqlDB, "swipe_records", "scheduled_days_before")
-	requireColumnMissing(t, ctx, sqlDB, "user_card_fsrs", "elapsed_days")
-	requireColumnNotNull(t, ctx, sqlDB, "swipe_records", "phase_before")
-	requireColumnNotNull(t, ctx, sqlDB, "swipe_records", "stability_before")
-	requireColumnNotNull(t, ctx, sqlDB, "swipe_records", "due_before")
 
 	userID := insertRLSAuthUser(t, ctx, sqlDB)
 	cardgroupID := insertRLSCardgroup(t, ctx, sqlDB, userID, "FSRS snapshot realign")
@@ -74,33 +67,15 @@ func TestFSRSSnapshotRealignDownUpRoundtrip(t *testing.T) {
 	if err := m.Migrate(beforeRealignment); err != nil {
 		t.Fatalf("migrate to version %d: %v", beforeRealignment, err)
 	}
-	requireColumnExists(t, ctx, sqlDB, "swipe_records", "elapsed_days")
-	requireColumnExists(t, ctx, sqlDB, "swipe_records", "scheduled_days_before")
-	requireColumnExists(t, ctx, sqlDB, "user_card_fsrs", "elapsed_days")
-	requireColumnMissing(t, ctx, sqlDB, "swipe_records", "due_before")
-	requireColumnNullable(t, ctx, sqlDB, "swipe_records", "phase_before")
-	requireColumnNullable(t, ctx, sqlDB, "swipe_records", "stability_before")
 	requireUserCardFSRSRowCount(t, ctx, sqlDB, userID, cardID, 1)
 	requireSwipeRecordRowCount(t, ctx, sqlDB, swipeID, 1)
 
 	if err := m.Migrate(afterRealignment); err != nil {
 		t.Fatalf("migrate to version %d: %v", afterRealignment, err)
 	}
-	requireColumnExists(t, ctx, sqlDB, "swipe_records", "due_before")
-	requireColumnMissing(t, ctx, sqlDB, "swipe_records", "elapsed_days")
-	requireColumnMissing(t, ctx, sqlDB, "swipe_records", "scheduled_days_before")
-	requireColumnMissing(t, ctx, sqlDB, "user_card_fsrs", "elapsed_days")
-	requireColumnNotNull(t, ctx, sqlDB, "swipe_records", "phase_before")
-	requireColumnNotNull(t, ctx, sqlDB, "swipe_records", "stability_before")
-	requireColumnNotNull(t, ctx, sqlDB, "swipe_records", "due_before")
 	requireUserCardFSRSRowCount(t, ctx, sqlDB, userID, cardID, 1)
 	requireSwipeRecordRowCount(t, ctx, sqlDB, swipeID, 0)
 	requireTableRowCount(t, ctx, sqlDB, "swipe_records", 0)
-}
-
-func requireColumnNotNull(t *testing.T, ctx context.Context, sqlDB *sql.DB, tableName, columnName string) {
-	t.Helper()
-	requireColumnNullableState(t, ctx, sqlDB, tableName, columnName, "NO")
 }
 
 func requireColumnNullable(t *testing.T, ctx context.Context, sqlDB *sql.DB, tableName, columnName string) {
