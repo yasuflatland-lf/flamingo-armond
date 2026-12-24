@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { RatingTone } from "@/components/learn/types";
+import type { RatingTone } from "@/app/learn/[cardgroupId]/_components/types";
 import { advancePracticeQueue, refreshPracticeQueue } from "./practice-queue";
 
 type Card = { id: string; front: string };
@@ -20,6 +20,36 @@ const ids = (cards: readonly Card[]) => cards.map((c) => c.id);
 const others = (cards: readonly Card[], id: string) => ids(cards).filter((x) => x !== id);
 
 describe("advancePracticeQueue laws (property)", () => {
+  it("rating the head card step by step keeps every card until it is rated easy (property)", () => {
+    const round = fc.record({
+      n: fc.integer({ min: 1, max: 12 }),
+      ratings: fc.array(fc.constantFrom<RatingTone>("again", "hard", "easy"), { maxLength: 40 }),
+    });
+    fc.assert(
+      fc.property(round, ({ n, ratings }) => {
+        let queue = makeCards(n);
+        const remaining = new Set(ids(queue));
+        for (const rating of ratings) {
+          const head = queue[0];
+          if (!head) break;
+          const before = ids(queue);
+          queue = advancePracticeQueue(queue, head.id, rating);
+          const after = ids(queue);
+          if (rating === "easy") {
+            expect(after).toEqual(before.slice(1));
+            remaining.delete(head.id);
+          } else {
+            expect(after).toHaveLength(before.length);
+            expect(new Set(after)).toEqual(new Set(before));
+            expect(after.indexOf(head.id)).toBe(Math.min(5, before.length - 1));
+          }
+        }
+        expect(new Set(ids(queue))).toEqual(remaining);
+      }),
+      { examples: [[{ n: 1, ratings: ["again"] }]] },
+    );
+  });
+
   it("again/hard moves the card to min(5, length - 1) and keeps the others' order", () => {
     const requeue = fc.constantFrom<RatingTone>("again", "hard");
     fc.assert(
@@ -51,17 +81,6 @@ describe("advancePracticeQueue laws (property)", () => {
         if (absent) expect(ids(result)).toEqual(before);
       }),
     );
-  });
-});
-
-describe("single-card queue with again", () => {
-  it("keeps the card as the only element (offset clamps to 0)", () => {
-    const queue: Card[] = [{ id: "card-1", front: "Front 1" }];
-    const result = advancePracticeQueue(queue, "card-1", "again");
-
-    expect(result).toHaveLength(1);
-    const only = result[0];
-    expect(only?.id).toBe("card-1");
   });
 });
 

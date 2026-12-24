@@ -5,7 +5,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
-import enMessages from "../../../messages/en.json";
+import enMessages from "../../../../messages/en.json";
 import { CardgroupForm } from "./cardgroup-form";
 
 function renderForm(props: Partial<Parameters<typeof CardgroupForm>[0]> = {}) {

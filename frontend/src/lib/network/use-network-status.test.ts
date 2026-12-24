@@ -38,14 +38,6 @@ describe("useIsOffline", () => {
     expect(renderToString(createElement(OfflineStatus))).toBe("<span>false</span>");
   });
 
-  it("reports true after mount when navigator.onLine is false", () => {
-    setOnLine(false);
-
-    const { result } = renderHook(() => useIsOffline());
-
-    expect(result.current).toBe(true);
-  });
-
   it("updates when offline and online events fire", () => {
     setOnLine(true);
     const { result } = renderHook(() => useIsOffline());

@@ -28,6 +28,7 @@ type mockUserRepository struct {
 
 	authUserMissing bool
 	authUserErr     error
+	authExistsID    string
 }
 
 func (m *mockUserRepository) FindByID(_ context.Context, _ string) (*domain.User, error) {
@@ -45,7 +46,8 @@ func (m *mockUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx
 	return m.deleteAuthErr
 }
 
-func (m *mockUserRepository) AuthUserExists(_ context.Context, _ string) (bool, error) {
+func (m *mockUserRepository) AuthUserExists(_ context.Context, id string) (bool, error) {
+	m.authExistsID = id
 	return !m.authUserMissing, m.authUserErr
 }
 
@@ -206,6 +208,9 @@ func TestUserUsecase_Me_ProvisioningRace_LogsWarn(t *testing.T) {
 	}
 	if p == nil || string(p.ID) != "u1" {
 		t.Fatalf("Me: expected empty user with ID=u1, got %#v", p)
+	}
+	if repo.authExistsID != "u1" {
+		t.Fatalf("AuthUserExists ID = %q, want u1", repo.authExistsID)
 	}
 
 	out := buf.String()
@@ -557,6 +562,17 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		assertCancelled(t, uc.DeleteMyAccount(authedCtx(caller)))
 		if repo.deleteAuthCalls != 0 {
 			t.Fatalf("DeleteAuthUserTx calls = %d, want 0", repo.deleteAuthCalls)
+		}
+	})
+
+	t.Run("delete cancellation propagates unwrapped", func(t *testing.T) {
+		t.Parallel()
+		repo := &mockUserRepository{deleteAuthErr: context.Canceled}
+		uc := NewUserUsecase(nil, repo, &mockUserRolesRepository{}, newTestLogger())
+
+		err := uc.DeleteMyAccount(authedCtx(caller))
+		if err != context.Canceled {
+			t.Fatalf("DeleteMyAccount error = %v, want unwrapped context.Canceled", err)
 		}
 	})
 
