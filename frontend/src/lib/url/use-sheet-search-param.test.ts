@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSheetSearchParam } from "./use-sheet-search-param";
 
@@ -20,6 +21,25 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mockSearchParamsValue),
 }));
 
+const key = fc
+  .string({ unit: "grapheme", minLength: 1 })
+  .filter((k) => k !== "new" && k !== "edit");
+const others = fc.array(fc.tuple(key, fc.string({ unit: "grapheme" })), { maxLength: 5 });
+const editId = fc.string({ unit: "grapheme", minLength: 1 });
+const next = fc.oneof(
+  fc.constant({ mode: "new" } as const),
+  editId.map((id) => ({ mode: "edit", id }) as const),
+);
+const currentSheet = fc.constantFrom("", "new=true", "edit=old-id", "new=true&edit=old-id");
+
+function renderSheet(search: string) {
+  mockPush.mockReset();
+  mockReplace.mockReset();
+  mockRefresh.mockReset();
+  mockSearchParamsValue = search;
+  return renderHook(() => useSheetSearchParam());
+}
+
 describe("useSheetSearchParam", () => {
   beforeEach(() => {
     mockPush.mockReset();
@@ -29,71 +49,78 @@ describe("useSheetSearchParam", () => {
     mockSearchParamsValue = "";
   });
 
-  it("returns closed when no sheet query param is present", () => {
-    mockSearchParamsValue = "filter=active";
-
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    expect(result.current.state).toEqual({ mode: "closed" });
+  it("reads new only for new=true, then edit for a non-empty edit value, else closed (property)", () => {
+    fc.assert(
+      fc.property(
+        others,
+        fc.option(fc.constantFrom("true", "false", "TRUE", "1", ""), { nil: undefined }),
+        fc.option(editId, { nil: undefined }),
+        (params, newValue, editValue) => {
+          const search = new URLSearchParams(params);
+          if (newValue !== undefined) search.append("new", newValue);
+          if (editValue !== undefined) search.append("edit", editValue);
+          const { result, unmount } = renderSheet(search.toString());
+          try {
+            if (newValue === "true") {
+              expect(result.current.state).toEqual({ mode: "new" });
+            } else if (editValue !== undefined) {
+              expect(result.current.state).toEqual({ mode: "edit", id: editValue });
+            } else {
+              expect(result.current.state).toEqual({ mode: "closed" });
+            }
+          } finally {
+            unmount();
+          }
+        },
+      ),
+    );
   });
 
-  it("returns new when ?new=true is present", () => {
-    mockSearchParamsValue = "new=true&filter=active";
-
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    expect(result.current.state).toEqual({ mode: "new" });
+  it("open(next) pushes a URL that reads back as next and keeps every other param in order (property)", () => {
+    fc.assert(
+      fc.property(others, currentSheet, next, (params, sheet, nextState) => {
+        const search = [new URLSearchParams(params).toString(), sheet].filter(Boolean).join("&");
+        const { result, rerender, unmount } = renderSheet(search);
+        try {
+          act(() => result.current.open(nextState));
+          expect(mockPush).toHaveBeenCalledTimes(1);
+          const href = mockPush.mock.calls[0]?.[0];
+          expect(mockPush).toHaveBeenCalledWith(href, { scroll: false });
+          const url = new URL(href, "http://localhost");
+          expect(url.pathname).toBe("/admin/roles");
+          mockSearchParamsValue = url.search;
+          rerender();
+          expect(result.current.state).toEqual(nextState);
+          url.searchParams.delete("new");
+          url.searchParams.delete("edit");
+          expect([...url.searchParams]).toEqual([...new URLSearchParams(params)]);
+        } finally {
+          unmount();
+        }
+      }),
+    );
   });
 
-  it("returns new when both sheet params are present", () => {
-    mockSearchParamsValue = "new=true&edit=role-1";
-
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    expect(result.current.state).toEqual({ mode: "new" });
-  });
-
-  it("returns edit with the selected id when ?edit=<id> is present", () => {
-    mockSearchParamsValue = "edit=role-1";
-
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    expect(result.current.state).toEqual({ mode: "edit", id: "role-1" });
-  });
-
-  it("pushes ?new=true while preserving unrelated query params and removing edit", () => {
-    mockSearchParamsValue = "filter=active&edit=role-1&page=2";
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    act(() => result.current.open({ mode: "new" }));
-
-    expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/admin/roles?filter=active&page=2&new=true", {
-      scroll: false,
-    });
-  });
-
-  it("pushes ?edit=<id> while preserving unrelated query params and removing new", () => {
-    mockSearchParamsValue = "new=true&sort=name";
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    act(() => result.current.open({ mode: "edit", id: "role-2" }));
-
-    expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/admin/roles?sort=name&edit=role-2", {
-      scroll: false,
-    });
-  });
-
-  it("replaces the URL without sheet params and preserves unrelated query params on close", () => {
-    mockSearchParamsValue = "new=true&filter=active&edit=role-1";
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    act(() => result.current.close());
-
-    expect(mockReplace).toHaveBeenCalledTimes(1);
-    expect(mockReplace).toHaveBeenCalledWith("/admin/roles?filter=active", { scroll: false });
-    expect(mockRefresh).not.toHaveBeenCalled();
+  it("close() replaces the URL with the other params only (property)", () => {
+    fc.assert(
+      fc.property(others, currentSheet, (params, sheet) => {
+        const search = [new URLSearchParams(params).toString(), sheet].filter(Boolean).join("&");
+        const { result, unmount } = renderSheet(search);
+        try {
+          act(() => result.current.close());
+          expect(mockReplace).toHaveBeenCalledTimes(1);
+          const href = mockReplace.mock.calls[0]?.[0];
+          expect(mockReplace).toHaveBeenCalledWith(href, { scroll: false });
+          expect(mockRefresh).not.toHaveBeenCalled();
+          const url = new URL(href, "http://localhost");
+          expect(url.searchParams.has("new")).toBe(false);
+          expect(url.searchParams.has("edit")).toBe(false);
+          expect([...url.searchParams]).toEqual([...new URLSearchParams(params)]);
+        } finally {
+          unmount();
+        }
+      }),
+    );
   });
 
   it("can refresh after closing when requested", () => {
@@ -117,14 +144,6 @@ describe("useSheetSearchParam", () => {
     expect(result.current.state).toEqual({ mode: "closed" });
     expect(warnSpy).toHaveBeenCalledWith("[useSheetSearchParam] ignoring empty ?edit= value");
     warnSpy.mockRestore();
-  });
-
-  it("returns closed when ?new is not exactly 'true'", () => {
-    mockSearchParamsValue = "new=false";
-
-    const { result } = renderHook(() => useSheetSearchParam());
-
-    expect(result.current.state).toEqual({ mode: "closed" });
   });
 
   it("throws when open() is called with an empty edit id", () => {
