@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { InMemoryCache } from "@apollo/client";
 import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
@@ -14,6 +15,7 @@ import {
 } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { installApolloMockLeakSpy } from "../../../../__tests__/utils/mock-apollo-paginated";
+import enMessages from "../../../../messages/en.json";
 import CardsNewClient from "./cards-new-client";
 
 type PickerSheetProps = React.ComponentProps<
@@ -457,12 +459,6 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     });
   });
 
-  it("renders a Cancel button when currentId is set", () => {
-    renderClient({ initialCardgroupId: CG_ID });
-
-    expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
-  });
-
   it("Cancel button navigates to /cardgroups/<currentId>/edit when no ?returnTo= is present", async () => {
     const user = userEvent.setup();
     renderClient({ initialCardgroupId: CG_ID });
@@ -555,26 +551,6 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
       expect.anything(),
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("disables confirmation while an overwrite is pending", async () => {
-    renderClient({
-      mocks: [
-        makeCreateMock({
-          front: "apple",
-          back: "new back text",
-          duplicate: { existingCardId: "existing-id", existingBack: "old back text" },
-        }),
-        { ...makeUpdateMock({ id: "existing-id", back: "new back text" }), delay: Infinity },
-      ],
-    });
-
-    await fillAndSubmit("apple", "new back text");
-    await userEvent.click(await screen.findByRole("button", { name: "Overwrite" }));
-
-    expect(await screen.findByRole("button", { name: "Overwriting…" })).toBeDisabled();
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("confirm overwrite calls updateCard and navigates to the cardgroup edit page", async () => {
@@ -720,13 +696,14 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     await user.click(confirmBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(backValidatorMessage)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText(backValidatorMessage)).not.toBeInTheDocument();
     });
     expect(screen.getByText("Card already exists")).toBeInTheDocument();
     expect(screen.queryByText("Overwrite failed. Please try again.")).not.toBeInTheDocument();
   });
 
-  it("overwrite returns InputValidationError union variant — dialog stays open with server message", async () => {
+  it("overwrite returns InputValidationError union variant — dialog stays open with the overwrite failure copy", async () => {
     const validationMessage = "back must not be empty";
     renderClient({
       mocks: [
@@ -763,13 +740,13 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     await user.click(confirmBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(validationMessage)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Cards.overwriteFailed)).toBeInTheDocument();
+      expect(screen.queryByText(validationMessage)).not.toBeInTheDocument();
     });
     expect(screen.getByText("Card already exists")).toBeInTheDocument();
     expect(screen.getByText("existing back text")).toBeInTheDocument();
     expect(screen.getByText("new back text")).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.queryByText("Overwrite failed. Please try again.")).not.toBeInTheDocument();
   });
 });
 

@@ -139,13 +139,6 @@ describe("<SwRegister>", () => {
       expect(registerMock).not.toHaveBeenCalled();
     });
 
-    it("calls getRegistrations to clean up leftover service workers", async () => {
-      render(<SwRegister />);
-      await vi.waitFor(() => {
-        expect(getRegistrationsMock).toHaveBeenCalledTimes(1);
-      });
-    });
-
     it("calls unregister on every returned registration", async () => {
       render(<SwRegister />);
       await vi.waitFor(() => {

@@ -68,6 +68,10 @@ func (r *cardRepo) FindPageByCardgroup(
 	return page.window(first)
 }
 
+func cardBatchOrderBy(alias string) string {
+	return buildOrderClause(cardCursorSpec(alias, nil), CardBatchOrder.Direction)
+}
+
 func cardCursorSpec(alias string, after *CardCursor) cursorSpec {
 	prefix := ""
 	if alias != "" {

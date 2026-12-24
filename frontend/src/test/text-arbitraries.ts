@@ -1,4 +1,5 @@
 import fc from "fast-check";
+import { fieldIssue } from "@/schemas/field-issue";
 
 // Keep Go's unicode.IsSpace list independent of trimLikeGo so the property cannot test itself.
 export const GO_SPACES = Array.from(
@@ -62,14 +63,14 @@ type SafeParse =
 export function assertBoundedTextLaw(
   parse: (raw: string) => SafeParse,
   pick: (data: never) => unknown,
-  { max, required, tooLong }: { max: number; required?: string; tooLong: string },
+  { max, required }: { max: number; required?: boolean },
 ): void {
   fc.assert(
     fc.property(paddedText(max), ({ raw, trimmed, graphemes }) => {
       const r = parse(raw);
       const messages = r.success ? [] : r.error.issues.map((i) => i.message);
-      if (graphemes === 0 && required !== undefined) return messages.includes(required);
-      if (graphemes > max) return messages.includes(tooLong);
+      if (graphemes === 0 && required) return messages.includes(fieldIssue("required"));
+      if (graphemes > max) return messages.includes(fieldIssue("tooLong", { max }));
       return r.success && pick(r.data as never) === trimmed;
     }),
     { examples: boundedTextExamples(max) },

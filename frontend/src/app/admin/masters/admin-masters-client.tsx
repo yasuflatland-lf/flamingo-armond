@@ -34,6 +34,7 @@ const ADMIN_MASTERS_CONNECTION_CONFIG = defineListConnectionConfig({
 
 export function AdminMastersClient() {
   const t = useTranslations("AdminMasters");
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const router = useRouter();
   const search = useHeaderTakeoverSearch();
@@ -56,7 +57,7 @@ export function AdminMastersClient() {
       const outcome = await createMaster(values);
       switch (outcome.status) {
         case "validation":
-          setCreateValidationError({ field: outcome.field, message: outcome.message });
+          setCreateValidationError({ field: outcome.field, message: tValidation("rejected") });
           return;
         case "success":
           toast.success(t("createSuccess"));
@@ -74,7 +75,7 @@ export function AdminMastersClient() {
           outcome satisfies never;
       }
     },
-    [createMaster, router, t],
+    [createMaster, router, t, tValidation],
   );
 
   const searchProps = { search, placeholder: t("searchPlaceholder"), ariaLabel: t("searchLabel") };

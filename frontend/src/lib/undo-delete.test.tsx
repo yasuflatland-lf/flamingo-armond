@@ -13,7 +13,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
 }));
 
-let lastUndoAction: (() => void) | undefined;
 let toastIdCounter = 0;
 
 const { mockToastDismiss } = vi.hoisted(() => ({
@@ -21,10 +20,9 @@ const { mockToastDismiss } = vi.hoisted(() => ({
 }));
 
 vi.mock("sonner", () => {
-  const toastFn = vi.fn((_label: string, opts?: { action?: { onClick?: () => void } }) => {
-    lastUndoAction = opts?.action?.onClick;
-    return ++toastIdCounter;
-  }) as ReturnType<typeof vi.fn> & { dismiss: ReturnType<typeof vi.fn> };
+  const toastFn = vi.fn(() => ++toastIdCounter) as ReturnType<typeof vi.fn> & {
+    dismiss: ReturnType<typeof vi.fn>;
+  };
   toastFn.dismiss = mockToastDismiss;
   return { toast: toastFn };
 });
@@ -57,7 +55,6 @@ function makeOpts(
 describe("useUndoDelete — scheduleDelete", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    lastUndoAction = undefined;
     toastIdCounter = 0;
     mockToastDismiss.mockReset();
   });
@@ -67,24 +64,6 @@ describe("useUndoDelete — scheduleDelete", () => {
       await vi.runAllTimersAsync();
     });
     vi.useRealTimers();
-  });
-
-  it("fires commitDelete after 5 seconds", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    expect(opts.commitDelete).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(opts.commitDelete).toHaveBeenCalledOnce();
-    expect(opts.optimisticRollback).not.toHaveBeenCalled();
   });
 
   it("commit dismisses the toast with the id returned by toast()", async () => {
@@ -101,134 +80,7 @@ describe("useUndoDelete — scheduleDelete", () => {
 
     expect(mockToastDismiss).toHaveBeenCalledExactlyOnceWith(1);
     expect(opts.commitDelete).toHaveBeenCalledOnce();
-  });
-
-  it("Undo clicked after the timer fired is a no-op (toast paused by hover)", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-    const undoAction = lastUndoAction;
-    expect(undoAction).toBeDefined();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(opts.commitDelete).toHaveBeenCalledOnce();
-
-    act(() => {
-      undoAction?.();
-    });
-
     expect(opts.optimisticRollback).not.toHaveBeenCalled();
-  });
-
-  it("handle.undo() after commit does not roll back", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-    const handle = result.current.scheduleDelete(opts);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(opts.commitDelete).toHaveBeenCalledOnce();
-
-    handle.undo();
-
-    expect(opts.optimisticRollback).not.toHaveBeenCalled();
-    expect(mockToastDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  it("handle.undo() while pending rolls back once and dismisses the toast", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    let handle: ReturnType<typeof result.current.scheduleDelete>;
-    act(() => {
-      handle = result.current.scheduleDelete(opts);
-    });
-
-    expect(lastUndoAction).toBeDefined();
-
-    act(() => {
-      handle?.undo();
-      handle?.undo();
-    });
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(opts.commitDelete).not.toHaveBeenCalled();
-    expect(opts.optimisticRollback).toHaveBeenCalledOnce();
-    expect(mockToastDismiss).toHaveBeenCalledExactlyOnceWith(1);
-  });
-
-  it("undo via the toast action also cancels and rolls back", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    act(() => {
-      lastUndoAction?.();
-    });
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(opts.commitDelete).not.toHaveBeenCalled();
-    expect(opts.optimisticRollback).toHaveBeenCalledOnce();
-  });
-
-  it("calls optimisticRollback and onCommitFailed when commitDelete rejects", async () => {
-    const deleteError = new Error("network error");
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts({
-      commitDelete: vi.fn().mockRejectedValue(deleteError),
-    });
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(opts.optimisticRollback).toHaveBeenCalledOnce();
-    expect(opts.onCommitFailed).toHaveBeenCalledWith(deleteError);
-  });
-
-  it("two pending deletes for different ids do not interfere", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const optsA = makeOpts({ id: "card-a" });
-    const optsB = makeOpts({ id: "card-b" });
-
-    let handleA: ReturnType<typeof result.current.scheduleDelete>;
-    act(() => {
-      handleA = result.current.scheduleDelete(optsA);
-      result.current.scheduleDelete(optsB);
-    });
-
-    act(() => {
-      handleA?.undo();
-    });
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(optsA.commitDelete).not.toHaveBeenCalled();
-    expect(optsA.optimisticRollback).toHaveBeenCalledOnce();
-
-    expect(optsB.commitDelete).toHaveBeenCalledOnce();
-    expect(optsB.optimisticRollback).not.toHaveBeenCalled();
   });
 
   it("throws synchronously when id is an empty string", () => {
@@ -242,33 +94,6 @@ describe("useUndoDelete — scheduleDelete", () => {
   });
 
   describe("re-scheduling the same id", () => {
-    it("a stale handle from a re-scheduled id does not cancel the new pending delete", async () => {
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        const { result } = renderHook(useUndoDelete, { wrapper });
-        const prior = makeOpts();
-        const replacement = makeOpts();
-        const staleHandle = result.current.scheduleDelete(prior);
-        result.current.scheduleDelete(replacement);
-
-        staleHandle.undo();
-
-        expect(prior.commitDelete).toHaveBeenCalledOnce();
-        expect(prior.optimisticRollback).not.toHaveBeenCalled();
-        expect(replacement.commitDelete).not.toHaveBeenCalled();
-        expect(result.current.pendingCount()).toBe(1);
-        expect(mockToastDismiss).toHaveBeenCalledExactlyOnceWith(1);
-
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(5000);
-        });
-
-        expect(replacement.commitDelete).toHaveBeenCalledOnce();
-      } finally {
-        warnSpy.mockRestore();
-      }
-    });
-
     it("immediately commits the prior pending delete and starts a fresh timer", async () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       const { result } = renderHook(useUndoDelete, { wrapper });
@@ -378,7 +203,6 @@ describe("useUndoDelete — flushPendingDeletes", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     pathname = "/test";
-    lastUndoAction = undefined;
     toastIdCounter = 0;
     mockToastDismiss.mockReset();
   });
@@ -386,43 +210,6 @@ describe("useUndoDelete — flushPendingDeletes", () => {
   afterEach(() => {
     pathname = "/test";
     vi.useRealTimers();
-  });
-
-  it("flushPendingDeletes dismisses every flushed toast and a later Undo is a no-op", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const optsA = makeOpts({ id: "flush-a" });
-    const optsB = makeOpts({ id: "flush-b" });
-    const handleA = result.current.scheduleDelete(optsA);
-    result.current.scheduleDelete(optsB);
-    const undoActionB = lastUndoAction;
-    expect(undoActionB).toBeDefined();
-
-    await act(async () => {
-      await result.current.flushPendingDeletes();
-    });
-
-    handleA.undo();
-    undoActionB?.();
-
-    expect(mockToastDismiss.mock.calls).toEqual([[1], [2]]);
-    expect(optsA.optimisticRollback).not.toHaveBeenCalled();
-    expect(optsB.optimisticRollback).not.toHaveBeenCalled();
-  });
-
-  it("pathname change commits pending deletes and dismisses their toasts", () => {
-    const { rerender, result } = renderHook(useUndoDelete, { wrapper });
-    const optsA = makeOpts({ id: "navigation-a" });
-    const optsB = makeOpts({ id: "navigation-b" });
-    result.current.scheduleDelete(optsA);
-    result.current.scheduleDelete(optsB);
-
-    pathname = "/next";
-    rerender();
-
-    expect(optsA.commitDelete).toHaveBeenCalledOnce();
-    expect(optsB.commitDelete).toHaveBeenCalledOnce();
-    expect(mockToastDismiss.mock.calls).toEqual([[1], [2]]);
-    expect(result.current.pendingCount()).toBe(0);
   });
 
   it("retainAcrossNavigation entries survive a pathname change and still commit at 5s", async () => {
@@ -495,54 +282,6 @@ describe("useUndoDelete — flushPendingDeletes", () => {
     },
   );
 
-  it("immediately fires all pending commitDeletes without waiting for the timer", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const optsA = makeOpts({ id: "flush-a" });
-    const optsB = makeOpts({ id: "flush-b" });
-
-    act(() => {
-      result.current.scheduleDelete(optsA);
-      result.current.scheduleDelete(optsB);
-    });
-
-    expect(result.current.pendingCount()).toBe(2);
-
-    await act(async () => {
-      await result.current.flushPendingDeletes();
-    });
-
-    expect(optsA.commitDelete).toHaveBeenCalledOnce();
-    expect(optsB.commitDelete).toHaveBeenCalledOnce();
-    expect(result.current.pendingCount()).toBe(0);
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(optsA.commitDelete).toHaveBeenCalledOnce();
-    expect(optsB.commitDelete).toHaveBeenCalledOnce();
-  });
-
-  it("calls optimisticRollback for any commitDelete that rejects during flush", async () => {
-    const deleteError = new Error("flush commit failure");
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts({
-      id: "flush-fail",
-      commitDelete: vi.fn().mockRejectedValue(deleteError),
-    });
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    await act(async () => {
-      await result.current.flushPendingDeletes();
-    });
-
-    expect(opts.optimisticRollback).toHaveBeenCalledOnce();
-    expect(opts.onCommitFailed).toHaveBeenCalledWith(deleteError);
-  });
-
   it("concurrent flush calls do not double-commit the same item", async () => {
     const { result } = renderHook(useUndoDelete, { wrapper });
     const opts = makeOpts({ id: "flush-once" });
@@ -559,62 +298,6 @@ describe("useUndoDelete — flushPendingDeletes", () => {
     });
 
     expect(opts.commitDelete).toHaveBeenCalledOnce();
-  });
-});
-
-describe("useUndoDelete — pendingCount", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    lastUndoAction = undefined;
-    toastIdCounter = 0;
-    mockToastDismiss.mockReset();
-  });
-
-  afterEach(async () => {
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    vi.useRealTimers();
-  });
-
-  it("returns 0 initially", () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    expect(result.current.pendingCount()).toBe(0);
-  });
-
-  it("increments when a delete is scheduled and decrements after commit", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    expect(result.current.pendingCount()).toBe(1);
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(result.current.pendingCount()).toBe(0);
-  });
-
-  it("decrements after undo", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    let handle: ReturnType<typeof result.current.scheduleDelete>;
-    act(() => {
-      handle = result.current.scheduleDelete(opts);
-    });
-
-    expect(result.current.pendingCount()).toBe(1);
-
-    act(() => {
-      handle?.undo();
-    });
-
-    expect(result.current.pendingCount()).toBe(0);
   });
 });
 

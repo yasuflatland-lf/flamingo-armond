@@ -8,6 +8,7 @@ import {
   type CatalogMasterCardsConnectionQuery,
 } from "@/generated/graphql";
 import { EMPTY_PAGE_INFO } from "@/lib/pagination/empty-page-info";
+import { IntlWrapper } from "@/test/render-with-intl";
 import { catalogCardsDefaultVars } from "./queries";
 import { useCatalogCardsConnection } from "./use-catalog-cards-connection";
 
@@ -39,7 +40,11 @@ function renderCards(cache = new InMemoryCache()) {
         fetchMoreErrorMessage: "Could not load more cards",
       }),
     {
-      wrapper: ({ children }) => <MockedProvider cache={cache}>{children}</MockedProvider>,
+      wrapper: ({ children }) => (
+        <MockedProvider cache={cache}>
+          <IntlWrapper>{children}</IntlWrapper>
+        </MockedProvider>
+      ),
     },
   );
 }

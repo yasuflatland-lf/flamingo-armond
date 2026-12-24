@@ -1,12 +1,12 @@
 import type { SwipeDirection } from "./types";
 
 // Tiny movements would otherwise flash the overlay and make the scale jump.
-export const DIRECTION_LOCK_PX = 14;
+const DIRECTION_LOCK_PX = 14;
 
 // A fast finger twitch can exceed the velocity threshold without an intentional swipe.
-export const HORIZONTAL_COMMIT_PX = 160;
-export const HORIZONTAL_COMMIT_VX = 0.9;
-export const HORIZONTAL_FLICK_MIN_PX = 40;
+const HORIZONTAL_COMMIT_PX = 160;
+const HORIZONTAL_COMMIT_VX = 0.9;
+const HORIZONTAL_FLICK_MIN_PX = 40;
 
 // About 1 cm keeps rating Hard easy when unsure while guarding against accidental slips.
 const DOWN_COMMIT_PX = 38;

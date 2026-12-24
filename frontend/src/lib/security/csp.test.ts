@@ -1,22 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { buildHtmlCsp, serializeCsp } from "./csp";
-
-describe("serializeCsp", () => {
-  it("serializes directives in a stable order and removes duplicate or empty sources", () => {
-    const policy = serializeCsp({
-      "img-src": ["'self'", "", "data:", "data:", "  ", "blob:"],
-      "default-src": ["'self'"],
-      "style-src": ["'self'", "'unsafe-inline'", "'self'", undefined],
-    });
-
-    expect(policy).toBe(
-      "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'",
-    );
-  });
-});
+import { buildHtmlCsp } from "./csp";
 
 describe("buildHtmlCsp", () => {
+  it("emits default-src first, each directive once, and no duplicate or empty source", () => {
+    const origin = "https://project-ref.supabase.co";
+    const policy = buildHtmlCsp({
+      nonce: "abc123",
+      supabaseUrl: origin,
+      speedInsightsOrigin: origin,
+      reportUri: "   ",
+    });
+
+    const directives = policy.split("; ").map((directive) => directive.split(" "));
+    const names = directives.map(([name]) => name);
+    expect(names[0]).toBe("default-src");
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain("report-uri");
+
+    for (const [, ...sources] of directives) {
+      expect(sources).not.toContain("");
+      expect(new Set(sources).size).toBe(sources.length);
+    }
+  });
+
   it("injects the nonce and includes the HTML policy directives the app needs", () => {
     const policy = buildHtmlCsp({
       nonce: "abc123",

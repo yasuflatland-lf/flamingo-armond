@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fieldIssue } from "./field-issue";
 import { roleSchema } from "./role";
 
 describe("roleSchema", () => {
@@ -17,12 +18,13 @@ describe("roleSchema", () => {
     const result = roleSchema.safeParse({ name: " \u0085 " });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain("name is required");
+      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("required"));
     }
   });
 
   it("rejects a name over 50 characters", () => {
-    expect(roleSchema.safeParse({ name: "a".repeat(51) }).success).toBe(false);
+    const result = roleSchema.safeParse({ name: "a".repeat(51) });
+    expect(result.error?.issues[0]?.message).toBe(fieldIssue("tooLong", { max: 50 }));
     expect(roleSchema.safeParse({ name: "a".repeat(50) }).success).toBe(true);
   });
 
@@ -31,9 +33,7 @@ describe("roleSchema", () => {
       const result = roleSchema.safeParse({ name });
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues.map((i) => i.message)).toContain(
-          "name must contain only lowercase letters, digits, '_' or '-'",
-        );
+        expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("roleNameChars"));
       }
     }
   });

@@ -70,6 +70,13 @@ func TestCursorSpec_TieKey(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestCardBatchOrderBy_MatchesCardListOrder(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, "created_at DESC, position ASC, id ASC", cardBatchOrderBy(""))
+	listOrder := buildOrderClause(cardCursorSpec("cards", nil), CardBatchOrder.Direction)
+	require.Equal(t, listOrder, cardBatchOrderBy("cards"))
+}
+
 func TestOrderClause_Card(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, "cards.created_at DESC, cards.position ASC, cards.id ASC", buildOrderClause(cardCursorSpec("cards", nil), CardBatchOrder.Direction))

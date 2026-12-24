@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import type { MutationAuthKind } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
@@ -7,6 +8,7 @@ import type { CreateCardgroupOutcome } from "./use-create-cardgroup";
 import { useCreateCardgroup } from "./use-create-cardgroup";
 
 export function useCreateCardgroupForm() {
+  const tValidation = useTranslations("Validation");
   const { create: createCardgroup, loading } = useCreateCardgroup();
 
   const [validationError, setValidationError] = useState<ValidationError | null>(null);
@@ -28,7 +30,7 @@ export function useCreateCardgroupForm() {
 
       switch (outcome.status) {
         case "validation":
-          setValidationError({ field: outcome.field, message: outcome.message });
+          setValidationError({ field: outcome.field, message: tValidation("rejected") });
           break;
         case "auth":
           setAuthError(outcome.kind);
@@ -48,7 +50,7 @@ export function useCreateCardgroupForm() {
 
       return outcome;
     },
-    [createCardgroup, reset],
+    [createCardgroup, reset, tValidation],
   );
 
   return {
