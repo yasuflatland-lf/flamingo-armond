@@ -294,30 +294,6 @@ describe("SwipeCardStack — triggerSwipe via imperative ref", () => {
     expect(onCardSwiped).toHaveBeenCalledWith(cardA, "right");
   });
 
-  it("commits with the 'right' direction via triggerSwipe", () => {
-    const onCardSwiped = vi.fn();
-    const ref = createRef<SwipeCardStackHandle | null>();
-
-    renderWithIntl(
-      <SwipeCardStack
-        cards={[cardA]}
-        displayMode="ALWAYS_VISIBLE"
-        onCardSwiped={onCardSwiped}
-        ref={ref}
-      />,
-    );
-
-    act(() => {
-      ref.current?.triggerSwipe("right");
-    });
-    act(() => {
-      settleFlyOuts();
-    });
-
-    expect(onCardSwiped).toHaveBeenCalledTimes(1);
-    expect(onCardSwiped).toHaveBeenCalledWith(cardA, "right");
-  });
-
   it("shows overlay at full intensity immediately after triggerSwipe, before the commit settles", () => {
     const onCardSwiped = vi.fn();
     const ref = createRef<SwipeCardStackHandle | null>();
@@ -345,7 +321,10 @@ describe("SwipeCardStack — triggerSwipe via imperative ref", () => {
     expect(onCardSwiped).toHaveBeenCalledTimes(1);
   });
 
-  it("shows overlay with 'Again' label when triggerSwipe('left') is called", () => {
+  it.each([
+    ["left", "Again"],
+    ["down", "Hard"],
+  ] as const)("shows the %s overlay label '%s' right after triggerSwipe", (direction, label) => {
     const onCardSwiped = vi.fn();
     const ref = createRef<SwipeCardStackHandle | null>();
 
@@ -359,42 +338,16 @@ describe("SwipeCardStack — triggerSwipe via imperative ref", () => {
     );
 
     act(() => {
-      ref.current?.triggerSwipe("left");
+      ref.current?.triggerSwipe(direction);
     });
 
-    expect(screen.getByText("Again")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
     expect(onCardSwiped).not.toHaveBeenCalled();
 
     act(() => {
       settleFlyOuts();
     });
-    expect(onCardSwiped).toHaveBeenCalledWith(cardA, "left");
-  });
-
-  it("shows overlay with 'Hard' label when triggerSwipe('down') is called", () => {
-    const onCardSwiped = vi.fn();
-    const ref = createRef<SwipeCardStackHandle | null>();
-
-    renderWithIntl(
-      <SwipeCardStack
-        cards={[cardA]}
-        displayMode="ALWAYS_VISIBLE"
-        onCardSwiped={onCardSwiped}
-        ref={ref}
-      />,
-    );
-
-    act(() => {
-      ref.current?.triggerSwipe("down");
-    });
-
-    expect(screen.getByText("Hard")).toBeInTheDocument();
-    expect(onCardSwiped).not.toHaveBeenCalled();
-
-    act(() => {
-      settleFlyOuts();
-    });
-    expect(onCardSwiped).toHaveBeenCalledWith(cardA, "down");
+    expect(onCardSwiped).toHaveBeenCalledWith(cardA, direction);
   });
 
   it("commits the same card again after the parent re-supplies it", () => {
