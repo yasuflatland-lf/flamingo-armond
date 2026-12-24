@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/react";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // Next.js throws on redirect to abort server rendering.
@@ -109,40 +110,52 @@ describe("AdminLayout — Step 2: GraphQL role check", () => {
     );
   });
 
-  test("authenticated user without admin role → redirect /", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeAdminLayoutData(["viewer"]) as never);
+  test('renders children exactly when a role is named "admin", otherwise redirects to / (property)', async () => {
+    const nearMiss = fc.constantFrom(
+      "Admin",
+      "ADMIN",
+      "admin ",
+      " admin",
+      "administrator",
+      "sub-admin",
+      "viewer",
+      "",
+    );
+    const roleName = fc.oneof(fc.constant("admin"), nearMiss, fc.string({ maxLength: 12 }));
+    const roleNames = fc.option(fc.array(roleName, { maxLength: 5 }), { nil: null });
 
-    await expect(AdminLayout({ children: null })).rejects.toThrow(`${REDIRECT_PREFIX}/`);
+    await fc.assert(
+      fc.asyncProperty(roleNames, async (names) => {
+        vi.mocked(redirect).mockClear();
+        vi.mocked(gqlFetch).mockReset();
+        vi.mocked(gqlFetch).mockResolvedValueOnce(
+          (names === null ? { me: null } : makeAdminLayoutData(names)) as never,
+        );
 
-    expect(redirect).toHaveBeenCalledWith("/");
+        if (names?.includes("admin")) {
+          const view = render(await AdminLayout({ children: <span data-testid="child" /> }));
+          try {
+            expect(screen.getByTestId("child")).toBeInTheDocument();
+            expect(redirect).not.toHaveBeenCalled();
+          } finally {
+            view.unmount();
+          }
+        } else {
+          await expect(AdminLayout({ children: null })).rejects.toThrow(`${REDIRECT_PREFIX}/`);
+          expect(redirect).toHaveBeenCalledWith("/");
+        }
+      }),
+      {
+        examples: [
+          [null],
+          [[]],
+          [["viewer"]],
+          [["admin"]],
+          [["viewer", "admin", "editor"]],
+          [["Admin"]],
+          [["administrator"]],
+        ],
+      },
+    );
   });
-
-  test("authenticated user with zero roles → redirect /", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeAdminLayoutData([]) as never);
-
-    await expect(AdminLayout({ children: null })).rejects.toThrow(`${REDIRECT_PREFIX}/`);
-
-    expect(redirect).toHaveBeenCalledWith("/");
-  });
-
-  test("me is null (no roles) → redirect /", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce({ me: null } as never);
-
-    await expect(AdminLayout({ children: null })).rejects.toThrow(`${REDIRECT_PREFIX}/`);
-
-    expect(redirect).toHaveBeenCalledWith("/");
-  });
-
-  test.each([{ roles: ["admin"] }, { roles: ["viewer", "admin", "editor"] }])(
-    "roles $roles → renders children",
-    async ({ roles }) => {
-      vi.mocked(gqlFetch).mockResolvedValueOnce(makeAdminLayoutData(roles) as never);
-
-      const result = await AdminLayout({ children: <span data-testid="child" /> });
-      render(result);
-
-      expect(redirect).not.toHaveBeenCalled();
-      expect(screen.getByTestId("child")).toBeInTheDocument();
-    },
-  );
 });
