@@ -314,14 +314,6 @@ func TestResolver_CreateCard_DuplicateFront_ReturnsCardDuplicateFrontError(t *te
 	}
 }
 
-func newUpdateCardSrv(cardRepo usecase.CardRepository, cgRepo usecase.CardgroupRepositoryForCard) *handler.Server {
-	cardUC := usecase.NewCardUsecase(cardRepo, cgRepo, newDiscardLogger())
-	r := resolver.NewResolver(nil, nil, cardUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
-	srv.AddTransport(transport.POST{})
-	return srv
-}
-
 func updateCardMutation(id, front, back string) string {
 	b, _ := json.Marshal(map[string]any{
 		"query": `mutation($id: ID!, $input: UpdateCardInput!) {
@@ -353,7 +345,7 @@ func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	cgRepo := &cardMockCGRepo{
 		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
 	}
-	srv := newUpdateCardSrv(cardRepo, cgRepo)
+	srv := newCardSrv(cardRepo, cgRepo)
 
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
 
@@ -384,7 +376,7 @@ func TestResolver_UpdateCard_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: "c-1", CardgroupID: "cg-1"}}
 	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
-	srv := newUpdateCardSrv(repo, groups)
+	srv := newCardSrv(repo, groups)
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
 
 	require.NotContains(t, resp, "errors")
@@ -407,7 +399,7 @@ func TestResolver_UpdateCard_InputValidation(t *testing.T) {
 	cgRepo := &cardMockCGRepo{
 		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
 	}
-	srv := newUpdateCardSrv(cardRepo, cgRepo)
+	srv := newCardSrv(cardRepo, cgRepo)
 
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "", "SomeBack"))
 

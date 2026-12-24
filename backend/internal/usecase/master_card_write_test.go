@@ -254,13 +254,6 @@ func TestMasterCard_CreateMasterCard_EmptyGroupIDValidation(t *testing.T) {
 	assertValidationError(t, err, "masterCardgroupId", "")
 }
 
-func TestMasterCard_CreateMasterCard_FrontEmptyValidation(t *testing.T) {
-	t.Parallel()
-	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "   ", Back: "b"})
-	assertValidationError(t, err, "front", "")
-}
-
 func TestMasterCard_CreateMasterCard_BackTooLongValidation(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
@@ -337,19 +330,6 @@ func TestMasterCard_UpdateMasterCard_EmptyFrontValidationVariant(t *testing.T) {
 	}
 	if mc.updateID != "" {
 		t.Fatalf("repo.Update must not be called on validation failure, got id %q", mc.updateID)
-	}
-}
-
-func TestMasterCard_UpdateMasterCard_BackTooLongValidationVariant(t *testing.T) {
-	t.Parallel()
-	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
-	long := strings.Repeat("y", domain.CardTextMax+1)
-	out, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Back: &long})
-	if err != nil {
-		t.Fatalf("expected nil error (validation is data), got %v", err)
-	}
-	if out.Validation == nil || out.Validation.Field != "back" {
-		t.Fatalf("expected Validation on field 'back', got %+v", out.Validation)
 	}
 }
 

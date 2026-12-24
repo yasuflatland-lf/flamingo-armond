@@ -2,11 +2,15 @@
 
 import type { ReactNode } from "react";
 import { useCallback, useRef } from "react";
-import { LearnActionBar } from "@/components/learn/learn-action-bar";
-import type { SwipeCardData } from "@/components/learn/swipe-card";
-import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
-import { SwipeCardStack } from "@/components/learn/swipe-card-stack";
-import type { LearnDisplayMode, NonEmptyCards, SwipeDirection } from "@/components/learn/types";
+import { LearnActionBar } from "@/app/learn/[cardgroupId]/_components/learn-action-bar";
+import type { SwipeCardData } from "@/app/learn/[cardgroupId]/_components/swipe-card";
+import type { SwipeCardStackHandle } from "@/app/learn/[cardgroupId]/_components/swipe-card-stack";
+import { SwipeCardStack } from "@/app/learn/[cardgroupId]/_components/swipe-card-stack";
+import type {
+  LearnDisplayMode,
+  NonEmptyCards,
+  SwipeDirection,
+} from "@/app/learn/[cardgroupId]/_components/types";
 
 // Sharing the grid with the skeleton prevents layout shifts when the session loads.
 export const SWIPE_SESSION_GRID_CLASS = "grid min-h-0 flex-1 grid-rows-[auto_1fr_auto] gap-3";

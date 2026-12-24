@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { CardgroupForm } from "@/app/cardgroups/_components/cardgroup-form";
 import { useCreateCardgroupForm } from "@/app/cardgroups/use-create-cardgroup-form";
 import { FlamingoMark } from "@/components/brand/flamingo-mark";
-import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { formatCardgroupLimit } from "@/lib/cardgroups/quota";

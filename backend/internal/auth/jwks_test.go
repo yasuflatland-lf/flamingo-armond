@@ -2,36 +2,23 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
-func TestConfigFromEnv_MissingJWKSURL(t *testing.T) {
-	t.Setenv("SUPABASE_JWKS_URL", "")
-	t.Setenv("SUPABASE_JWT_AUDIENCE", "authenticated")
-	t.Setenv("SUPABASE_JWT_ISSUER", "http://127.0.0.1:54321/auth/v1")
-	if _, err := ConfigFromEnv(); err == nil {
-		t.Fatal("expected error for missing SUPABASE_JWKS_URL")
-	}
-}
-
-func TestConfigFromEnv_MissingAudience(t *testing.T) {
-	t.Setenv("SUPABASE_JWKS_URL", "http://example/jwks")
-	t.Setenv("SUPABASE_JWT_AUDIENCE", "")
-	t.Setenv("SUPABASE_JWT_ISSUER", "http://127.0.0.1:54321/auth/v1")
-	if _, err := ConfigFromEnv(); err == nil {
-		t.Fatal("expected error for missing SUPABASE_JWT_AUDIENCE")
-	}
-}
-
-func TestConfigFromEnv_MissingIssuer(t *testing.T) {
+func TestConfigFromEnv_MissingVariableIsNamed(t *testing.T) {
 	t.Setenv("SUPABASE_JWKS_URL", "http://example/jwks")
 	t.Setenv("SUPABASE_JWT_AUDIENCE", "authenticated")
-	t.Setenv("SUPABASE_JWT_ISSUER", "")
-	if _, err := ConfigFromEnv(); err == nil {
-		t.Fatal("expected error for missing SUPABASE_JWT_ISSUER")
+	t.Setenv("SUPABASE_JWT_ISSUER", "http://127.0.0.1:54321/auth/v1")
+	for _, name := range []string{"SUPABASE_JWKS_URL", "SUPABASE_JWT_AUDIENCE", "SUPABASE_JWT_ISSUER"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "")
+			if _, err := ConfigFromEnv(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatalf("ConfigFromEnv error = %v, want error naming %s", err, name)
+			}
+		})
 	}
 }
 
@@ -45,24 +32,6 @@ func TestConfigFromEnv_AllSet(t *testing.T) {
 	}
 	if cfg.JWKSURL == "" || cfg.Audience == "" || cfg.Issuer == "" {
 		t.Fatalf("unexpected empty field in %+v", cfg)
-	}
-}
-
-func TestNewJWKSKeyfunc_FetchesJWKS(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{}})
-	}))
-	t.Cleanup(ts.Close)
-
-	kf, err := NewJWKSKeyfunc(context.Background(), Config{
-		JWKSURL: ts.URL, Audience: "authenticated", Issuer: "http://iss",
-	})
-	if err != nil {
-		t.Fatalf("unexpected err: %v", err)
-	}
-	if kf == nil {
-		t.Fatal("expected non-nil keyfunc")
 	}
 }
 

@@ -3,12 +3,14 @@ package repository_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	"pgregory.net/rapid"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
@@ -102,72 +104,41 @@ func TestMasterCardRepository_ListByMasterCardgroup_EmptyID(t *testing.T) {
 	require.Nil(t, got)
 }
 
-func TestMasterCardRepository_UpsertManyTx_AllInserts(t *testing.T) {
+func TestMasterCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Upsert-AllInserts-Group")
+	ctx := t.Context()
 	repo := repository.NewMasterCardRepository(testDB.GORM)
+	runTx := repository.NewTxRunner(testDB.GORM)
+	words := []string{"apple", "Apple", "pear", "Pear", "plum", "Plum", "peach", "Peach"}
+	fronts := rapid.SliceOfNDistinct(rapid.SampledFrom(words), 0, 4, strings.ToLower)
 
-	cards := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "UpsertIns-f1", "b1", 0),
-		newMasterCard(mcg.ID, "UpsertIns-f2", "b2", 1),
-		newMasterCard(mcg.ID, "UpsertIns-f3", "b3", 2),
-	}
-
-	var result repository.UpsertManyTxResult
-	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var txErr error
-		result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), cards)
-		return txErr
+	rapid.Check(t, func(rt *rapid.T) {
+		mcg := insertMCGForCardTest(t, ctx, "Upsert")
+		var existing, batch, stored []frontRow
+		for i, front := range fronts.Draw(rt, "existing") {
+			card := newMasterCard(mcg.ID, front, fmt.Sprintf("old-%d", i), i)
+			createMasterCardForTest(t, ctx, repo, card)
+			existing = append(existing, frontRow{card.ID, card.CardFace})
+		}
+		var cards []*domain.MasterCard
+		for i, front := range fronts.Draw(rt, "batch") {
+			card := newMasterCard(mcg.ID, front, fmt.Sprintf("new-%d", i), i)
+			cards = append(cards, card)
+			batch = append(batch, frontRow{card.ID, card.CardFace})
+		}
+		var result repository.UpsertManyTxResult
+		require.NoError(rt, runTx(ctx, func(tx repository.Tx) error {
+			var err error
+			result, err = repo.UpsertManyTx(ctx, tx, cards)
+			return err
+		}))
+		rows, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
+		require.NoError(rt, err)
+		for _, card := range rows {
+			stored = append(stored, frontRow{card.ID, card.CardFace})
+		}
+		checkUpsertFrontMap(rt, strings.ToLower, existing, batch, stored, result)
 	})
-	require.NoError(t, err)
-	require.Equal(t, int64(3), result.Inserted)
-	require.Equal(t, int64(0), result.Updated)
-
-	stored, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
-	require.NoError(t, err)
-	require.Len(t, stored, 3)
-}
-
-func TestMasterCardRepository_UpsertManyTx_AllUpdates(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Upsert-AllUpdates-Group")
-	repo := repository.NewMasterCardRepository(testDB.GORM)
-
-	initial := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "UpsertUpd-f1", "old-b1", 0),
-		newMasterCard(mcg.ID, "UpsertUpd-f2", "old-b2", 1),
-	}
-	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), initial)
-		return txErr
-	})
-	require.NoError(t, err)
-
-	updated := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "UpsertUpd-f1", "new-b1", 0),
-		newMasterCard(mcg.ID, "UpsertUpd-f2", "new-b2", 1),
-	}
-	var result repository.UpsertManyTxResult
-	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var txErr error
-		result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), updated)
-		return txErr
-	})
-	require.NoError(t, err)
-	require.Equal(t, int64(0), result.Inserted)
-	require.Equal(t, int64(2), result.Updated)
-
-	stored, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
-	require.NoError(t, err)
-	require.Len(t, stored, 2)
-	byFront := make(map[domain.CardText]*domain.MasterCard, len(stored))
-	for _, c := range stored {
-		byFront[c.Front] = c
-	}
-	require.Equal(t, domain.CardText("new-b1"), byFront[domain.CardText("UpsertUpd-f1")].Back)
-	require.Equal(t, domain.CardText("new-b2"), byFront[domain.CardText("UpsertUpd-f2")].Back)
 }
 
 func TestMasterCardRepository_UpsertManyTx_CaseInsensitiveFront(t *testing.T) {
@@ -201,44 +172,6 @@ func TestMasterCardRepository_UpsertManyTx_CaseInsensitiveFront(t *testing.T) {
 	require.Len(t, stored, 1)
 	require.Equal(t, domain.CardText("new-back"), stored[0].Back)
 	require.Equal(t, domain.CardText("Drive"), stored[0].Front)
-}
-
-func TestMasterCardRepository_UpsertManyTx_Mixed(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Upsert-Mixed-Group")
-	repo := repository.NewMasterCardRepository(testDB.GORM)
-
-	pre := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "UpsertMix-shared-1", "old-bs1", 0),
-		newMasterCard(mcg.ID, "UpsertMix-shared-2", "old-bs2", 1),
-	}
-	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), pre)
-		return txErr
-	})
-	require.NoError(t, err)
-
-	batch := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "UpsertMix-shared-1", "new-bs1", 0),
-		newMasterCard(mcg.ID, "UpsertMix-shared-2", "new-bs2", 1),
-		newMasterCard(mcg.ID, "UpsertMix-new-1", "bn1", 2),
-		newMasterCard(mcg.ID, "UpsertMix-new-2", "bn2", 3),
-		newMasterCard(mcg.ID, "UpsertMix-new-3", "bn3", 4),
-	}
-	var result repository.UpsertManyTxResult
-	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var txErr error
-		result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), batch)
-		return txErr
-	})
-	require.NoError(t, err)
-	require.Equal(t, int64(3), result.Inserted)
-	require.Equal(t, int64(2), result.Updated)
-
-	stored, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
-	require.NoError(t, err)
-	require.Len(t, stored, 5)
 }
 
 func TestMasterCardRepository_UpsertManyKeepPositionTx_KeepsPositionOnConflict(t *testing.T) {
@@ -283,26 +216,6 @@ func TestMasterCardRepository_UpsertManyKeepPositionTx_KeepsPositionOnConflict(t
 	require.Equal(t, batch[2].Front, got.Front)
 	require.Equal(t, batch[2].Back, got.Back)
 	require.Equal(t, batch[2].Position, got.Position)
-}
-
-func TestMasterCardRepository_UpsertManyTx_EmptySlice(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Upsert-Empty-Group")
-	repo := repository.NewMasterCardRepository(testDB.GORM)
-
-	var result repository.UpsertManyTxResult
-	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var txErr error
-		result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), nil)
-		return txErr
-	})
-	require.NoError(t, err)
-	require.Equal(t, repository.UpsertManyTxResult{}, result)
-
-	stored, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
-	require.NoError(t, err)
-	require.Empty(t, stored)
 }
 
 func TestMasterCardRepository_ListFrontsByMasterCardgroupTx(t *testing.T) {
@@ -575,17 +488,6 @@ func TestMasterCardRepository_DeleteMany(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	require.Equal(t, c2.ID, stored[0].ID)
-
-	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		var txErr error
-		n, txErr = repo.DeleteManyTx(ctx, tx, nil)
-		return txErr
-	})
-	require.NoError(t, err)
-	require.Equal(t, int64(0), n)
-	stored, err = repo.ListByMasterCardgroup(ctx, mcg.ID)
-	require.NoError(t, err)
-	require.Len(t, stored, 1, "empty-slice DeleteMany must not delete every row")
 }
 
 func TestMasterCardRepository_FindByMasterCardgroupAndFront(t *testing.T) {

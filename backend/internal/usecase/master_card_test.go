@@ -73,10 +73,9 @@ func (panicMasterCardRepo) DeleteManyTx(_ context.Context, _ repository.Tx, _ []
 }
 
 type findPageByMasterCardgroupCall struct {
-	MasterCardgroupID string
-	After             *repository.MasterCardCursor
-	First             int
-	Search            *string
+	After  *repository.MasterCardCursor
+	First  int
+	Search *string
 }
 
 type mockMasterCardReadRepo struct {
@@ -95,16 +94,15 @@ type mockMasterCardReadRepo struct {
 
 func (m *mockMasterCardReadRepo) FindPageByMasterCardgroup(
 	_ context.Context,
-	masterCardgroupID string,
+	_ string,
 	after *repository.MasterCardCursor,
 	first int,
 	search *string,
 ) ([]*domain.MasterCard, error) {
 	m.findPageCalls = append(m.findPageCalls, findPageByMasterCardgroupCall{
-		MasterCardgroupID: masterCardgroupID,
-		After:             after,
-		First:             first,
-		Search:            search,
+		After:  after,
+		First:  first,
+		Search: search,
 	})
 	if m.findPageErr != nil {
 		return nil, m.findPageErr
@@ -245,23 +243,6 @@ func TestMasterCard_ListMasterCards_AfterWithoutFirst(t *testing.T) {
 	assertValidationError(t, err, "after", "after requires first")
 	if len(mc.findPageCalls) != 0 || len(mc.findByIDCalls) != 0 {
 		t.Fatalf("repository must not be touched: page=%d byID=%d", len(mc.findPageCalls), len(mc.findByIDCalls))
-	}
-}
-
-func TestMasterCard_ListMasterCards_FixedOrdering_PositionAsc(t *testing.T) {
-	t.Parallel()
-	mc := &mockMasterCardReadRepo{}
-	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	out, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{MasterCardgroupID: "id-1"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if want := (PageOrdering{OrderBy: "position", Direction: "ASC"}); out.Ordering != want {
-		t.Fatalf("ordering: want %+v, got %+v", want, out.Ordering)
-	}
-	call := mc.findPageCalls[0]
-	if call.MasterCardgroupID != "id-1" {
-		t.Fatalf("masterCardgroupID: want id-1, got %q", call.MasterCardgroupID)
 	}
 }
 

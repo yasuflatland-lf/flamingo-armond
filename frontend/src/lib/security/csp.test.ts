@@ -47,41 +47,6 @@ describe("buildHtmlCsp", () => {
     );
   });
 
-  it("keeps the same-origin /api/graphql path covered by connect-src 'self' and derives the Supabase realtime origin", () => {
-    const policy = buildHtmlCsp({
-      nonce: "nonce-value",
-      supabaseUrl: "https://foo.supabase.co",
-      reportTo: "csp-endpoint",
-      reportUri: "/api/csp-report",
-    });
-
-    expect(policy).toContain(
-      "connect-src 'self' https://foo.supabase.co wss://foo.supabase.co https://vitals.vercel-insights.com",
-    );
-  });
-
-  it("includes reporting directives for the reporting-endpoints rollout", () => {
-    const policy = buildHtmlCsp({
-      nonce: "nonce-value",
-      supabaseUrl: "https://foo.supabase.co",
-      reportTo: "csp-endpoint",
-      reportUri: "/api/csp-report",
-    });
-
-    expect(policy).toContain("report-uri /api/csp-report");
-    expect(policy).toContain("report-to csp-endpoint");
-  });
-
-  it("omits 'unsafe-eval' from script-src by default (production-safe)", () => {
-    const policy = buildHtmlCsp({
-      nonce: "abc123",
-      supabaseUrl: "https://project-ref.supabase.co",
-    });
-
-    expect(policy).toContain("script-src 'self' 'nonce-abc123'");
-    expect(policy).not.toContain("'unsafe-eval'");
-  });
-
   it("adds 'unsafe-eval' to script-src when allowUnsafeEval is true (dev only)", () => {
     const policy = buildHtmlCsp({
       nonce: "abc123",

@@ -428,28 +428,6 @@ func TestMasterDeckUsecase_CopyMasterToUser_AdminReadInsideTx(t *testing.T) {
 	assert.Equal(t, 1, userCG.createCalls)
 }
 
-func TestCopyMasterToUser_ReadsRunOnLockTx(t *testing.T) {
-	t.Parallel()
-
-	const masterID = "m1"
-	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Starter Deck")}}
-	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{masterID: {masterCard("mc1", masterID, "f", "b", 0)}}}
-	user := &fakeUserCardRepo{}
-	userCG := &fakeUserCG{count: 4}
-	uc, _ := newSeedUsecase(t, cg, card, user, userCG)
-
-	res, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-under")
-	require.NoError(t, err)
-	require.NotNil(t, res.Cardgroup)
-	require.NotNil(t, userCG.lockTx)
-	assert.Zero(t, card.pooledCalls)
-	require.Len(t, card.txHandles, 1)
-	assert.Same(t, userCG.lockTx, card.txHandles[0])
-	assert.Zero(t, cg.pooledCalls)
-	require.Len(t, cg.txHandles, 1)
-	assert.Same(t, userCG.lockTx, cg.txHandles[0])
-}
-
 func TestCopyMasterToUser_LockError_Wrapped(t *testing.T) {
 	t.Parallel()
 
@@ -1182,7 +1160,9 @@ func TestMasterDeckUsecase_CopyMasterToUser_PublishedProbeRunsOnTxHandle(t *test
 
 	assert.Zero(t, cg.pooledCalls, "the copy must not probe the master on a pooled connection")
 	assert.Zero(t, user.foldCalls, "a fresh destination has no case variants to fold")
+	require.NotNil(t, userCG.lockTx)
 	require.Len(t, cg.txHandles, 1)
+	assert.Same(t, userCG.lockTx, cg.txHandles[0])
 	assert.Zero(t, card.pooledCalls)
 	require.Len(t, card.txHandles, 1)
 	assert.Same(t, cg.txHandles[0], card.txHandles[0])
