@@ -291,7 +291,11 @@ func (u *cardgroupUsecase) resolveCardgroupCursor(
 	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
 		ordering: cardgroupOrdering,
 		find: func(ctx context.Context, id string) (*domain.Cardgroup, error) {
-			return u.repo.FindByID(ctx, domain.CardgroupID(id))
+			groupID, ok := domain.ParseID[domain.CardgroupID](id)
+			if !ok {
+				return nil, repository.ErrNotFound
+			}
+			return u.repo.FindByID(ctx, groupID)
 		},
 		inScope: func(cg *domain.Cardgroup) bool {
 			return cg.IsOwnedBy(ownerID)
