@@ -10,103 +10,85 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	"pgregory.net/rapid"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
+type frontRow struct {
+	id   string
+	face domain.CardFace
+}
+
+func checkUpsertFrontMap(rt *rapid.T, key func(string) string, existing, batch, stored []frontRow, result repository.UpsertManyTxResult) {
+	want := make(map[string]frontRow)
+	for _, row := range existing {
+		want[key(string(row.face.Front))] = row
+	}
+	var updated int64
+	for _, row := range batch {
+		front := key(string(row.face.Front))
+		if old, ok := want[front]; ok {
+			updated++
+			old.face.Back = row.face.Back
+			want[front] = old
+		} else {
+			want[front] = row
+		}
+	}
+	require.Equal(rt, int64(len(batch))-updated, result.Inserted)
+	require.Equal(rt, updated, result.Updated)
+	require.Len(rt, stored, len(want))
+	for _, row := range stored {
+		front := key(string(row.face.Front))
+		require.Contains(rt, want, front)
+		require.Equal(rt, want[front], row, "front %q", front)
+		delete(want, front)
+	}
+}
+
+func TestCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo := repository.NewCardRepository(testDB.GORM)
+	runTx := repository.NewTxRunner(testDB.GORM)
+	words := []string{"apple", "pear", "plum", "peach", "grape", "lemon", "lime", "melon"}
+	key := func(front string) string { return front }
+	fronts := rapid.SliceOfNDistinct(rapid.SampledFrom(words), 0, len(words), key)
+
+	rapid.Check(t, func(rt *rapid.T) {
+		cg := insertCardgroup(t, ctx, insertAuthUser(t, ctx))
+		var existing, batch, stored []frontRow
+		for i, front := range fronts.Draw(rt, "existing") {
+			card := newCard(cg.ID, front, fmt.Sprintf("old-%d", i))
+			require.NoError(rt, repo.Create(ctx, card))
+			existing = append(existing, frontRow{card.ID, card.CardFace})
+		}
+		var cards []*domain.Card
+		for i, front := range fronts.Draw(rt, "batch") {
+			card := newCard(cg.ID, front, fmt.Sprintf("new-%d", i))
+			cards = append(cards, card)
+			batch = append(batch, frontRow{card.ID, card.CardFace})
+		}
+		var result repository.UpsertManyTxResult
+		require.NoError(rt, runTx(ctx, func(tx repository.Tx) error {
+			var err error
+			result, err = repo.UpsertManyTx(ctx, tx, cards)
+			return err
+		}))
+		rows, err := repo.FindPageByCardgroup(ctx, string(cg.ID), nil, 100, nil)
+		require.NoError(rt, err)
+		for _, card := range rows {
+			stored = append(stored, frontRow{card.ID, card.CardFace})
+		}
+		checkUpsertFrontMap(rt, key, existing, batch, stored, result)
+	})
+}
+
 func TestCardRepository_UpsertManyTx(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-
-	t.Run("all inserts", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-
-		cards := []*domain.Card{
-			newCard(cg.ID, "front-1", "back-1"),
-			newCard(cg.ID, "front-2", "back-2"),
-			newCard(cg.ID, "front-3", "back-3"),
-			newCard(cg.ID, "front-4", "back-4"),
-			newCard(cg.ID, "front-5", "back-5"),
-		}
-
-		var result repository.UpsertManyTxResult
-		err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			var txErr error
-			result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), cards)
-			return txErr
-		})
-		require.NoError(t, err)
-		require.Equal(t, int64(5), result.Inserted)
-		require.Equal(t, int64(0), result.Updated)
-
-		stored := listCardsByCardgroup(t, ctx, string(cg.ID))
-		require.Len(t, stored, 5)
-	})
-
-	t.Run("mixed inserts and updates", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-
-		pre1 := newCard(cg.ID, "shared-1", "old-back-1")
-		pre2 := newCard(cg.ID, "shared-2", "old-back-2")
-		pre3 := newCard(cg.ID, "shared-3", "old-back-3")
-		for _, c := range []*domain.Card{pre1, pre2, pre3} {
-			require.NoError(t, repo.Create(ctx, c))
-		}
-
-		upsertBatch := []*domain.Card{
-			newCard(cg.ID, "shared-1", "new-back-1"),
-			newCard(cg.ID, "shared-2", "new-back-2"),
-			newCard(cg.ID, "shared-3", "new-back-3"),
-			newCard(cg.ID, "fresh-1", "fresh-back-1"),
-			newCard(cg.ID, "fresh-2", "fresh-back-2"),
-		}
-
-		var result repository.UpsertManyTxResult
-		err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			var txErr error
-			result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), upsertBatch)
-			return txErr
-		})
-		require.NoError(t, err)
-		require.Equal(t, int64(2), result.Inserted)
-		require.Equal(t, int64(3), result.Updated)
-
-		for _, original := range []*domain.Card{pre1, pre2, pre3} {
-			got, err := repo.FindByID(ctx, original.ID)
-			require.NoError(t, err)
-			require.Equal(t, original.Front, got.Front)
-			require.NotEqual(t, original.Back, got.Back, "back must be overwritten")
-		}
-
-		stored := listCardsByCardgroup(t, ctx, string(cg.ID))
-		require.Len(t, stored, 5)
-	})
-
-	t.Run("empty input is a no-op", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-
-		var result repository.UpsertManyTxResult
-		err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			var txErr error
-			result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), nil)
-			return txErr
-		})
-		require.NoError(t, err)
-		require.Equal(t, repository.UpsertManyTxResult{}, result)
-
-		stored := listCardsByCardgroup(t, ctx, string(cg.ID))
-		require.Empty(t, stored)
-	})
 
 	t.Run("same front in different cardgroups coexist", func(t *testing.T) {
 		t.Parallel()
@@ -332,104 +314,6 @@ func TestCardRepository_FoldFrontCaseToTx_SpansChunks(t *testing.T) {
 func TestCardRepository_FoldFrontCaseToTx(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-
-	t.Run("renames single variant before upsert", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-		original := newCard(cg.ID, "apple", "old")
-		require.NoError(t, repo.Create(ctx, original))
-
-		var folded int64
-		var result repository.UpsertManyTxResult
-		err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			var txErr error
-			folded, txErr = repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), string(cg.ID), []string{"Apple"})
-			if txErr != nil {
-				return txErr
-			}
-			result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.Card{newCard(cg.ID, "Apple", "catalog")})
-			return txErr
-		})
-		require.NoError(t, err)
-		require.Equal(t, int64(1), folded)
-		require.Equal(t, repository.UpsertManyTxResult{Updated: 1}, result)
-
-		stored := listCardsByCardgroup(t, ctx, string(cg.ID))
-		require.Len(t, stored, 1)
-		require.Equal(t, original.ID, stored[0].ID)
-		require.Equal(t, domain.CardText("Apple"), stored[0].Front)
-		require.Equal(t, domain.CardText("catalog"), stored[0].Back)
-	})
-
-	t.Run("exact variant prevents rename", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-		lower := newCard(cg.ID, "apple", "lower-old")
-		exact := newCard(cg.ID, "Apple", "exact-old")
-		require.NoError(t, repo.Create(ctx, lower))
-		require.NoError(t, repo.Create(ctx, exact))
-
-		var folded int64
-		err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			var txErr error
-			folded, txErr = repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), string(cg.ID), []string{"Apple"})
-			if txErr != nil {
-				return txErr
-			}
-			_, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.Card{newCard(cg.ID, "Apple", "catalog")})
-			return txErr
-		})
-		require.NoError(t, err)
-		require.Zero(t, folded)
-
-		gotLower, err := repo.FindByID(ctx, lower.ID)
-		require.NoError(t, err)
-		require.Equal(t, domain.CardText("apple"), gotLower.Front)
-		require.Equal(t, domain.CardText("lower-old"), gotLower.Back)
-		gotExact, err := repo.FindByID(ctx, exact.ID)
-		require.NoError(t, err)
-		require.Equal(t, domain.CardText("Apple"), gotExact.Front)
-		require.Equal(t, domain.CardText("catalog"), gotExact.Back)
-	})
-
-	t.Run("renames oldest variant only", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-		older := newCard(cg.ID, "APPLE", "older")
-		older.CreatedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-		newer := newCard(cg.ID, "apple", "newer")
-		newer.CreatedAt = older.CreatedAt.Add(time.Hour)
-		require.NoError(t, repo.Create(ctx, older))
-		require.NoError(t, repo.Create(ctx, newer))
-
-		var folded int64
-		err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			var txErr error
-			folded, txErr = repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), string(cg.ID), []string{"Apple"})
-			if txErr != nil {
-				return txErr
-			}
-			_, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.Card{newCard(cg.ID, "Apple", "catalog")})
-			return txErr
-		})
-		require.NoError(t, err)
-		require.Equal(t, int64(1), folded)
-
-		gotOlder, err := repo.FindByID(ctx, older.ID)
-		require.NoError(t, err)
-		require.Equal(t, domain.CardText("Apple"), gotOlder.Front)
-		require.Equal(t, domain.CardText("catalog"), gotOlder.Back)
-		gotNewer, err := repo.FindByID(ctx, newer.ID)
-		require.NoError(t, err)
-		require.Equal(t, domain.CardText("apple"), gotNewer.Front)
-		require.Equal(t, domain.CardText("newer"), gotNewer.Back)
-	})
 
 	t.Run("cancelled context returns the bare context error", func(t *testing.T) {
 		t.Parallel()

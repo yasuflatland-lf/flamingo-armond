@@ -117,7 +117,11 @@ func runDockerFreeOnly(m *testing.M, cause error) int {
 
 func insertAuthUser(t *testing.T, ctx context.Context) string {
 	t.Helper()
-	id := uuid.NewString()
+	return insertAuthUserWithID(t, ctx, uuid.NewString())
+}
+
+func insertAuthUserWithID(t *testing.T, ctx context.Context, id string) string {
+	t.Helper()
 	sqlDB, err := testDB.GORM.DB()
 	if err != nil {
 		t.Fatalf("gorm.DB(): %v", err)

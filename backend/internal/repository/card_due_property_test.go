@@ -183,8 +183,7 @@ func modelLearnQueue(cards []domain.DueCard, w domain.LearnWindow, limit int) (d
 		return ordered[:min(n, len(ordered))]
 	}
 	slices.SortFunc(fresh, func(a, b domain.DueCard) int {
-		x, y := a.Card, b.Card
-		return cmp.Or(y.CreatedAt.Compare(x.CreatedAt), cmp.Compare(x.Position, y.Position), cmp.Compare(x.ID, y.ID))
+		return compareCardBatchOrder(a.Card, b.Card)
 	})
 	return domain.LearnQueueCandidates{
 		StrongestReviews: ranked(1, limit),

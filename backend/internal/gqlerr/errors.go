@@ -46,9 +46,9 @@ func BadUserInput(field, message string) *gqlerror.Error {
 	}
 }
 
-// Keep triage context in logs to help operators distinguish known races from regressions without leaking details to clients.
-func Internal(ctx context.Context, err error, attrs ...slog.Attr) *gqlerror.Error {
-	logging.LogError(ctx, slog.Default(), "internal error", err, attrs...)
+// Log the cause and return a generic message so internal details never reach clients.
+func Internal(ctx context.Context, err error) *gqlerror.Error {
+	logging.LogError(ctx, slog.Default(), "internal error", err)
 	return &gqlerror.Error{
 		Message: "internal server error",
 		Extensions: map[string]any{
