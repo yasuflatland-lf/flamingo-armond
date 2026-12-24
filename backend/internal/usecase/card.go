@@ -105,8 +105,8 @@ func (u *cardUsecase) Create(ctx context.Context, in CreateCardInput) (CreateCar
 	if err := requireCallerSub(user); err != nil {
 		return CreateCardOutcome{}, err
 	}
-	cardgroupID := domain.CardgroupID(in.CardgroupID)
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
+	cardgroupID, err := authorizeCardgroupInput(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub))
+	if err != nil {
 		return CreateCardOutcome{}, err
 	}
 
@@ -160,7 +160,11 @@ func (u *cardUsecase) Update(ctx context.Context, id string, in UpdateCardInput)
 	if err := requireCallerSub(user); err != nil {
 		return UpdateCardOutcome{}, err
 	}
-	cardID := domain.CardID(id)
+	cardID, ok := domain.ParseID[domain.CardID](id)
+	if !ok {
+		info, err := liftValidationErr(cardNotFound("id"))
+		return UpdateCardOutcome{Validation: info}, err
+	}
 	existing, err := u.findOwnedCard(ctx, cardID, domain.UserID(user.Sub), "usecase: card: update")
 	if err != nil {
 		info, err := liftValidationErr(err)
@@ -187,7 +191,10 @@ func (u *cardUsecase) Delete(ctx context.Context, id string) error {
 	if err := requireCallerSub(user); err != nil {
 		return err
 	}
-	cardID := domain.CardID(id)
+	cardID, ok := domain.ParseID[domain.CardID](id)
+	if !ok {
+		return cardNotFound("id")
+	}
 	if _, err := u.findOwnedCard(ctx, cardID, domain.UserID(user.Sub), "usecase: card: delete"); err != nil {
 		return err
 	}
@@ -204,8 +211,8 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	cardgroupID := domain.CardgroupID(in.CardgroupID)
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
+	cardgroupID, err := authorizeCardgroupInput(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub))
+	if err != nil {
 		return nil, err
 	}
 

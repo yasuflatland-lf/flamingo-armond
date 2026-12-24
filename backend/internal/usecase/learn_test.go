@@ -98,17 +98,17 @@ func TestLearnUsecaseNextDueCards(t *testing.T) {
 	}}
 	uc := newLearnUsecaseAt(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		notFoundPrefs(),
 		now,
 	)
 
-	got, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+	got, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 
 	require.NoError(t, err)
 	require.Equal(t, 1, cardRepo.calls)
 	require.Equal(t, domain.UserID("u-1"), cardRepo.userID)
-	require.Equal(t, domain.CardgroupID("cg-1"), cardRepo.cardgroupID)
+	require.Equal(t, domain.CardgroupID(testCardgroupID), cardRepo.cardgroupID)
 	require.Equal(t, now, cardRepo.window.Now)
 	require.Equal(t, 5, cardRepo.limit)
 	require.Equal(t, time.Date(2026, 5, 13, 0, 0, 0, 0, time.UTC), cardRepo.window.ReviewedBefore)
@@ -129,7 +129,7 @@ func TestLearnUsecaseNextDueCardsAuthAndCardgroupErrors(t *testing.T) {
 			notFoundPrefs(),
 			now,
 		)
-		_, err := uc.NextDueCards(anonCtx(), "cg-1", learnIntPtr(5))
+		_, err := uc.NextDueCards(anonCtx(), testCardgroupID, learnIntPtr(5))
 		assertUnauthenticated(t, err)
 	})
 
@@ -141,7 +141,7 @@ func TestLearnUsecaseNextDueCardsAuthAndCardgroupErrors(t *testing.T) {
 			notFoundPrefs(),
 			now,
 		)
-		_, err := uc.NextDueCards(authedCtx("u-1"), "missing", learnIntPtr(5))
+		_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 		assertValidationError(t, err, "cardgroupId", "")
 	})
 
@@ -149,11 +149,11 @@ func TestLearnUsecaseNextDueCardsAuthAndCardgroupErrors(t *testing.T) {
 		t.Parallel()
 		uc := newLearnUsecaseAt(
 			&mockLearnCardRepo{},
-			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-2"}},
+			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-2"}},
 			notFoundPrefs(),
 			now,
 		)
-		_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+		_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 	})
 }
@@ -185,18 +185,18 @@ func TestLearnUsecase_Property_LimitClamp(t *testing.T) {
 		}
 		uc := newLearnUsecaseAt(
 			cardRepo,
-			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: "cg-1", OwnerID: "u-1"}},
+			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u-1"}},
 			notFoundPrefs(),
 			now,
 		)
 		ctx := authedCtx("u-1")
-		got, err := uc.NextDueCards(ctx, "cg-1", limit)
+		got, err := uc.NextDueCards(ctx, testCardgroupID, limit)
 		require.NoError(t, err)
 		require.Empty(t, got)
 		require.Equal(t, wantNext, cardRepo.limit)
 		require.Equal(t, now, cardRepo.window.Now)
 
-		_, err = uc.PracticeTodaysCards(ctx, "cg-1", limit)
+		_, err = uc.PracticeTodaysCards(ctx, testCardgroupID, limit)
 		require.NoError(t, err)
 		require.Equal(t, wantPractice, cardRepo.practiceLimit)
 	})
@@ -208,12 +208,12 @@ func TestLearnUsecaseNextDueCardsRepoError(t *testing.T) {
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 	uc := newLearnUsecaseAt(
 		&mockLearnCardRepo{err: errors.New("db down")},
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		notFoundPrefs(),
 		now,
 	)
 
-	_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+	_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 
 	assertInternalChain(t, err, "usecase: learn: find due cards")
 }
@@ -229,7 +229,7 @@ func TestLearnUsecaseNextDueCardsCardgroupRepoInternalError(t *testing.T) {
 		now,
 	)
 
-	_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+	_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 
 	assertInternalChain(t, err, "usecase: authorize cardgroup: find by id")
 }
@@ -266,12 +266,12 @@ func TestLearnUsecaseNextDueCards_TruncatesToDueLimit(t *testing.T) {
 	cardRepo := &mockLearnCardRepo{candidates: ratioCandidates(now)}
 	uc := newLearnUsecaseAt(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		notFoundPrefs(),
 		now,
 	)
 
-	got, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(3))
+	got, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(3))
 
 	require.NoError(t, err)
 	require.Len(t, got, 3, "result must be truncated to the requested limit")
@@ -292,12 +292,12 @@ func TestLearnUsecaseNextDueCards_HappyPathReviewOnly(t *testing.T) {
 	}}
 	uc := newLearnUsecaseAt(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		notFoundPrefs(),
 		now,
 	)
 
-	got, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(3))
+	got, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(3))
 
 	require.NoError(t, err)
 	require.Len(t, got, 3, "result must contain exactly the requested limit")
@@ -329,12 +329,12 @@ func TestLearnUsecaseNextDueCards_UsesStoredRatio(t *testing.T) {
 	cardRepo := &mockLearnCardRepo{candidates: ratioCandidates(now)}
 	uc := newLearnUsecaseAt(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		prefs,
 		now,
 	)
 
-	got, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(6))
+	got, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(6))
 
 	require.NoError(t, err)
 	require.Equal(t, 1, prefs.calls, "the stored preference must be read once")
@@ -349,12 +349,12 @@ func TestLearnUsecaseNextDueCards_NoPreferenceUsesDefaultRatio(t *testing.T) {
 	cardRepo := &mockLearnCardRepo{candidates: ratioCandidates(now)}
 	uc := newLearnUsecaseAt(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		notFoundPrefs(),
 		now,
 	)
 
-	got, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(6))
+	got, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(6))
 
 	require.NoError(t, err)
 	require.Len(t, got, 6)
@@ -373,7 +373,7 @@ func TestLearnUsecasePracticeTodaysCardsAuthAndCardgroupErrors(t *testing.T) {
 	t.Run("anonymous", func(t *testing.T) {
 		t.Parallel()
 		uc := newPracticeUsecase(&mockLearnCardRepo{}, &mockLearnCardgroupRepo{}, now)
-		_, err := uc.PracticeTodaysCards(anonCtx(), "cg-1", learnIntPtr(5))
+		_, err := uc.PracticeTodaysCards(anonCtx(), testCardgroupID, learnIntPtr(5))
 		assertUnauthenticated(t, err)
 	})
 
@@ -384,7 +384,7 @@ func TestLearnUsecasePracticeTodaysCardsAuthAndCardgroupErrors(t *testing.T) {
 			&mockLearnCardgroupRepo{err: repository.ErrNotFound},
 			now,
 		)
-		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "missing", learnIntPtr(5))
+		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 		assertValidationError(t, err, "cardgroupId", "")
 	})
 
@@ -392,10 +392,10 @@ func TestLearnUsecasePracticeTodaysCardsAuthAndCardgroupErrors(t *testing.T) {
 		t.Parallel()
 		uc := newPracticeUsecase(
 			&mockLearnCardRepo{},
-			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-2"}},
+			&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-2"}},
 			now,
 		)
-		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 	})
 
@@ -406,7 +406,7 @@ func TestLearnUsecasePracticeTodaysCardsAuthAndCardgroupErrors(t *testing.T) {
 			&mockLearnCardgroupRepo{err: errors.New("db down")},
 			now,
 		)
-		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 		assertInternalChain(t, err, "usecase: authorize cardgroup: find by id")
 	})
 }
@@ -417,10 +417,10 @@ func TestLearnUsecasePracticeTodaysCardsCardRepoInfraError(t *testing.T) {
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 	uc := newPracticeUsecase(
 		&mockLearnCardRepo{practiceErr: errors.New("db down")},
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		now,
 	)
-	_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+	_, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 	assertInternalChain(t, err, "usecase: learn: find practice cards")
 }
 
@@ -429,10 +429,10 @@ func TestLearnUsecasePracticeTodaysCards_PropagatesCancelled(t *testing.T) {
 	cardRepo := &mockLearnCardRepo{practiceErr: context.Canceled}
 	uc := newPracticeUsecase(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC),
 	)
-	_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", nil)
+	_, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, nil)
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
@@ -454,15 +454,15 @@ func TestLearnUsecasePracticeTodaysCards_PassesLearnDayStartAsReviewedAfter(t *t
 			cardRepo := &mockLearnCardRepo{}
 			uc := newPracticeUsecase(
 				cardRepo,
-				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 				tc.now,
 			)
-			_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+			_, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 			require.NoError(t, err)
 			require.True(t, cardRepo.practiceReviewedAfter.Equal(tc.wantBoundary),
 				"reviewedAfter: got %v, want instant %v", cardRepo.practiceReviewedAfter, tc.wantBoundary)
 			require.Equal(t, domain.UserID("u-1"), cardRepo.practiceUserID)
-			require.Equal(t, domain.CardgroupID("cg-1"), cardRepo.practiceCardgroupID)
+			require.Equal(t, domain.CardgroupID(testCardgroupID), cardRepo.practiceCardgroupID)
 		})
 	}
 }
@@ -473,10 +473,10 @@ func TestLearnUsecasePracticeTodaysCards_EmptyIsNonNilSlice(t *testing.T) {
 	cardRepo := &mockLearnCardRepo{practiceRows: nil}
 	uc := newPracticeUsecase(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC),
 	)
-	got, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", nil)
+	got, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, nil)
 	require.NoError(t, err)
 	require.NotNil(t, got, "empty result must be a non-nil slice")
 	require.Len(t, got, 0)
@@ -495,10 +495,10 @@ func TestLearnUsecasePracticeTodaysCards_PreservesRepoOrderAndPointers(t *testin
 	cardRepo := &mockLearnCardRepo{practiceRows: rows}
 	uc := newPracticeUsecase(
 		cardRepo,
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		now,
 	)
-	got, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", nil)
+	got, err := uc.PracticeTodaysCards(authedCtx("u-1"), testCardgroupID, nil)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 	for i, row := range rows {
@@ -533,7 +533,7 @@ func TestLearnUsecase_NextDueCards_FindCardgroup_PropagatesCancelled(t *testing.
 		notFoundPrefs(),
 		time.Now(),
 	)
-	_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", nil)
+	_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, nil)
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 }
@@ -541,14 +541,14 @@ func TestLearnUsecase_NextDueCards_FindCardgroup_PropagatesCancelled(t *testing.
 func TestLearnUsecase_NextDueCards_FindDueCards_PropagatesDeadlineExceeded(t *testing.T) {
 	t.Parallel()
 	cardRepo := &mockLearnCardRepo{err: context.DeadlineExceeded}
-	cgRepo := &mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}}
+	cgRepo := &mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}}
 	uc := newLearnUsecaseAt(
 		cardRepo,
 		cgRepo,
 		notFoundPrefs(),
 		time.Now(),
 	)
-	_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", nil)
+	_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, nil)
 	assertCancelled(t, err)
 }
 
@@ -558,12 +558,12 @@ func TestLearnUsecaseNextDueCards_LoadUserPreferenceInternalError(t *testing.T) 
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 	uc := newLearnUsecaseAt(
 		&mockLearnCardRepo{},
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		&mockLearnUserPrefs{err: errors.New("db down")},
 		now,
 	)
 
-	_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+	_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 
 	assertInternalChain(t, err, "usecase: learn: load user preference")
 }
@@ -574,12 +574,12 @@ func TestLearnUsecaseNextDueCards_LoadUserPreferencePropagatesCancelled(t *testi
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 	uc := newLearnUsecaseAt(
 		&mockLearnCardRepo{},
-		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 		&mockLearnUserPrefs{err: context.Canceled},
 		now,
 	)
 
-	_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+	_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
@@ -610,14 +610,42 @@ func TestLearnUsecaseNextDueCards_PassesUTCStartOfDayAsReviewedBefore(t *testing
 			cardRepo := &mockLearnCardRepo{}
 			uc := newLearnUsecaseAt(
 				cardRepo,
-				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
+				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"}},
 				notFoundPrefs(),
 				tc.now,
 			)
-			_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
+			_, err := uc.NextDueCards(authedCtx("u-1"), testCardgroupID, learnIntPtr(5))
 			require.NoError(t, err)
 			require.True(t, cardRepo.window.ReviewedBefore.Equal(tc.want),
 				"reviewedBefore: got %v, want instant %v", cardRepo.window.ReviewedBefore, tc.want)
 		})
 	}
+}
+
+func TestLearn_NextDueCards_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		cards, groups, prefs := &mockLearnCardRepo{}, &mockOwnershipFinder{}, notFoundPrefs()
+		uc := NewLearnUsecase(cards, groups, prefs)
+		_, err := uc.NextDueCards(authedCtx("caller"), id, nil)
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Empty(t, groups.ids)
+		require.Zero(t, cards.calls)
+		require.Zero(t, cards.practiceCalls)
+		require.Zero(t, prefs.calls)
+	})
+}
+
+func TestLearn_PracticeTodaysCards_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		cards, groups, prefs := &mockLearnCardRepo{}, &mockOwnershipFinder{}, notFoundPrefs()
+		uc := NewLearnUsecase(cards, groups, prefs)
+		_, err := uc.PracticeTodaysCards(authedCtx("caller"), id, nil)
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Empty(t, groups.ids)
+		require.Zero(t, cards.calls)
+		require.Zero(t, cards.practiceCalls)
+		require.Zero(t, prefs.calls)
+	})
 }

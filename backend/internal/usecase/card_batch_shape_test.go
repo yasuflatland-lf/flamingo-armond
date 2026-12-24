@@ -19,7 +19,7 @@ func TestCardImport_Import_BatchSharesCreatedAtAndIDsAscend(t *testing.T) {
 	repo := &mockDictCardRepo{inserted: n}
 	tx, _ := dictTxRunner()
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
-	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: ImportText{Text: payload.String()}})
+	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: testCardgroupID, Payload: ImportText{Text: payload.String()}})
 	require.NoError(t, err)
 	require.Len(t, repo.captured, n)
 	require.False(t, repo.captured[0].CreatedAt.IsZero())

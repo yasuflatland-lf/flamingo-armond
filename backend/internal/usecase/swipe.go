@@ -46,7 +46,7 @@ type swipeUsecase struct {
 
 type HandleSwipeInput struct {
 	CardID      string
-	CardgroupID domain.CardgroupID
+	CardgroupID string
 
 	Rating int
 }
@@ -101,12 +101,21 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	if u.userFSRSRepo == nil {
 		return HandleSwipeOutcome{}, eris.New("usecase: swipe: user card fsrs repository is not configured")
 	}
+	groupID, ok := domain.ParseID[domain.CardgroupID](in.CardgroupID)
+	if !ok {
+		info, err := liftValidationErr(cardgroupNotFoundInput())
+		return HandleSwipeOutcome{Validation: info}, err
+	}
+	cardID, ok := domain.ParseID[domain.CardID](in.CardID)
+	if !ok {
+		return u.swipeTargetMissing(ctx, groupID, domain.UserID(user.Sub))
+	}
 	var card repository.SwipeTarget
 	var targetMissing bool
 	var counted bool
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
 		var err error
-		card, err = u.cardRepo.LockSwipeTargetTx(ctx, tx, domain.CardID(in.CardID), in.CardgroupID, domain.UserID(user.Sub))
+		card, err = u.cardRepo.LockSwipeTargetTx(ctx, tx, cardID, groupID, domain.UserID(user.Sub))
 		if err != nil {
 			targetMissing = errors.Is(err, repository.ErrNotFound)
 			return wrapInfraErr(err, "usecase: swipe: find card by id")
@@ -155,15 +164,19 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 		return nil
 	})
 	if targetMissing {
-		// Card existence must stay private until ownership is verified.
-		if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
-			info, err := liftValidationErr(err)
-			return HandleSwipeOutcome{Validation: info}, err
-		}
-		return HandleSwipeOutcome{Validation: NewInputValidationInfo("cardId", "card not found")}, nil
+		return u.swipeTargetMissing(ctx, groupID, domain.UserID(user.Sub))
 	}
 	if err != nil {
 		return HandleSwipeOutcome{}, err
 	}
 	return HandleSwipeOutcome{Swipe: &SwipeOutput{CardID: string(card.CardID), Counted: counted}}, nil
+}
+
+func (u *swipeUsecase) swipeTargetMissing(ctx context.Context, cardgroupID domain.CardgroupID, userID domain.UserID) (HandleSwipeOutcome, error) {
+	// Card existence must stay private until ownership is verified.
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, userID, cardgroupNotFoundInput()); err != nil {
+		info, err := liftValidationErr(err)
+		return HandleSwipeOutcome{Validation: info}, err
+	}
+	return HandleSwipeOutcome{Validation: NewInputValidationInfo("cardId", "card not found")}, nil
 }

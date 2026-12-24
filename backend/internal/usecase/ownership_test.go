@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,12 +12,19 @@ import (
 	"backend/internal/repository"
 )
 
+const (
+	testCardID      = "aaaaaaaa-1234-4abc-8def-0123456789ab"
+	testCardgroupID = "bbbbbbbb-1234-4abc-8def-0123456789ab"
+)
+
 type mockOwnershipFinder struct {
+	ids    []domain.CardgroupID
 	result *domain.Cardgroup
 	err    error
 }
 
-func (m *mockOwnershipFinder) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
+func (m *mockOwnershipFinder) FindByID(_ context.Context, id domain.CardgroupID) (*domain.Cardgroup, error) {
+	m.ids = append(m.ids, id)
 	return m.result, m.err
 }
 
@@ -54,4 +62,36 @@ func TestFindOwnedCardgroup_MissingAndForeignReturnTheSameError(t *testing.T) {
 			require.True(t, err == tc.want, "expected identical error, got %v", err)
 		})
 	}
+}
+
+func forEachMalformedID(t *testing.T, check func(*testing.T, string)) {
+	t.Helper()
+	for _, id := range []string{
+		"{" + testCardgroupID + "}",
+		strings.ReplaceAll(testCardgroupID, "-", ""),
+		"urn:uuid:" + testCardgroupID,
+		"not-a-uuid",
+	} {
+		t.Run(id, func(t *testing.T) { check(t, id) })
+	}
+}
+
+func TestAuthorizeCardgroupInput_UpperCaseID_ReturnsLowerCaseID(t *testing.T) {
+	t.Parallel()
+	repo := &mockOwnershipFinder{result: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "caller"}}
+	id, err := authorizeCardgroupInput(t.Context(), repo, strings.ToUpper(testCardgroupID), "caller")
+	require.NoError(t, err)
+	require.Equal(t, domain.CardgroupID(testCardgroupID), id)
+	require.Equal(t, []domain.CardgroupID{testCardgroupID}, repo.ids)
+}
+
+func TestAuthorizeCardgroupInput_MalformedID_ReturnsCardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		repo := &mockOwnershipFinder{}
+		got, err := authorizeCardgroupInput(t.Context(), repo, id, "caller")
+		require.Empty(t, got)
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Empty(t, repo.ids)
+	})
 }

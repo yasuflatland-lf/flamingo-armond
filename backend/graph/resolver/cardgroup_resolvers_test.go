@@ -170,14 +170,14 @@ func TestResolver_MyCardgroupsConnection_Authenticated_DelegatesToUsecase(t *tes
 	}
 }
 
-const cardgroupByIDQuery = `{"query":"{ cardgroup(id: \"cg1\") { id name } }"}`
+const cardgroupByIDQuery = `{"query":"{ cardgroup(id: \"` + testCardgroupID + `\") { id name } }"}`
 
 // Callers must not be able to tell whether another user's cardgroup exists.
 func TestResolver_Cardgroup_ForeignOwned_IdenticalToNotFound(t *testing.T) {
 	t.Parallel()
 
 	foreignRepo := &mockCardgroupRepoForResolver{
-		findByIDResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u-other", Name: "Not yours"},
+		findByIDResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-other", Name: "Not yours"},
 	}
 	foreignResp := gqlRequest(t, newCardgroupSrv(foreignRepo), authedCtx("u1"), cardgroupByIDQuery)
 
@@ -349,14 +349,14 @@ func updateCardgroupMutation(id, name string) string {
 func TestResolver_UpdateCardgroup_HappyPath(t *testing.T) {
 	t.Parallel()
 
-	updatedCG := &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1", Name: "NewName"}
+	updatedCG := &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1", Name: "NewName"}
 	repo := &mockCardgroupRepoForResolver{
-		findByIDResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1", Name: "OldName"},
+		findByIDResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1", Name: "OldName"},
 		updateResult:   updatedCG,
 	}
 	srv := newCardgroupSrv(repo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation("cg-1", "NewName"))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation(testCardgroupID, "NewName"))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors: %v", resp["errors"])
@@ -373,8 +373,8 @@ func TestResolver_UpdateCardgroup_HappyPath(t *testing.T) {
 	if cg == nil {
 		t.Fatalf("expected cardgroup in success payload, got nil; response: %v", resp)
 	}
-	if cg["id"] != "cg-1" {
-		t.Fatalf("expected cardgroup.id=cg-1, got %v", cg["id"])
+	if cg["id"] != testCardgroupID {
+		t.Fatalf("expected cardgroup.id=%s, got %v", testCardgroupID, cg["id"])
 	}
 	if cg["name"] != "NewName" {
 		t.Fatalf("expected cardgroup.name=NewName, got %v", cg["name"])
@@ -383,9 +383,9 @@ func TestResolver_UpdateCardgroup_HappyPath(t *testing.T) {
 
 func TestResolver_UpdateCardgroup_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
-	repo := &mockCardgroupRepoForResolver{findByIDResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
+	repo := &mockCardgroupRepoForResolver{findByIDResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "other"}}
 	srv := newCardgroupSrv(repo)
-	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation("cg-1", "NewName"))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation(testCardgroupID, "NewName"))
 
 	require.NotContains(t, resp, "errors")
 	require.Equal(t, map[string]any{
@@ -402,11 +402,11 @@ func TestResolver_UpdateCardgroup_InputValidation(t *testing.T) {
 	t.Parallel()
 
 	repo := &mockCardgroupRepoForResolver{
-		findByIDResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1", Name: "OldName"},
+		findByIDResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1", Name: "OldName"},
 	}
 	srv := newCardgroupSrv(repo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation("cg-1", ""))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation(testCardgroupID, ""))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors (validation should come as data): %v", resp["errors"])

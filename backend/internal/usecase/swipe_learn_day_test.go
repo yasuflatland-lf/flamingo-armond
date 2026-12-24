@@ -3,6 +3,7 @@ package usecase
 import (
 	"bytes"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,12 +29,12 @@ func newSwipeLearnDayFixture(existing *domain.UserCardFSRS, now time.Time, logge
 		tx,
 		&mockCardRepository{
 			findResult: &domain.Card{
-				ID:          "card-1",
-				CardgroupID: domain.CardgroupID("cg-1"),
+				ID:          testCardID,
+				CardgroupID: domain.CardgroupID(testCardgroupID),
 			},
 		},
 		&mockCardgroupRepoForCard{
-			findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
+			findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1"},
 		},
 		swipeRepo,
 		service.NewFSRSScheduler(),
@@ -48,7 +49,7 @@ func newSwipeLearnDayFixture(existing *domain.UserCardFSRS, now time.Time, logge
 func reviewedCardFSRS(lastReview time.Time) *domain.UserCardFSRS {
 	return &domain.UserCardFSRS{
 		UserID: domain.UserID("user-1"),
-		CardID: "card-1",
+		CardID: testCardID,
 		State: domain.FSRSState{
 			Due:           lastReview.Add(24 * time.Hour),
 			Stability:     12.5,
@@ -64,8 +65,8 @@ func reviewedCardFSRS(lastReview time.Time) *domain.UserCardFSRS {
 
 func swipeCard1WithRating(uc SwipeUsecase, rating domain.Rating) (HandleSwipeOutcome, error) {
 	return uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-1",
+		CardID:      testCardID,
+		CardgroupID: testCardgroupID,
 		Rating:      int(rating),
 	})
 }
@@ -82,14 +83,14 @@ func TestSwipeUsecase_HandleSwipe_SameLearnDayRepeat_IsSuccessShapedNoOp(t *test
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	uc, swipeRepo := newSwipeLearnDayFixture(existing, now, logger)
 
-	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{CardID: "CARD-1", CardgroupID: "cg-1", Rating: int(domain.RatingEasy)})
+	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{CardID: strings.ToUpper(testCardID), CardgroupID: testCardgroupID, Rating: int(domain.RatingEasy)})
 
 	require.NoError(t, err)
 	require.Contains(t, buf.String(), `"msg":"swipe: repeat review ignored"`)
 	require.NotContains(t, buf.String(), `"msg":"swipe: not-due review ignored"`)
 	require.NotNil(t, outcome.Swipe, "an ignored repeat must still return the success variant")
 	require.False(t, outcome.Swipe.Counted)
-	require.Equal(t, "card-1", outcome.Swipe.CardID, "an ignored repeat still echoes the card id")
+	require.Equal(t, testCardID, outcome.Swipe.CardID, "an ignored repeat still echoes the card id")
 	require.Nil(t, outcome.Validation, "an ignored repeat is not a user-input error")
 	require.Zero(t, swipeRepo.saveCalls)
 	require.Nil(t, swipeRepo.schedule, "the FSRS row must not be re-upserted")
@@ -131,7 +132,7 @@ func TestSwipeUsecase_HandleSwipe_StaleTabNextMorning_NotDueIgnored(t *testing.T
 	require.Nil(t, swipe1.created, "a not-due rating must not write a swipe record")
 	require.Equal(t, before, existing.State, "the scheduling state must be left byte-identical")
 	require.Contains(t, buf.String(), `"msg":"swipe: not-due review ignored"`)
-	require.Contains(t, buf.String(), `"card_id":"card-1"`)
+	require.Contains(t, buf.String(), `"card_id":"`+testCardID+`"`)
 	require.Contains(t, buf.String(), `"due":"2026-09-30T12:00:00Z"`)
 	require.Contains(t, buf.String(), `"learn_day_end":"2026-09-30T00:00:00Z"`)
 	require.NotContains(t, buf.String(), `"msg":"swipe: repeat review ignored"`)
