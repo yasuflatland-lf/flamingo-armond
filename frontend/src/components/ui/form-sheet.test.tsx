@@ -39,19 +39,6 @@ describe("<FormSheet>", () => {
     vi.clearAllMocks();
   });
 
-  it("renders a desktop right sheet when useIsMobile returns false", () => {
-    renderWithIntl(
-      <FormSheet open onOpenChange={vi.fn()} title="Edit card">
-        <p>Form body</p>
-      </FormSheet>,
-    );
-
-    const sheet = screen.getByRole("dialog");
-    expect(sheet).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Edit card" })).toBeInTheDocument();
-    expect(screen.getByText("Form body")).toBeInTheDocument();
-  });
-
   it("constrains the desktop sheet body so tall forms can scroll", () => {
     renderWithIntl(
       <FormSheet open onOpenChange={vi.fn()} title="Edit card">

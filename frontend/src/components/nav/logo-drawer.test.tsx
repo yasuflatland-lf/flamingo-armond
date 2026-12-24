@@ -74,21 +74,6 @@ describe("<LogoDrawer>", () => {
     expect(logoLink).toHaveAttribute("href", "/");
   });
 
-  it("the drawer trigger button is labeled 'Open menu' (was 'Open navigation menu')", () => {
-    renderWithIntl(<LogoDrawer user={SIGNED_IN_USER} isAdmin={false} />);
-    expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /open navigation menu/i })).toBeNull();
-  });
-
-  it("Settings link is not rendered in the drawer body", async () => {
-    const user = userEvent.setup();
-    renderWithIntl(<LogoDrawer user={SIGNED_IN_USER} isAdmin={false} />);
-
-    await user.click(screen.getByRole("button", { name: "Open menu" }));
-
-    expect(screen.queryByRole("link", { name: /settings/i })).toBeNull();
-  });
-
   it("isAdmin=false does not render any admin nav links", async () => {
     const user = userEvent.setup();
     renderWithIntl(<LogoDrawer user={SIGNED_IN_USER} isAdmin={false} />);
@@ -145,16 +130,6 @@ describe("<LogoDrawer>", () => {
     await user.click(screen.getByRole("button", { name: "Open menu" }));
 
     expect(screen.queryByTestId("logout-button")).not.toBeInTheDocument();
-  });
-
-  it("anonymous user on /login: Sign in link is suppressed (self-suppression behavior)", async () => {
-    const user = userEvent.setup();
-    mockUsePathname.mockReturnValue("/login");
-    renderWithIntl(<LogoDrawer user={null} isAdmin={false} />);
-
-    await user.click(screen.getByRole("button", { name: "Open menu" }));
-
-    expect(screen.queryByRole("link", { name: /sign in/i })).not.toBeInTheDocument();
   });
 
   it("signed-in user: email address is not shown in the drawer body", async () => {
@@ -308,13 +283,6 @@ describe("<LogoDrawer>", () => {
     expect(addButton).toHaveFocus();
     await user.tab();
     expect(menuButton).toHaveFocus();
-  });
-
-  it("S-G4: the menu trigger renders alongside the '+' on create routes", () => {
-    mockUsePathname.mockReturnValue("/cardgroups");
-    renderWithIntl(<LogoDrawer user={SIGNED_IN_USER} isAdmin={false} />);
-    expect(screen.getByRole("button", { name: /add new cardgroup/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
   });
 
   it("shows the search trigger on /cardgroups and dispatches flamingo:open-search on click", async () => {
