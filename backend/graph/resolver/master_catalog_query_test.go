@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"backend/graph/model"
+	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/usecase"
 )
@@ -107,7 +108,8 @@ func TestQueryResolver_MasterCatalog_Success(t *testing.T) {
 	qr := &queryResolver{&Resolver{MasterCatalogUC: stub}}
 
 	first := 10
-	conn, err := qr.MasterCatalog(context.Background(), &first, nil, nil)
+	afterCur := cursor.EncodeV2(cursor.Payload{ID: "after-id", OrderBy: "sort_order", Direction: "ASC", OrderKey: "7"})
+	conn, err := qr.MasterCatalog(context.Background(), &first, &afterCur, nil)
 	require.NoError(t, err)
 	require.Len(t, conn.Edges, 1)
 	assert.Equal(t, "x", conn.Edges[0].Node.ID)
@@ -116,6 +118,7 @@ func TestQueryResolver_MasterCatalog_Success(t *testing.T) {
 
 	require.NotNil(t, stub.gotInput.First)
 	assert.Equal(t, 10, *stub.gotInput.First)
+	assert.Equal(t, &usecase.PageCursor{ID: "after-id", HasOrdering: true, Ordering: usecase.PageOrdering{OrderBy: "sort_order", Direction: "ASC"}, OrderKey: "7"}, stub.gotInput.After)
 }
 
 func TestQueryResolver_MasterCardgroup_Success(t *testing.T) {
