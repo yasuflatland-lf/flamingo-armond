@@ -145,43 +145,26 @@ describe("<DeleteAccountSection>", () => {
     );
   });
 
-  it("shows the last-admin copy and does not redirect on FORBIDDEN", async () => {
+  it.each([
+    ["FORBIDDEN", /last admin/i],
+    ["UNAUTHENTICATED", /session has expired/i],
+  ] as const)("shows the matching copy and does not redirect on %s", async (code, text) => {
     const user = userEvent.setup();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    renderSection([errorMock("FORBIDDEN")]);
+    renderSection([errorMock(code)]);
 
     await user.click(screen.getByTestId("delete-account-trigger"));
     await user.type(screen.getByTestId("delete-account-confirm-input"), CONFIRM_PHRASE);
     await user.click(screen.getByTestId("delete-account-confirm"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("delete-account-error")).toHaveTextContent(/last admin/i);
+      expect(screen.getByTestId("delete-account-error")).toHaveTextContent(text);
     });
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       "[profile] deleteMyAccount rejected",
-      expect.objectContaining({ codes: ["FORBIDDEN"] }),
-    );
-  });
-
-  it("shows the session-expired copy and does not redirect on UNAUTHENTICATED", async () => {
-    const user = userEvent.setup();
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    renderSection([errorMock("UNAUTHENTICATED")]);
-
-    await user.click(screen.getByTestId("delete-account-trigger"));
-    await user.type(screen.getByTestId("delete-account-confirm-input"), CONFIRM_PHRASE);
-    await user.click(screen.getByTestId("delete-account-confirm"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("delete-account-error")).toHaveTextContent(/session has expired/i);
-    });
-    expect(mockReplace).not.toHaveBeenCalled();
-    expect(mockSignOut).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith(
-      "[profile] deleteMyAccount rejected",
-      expect.objectContaining({ codes: ["UNAUTHENTICATED"] }),
+      expect.objectContaining({ codes: [code] }),
     );
   });
 });
