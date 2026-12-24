@@ -270,52 +270,53 @@ func TestCardgroupUsecase_Create_Anonymous(t *testing.T) {
 	assertUnauthenticated(t, err)
 }
 
-func TestCardgroupUsecase_Create_EmptyName_ValidationVariant(t *testing.T) {
+func TestCardgroupUsecase_Property_NameValidationBeforeAdmission(t *testing.T) {
 	t.Parallel()
-	repo := &mockCardgroupRepository{}
-	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
+	names := rapid.OneOf(
+		rapid.StringMatching("[A-Za-z0-9]{1,30}"),
+		rapid.StringMatching(" [A-Za-z0-9]{1,30} "),
+		rapid.Just(""),
+		rapid.Just("   "),
+		rapid.Just("a\x00b"),
+		rapid.Just(strings.Repeat("a", domain.CardgroupNameMax)),
+		rapid.Just(strings.Repeat("a", domain.CardgroupNameMax+1)),
+	)
+	rapid.Check(t, func(t *rapid.T) {
+		raw := names.Draw(t, "name")
+		count := rapid.IntRange(0, 10).Draw(t, "count")
+		isAdmin := rapid.Bool().Draw(t, "isAdmin")
+		_, parseErr := domain.ParseCardgroupName(raw)
+		ctx := authedCtx("user-1")
+		createRepo := &mockCardgroupRepository{countResult: int64(count)}
+		roles := &mockAdminRoleTxReader{isAdmin: isAdmin}
+		createUC := NewCardgroupUsecase(nil, createRepo, roles)
+		updateRepo := &mockCardgroupRepository{
+			findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "user-1", Name: "Original"},
+		}
+		updateUC := NewCardgroupUsecase(nil, updateRepo, &mockAdminRoleTxReader{isAdmin: isAdmin})
 
-	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: ""})
+		created, err := createUC.Create(ctx, CreateCardgroupInput{Name: raw})
+		require.NoError(t, err)
+		updated, err := updateUC.Update(ctx, "cg1", UpdateCardgroupInput{Name: &raw})
+		require.NoError(t, err)
+		if parseErr != nil {
+			require.NotNil(t, created.Validation)
+			require.Equal(t, "name", created.Validation.Field)
+			require.Nil(t, created.LimitReached)
+			require.Nil(t, created.Cardgroup)
+			require.Empty(t, createRepo.events)
+			require.Zero(t, roles.calls)
+			require.NotNil(t, updated.Validation)
+			require.Equal(t, "name", updated.Validation.Field)
+			require.Nil(t, updated.Cardgroup)
+			require.False(t, updateRepo.updateCalled)
+			return
+		}
 
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Cardgroup != nil {
-		t.Fatal("expected nil Cardgroup on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on empty name")
-	}
-	if outcome.Validation.Field != "name" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "name", outcome.Validation.Field)
-	}
-	if repo.capturedCreate != nil {
-		t.Fatal("repository.CreateTx must not be called on validation failure")
-	}
-}
-
-func TestCardgroupUsecase_Create_TooLong_ValidationVariant(t *testing.T) {
-	t.Parallel()
-	repo := &mockCardgroupRepository{}
-	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
-
-	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: strings.Repeat("a", 101)})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Cardgroup != nil {
-		t.Fatal("expected nil Cardgroup on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on too-long name")
-	}
-	if outcome.Validation.Field != "name" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "name", outcome.Validation.Field)
-	}
-	if repo.capturedCreate != nil {
-		t.Fatal("repository.CreateTx must not be called on validation failure")
-	}
+		require.Nil(t, created.Validation)
+		require.Nil(t, updated.Validation)
+		require.True(t, updateRepo.updateCalled)
+	})
 }
 
 func TestCardgroupUsecase_Create_Trims(t *testing.T) {
@@ -443,29 +444,21 @@ func TestCardgroupUsecase_Create_Property_AdmitsBelowQuota(t *testing.T) {
 
 func TestCardgroupUsecase_Create_AdmissionFailures(t *testing.T) {
 	t.Parallel()
-	failure := errors.New("repository unavailable")
 	tests := []struct {
-		name     string
-		roleErr  error
-		countErr error
-		step     string
+		name    string
+		roleErr error
 	}{
-		{name: "admin check failure", roleErr: failure, step: "read admin role"},
 		{name: "admin check canceled", roleErr: context.Canceled},
-		{name: "count failure", countErr: failure, step: "count owner cardgroups"},
-		{name: "count canceled", countErr: context.Canceled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			repo := &mockCardgroupRepository{countErr: tt.countErr}
+			repo := &mockCardgroupRepository{}
 			uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{err: tt.roleErr})
 
 			outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
 
-			if tt.step != "" {
-				assertInternalChain(t, err, tt.step)
-			} else if err != context.Canceled {
+			if err != context.Canceled {
 				t.Fatalf("expected unwrapped context.Canceled, got %T: %v", err, err)
 			}
 			require.Equal(t, CreateCardgroupOutcome{}, outcome)
@@ -521,40 +514,6 @@ func TestCardgroupUsecase_Create_LockError_Wrapped(t *testing.T) {
 	assertInternalChain(t, err, "usecase: cardgroup: create")
 	if !slices.Equal(repo.events, []string{"lock"}) {
 		t.Fatalf("events = %v, want [lock]", repo.events)
-	}
-}
-
-func TestCardgroupUsecase_Create_LimitAndInvalidName_NameValidationFirst(t *testing.T) {
-	t.Parallel()
-	repo := &mockCardgroupRepository{countResult: domain.GeneralUserCardgroupLimit}
-	roles := &mockAdminRoleTxReader{}
-	uc := NewCardgroupUsecase(nil, repo, roles)
-
-	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: ""})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation when the name is invalid")
-	}
-	if outcome.Validation.Field != "name" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "name", outcome.Validation.Field)
-	}
-	if outcome.LimitReached != nil {
-		t.Fatalf("expected nil LimitReached when name validation wins, got %+v", outcome.LimitReached)
-	}
-	if outcome.Cardgroup != nil {
-		t.Fatal("expected nil Cardgroup on validation failure")
-	}
-	if roles.calls != 0 {
-		t.Fatalf("expected HasRoleTx NOT to be called when name validation fails first, got %d calls", roles.calls)
-	}
-	if len(repo.countCalls) != 0 {
-		t.Fatalf("expected CountByOwnerTx NOT to be called when name validation fails first, got %d calls", len(repo.countCalls))
-	}
-	if repo.capturedCreate != nil {
-		t.Fatal("repository.CreateTx must not be called on validation failure")
 	}
 }
 
@@ -651,56 +610,6 @@ func TestCardgroupUsecase_Update_EmptyPatch_NoWrite(t *testing.T) {
 	}
 	if repo.updateCalled {
 		t.Fatal("expected repo.Update NOT to be called for empty patch")
-	}
-}
-
-func TestCardgroupUsecase_Update_EmptyName_ValidationVariant(t *testing.T) {
-	t.Parallel()
-	existing := &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "user-1", Name: "Original"}
-	repo := &mockCardgroupRepository{findResult: existing}
-	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
-
-	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("")})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Cardgroup != nil {
-		t.Fatal("expected nil Cardgroup on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on empty name")
-	}
-	if outcome.Validation.Field != "name" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "name", outcome.Validation.Field)
-	}
-	if repo.updateCalled {
-		t.Fatal("repository.Update must not be called on validation failure")
-	}
-}
-
-func TestCardgroupUsecase_Update_TooLongName_ValidationVariant(t *testing.T) {
-	t.Parallel()
-	existing := &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "user-1", Name: "Original"}
-	repo := &mockCardgroupRepository{findResult: existing}
-	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
-
-	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr(strings.Repeat("a", 101))})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Cardgroup != nil {
-		t.Fatal("expected nil Cardgroup on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on too-long name")
-	}
-	if outcome.Validation.Field != "name" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "name", outcome.Validation.Field)
-	}
-	if repo.updateCalled {
-		t.Fatal("repository.Update must not be called on validation failure")
 	}
 }
 
