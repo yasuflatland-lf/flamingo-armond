@@ -41,6 +41,9 @@ export const HandleSwipeMutation = graphql(`
   mutation HandleSwipe($input: HandleSwipeInput!) {
     handleSwipe(input: $input) {
       __typename
+      ... on HandleSwipeSuccess {
+        counted
+      }
       ... on InputValidationError {
         field
         message
