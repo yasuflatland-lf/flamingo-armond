@@ -40,7 +40,6 @@ func requireMetrics(t *rapid.T, want, got PerformanceMetrics) {
 	require.InDelta(t, want.RetentionRate, got.RetentionRate, 1e-9, "RetentionRate")
 	require.Equal(t, want.ReviewCount, got.ReviewCount, "ReviewCount")
 	require.Equal(t, want.KnownReviewCount, got.KnownReviewCount, "KnownReviewCount")
-	require.Equal(t, want.StudyStreak, got.StudyStreak, "StudyStreak")
 }
 
 func TestComputeWindowedMetrics_Property_Invariants(t *testing.T) {
@@ -48,7 +47,7 @@ func TestComputeWindowedMetrics_Property_Invariants(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		now := drawMetricsNow(t)
 		rows := genTallies(now).Draw(t, "tallies")
-		got := ComputeWindowedMetrics(rows, now)
+		got := ComputeWindowedMetrics(rows)
 		var reviews, known int
 		for _, row := range rows {
 			reviews += row.Count
@@ -65,7 +64,7 @@ func TestComputeWindowedMetrics_Property_Invariants(t *testing.T) {
 			}
 		}
 		check := func(changed []domain.ReviewTally) {
-			other := ComputeWindowedMetrics(changed, now)
+			other := ComputeWindowedMetrics(changed)
 			requireMetrics(t, got.Days365, other.Days365)
 			requireMetrics(t, got.Days30, other.Days30)
 			requireMetrics(t, got.Days7, other.Days7)
@@ -93,7 +92,7 @@ func TestComputeWindowedMetrics_Property_WindowsAreFilteredMetrics(t *testing.T)
 	rapid.Check(t, func(t *rapid.T) {
 		now := drawMetricsNow(t)
 		rows := genTallies(now).Draw(t, "tallies")
-		got := ComputeWindowedMetrics(rows, now)
+		got := ComputeWindowedMetrics(rows)
 		require.LessOrEqual(t, got.Days7.ReviewCount, got.Days30.ReviewCount)
 		require.LessOrEqual(t, got.Days30.ReviewCount, got.Days365.ReviewCount)
 		var week, month []domain.ReviewTally
@@ -106,8 +105,7 @@ func TestComputeWindowedMetrics_Property_WindowsAreFilteredMetrics(t *testing.T)
 			}
 		}
 		check := func(filtered []domain.ReviewTally, actual PerformanceMetrics) {
-			want := ComputeWindowedMetrics(filtered, now).Days365
-			want.StudyStreak = got.Days365.StudyStreak
+			want := ComputeWindowedMetrics(filtered).Days365
 			requireMetrics(t, want, actual)
 		}
 		check(week, got.Days7)

@@ -36,11 +36,11 @@ function makeStatsData() {
       ownsAnyDeck: true,
       mastery: { inProgress: 1, learned: 2, mature: 3, totalStudied: 6 },
       decks: [],
+      studyStreak: { days: 0, throughPreviousDay: false },
       performanceWindows: {
         days365: {
           retentionRate: 0.5,
           successRate: 0.5,
-          studyStreak: 0,
           reviewCount: 0,
           knownReviewCount: 0,
           avgDifficulty: 0.5,
@@ -48,7 +48,6 @@ function makeStatsData() {
         days30: {
           retentionRate: 0.5,
           successRate: 0.5,
-          studyStreak: 0,
           reviewCount: 0,
           knownReviewCount: 0,
           avgDifficulty: 0.5,
@@ -56,7 +55,6 @@ function makeStatsData() {
         days7: {
           retentionRate: 0.5,
           successRate: 0.5,
-          studyStreak: 0,
           reviewCount: 0,
           knownReviewCount: 0,
           avgDifficulty: 0.5,

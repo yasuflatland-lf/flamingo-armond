@@ -14,7 +14,6 @@ const performanceWindows: PerformanceWindows = {
     __typename: "PerformanceMetrics",
     retentionRate: 0.78,
     successRate: 0.84,
-    studyStreak: 9,
     reviewCount: 1430,
     knownReviewCount: 1200,
     avgDifficulty: 0.62,
@@ -23,7 +22,6 @@ const performanceWindows: PerformanceWindows = {
     __typename: "PerformanceMetrics",
     retentionRate: 0.65,
     successRate: 0.75,
-    studyStreak: 9,
     reviewCount: 300,
     knownReviewCount: 250,
     avgDifficulty: 0.51,
@@ -32,15 +30,22 @@ const performanceWindows: PerformanceWindows = {
     __typename: "PerformanceMetrics",
     retentionRate: 0.7,
     successRate: 0.8,
-    studyStreak: 9,
     reviewCount: 70,
     knownReviewCount: 60,
     avgDifficulty: 0.48,
   },
 };
 
-function renderPanel(windows: PerformanceWindows = performanceWindows) {
-  return renderWithIntl(<DiagnosticsPanel performanceWindows={windows} />);
+function renderPanel(
+  windows: PerformanceWindows = performanceWindows,
+  studyStreak = { days: 9, throughPreviousDay: false },
+) {
+  return renderWithIntl(
+    <DiagnosticsPanel
+      studyStreak={{ __typename: "StudyStreak", ...studyStreak }}
+      performanceWindows={windows}
+    />,
+  );
 }
 
 function tile(label: string) {
@@ -122,6 +127,18 @@ describe("<DiagnosticsPanel>", () => {
     expect(tile("Retention").getByText("78%")).toBeInTheDocument();
     expect(tile("Retention").getByText("recall success")).toBeInTheDocument();
     expect(screen.queryByText("No reviews of learned cards yet")).not.toBeInTheDocument();
+  });
+
+  it("labels the streak as through yesterday when today has no review", () => {
+    renderPanel(performanceWindows, { days: 100, throughPreviousDay: true });
+    expect(tile("Streak").getByText("100 days")).toBeInTheDocument();
+    expect(tile("Streak").getByText("through yesterday")).toBeInTheDocument();
+  });
+
+  it("keeps the regular caption when the streak includes today", () => {
+    renderPanel();
+    expect(tile("Streak").getByText("365-day streak")).toBeInTheDocument();
+    expect(screen.queryByText("through yesterday")).not.toBeInTheDocument();
   });
 
   it("shows the same full-history streak in every window", async () => {

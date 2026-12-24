@@ -229,7 +229,7 @@ func ctxWithCardLoaderError(base context.Context, loadErr error) context.Context
 	return loader.WithContext(base, loaders)
 }
 
-const myLearningStatsDiagnosticQuery = `{"query":"{ myLearningStats { mastery { totalStudied } performanceWindows { days365 { retentionRate successRate studyStreak reviewCount knownReviewCount avgDifficulty } days30 { retentionRate successRate studyStreak reviewCount knownReviewCount avgDifficulty } days7 { retentionRate successRate studyStreak reviewCount knownReviewCount avgDifficulty } } strugglingCards { card { id front } lapses } } }"}`
+const myLearningStatsDiagnosticQuery = `{"query":"{ myLearningStats { mastery { totalStudied } studyStreak { days throughPreviousDay } performanceWindows { days365 { retentionRate successRate reviewCount knownReviewCount avgDifficulty } days30 { retentionRate successRate reviewCount knownReviewCount avgDifficulty } days7 { retentionRate successRate reviewCount knownReviewCount avgDifficulty } } strugglingCards { card { id front } lapses } } }"}`
 
 func TestMyLearningStats_LoadsDecksAndCardsTogether(t *testing.T) {
 	t.Parallel()
@@ -294,11 +294,12 @@ func TestMyLearningStats_PerformanceAndStrugglingCards(t *testing.T) {
 
 	mock := &mockStatsUsecase{
 		result: &usecase.LearningStatsResult{
-			Mastery: service.MasteryBreakdown{TotalStudied: 3},
+			Mastery:     service.MasteryBreakdown{TotalStudied: 3},
+			StudyStreak: domain.StudyStreak{Days: 5, ThroughPreviousDay: true},
 			Windows: service.WindowedMetrics{
-				Days365: service.PerformanceMetrics{SuccessRate: 0.81, AvgDifficulty: 0.41, RetentionRate: 0.91, StudyStreak: 5, ReviewCount: 365, KnownReviewCount: 300},
-				Days30:  service.PerformanceMetrics{SuccessRate: 0.82, AvgDifficulty: 0.42, RetentionRate: 0.92, StudyStreak: 5, ReviewCount: 30, KnownReviewCount: 25},
-				Days7:   service.PerformanceMetrics{SuccessRate: 0.83, AvgDifficulty: 0.43, RetentionRate: 0.93, StudyStreak: 5, ReviewCount: 7, KnownReviewCount: 0},
+				Days365: service.PerformanceMetrics{SuccessRate: 0.81, AvgDifficulty: 0.41, RetentionRate: 0.91, ReviewCount: 365, KnownReviewCount: 300},
+				Days30:  service.PerformanceMetrics{SuccessRate: 0.82, AvgDifficulty: 0.42, RetentionRate: 0.92, ReviewCount: 30, KnownReviewCount: 25},
+				Days7:   service.PerformanceMetrics{SuccessRate: 0.83, AvgDifficulty: 0.43, RetentionRate: 0.93, ReviewCount: 7, KnownReviewCount: 0},
 			},
 			StrugglingCards: []domain.StrugglingCard{
 				{CardID: "card-1", Lapses: 5},
@@ -324,14 +325,18 @@ func TestMyLearningStats_PerformanceAndStrugglingCards(t *testing.T) {
 		t.Fatalf("expected data.myLearningStats, got nil; response: %v", resp)
 	}
 
+	streak, _ := stats["studyStreak"].(map[string]any)
+	if streak["days"] != float64(5) || streak["throughPreviousDay"] != true {
+		t.Fatalf("unexpected studyStreak: %v", streak)
+	}
 	windows, _ := stats["performanceWindows"].(map[string]any)
 	if windows == nil {
 		t.Fatalf("expected performanceWindows, got nil; response: %v", resp)
 	}
 	wants := map[string]map[string]float64{
-		"days365": {"retentionRate": 0.91, "successRate": 0.81, "avgDifficulty": 0.41, "studyStreak": 5, "reviewCount": 365, "knownReviewCount": 300},
-		"days30":  {"retentionRate": 0.92, "successRate": 0.82, "avgDifficulty": 0.42, "studyStreak": 5, "reviewCount": 30, "knownReviewCount": 25},
-		"days7":   {"retentionRate": 0.93, "successRate": 0.83, "avgDifficulty": 0.43, "studyStreak": 5, "reviewCount": 7, "knownReviewCount": 0},
+		"days365": {"retentionRate": 0.91, "successRate": 0.81, "avgDifficulty": 0.41, "reviewCount": 365, "knownReviewCount": 300},
+		"days30":  {"retentionRate": 0.92, "successRate": 0.82, "avgDifficulty": 0.42, "reviewCount": 30, "knownReviewCount": 25},
+		"days7":   {"retentionRate": 0.93, "successRate": 0.83, "avgDifficulty": 0.43, "reviewCount": 7, "knownReviewCount": 0},
 	}
 	for name, want := range wants {
 		perf, _ := windows[name].(map[string]any)

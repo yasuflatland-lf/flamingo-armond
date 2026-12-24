@@ -61,6 +61,10 @@ func toLearningStatsModel(ctx context.Context, res *usecase.LearningStatsResult)
 		},
 		Decks:       decks,
 		OwnsAnyDeck: res.OwnsAnyDeck,
+		StudyStreak: &model.StudyStreak{
+			Days:               res.StudyStreak.Days,
+			ThroughPreviousDay: res.StudyStreak.ThroughPreviousDay,
+		},
 		PerformanceWindows: &model.PerformanceWindows{
 			Days365: performance365,
 			Days30:  toPerformanceMetricsModel(res.Windows.Days30),
