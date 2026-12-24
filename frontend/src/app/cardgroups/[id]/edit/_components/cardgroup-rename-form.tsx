@@ -4,7 +4,7 @@ import { useMutation } from "@apollo/client/react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
+import { CardgroupForm } from "@/app/cardgroups/_components/cardgroup-form";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { isTargetIdField } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";

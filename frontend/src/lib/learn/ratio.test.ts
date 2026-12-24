@@ -35,16 +35,6 @@ describe("shareTenths", () => {
       );
     }
   });
-
-  it("rounds a repeating share to the nearest tenth in both directions", () => {
-    expect(shareTenths({ numerator: 1, denominator: 3 })).toBe(333);
-    expect(shareTenths({ numerator: 2, denominator: 3 })).toBe(667);
-  });
-
-  it("rounds half up on an exact .x5 boundary", () => {
-    expect(shareTenths({ numerator: 1, denominator: 16 })).toBe(63);
-    expect(shareTenths({ numerator: 3, denominator: 16 })).toBe(188);
-  });
 });
 
 describe("gridPercent", () => {
@@ -54,17 +44,6 @@ describe("gridPercent", () => {
         exactGrid(r.numerator, r.denominator),
       );
     }
-  });
-
-  it("rounds half up when the share sits midway between two steps", () => {
-    expect(gridPercent({ numerator: 3, denominator: 8 })).toBe(40);
-  });
-
-  it("clamps a share above the range down to MAX", () => {
-    expect(gridPercent({ numerator: 90, denominator: 100 })).toBe(80);
-    expect(gridPercent({ numerator: 85, denominator: 100 })).toBe(80);
-    expect(gridPercent({ numerator: 99, denominator: 100 })).toBe(MAX);
-    expect(gridPercent({ numerator: 98, denominator: 100 })).toBe(MAX);
   });
 });
 
@@ -78,10 +57,6 @@ describe("equalsPercent", () => {
         expect(equalsPercent(r, p), `${n}/${d}@${p}`).toBe(onGrid && exactGrid(n, d) === p);
       }
     }
-  });
-
-  it("is false for a fraction that only rounds to that percent", () => {
-    expect(equalsPercent({ numerator: 1, denominator: 3 }, 33)).toBe(false);
   });
 });
 

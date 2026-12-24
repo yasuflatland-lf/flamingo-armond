@@ -200,7 +200,7 @@ describe("useUpdateProfileSubmit", () => {
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("network down");
   });
 
-  it("reset() clears validationError and bannerMessage", async () => {
+  it("reset() clears validationError and fieldErrors", async () => {
     const onSuccess = vi.fn();
     const mocks = [
       {
@@ -227,7 +227,31 @@ describe("useUpdateProfileSubmit", () => {
     });
 
     expect(result.current.validationError).toBeNull();
-    expect(result.current.bannerMessage).toBeNull();
     expect(result.current.fieldErrors).toEqual({});
+  });
+
+  it("reset() clears a banner set by a failed submit", async () => {
+    const onSuccess = vi.fn();
+    const mocks = [
+      {
+        request: REQUEST,
+        result: {
+          errors: [
+            new GraphQLError("Unauthenticated", { extensions: { code: "UNAUTHENTICATED" } }),
+          ],
+        },
+      },
+    ];
+
+    const { result } = renderSubmit(mocks, onSuccess);
+    await runSubmit(result);
+
+    expect(result.current.bannerMessage).toBe(SESSION_EXPIRED);
+
+    act(() => {
+      result.current.reset();
+    });
+
+    expect(result.current.bannerMessage).toBeNull();
   });
 });
