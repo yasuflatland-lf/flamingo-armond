@@ -1,8 +1,6 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { liftGraphQLCodes } from "./graphql-errors";
 
-const NETWORK_ERROR = "Could not reach the server. Please try again.";
-
 function extensionString(
   extensions: Record<string, unknown> | undefined,
   key: string,
@@ -24,65 +22,47 @@ export function getBackendFieldErrors(err: unknown): Record<string, string> {
   return out;
 }
 
-// True when every GraphQL error in `err` is a BAD_USER_INPUT whose `field` is one of `fields`.
-export function isHandledFieldError(err: unknown, fields: readonly string[]): boolean {
-  if (!CombinedGraphQLErrors.is(err) || err.errors.length === 0) return false;
-  return err.errors.every((ge) => {
-    const code = extensionString(ge.extensions, "code");
-    const field = extensionString(ge.extensions, "field");
-    return code === "BAD_USER_INPUT" && field !== undefined && fields.includes(field);
-  });
-}
+export type BackendErrorKind =
+  "network" | "unauthenticated" | "forbidden" | "internal" | "cancelled" | "other";
 
-export function getBackendErrorBanner(err: unknown): string | undefined {
-  if (!err) return undefined;
-  if (!CombinedGraphQLErrors.is(err)) return NETWORK_ERROR;
-  let internalMsg: string | undefined;
-  let authMsg: string | undefined;
-  let firstNonFieldMsg: string | undefined;
-  for (const ge of err.errors) {
-    const code = extensionString(ge.extensions, "code");
-    const field = extensionString(ge.extensions, "field");
-    if (code === "INTERNAL") {
-      internalMsg ??= ge.message;
-    } else if (code === "UNAUTHENTICATED") {
-      authMsg ??= "Your session expired. Please sign in again.";
-    } else if (code !== "BAD_USER_INPUT" || !field) {
-      firstNonFieldMsg ??= ge.message;
-    }
+// null: nothing to show (no error, or only BAD_USER_INPUT errors for `knownFields`).
+export function classifyBackendError(
+  err: unknown,
+  knownFields: readonly string[] = [],
+): BackendErrorKind | null {
+  if (!err) return null;
+  if (!CombinedGraphQLErrors.is(err)) return "network";
+  if (err.errors.length === 0) return "other";
+
+  const codes = new Set<string | undefined>();
+  for (const { extensions } of err.errors) {
+    const code = extensionString(extensions, "code");
+    const field = extensionString(extensions, "field");
+    if (code === "BAD_USER_INPUT" && field !== undefined && knownFields.includes(field)) continue;
+    codes.add(code);
   }
-  return internalMsg ?? authMsg ?? firstNonFieldMsg;
+  if (codes.has("UNAUTHENTICATED")) return "unauthenticated";
+  if (codes.has("FORBIDDEN")) return "forbidden";
+  if (codes.has("INTERNAL")) return "internal";
+  if (codes.has("CANCELLED")) return "cancelled";
+  return codes.size ? "other" : null;
 }
 
 export type QueryErrorKind =
-  { kind: "forbidden" } | { kind: "unauthenticated" } | { kind: "banner"; message: string };
+  { kind: "forbidden" } | { kind: "unauthenticated" } | { kind: "banner"; error: BackendErrorKind };
 
 export function classifyQueryError(err: unknown): QueryErrorKind | null {
-  if (!err) return null;
-  if (CombinedGraphQLErrors.is(err)) {
-    for (const ge of err.errors) {
-      const code = extensionString(ge.extensions, "code");
-      if (code === "FORBIDDEN") return { kind: "forbidden" };
-      if (code === "UNAUTHENTICATED") return { kind: "unauthenticated" };
-    }
-  }
-  return {
-    kind: "banner",
-    message: getBackendErrorBanner(err) ?? "An unexpected error occurred. Please try again.",
-  };
+  const error = classifyBackendError(err);
+  if (!error) return null;
+  if (error === "forbidden" || error === "unauthenticated") return { kind: error };
+  return { kind: "banner", error };
 }
 
 export type MutationAuthErrorKind = "forbidden" | "unauthenticated" | "other";
 
 export function classifyMutationAuthError(err: unknown): MutationAuthErrorKind {
-  if (CombinedGraphQLErrors.is(err)) {
-    for (const ge of err.errors) {
-      const code = extensionString(ge.extensions, "code");
-      if (code === "FORBIDDEN") return "forbidden";
-      if (code === "UNAUTHENTICATED") return "unauthenticated";
-    }
-  }
-  return "other";
+  const error = classifyBackendError(err);
+  return error === "forbidden" || error === "unauthenticated" ? error : "other";
 }
 
 export type MutationAuthKind = Exclude<MutationAuthErrorKind, "other">;

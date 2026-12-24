@@ -4,6 +4,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { AdminMasterCardsConnectionDocument } from "@/generated/graphql";
+import { IntlWrapper } from "@/test/render-with-intl";
 import { masterCardsDefaultVars } from "./queries";
 import { useMasterCardsConnection } from "./use-master-cards-connection";
 
@@ -53,7 +54,7 @@ function wrapper({ children }: { children: ReactNode }) {
         },
       ]}
     >
-      {children}
+      <IntlWrapper>{children}</IntlWrapper>
     </MockedProvider>
   );
 }

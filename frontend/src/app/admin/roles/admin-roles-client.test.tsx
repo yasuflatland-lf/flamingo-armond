@@ -1028,7 +1028,7 @@ describe("AdminRolesClient — delete failure", () => {
     }
   });
 
-  it("keeps the server's FORBIDDEN message verbatim when deleting a system role is refused", async () => {
+  it("shows the protected-role copy when deleteRole is rejected with FORBIDDEN", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
@@ -1059,8 +1059,9 @@ describe("AdminRolesClient — delete failure", () => {
 
       await waitFor(() => {
         expect(screen.getByTestId("admin-roles-error")).toHaveTextContent(
-          'cannot delete system role "admin"',
+          enMessages.Admin.deleteRoleForbidden,
         );
+        expect(document.body).not.toHaveTextContent('cannot delete system role "admin"');
       });
     } finally {
       warnSpy.mockRestore();
@@ -1097,7 +1098,7 @@ describe("AdminRolesClient — delete failure", () => {
       vi.useRealTimers();
 
       const banner = await screen.findByTestId("admin-roles-error");
-      expect(banner).toHaveTextContent("Your session has expired. Please sign in again.");
+      expect(banner).toHaveTextContent(enMessages.Errors.unauthenticated);
       expect(banner).not.toHaveTextContent("token expired at the edge proxy");
     } finally {
       warnSpy.mockRestore();

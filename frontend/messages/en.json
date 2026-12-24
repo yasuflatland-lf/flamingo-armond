@@ -21,6 +21,14 @@
     "deleteSelected": "Delete selected",
     "totalCount": "{count, number} total"
   },
+  "Errors": {
+    "network": "Could not reach the server. Check your connection and try again.",
+    "unauthenticated": "Your session expired. Please sign in again.",
+    "forbidden": "You do not have permission to do this.",
+    "internal": "Something went wrong on the server. Please try again later.",
+    "cancelled": "The request did not finish. Please try again.",
+    "unknown": "An unexpected error occurred. Please try again."
+  },
   "Nav": {
     "cardgroups": "Cardgroups",
     "catalog": "Catalog",
@@ -79,6 +87,7 @@
     "sessionExpired": "Your session has expired.",
     "signInAgain": "Sign in again",
     "practiceLoadFailed": "Could not load today's practice cards. Please try again.",
+    "ratingNotCounted": "Your last rating was not counted. That card had already been reviewed.",
     "swipeSaveFailed": "Could not save that swipe. Please try again."
   },
   "LearnSwipeRetry": {
@@ -412,9 +421,9 @@
     "editRoleTitle": "Edit role",
     "editRoleAriaLabel": "Edit role {name}",
     "deleteRoleAriaLabel": "Delete {name}",
+    "deleteRoleForbidden": "This role cannot be deleted. System roles are protected, and only administrators can delete roles.",
     "roleDeleted": "Role \"{name}\" deleted",
     "createRole": "Create",
-    "deleteAuthFailed": "Your session has expired. Please sign in again.",
     "systemRole": "System role",
     "roleNameLabel": "Name",
     "roleNamePlaceholder": "new-role-name",

@@ -8,6 +8,7 @@ import {
   CardsByCardgroupConnectionDocument,
   type CardsByCardgroupConnectionQuery,
 } from "@/generated/graphql";
+import { IntlWrapper } from "@/test/render-with-intl";
 import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
@@ -197,7 +198,7 @@ function renderUseCardsConnection(opts: HarnessOptions) {
       createElement(HookProbe, { props, holder }),
     );
 
-  const utils = render(wrap(initialProps));
+  const utils = render(wrap(initialProps), { wrapper: IntlWrapper });
 
   const result = {
     get current(): UseCardsConnectionResult {

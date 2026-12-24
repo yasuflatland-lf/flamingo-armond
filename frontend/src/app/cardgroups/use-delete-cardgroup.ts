@@ -9,7 +9,7 @@ import {
   removeConnectionEdgeAcrossVariants,
   takeConnectionEdgeAcrossVariants,
 } from "@/lib/apollo/connection-cache";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { useUndoDelete } from "@/lib/undo-delete";
 import { DeleteCardgroupMutation } from "./queries";
 
@@ -17,6 +17,7 @@ export function useDeleteCardgroup(): {
   deleteCardgroup(target: { id: string; name: string }): void;
 } {
   const client = useApolloClient();
+  const { bannerOf } = useBackendErrorText();
   const t = useTranslations("Cardgroups");
   const { isDeleting, scheduleDelete } = useUndoDelete();
 
@@ -58,7 +59,8 @@ export function useDeleteCardgroup(): {
           removeConnectionEdgeAcrossVariants(cache, { ...target, entityTypename: "Cardgroup" });
         }
       },
-      onCommitFailed: (err) => toast.error(getBackendErrorBanner(err) ?? t("deleteReloadError")),
+      onCommitFailed: (err) =>
+        toast.error(bannerOf(err, t("deleteReloadError")) ?? t("deleteReloadError")),
     });
   }
 

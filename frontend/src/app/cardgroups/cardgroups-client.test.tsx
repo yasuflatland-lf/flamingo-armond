@@ -482,7 +482,7 @@ describe("<CardgroupsClient>", () => {
   it("renders the query-error banner, not the no-match state, when a search query fails", async () => {
     const { banner } = await renderFailingSearch("INTERNAL");
 
-    expect(banner).toHaveTextContent("boom");
+    expect(banner).toHaveTextContent(enMessages.Errors.internal);
     expect(within(banner).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByTestId("cardgroups-empty-search")).toBeNull();
     expect(screen.queryByTestId("cardgroups-empty")).toBeNull();
@@ -911,7 +911,8 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
       expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
     });
 
-    expect(toast.error).toHaveBeenCalledWith("Forbidden");
+    expect(toast.error).toHaveBeenCalledWith(enMessages.Errors.forbidden);
+    expect(toast.error).not.toHaveBeenCalledWith("Forbidden");
   });
 
   it("restores the edge in the cache when Undo is invoked within the window", async () => {
@@ -1024,7 +1025,8 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     expectRows(CG_3);
 
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(toast.error).toHaveBeenCalledWith("Forbidden");
+    expect(toast.error).toHaveBeenCalledWith(enMessages.Errors.forbidden);
+    expect(toast.error).not.toHaveBeenCalledWith("Forbidden");
     expectRows(CG_2, CG_3);
   });
 
