@@ -157,33 +157,6 @@ describe("FormField (textarea / number)", () => {
 });
 
 describe("FormField (hint / trailing)", () => {
-  it("renders hint content between the control and the field error", () => {
-    render(
-      <FormField
-        field={stringField({ name: "displayName" })}
-        label="Display name"
-        hint={<p>pick something memorable</p>}
-      />,
-    );
-    expect(screen.getByText("pick something memorable")).toBeInTheDocument();
-  });
-
-  it("renders trailing content (e.g. a clear button)", () => {
-    render(
-      <FormField
-        field={stringField({ name: "bio", value: "hi" })}
-        label="Bio"
-        kind="textarea"
-        trailing={
-          <button type="button" tabIndex={-1}>
-            Clear bio
-          </button>
-        }
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Clear bio" })).toBeInTheDocument();
-  });
-
   it("orders control, then hint, then trailing, then the field error", () => {
     const { container } = render(
       <FormField

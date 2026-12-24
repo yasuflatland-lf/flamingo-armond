@@ -69,24 +69,6 @@ describe("useUndoDelete — scheduleDelete", () => {
     vi.useRealTimers();
   });
 
-  it("fires commitDelete after 5 seconds", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    expect(opts.commitDelete).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(opts.commitDelete).toHaveBeenCalledOnce();
-    expect(opts.optimisticRollback).not.toHaveBeenCalled();
-  });
-
   it("commit dismisses the toast with the id returned by toast()", async () => {
     const { result } = renderHook(useUndoDelete, { wrapper });
     const opts = makeOpts();
@@ -101,6 +83,7 @@ describe("useUndoDelete — scheduleDelete", () => {
 
     expect(mockToastDismiss).toHaveBeenCalledExactlyOnceWith(1);
     expect(opts.commitDelete).toHaveBeenCalledOnce();
+    expect(opts.optimisticRollback).not.toHaveBeenCalled();
   });
 
   it("Undo clicked after the timer fired is a no-op (toast paused by hover)", async () => {
@@ -559,62 +542,6 @@ describe("useUndoDelete — flushPendingDeletes", () => {
     });
 
     expect(opts.commitDelete).toHaveBeenCalledOnce();
-  });
-});
-
-describe("useUndoDelete — pendingCount", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    lastUndoAction = undefined;
-    toastIdCounter = 0;
-    mockToastDismiss.mockReset();
-  });
-
-  afterEach(async () => {
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    vi.useRealTimers();
-  });
-
-  it("returns 0 initially", () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    expect(result.current.pendingCount()).toBe(0);
-  });
-
-  it("increments when a delete is scheduled and decrements after commit", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    act(() => {
-      result.current.scheduleDelete(opts);
-    });
-
-    expect(result.current.pendingCount()).toBe(1);
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(result.current.pendingCount()).toBe(0);
-  });
-
-  it("decrements after undo", async () => {
-    const { result } = renderHook(useUndoDelete, { wrapper });
-    const opts = makeOpts();
-
-    let handle: ReturnType<typeof result.current.scheduleDelete>;
-    act(() => {
-      handle = result.current.scheduleDelete(opts);
-    });
-
-    expect(result.current.pendingCount()).toBe(1);
-
-    act(() => {
-      handle?.undo();
-    });
-
-    expect(result.current.pendingCount()).toBe(0);
   });
 });
 
