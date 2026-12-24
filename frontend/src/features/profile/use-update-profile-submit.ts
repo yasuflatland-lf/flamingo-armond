@@ -22,6 +22,7 @@ export function useUpdateProfileSubmit({
   rejectionLabel,
 }: UseUpdateProfileSubmitParams) {
   const { textOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const { submit: submitProfile, loading, reset: resetMutation } = useUpdateProfile();
 
@@ -41,7 +42,7 @@ export function useUpdateProfileSubmit({
           onSuccess();
           return;
         case "validation":
-          setValidationError({ field: outcome.field, message: outcome.message });
+          setValidationError({ field: outcome.field, message: tValidation("rejected") });
           return;
         case "unauthenticated":
           setBannerMessage(sessionExpiredMessage);
@@ -55,7 +56,7 @@ export function useUpdateProfileSubmit({
           throw new Error(rejectionLabel);
       }
     },
-    [submitProfile, onSuccess, sessionExpiredMessage, rejectionLabel, tCommon, textOf],
+    [submitProfile, onSuccess, sessionExpiredMessage, rejectionLabel, tCommon, textOf, tValidation],
   );
 
   const reset = useCallback(() => {

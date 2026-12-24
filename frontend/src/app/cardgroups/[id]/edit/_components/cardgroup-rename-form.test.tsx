@@ -89,7 +89,8 @@ describe("<CardgroupRenameForm>", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("name already exists")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("name already exists")).not.toBeInTheDocument();
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();

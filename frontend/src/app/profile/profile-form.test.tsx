@@ -128,7 +128,7 @@ describe("<ProfileForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText(/display name is required/i)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.required)).toBeInTheDocument();
     });
   });
 
@@ -150,7 +150,9 @@ describe("<ProfileForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText(/display name must be 50 characters or fewer/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(enMessages.Validation.tooLong.replace("{max}", "50")),
+      ).toBeInTheDocument();
     });
   });
 
@@ -170,7 +172,9 @@ describe("<ProfileForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText(/bio must be 500 characters or fewer/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(enMessages.Validation.tooLong.replace("{max}", "500")),
+      ).toBeInTheDocument();
     });
   });
 
@@ -248,7 +252,8 @@ describe("<ProfileForm>", () => {
 
     await user.click(screen.getByRole("button", { name: /save/i }));
 
-    const errorEl = await screen.findByText("displayName must be 1-50 characters");
+    const errorEl = await screen.findByText(enMessages.Validation.rejected);
+    expect(screen.queryByText("displayName must be 1-50 characters")).not.toBeInTheDocument();
     expect(errorEl).toBeInTheDocument();
     expect(errorEl.className).toMatch(/text-destructive/);
   });
