@@ -622,6 +622,24 @@ func TestSeedForNewUser_ReadsRunOnLockTx(t *testing.T) {
 	}
 }
 
+func TestSeedForNewUser_OneExistingDeck_NoOps(t *testing.T) {
+	t.Parallel()
+
+	cg := &fakeMasterCGRepo{
+		byID:     map[string]*domain.MasterCardgroup{"m1": masterCG("m1", "Deck One")},
+		starters: []*domain.MasterCardgroup{masterCG("m1", "Deck One")},
+	}
+	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{"m1": {masterCard("a1", "m1", "f", "b", 0)}}}
+	userCG := &fakeUserCG{count: 1}
+	uc, _ := newSeedUsecase(t, cg, card, &fakeUserCardRepo{}, userCG)
+
+	seeded, err := uc.SeedForNewUser(context.Background(), "returning-user")
+	require.NoError(t, err)
+	require.Empty(t, seeded)
+	assert.Equal(t, 0, cg.startersCall)
+	assert.Equal(t, 0, userCG.createCalls)
+}
+
 func TestSeedForNewUser_SecondCall_NoOps(t *testing.T) {
 	t.Parallel()
 
@@ -878,6 +896,9 @@ func TestSeedForNewUser_ContextCancelled_PassesThrough(t *testing.T) {
 	_, err := uc.SeedForNewUser(context.Background(), "cancelled-user")
 	require.Error(t, err)
 	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
 }
 
 func TestCopyMasterToUser_ContextCancelled_PassesThrough(t *testing.T) {
@@ -895,6 +916,9 @@ func TestCopyMasterToUser_ContextCancelled_PassesThrough(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, got)
 	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
 }
 
 func TestCopyMasterToUser_ListCardsError_ReturnsInternalChain(t *testing.T) {
@@ -1353,6 +1377,9 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_ContextCancelled_PassesThrou
 	_, err := uc.MergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), domain.UserID(ownerID))
 	require.Error(t, err)
 	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
 }
 
 func TestMasterDeckUsecase_MergeMasterIntoCardgroup_PostTxFindByID_ContextCancelled_PassesThrough(t *testing.T) {

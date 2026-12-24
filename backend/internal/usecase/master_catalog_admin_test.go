@@ -160,18 +160,47 @@ func TestMasterCatalog_CreateMaster_InvalidDescriptionValidation(t *testing.T) {
 	require.Equal(t, "description", out.Validation.Field)
 }
 
+func TestMasterCatalog_CreateMaster_StampsUTCInstant(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockMasterCatalogRepository{}
+	uc := NewMasterCatalogAdminUsecase(nil, repo, newTestAdminGate(true)).(*masterCatalogAdminUsecase)
+	now := time.Date(2024, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+9", 9*60*60))
+	uc.clock = fixedClock{now: now}
+
+	_, err := uc.CreateMaster(authedCtx("admin1"), CreateMasterInput{Name: "My Deck"})
+	require.NoError(t, err)
+	require.Len(t, repo.createCalls, 1)
+	createdAt := repo.createCalls[0].CreatedAt
+	require.True(t, createdAt.Equal(now), "expected instant %v, got %v", now, createdAt)
+	require.Same(t, time.UTC, createdAt.Location(), "expected UTC, got %v", createdAt.Location())
+}
+
 func TestMasterCatalog_CreateMaster_Success(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
-	out, err := uc.CreateMaster(ctx, CreateMasterInput{Name: "My Deck"})
+	description := "Practice deck"
+	starter := true
+	sortOrder := 7
+	out, err := uc.CreateMaster(ctx, CreateMasterInput{
+		Name:             "My Deck",
+		Description:      &description,
+		IsDefaultStarter: &starter,
+		SortOrder:        &sortOrder,
+	})
 	require.NoError(t, err)
 	require.Nil(t, out.Validation)
 	require.NotNil(t, out.Master)
 	require.Equal(t, domain.MasterStatusDraft, out.Master.Status)
 	require.Equal(t, 1, out.Master.Version)
 	require.Len(t, repo.createCalls, 1)
+	created := repo.createCalls[0]
+	require.Equal(t, domain.CardgroupName("My Deck"), created.Name)
+	require.Equal(t, &description, created.Description.Ptr())
+	require.True(t, created.IsDefaultStarter, "expected IsDefaultStarter to be true")
+	require.Equal(t, 7, created.SortOrder)
 }
 
 func TestMasterCatalog_UpdateMaster_NonAdminForbidden(t *testing.T) {
@@ -210,16 +239,28 @@ func TestMasterCatalog_UpdateMaster_InvalidDescription(t *testing.T) {
 func TestMasterCatalog_UpdateMaster_Success(t *testing.T) {
 	t.Parallel()
 	mcg := masterCardgroup("id-1")
+	newName := "Updated"
+	description := "Updated description"
+	starter := true
+	sortOrder := 7
 	repo := &mockMasterCatalogRepository{
-		updateFn: func(_ string, _ repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+		updateFn: func(_ string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+			require.Equal(t, &newName, patch.Name, "patch.Name")
+			require.Equal(t, &description, patch.Description, "patch.Description")
+			require.Equal(t, &starter, patch.IsDefaultStarter, "patch.IsDefaultStarter")
+			require.Equal(t, &sortOrder, patch.SortOrder, "patch.SortOrder")
 			return mcg, nil
 		},
 		countCardsTxFn: func(repository.Tx, string) (int64, error) { return 5, nil },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
-	newName := "Updated"
-	out, err := uc.UpdateMaster(ctx, "id-1", UpdateMasterInput{Name: &newName})
+	out, err := uc.UpdateMaster(ctx, "id-1", UpdateMasterInput{
+		Name:             &newName,
+		Description:      &description,
+		IsDefaultStarter: &starter,
+		SortOrder:        &sortOrder,
+	})
 	require.NoError(t, err)
 	require.Nil(t, out.Validation)
 	require.NotNil(t, out.Master)
