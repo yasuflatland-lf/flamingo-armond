@@ -18,7 +18,7 @@ type CardRepoForSwipe interface {
 }
 
 type CardgroupRepoForSwipe interface {
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 }
 
 type SwipeRecordRepoForSwipe interface {
@@ -156,7 +156,7 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	})
 	if targetMissing {
 		// Card existence must stay private until ownership is verified.
-		if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
+		if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
 			info, err := liftValidationErr(err)
 			return HandleSwipeOutcome{Validation: info}, err
 		}

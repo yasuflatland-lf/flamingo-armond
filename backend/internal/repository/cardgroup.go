@@ -43,28 +43,28 @@ func classifyCardgroupOwnerFKError(err error) error {
 }
 
 type CardgroupRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 	FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Cardgroup, error)
 	FindPageByOwner(
 		ctx context.Context,
-		ownerID string,
+		ownerID domain.UserID,
 		after *CardgroupCursor,
 		first int,
 		search *string,
 	) ([]*domain.Cardgroup, error)
-	CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error)
-	CountByOwnerTx(ctx context.Context, tx Tx, ownerID string) (int64, error)
+	CountByOwnerMatching(ctx context.Context, ownerID domain.UserID, search *string) (int64, error)
+	CountByOwnerTx(ctx context.Context, tx Tx, ownerID domain.UserID) (int64, error)
 	CreateTx(ctx context.Context, tx Tx, cg *domain.Cardgroup) error
-	AcquireUserCardgroupLockTx(ctx context.Context, tx Tx, userID string) error
-	Update(ctx context.Context, id string, patch CardgroupUpdate) (*domain.Cardgroup, error)
-	Delete(ctx context.Context, id string) error
+	AcquireUserCardgroupLockTx(ctx context.Context, tx Tx, userID domain.UserID) error
+	Update(ctx context.Context, id domain.CardgroupID, patch CardgroupUpdate) (*domain.Cardgroup, error)
+	Delete(ctx context.Context, id domain.CardgroupID) error
 }
 
 type cardgroupRepo struct{ db *gorm.DB }
 
 func NewCardgroupRepository(db *gorm.DB) CardgroupRepository { return &cardgroupRepo{db: db} }
 
-func (r *cardgroupRepo) FindByID(ctx context.Context, id string) (*domain.Cardgroup, error) {
+func (r *cardgroupRepo) FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error) {
 	var row gormCardgroup
 	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
 	if err != nil {
@@ -77,7 +77,7 @@ func (r *cardgroupRepo) FindByID(ctx context.Context, id string) (*domain.Cardgr
 	return cardgroupToDomain(row), nil
 }
 
-func cardgroupsByOwner(db *gorm.DB, ownerID string, search *string) *gorm.DB {
+func cardgroupsByOwner(db *gorm.DB, ownerID domain.UserID, search *string) *gorm.DB {
 	base := db.Model(&gormCardgroup{}).Where("owner_id = ?", ownerID)
 	if pattern, ok := searchLikePattern(search); ok {
 		base = base.Where("name ILIKE ?", pattern)
@@ -85,7 +85,7 @@ func cardgroupsByOwner(db *gorm.DB, ownerID string, search *string) *gorm.DB {
 	return base
 }
 
-func (r *cardgroupRepo) CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error) {
+func (r *cardgroupRepo) CountByOwnerMatching(ctx context.Context, ownerID domain.UserID, search *string) (int64, error) {
 	page := pageQuery[gormCardgroup, *domain.Cardgroup]{
 		count: cardgroupsByOwner(r.db.WithContext(ctx), ownerID, search),
 		wrap:  pageQueryWrap{count: "repository: cardgroup: count by owner"},
@@ -95,7 +95,7 @@ func (r *cardgroupRepo) CountByOwnerMatching(ctx context.Context, ownerID string
 
 func (r *cardgroupRepo) FindPageByOwner(
 	ctx context.Context,
-	ownerID string,
+	ownerID domain.UserID,
 	after *CardgroupCursor,
 	first int,
 	search *string,
@@ -120,7 +120,7 @@ func (r *cardgroupRepo) FindPageByOwner(
 	return page.window(first)
 }
 
-func (r *cardgroupRepo) CountByOwnerTx(ctx context.Context, tx Tx, ownerID string) (int64, error) {
+func (r *cardgroupRepo) CountByOwnerTx(ctx context.Context, tx Tx, ownerID domain.UserID) (int64, error) {
 	var total int64
 	if err := tx.conn().WithContext(ctx).Model(&gormCardgroup{}).Where("owner_id = ?", ownerID).Count(&total).Error; err != nil {
 		return 0, eris.Wrap(err, "repository: cardgroup: count by owner tx")
@@ -180,14 +180,14 @@ func (r *cardgroupRepo) CreateTx(ctx context.Context, tx Tx, cg *domain.Cardgrou
 
 // Quota checks and inserts must serialize per owner to prevent concurrent writes from exceeding the quota.
 // The fixed namespace avoids contention with unrelated advisory locks.
-func (r *cardgroupRepo) AcquireUserCardgroupLockTx(ctx context.Context, tx Tx, userID string) error {
+func (r *cardgroupRepo) AcquireUserCardgroupLockTx(ctx context.Context, tx Tx, userID domain.UserID) error {
 	if err := tx.conn().WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(0, hashtext(?))", userID).Error; err != nil {
 		return eris.Wrap(err, "repository: cardgroup: acquire user cardgroup lock")
 	}
 	return nil
 }
 
-func (r *cardgroupRepo) Update(ctx context.Context, id string, patch CardgroupUpdate) (*domain.Cardgroup, error) {
+func (r *cardgroupRepo) Update(ctx context.Context, id domain.CardgroupID, patch CardgroupUpdate) (*domain.Cardgroup, error) {
 	updates := map[string]any{}
 	if patch.Name != nil {
 		updates["name"] = *patch.Name
@@ -208,7 +208,7 @@ func (r *cardgroupRepo) Update(ctx context.Context, id string, patch CardgroupUp
 		func() (*domain.Cardgroup, error) { return r.FindByID(ctx, id) }, "")
 }
 
-func (r *cardgroupRepo) Delete(ctx context.Context, id string) error {
+func (r *cardgroupRepo) Delete(ctx context.Context, id domain.CardgroupID) error {
 	res := r.db.WithContext(ctx).Where("id = ?", id).Delete(&gormCardgroup{})
 	if res.Error != nil {
 		return eris.Wrap(res.Error, "repository: cardgroup: delete")

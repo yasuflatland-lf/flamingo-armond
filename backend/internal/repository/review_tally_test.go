@@ -111,7 +111,7 @@ func TestTallyReviewsByUser_Property_MatchesReferenceModel(t *testing.T) {
 		want[key] = group
 	}
 	owner, _ := seedTallyReviews(t, reviews...)
-	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, w)
+	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), domain.UserID(owner), w)
 	require.NoError(t, err)
 	require.Len(t, got, len(want))
 	for _, row := range got {
@@ -139,7 +139,7 @@ func TestTallyReviewsByUser_OverdueRecallsCountAsRetained(t *testing.T) {
 		reviews[i] = r
 	}
 	owner, _ := seedTallyReviews(t, reviews...)
-	tallies, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, tallyWindow())
+	tallies, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), domain.UserID(owner), tallyWindow())
 	require.NoError(t, err)
 	got := service.ComputeWindowedMetrics(tallies).Days365
 	require.Equal(t, 1.0, got.RetentionRate)
@@ -157,12 +157,12 @@ func TestTallyReviewsByUser_IgnoresSessionTimeZone(t *testing.T) {
 	defer tx.Rollback()
 	repo := repository.NewSwipeRecordRepository(tx)
 	require.NoError(t, tx.Exec("SET LOCAL TIME ZONE 'UTC'").Error)
-	first, err := repo.TallyReviewsByUser(ctx, owner, w)
+	first, err := repo.TallyReviewsByUser(ctx, domain.UserID(owner), w)
 	require.NoError(t, err)
 	require.Len(t, first, 1)
 	require.Equal(t, domain.LearnDayKey(r.ReviewedAt), first[0].LearnDay)
 	require.NoError(t, tx.Exec("SET LOCAL TIME ZONE 'America/Los_Angeles'").Error)
-	second, err := repo.TallyReviewsByUser(ctx, owner, w)
+	second, err := repo.TallyReviewsByUser(ctx, domain.UserID(owner), w)
 	require.NoError(t, err)
 	require.Equal(t, first, second)
 }
@@ -184,7 +184,7 @@ func TestTallyReviewsByUser_InvalidRowErrors(t *testing.T) {
 			r := tallyReview(w.Since7)
 			r.PhaseBefore, r.DifficultyAfter = tc.phase, tc.difficulty
 			owner, id := seedTallyReviews(t, r, tallyReview(w.Since30))
-			got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, w)
+			got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), domain.UserID(owner), w)
 			require.ErrorContains(t, err, id)
 			require.Nil(t, got)
 		})
@@ -197,7 +197,7 @@ func TestTallyReviewsByUser_NaNStabilityIsNotKnown(t *testing.T) {
 	r := tallyReview(w.Since7)
 	r.StabilityBefore = math.NaN()
 	owner, _ := seedTallyReviews(t, r)
-	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, w)
+	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), domain.UserID(owner), w)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, r.IsLearnedCardReview(), got[0].Known)
@@ -209,7 +209,7 @@ func TestTallyReviewsByUser_ScopesByUser(t *testing.T) {
 	r := tallyReview(w.Since)
 	owner, _ := seedTallyReviews(t, r)
 	seedTallyReviews(t, r)
-	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, w)
+	got, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), domain.UserID(owner), w)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, 1, got[0].Count)

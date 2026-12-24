@@ -47,7 +47,7 @@ func (m *cardMockRepo) FindPracticeCardsForUser(_ context.Context, _ domain.User
 }
 func (m *cardMockRepo) FindPageByCardgroup(
 	_ context.Context,
-	_ string,
+	_ domain.CardgroupID,
 	_ *repository.CardCursor,
 	_ int,
 	_ *string,
@@ -55,10 +55,10 @@ func (m *cardMockRepo) FindPageByCardgroup(
 	return nil, nil
 }
 
-func (m *cardMockRepo) CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error) {
+func (m *cardMockRepo) CountByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, search *string) (int64, error) {
 	return 0, nil
 }
-func (m *cardMockRepo) FindByCardgroupAndFront(_ context.Context, _, _ string) (*domain.Card, error) {
+func (m *cardMockRepo) FindByCardgroupAndFront(_ context.Context, _ domain.CardgroupID, _ string) (*domain.Card, error) {
 	return nil, nil
 }
 func (m *cardMockRepo) Create(_ context.Context, _ *domain.Card) error { return nil }
@@ -68,7 +68,7 @@ func (m *cardMockRepo) Update(_ context.Context, _ domain.CardID, _ repository.C
 }
 func (m *cardMockRepo) Delete(_ context.Context, _ domain.CardID) error { return nil }
 func (m *cardMockRepo) DeleteByIDs(
-	_ context.Context, _ string, _ []domain.CardID,
+	_ context.Context, _ domain.UserID, _ []domain.CardID,
 ) (int64, error) {
 	return m.deleteByIDsResult, nil
 }
@@ -77,7 +77,7 @@ type cardMockCGRepo struct {
 	findResult *domain.Cardgroup
 }
 
-func (m *cardMockCGRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *cardMockCGRepo) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	return m.findResult, nil
 }
 
@@ -96,7 +96,7 @@ func (m *duplicateCardMockRepo) Create(_ context.Context, _ *domain.Card) error 
 	return repository.ErrCardDuplicateFront
 }
 
-func (m *duplicateCardMockRepo) FindByCardgroupAndFront(_ context.Context, _, _ string) (*domain.Card, error) {
+func (m *duplicateCardMockRepo) FindByCardgroupAndFront(_ context.Context, _ domain.CardgroupID, _ string) (*domain.Card, error) {
 	return m.existingCard, nil
 }
 

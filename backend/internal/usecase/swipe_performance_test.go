@@ -17,8 +17,8 @@ type recordingCardgroupRepoForSwipe struct {
 	gotID  string
 }
 
-func (r *recordingCardgroupRepoForSwipe) FindByID(_ context.Context, id string) (*domain.Cardgroup, error) {
-	r.gotID = id
+func (r *recordingCardgroupRepoForSwipe) FindByID(_ context.Context, id domain.CardgroupID) (*domain.Cardgroup, error) {
+	r.gotID = string(id)
 	return r.result, nil
 }
 

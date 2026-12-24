@@ -13,9 +13,9 @@ import (
 	"backend/internal/usecase/ucerr"
 )
 
-type displayNameFinder func(context.Context, string) (*domain.User, error)
+type displayNameFinder func(context.Context, domain.UserID) (*domain.User, error)
 
-func (f displayNameFinder) FindByID(ctx context.Context, id string) (*domain.User, error) {
+func (f displayNameFinder) FindByID(ctx context.Context, id domain.UserID) (*domain.User, error) {
 	return f(ctx, id)
 }
 
@@ -45,9 +45,9 @@ func TestDisplayNameGate_Require(t *testing.T) {
 				ctx = auth.ContextWithUser(ctx, tc.caller)
 			}
 			calls := 0
-			gate := NewDisplayNameGate(displayNameFinder(func(_ context.Context, id string) (*domain.User, error) {
+			gate := NewDisplayNameGate(displayNameFinder(func(_ context.Context, id domain.UserID) (*domain.User, error) {
 				calls++
-				require.Equal(t, caller.Sub, id)
+				require.Equal(t, caller.Sub, string(id))
 				return tc.user, tc.err
 			}))
 			err := gate.Require(ctx)

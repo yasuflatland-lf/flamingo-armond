@@ -13,7 +13,7 @@ import (
 )
 
 type AdminChecker interface {
-	IsAdmin(ctx context.Context, userID string) (bool, error)
+	IsAdmin(ctx context.Context, userID domain.UserID) (bool, error)
 }
 
 type AdminGate struct {
@@ -32,7 +32,7 @@ func NewAdminGate(checker AdminChecker, roles adminCallerTxRepo) *AdminGate {
 }
 
 // RunWriteTx re-checks the caller's admin role under the admin lock before running fn.
-func (g *AdminGate) RunWriteTx(ctx context.Context, run repository.TxRunner, callerID, wrapPrefix string, fn func(tx repository.Tx) error) error {
+func (g *AdminGate) RunWriteTx(ctx context.Context, run repository.TxRunner, callerID domain.UserID, wrapPrefix string, fn func(tx repository.Tx) error) error {
 	return runInTx(ctx, run, func(tx repository.Tx) error {
 		if err := requireAdminCallerTx(ctx, tx, g.roles, callerID, wrapPrefix); err != nil {
 			return err
@@ -42,12 +42,13 @@ func (g *AdminGate) RunWriteTx(ctx context.Context, run repository.TxRunner, cal
 }
 
 // An empty callerPrefix produces a malformed error_chain entry.
-func (g *AdminGate) Require(ctx context.Context, callerPrefix string) (callerID string, err error) {
+func (g *AdminGate) Require(ctx context.Context, callerPrefix string) (callerID domain.UserID, err error) {
 	caller := auth.UserFrom(ctx)
 	if err := requireCallerSub(caller); err != nil {
 		return "", err
 	}
-	isAdmin, err := g.checker.IsAdmin(ctx, caller.Sub)
+	callerID = domain.UserID(caller.Sub)
+	isAdmin, err := g.checker.IsAdmin(ctx, callerID)
 	if err != nil {
 		if isContextDone(err) || errors.Is(err, ucerr.ErrUnauthenticated) {
 			return "", err
@@ -60,16 +61,16 @@ func (g *AdminGate) Require(ctx context.Context, callerPrefix string) (callerID 
 	if !isAdmin {
 		return "", ucerr.NewForbiddenError("admin only")
 	}
-	return caller.Sub, nil
+	return callerID, nil
 }
 
 type adminCallerTxRepo interface {
 	AcquireAdminRoleLockTx(ctx context.Context, tx repository.Tx) error
-	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID domain.UserID, roleName domain.RoleName) (bool, error)
 }
 
 // A concurrent demotion can invalidate the initial admin check.
-func requireAdminCallerTx(ctx context.Context, tx repository.Tx, repo adminCallerTxRepo, callerID, wrapPrefix string) error {
+func requireAdminCallerTx(ctx context.Context, tx repository.Tx, repo adminCallerTxRepo, callerID domain.UserID, wrapPrefix string) error {
 	if err := repo.AcquireAdminRoleLockTx(ctx, tx); err != nil {
 		return wrapInfraErr(err, wrapPrefix+": lock admin role")
 	}

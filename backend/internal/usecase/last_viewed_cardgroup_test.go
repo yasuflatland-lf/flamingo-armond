@@ -30,7 +30,7 @@ type mockUserRefetchRepo struct {
 	calls int
 }
 
-func (m *mockUserRefetchRepo) FindByID(_ context.Context, _ string) (*domain.User, error) {
+func (m *mockUserRefetchRepo) FindByID(_ context.Context, _ domain.UserID) (*domain.User, error) {
 	m.calls++
 	if m.err != nil {
 		return nil, m.err

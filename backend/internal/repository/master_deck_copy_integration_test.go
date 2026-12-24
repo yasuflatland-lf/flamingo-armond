@@ -101,7 +101,7 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 	assert.Equal(t, 1, countCardgroupsForOwner(t, ctx, ownerID))
 
 	cgRepo := repository.NewCardgroupRepository(testDB.GORM)
-	persisted, err := cgRepo.FindByID(ctx, string(cg.ID))
+	persisted, err := cgRepo.FindByID(ctx, cg.ID)
 	require.NoError(t, err)
 	assert.Equal(t, ownerID, string(persisted.OwnerID))
 	assert.Equal(t, domain.CardgroupName(name), persisted.Name)

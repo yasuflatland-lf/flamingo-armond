@@ -26,16 +26,16 @@ type fakeStatsFSRSRepo struct {
 	limit         int
 }
 
-func (f *fakeStatsFSRSRepo) TallyMasteryByUser(context.Context, string) ([]domain.MasteryTally, error) {
+func (f *fakeStatsFSRSRepo) TallyMasteryByUser(context.Context, domain.UserID) ([]domain.MasteryTally, error) {
 	return f.tallies, f.masteryErr
 }
 
-func (f *fakeStatsFSRSRepo) ListStrugglingCards(_ context.Context, _ string, limit int) ([]domain.StrugglingCard, error) {
+func (f *fakeStatsFSRSRepo) ListStrugglingCards(_ context.Context, _ domain.UserID, limit int) ([]domain.StrugglingCard, error) {
 	f.limit = limit
 	return f.struggling, f.strugglingErr
 }
 
-func (f *fakeStatsFSRSRepo) CountCardsByCardgroupForUser(_ context.Context, _ string) (map[domain.CardgroupID]int, error) {
+func (f *fakeStatsFSRSRepo) CountCardsByCardgroupForUser(_ context.Context, _ domain.UserID) (map[domain.CardgroupID]int, error) {
 	if f.totalsErr != nil {
 		return nil, f.totalsErr
 	}
@@ -50,9 +50,9 @@ type fakeStatsSwipeRepo struct {
 	windowArg domain.ReviewTallyWindow
 }
 
-func (f *fakeStatsSwipeRepo) TallyReviewsByUser(_ context.Context, userID string, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error) {
+func (f *fakeStatsSwipeRepo) TallyReviewsByUser(_ context.Context, userID domain.UserID, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error) {
 	f.called = true
-	f.userIDArg = userID
+	f.userIDArg = string(userID)
 	f.windowArg = window
 	if f.err != nil {
 		return nil, f.err

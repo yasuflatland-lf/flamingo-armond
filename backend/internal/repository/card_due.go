@@ -11,11 +11,11 @@ import (
 )
 
 func (r *cardRepo) FindDueCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
-	return findDueCardsOn(r.db.WithContext(ctx), string(userID), string(cardgroupID), window, limit)
+	return findDueCardsOn(r.db.WithContext(ctx), userID, cardgroupID, window, limit)
 }
 
 func (r *cardRepo) FindPracticeCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, reviewedAfter time.Time, limit int) ([]domain.DueCard, error) {
-	return findPracticeCardsOn(r.db.WithContext(ctx), string(userID), string(cardgroupID), reviewedAfter, limit)
+	return findPracticeCardsOn(r.db.WithContext(ctx), userID, cardgroupID, reviewedAfter, limit)
 }
 
 // Embedding gormCard exposes TableName(), which confuses GORM's schema parser.
@@ -79,8 +79,8 @@ SELECT * FROM (
 // dateDiffRaw floors elapsed days and constrainStability clamps stability.
 // Separate limits prevent a backlog of new cards from displacing reviews.
 // UNION ALL does not guarantee row order.
-func findDueCardsOn(db *gorm.DB, userID, cardgroupID string, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
-	userID = coalesceUserIDForJoin(userID)
+func findDueCardsOn(db *gorm.DB, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
+	userID = domain.UserID(coalesceUserIDForJoin(string(userID)))
 	if limit <= 0 {
 		return domain.LearnQueueCandidates{}, nil
 	}
@@ -113,8 +113,8 @@ func findDueCardsOn(db *gorm.DB, userID, cardgroupID string, window domain.Learn
 	return candidates, nil
 }
 
-func findPracticeCardsOn(db *gorm.DB, userID, cardgroupID string, reviewedAfter time.Time, limit int) ([]domain.DueCard, error) {
-	userID = coalesceUserIDForJoin(userID)
+func findPracticeCardsOn(db *gorm.DB, userID domain.UserID, cardgroupID domain.CardgroupID, reviewedAfter time.Time, limit int) ([]domain.DueCard, error) {
+	userID = domain.UserID(coalesceUserIDForJoin(string(userID)))
 	if limit <= 0 {
 		return []domain.DueCard{}, nil
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rotisserie/eris"
 
+	"backend/internal/domain"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
@@ -136,7 +137,7 @@ type mockAdminChecker struct {
 	err     error
 }
 
-func (m *mockAdminChecker) IsAdmin(_ context.Context, _ string) (bool, error) {
+func (m *mockAdminChecker) IsAdmin(_ context.Context, _ domain.UserID) (bool, error) {
 	if m.err != nil {
 		return false, m.err
 	}

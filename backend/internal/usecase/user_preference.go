@@ -12,12 +12,12 @@ import (
 )
 
 type userFinder interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
 }
 
 // Refetch because a trigger refreshes updated_at.
 // Preserve ErrNotFound for errors.Is and eris error-chain logs.
-func refetchUser(ctx context.Context, users userFinder, id, wrap string) (*domain.User, error) {
+func refetchUser(ctx context.Context, users userFinder, id domain.UserID, wrap string) (*domain.User, error) {
 	user, err := users.FindByID(ctx, id)
 	if err != nil {
 		switch {
@@ -35,7 +35,7 @@ func refetchUser(ctx context.Context, users userFinder, id, wrap string) (*domai
 // A closure lets each mutation keep its own narrow preferences interface.
 func setUserPreference(
 	ctx context.Context,
-	upsert func(ctx context.Context, sub string) error,
+	upsert func(ctx context.Context, sub domain.UserID) error,
 	users userFinder,
 	wrapPrefix string,
 ) (*domain.User, error) {
@@ -44,9 +44,10 @@ func setUserPreference(
 		return nil, err
 	}
 
-	if err := upsert(ctx, caller.Sub); err != nil {
+	userID := domain.UserID(caller.Sub)
+	if err := upsert(ctx, userID); err != nil {
 		return nil, wrapInfraErr(err, wrapPrefix)
 	}
 
-	return refetchUser(ctx, users, caller.Sub, wrapPrefix+": refetch own user row")
+	return refetchUser(ctx, users, userID, wrapPrefix+": refetch own user row")
 }

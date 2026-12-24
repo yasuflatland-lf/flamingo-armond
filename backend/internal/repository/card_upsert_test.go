@@ -77,7 +77,7 @@ func TestCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T) {
 			result, err = repo.UpsertManyTx(ctx, tx, cards)
 			return err
 		}))
-		rows, err := repo.FindPageByCardgroup(ctx, string(cg.ID), nil, 100, nil)
+		rows, err := repo.FindPageByCardgroup(ctx, cg.ID, nil, 100, nil)
 		require.NoError(rt, err)
 		for _, card := range rows {
 			stored = append(stored, frontRow{string(card.ID), card.CardFace})
@@ -155,7 +155,7 @@ func TestCardRepository_UpsertManyTx_UpdatesPositionOnConflict(t *testing.T) {
 	require.NoError(t, err)
 
 	for i, front := range fronts {
-		got, err := repo.FindByCardgroupAndFront(ctx, string(cg.ID), front)
+		got, err := repo.FindByCardgroupAndFront(ctx, cg.ID, front)
 		require.NoError(t, err)
 		require.Equal(t, i, got.Position, "initial position for %q", front)
 	}
@@ -167,7 +167,7 @@ func TestCardRepository_UpsertManyTx_UpdatesPositionOnConflict(t *testing.T) {
 	require.NoError(t, err)
 
 	for i, front := range fronts {
-		got, err := repo.FindByCardgroupAndFront(ctx, string(cg.ID), front)
+		got, err := repo.FindByCardgroupAndFront(ctx, cg.ID, front)
 		require.NoError(t, err)
 		require.Equal(t, 10+i, got.Position,
 			"position for %q must be refreshed by the conflict path", front)
@@ -295,7 +295,7 @@ func TestCardRepository_FoldFrontCaseToTx_SpansChunks(t *testing.T) {
 	var folded int64
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var txErr error
-		folded, txErr = repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), string(cg.ID), fronts)
+		folded, txErr = repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), cg.ID, fronts)
 		return txErr
 	})
 	require.NoError(t, err)
@@ -323,7 +323,7 @@ func TestCardRepository_FoldFrontCaseToTx(t *testing.T) {
 		cancelledCtx, cancel := context.WithCancel(ctx)
 		cancel()
 
-		folded, err := repo.FoldFrontCaseToTx(cancelledCtx, repository.NewTxForTest(testDB.GORM), string(cg.ID), []string{"Apple"})
+		folded, err := repo.FoldFrontCaseToTx(cancelledCtx, repository.NewTxForTest(testDB.GORM), cg.ID, []string{"Apple"})
 		require.Equal(t, context.Canceled, err)
 		require.Zero(t, folded)
 	})
@@ -360,7 +360,7 @@ func TestCardRepository_FoldFrontCaseToTx_ConcurrentExactInsert_ReturnsDuplicate
 	done := make(chan error, 1)
 	go func() {
 		done <- testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			_, foldErr := repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), string(cg.ID), []string{"Apple"})
+			_, foldErr := repo.FoldFrontCaseToTx(ctx, repository.NewTxForTest(tx), cg.ID, []string{"Apple"})
 			return foldErr
 		})
 	}()

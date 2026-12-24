@@ -26,7 +26,7 @@ func translateMasterCardgroupNotFound(err error) error {
 // The cardgroup can be deleted between the ownership check and the insert.
 func translateCardCardgroupNotFound(err error) error {
 	if errors.Is(err, repository.ErrCardCardgroupNotFound) {
-		return cardgroupNotFound("cardgroupId")
+		return cardgroupNotFoundInput()
 	}
 	return nil
 }

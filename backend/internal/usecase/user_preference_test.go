@@ -17,9 +17,9 @@ type recordingUserFinder struct {
 	calls int
 }
 
-func (f *recordingUserFinder) FindByID(_ context.Context, id string) (*domain.User, error) {
+func (f *recordingUserFinder) FindByID(_ context.Context, id domain.UserID) (*domain.User, error) {
 	f.calls++
-	f.gotID = id
+	f.gotID = string(id)
 	return f.user, f.err
 }
 
@@ -46,8 +46,8 @@ func TestSetUserPreference_ErrorPaths(t *testing.T) {
 				finder.user = &domain.User{ID: "u1"}
 			}
 			var upsertID string
-			upsert := func(_ context.Context, id string) error {
-				upsertID = id
+			upsert := func(_ context.Context, id domain.UserID) error {
+				upsertID = string(id)
 				return tc.upsertErr
 			}
 

@@ -31,23 +31,23 @@ type mockUserRepository struct {
 	authExistsID    string
 }
 
-func (m *mockUserRepository) FindByID(_ context.Context, _ string) (*domain.User, error) {
+func (m *mockUserRepository) FindByID(_ context.Context, _ domain.UserID) (*domain.User, error) {
 	return m.findResult, m.findErr
 }
 
-func (m *mockUserRepository) Update(_ context.Context, _ string, patch repository.UserUpdate) (*domain.User, error) {
+func (m *mockUserRepository) Update(_ context.Context, _ domain.UserID, patch repository.UserUpdate) (*domain.User, error) {
 	m.capturedPatch = patch
 	return m.updateResult, m.updateErr
 }
 
-func (m *mockUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx, id string) error {
+func (m *mockUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx, id domain.UserID) error {
 	m.deleteAuthCalls++
-	m.lastDeleteAuthID = id
+	m.lastDeleteAuthID = string(id)
 	return m.deleteAuthErr
 }
 
-func (m *mockUserRepository) AuthUserExists(_ context.Context, id string) (bool, error) {
-	m.authExistsID = id
+func (m *mockUserRepository) AuthUserExists(_ context.Context, id domain.UserID) (bool, error) {
+	m.authExistsID = string(id)
 	return !m.authUserMissing, m.authUserErr
 }
 
@@ -68,7 +68,7 @@ func (m *mockUserRolesRepository) AcquireAdminRoleLockTx(_ context.Context, _ re
 	return m.lockErr
 }
 
-func (m *mockUserRolesRepository) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+func (m *mockUserRolesRepository) HasRoleTx(_ context.Context, _ repository.Tx, _ domain.UserID, _ domain.RoleName) (bool, error) {
 	m.hasRoleCalls++
 	m.lockCallsAtHasRole = m.lockCalls
 	return m.isAdmin, m.hasRoleErr

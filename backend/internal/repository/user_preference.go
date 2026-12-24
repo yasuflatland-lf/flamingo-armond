@@ -36,8 +36,8 @@ type UserPreferenceRepository interface {
 	FindByUserIDs(ctx context.Context, userIDs []string) ([]*domain.UserPreference, error)
 	UpsertLastViewedCardgroup(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID) error
 	// Database CHECK constraints protect against direct writes that bypass domain validation.
-	UpsertLearnDisplayMode(ctx context.Context, userID, mode string) error
-	UpsertNewCardRatio(ctx context.Context, userID string, num, den int) error
+	UpsertLearnDisplayMode(ctx context.Context, userID domain.UserID, mode string) error
+	UpsertNewCardRatio(ctx context.Context, userID domain.UserID, num, den int) error
 }
 
 type userPreferenceRepo struct {
@@ -79,7 +79,7 @@ ON CONFLICT (user_id) DO UPDATE
 SET last_viewed_cardgroup_id = EXCLUDED.last_viewed_cardgroup_id,
     updated_at               = EXCLUDED.updated_at`
 
-	res := r.db.WithContext(ctx).Exec(sql, string(userID), string(cardgroupID), string(cardgroupID), string(userID))
+	res := r.db.WithContext(ctx).Exec(sql, userID, cardgroupID, cardgroupID, userID)
 	if res.Error != nil {
 		if classified := classifyUserPreferenceCardgroupFKError(res.Error); classified != nil {
 			return classified
@@ -103,7 +103,7 @@ func classifyUserPreferenceCardgroupFKError(err error) error {
 	return nil
 }
 
-func (r *userPreferenceRepo) UpsertLearnDisplayMode(ctx context.Context, userID, mode string) error {
+func (r *userPreferenceRepo) UpsertLearnDisplayMode(ctx context.Context, userID domain.UserID, mode string) error {
 	sql := `INSERT INTO user_preferences (user_id, learn_display_mode, updated_at)
 VALUES (?, ?, now())
 ON CONFLICT (user_id) DO UPDATE
@@ -116,7 +116,7 @@ SET learn_display_mode = EXCLUDED.learn_display_mode,
 	return nil
 }
 
-func (r *userPreferenceRepo) UpsertNewCardRatio(ctx context.Context, userID string, num, den int) error {
+func (r *userPreferenceRepo) UpsertNewCardRatio(ctx context.Context, userID domain.UserID, num, den int) error {
 	sql := `INSERT INTO user_preferences (user_id, new_card_ratio_num, new_card_ratio_den, updated_at)
 VALUES (?, ?, ?, now())
 ON CONFLICT (user_id) DO UPDATE

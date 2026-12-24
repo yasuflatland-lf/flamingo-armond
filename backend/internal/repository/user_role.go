@@ -25,12 +25,12 @@ type gormUserRoleJoinRow struct {
 }
 
 type UserRoleRepository interface {
-	HasRole(ctx context.Context, userID string, roleName domain.RoleName) (bool, error)
+	HasRole(ctx context.Context, userID domain.UserID, roleName domain.RoleName) (bool, error)
 
 	// A promotion after an unlocked membership check can bypass the last-admin guard.
-	HasRoleTx(ctx context.Context, tx Tx, userID string, roleName domain.RoleName) (bool, error)
+	HasRoleTx(ctx context.Context, tx Tx, userID domain.UserID, roleName domain.RoleName) (bool, error)
 
-	SetUserRolesTx(ctx context.Context, tx Tx, userID string, roleIDs []domain.RoleID) error
+	SetUserRolesTx(ctx context.Context, tx Tx, userID domain.UserID, roleIDs []domain.RoleID) error
 
 	ListByUserIDs(ctx context.Context, userIDs []string) (map[string][]*domain.Role, error)
 
@@ -48,18 +48,18 @@ func NewUserRoleRepository(db *gorm.DB) UserRoleRepository {
 	return &userRoleRepo{db: db}
 }
 
-func (r *userRoleRepo) HasRole(ctx context.Context, userID string, roleName domain.RoleName) (bool, error) {
+func (r *userRoleRepo) HasRole(ctx context.Context, userID domain.UserID, roleName domain.RoleName) (bool, error) {
 	return hasRoleOn(ctx, r.db, userID, roleName)
 }
 
-func (r *userRoleRepo) HasRoleTx(ctx context.Context, tx Tx, userID string, roleName domain.RoleName) (bool, error) {
+func (r *userRoleRepo) HasRoleTx(ctx context.Context, tx Tx, userID domain.UserID, roleName domain.RoleName) (bool, error) {
 	if tx == nil {
 		return false, eris.New("repository: user role: has role tx is nil")
 	}
 	return hasRoleOn(ctx, tx.conn(), userID, roleName)
 }
 
-func hasRoleOn(ctx context.Context, db *gorm.DB, userID string, roleName domain.RoleName) (bool, error) {
+func hasRoleOn(ctx context.Context, db *gorm.DB, userID domain.UserID, roleName domain.RoleName) (bool, error) {
 	var count int64
 	err := db.WithContext(ctx).
 		Table("user_roles").
@@ -76,7 +76,7 @@ func hasRoleOn(ctx context.Context, db *gorm.DB, userID string, roleName domain.
 	return count > 0, nil
 }
 
-func requireExistsOn(ctx context.Context, db *gorm.DB, table, id, wrap string, notFound error) error {
+func requireExistsOn(ctx context.Context, db *gorm.DB, table string, id domain.UserID, wrap string, notFound error) error {
 	var count int64
 	if err := db.WithContext(ctx).
 		Table(table).
@@ -97,7 +97,7 @@ func requireExistsOn(ctx context.Context, db *gorm.DB, table, id, wrap string, n
 	return nil
 }
 
-func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID string, roleIDs []domain.RoleID) error {
+func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID domain.UserID, roleIDs []domain.RoleID) error {
 	if tx == nil {
 		return eris.New("repository: user role: set tx is nil")
 	}
@@ -118,7 +118,7 @@ func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID string,
 	}
 	rows := make([]gormUserRole, 0, len(roleIDs))
 	for _, roleID := range roleIDs {
-		rows = append(rows, gormUserRole{UserID: userID, RoleID: string(roleID)})
+		rows = append(rows, gormUserRole{UserID: string(userID), RoleID: string(roleID)})
 	}
 	if err := tx.conn().WithContext(ctx).
 		Clauses(clause.OnConflict{DoNothing: true}).

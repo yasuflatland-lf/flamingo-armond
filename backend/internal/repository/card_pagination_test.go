@@ -47,7 +47,7 @@ func TestCardRepository_FindPageByCardgroup_NewestBatchFirstOriginalOrderInside(
 	want := []string{string(cards[6].ID), string(cards[5].ID), string(cards[4].ID), string(cards[3].ID), string(cards[0].ID), string(cards[1].ID), string(cards[2].ID)}
 	var after *repository.CardCursor
 	for offset := 0; offset < len(want); offset += 2 {
-		page, err := repo.FindPageByCardgroup(ctx, string(cg.ID), after, 2, nil)
+		page, err := repo.FindPageByCardgroup(ctx, cg.ID, after, 2, nil)
 		require.NoError(t, err)
 		require.Len(t, page, min(2, len(want)-offset))
 		for i, c := range page {
@@ -64,12 +64,12 @@ func TestCardRepository_FindPageByCardgroup_PagesPastDeletedBoundaryCard(t *test
 	repo := repository.NewCardRepository(testDB.GORM)
 	want := insertCards(t, ctx, repo, cg.ID, 4)
 	slices.SortFunc(want, compareCardBatchOrder)
-	page, err := repo.FindPageByCardgroup(ctx, string(cg.ID), nil, 2, nil)
+	page, err := repo.FindPageByCardgroup(ctx, cg.ID, nil, 2, nil)
 	require.NoError(t, err)
 	require.Len(t, page, 2)
 	after := cardCursorOf(page[1])
 	require.NoError(t, repo.Delete(ctx, domain.CardID(after.ID)))
-	page, err = repo.FindPageByCardgroup(ctx, string(cg.ID), after, 2, nil)
+	page, err = repo.FindPageByCardgroup(ctx, cg.ID, after, 2, nil)
 	require.NoError(t, err)
 	require.Len(t, page, 2)
 	require.Equal(t, want[2].ID, page[0].ID)

@@ -57,7 +57,7 @@ type mockLearnCardgroupRepo struct {
 	err       error
 }
 
-func (m *mockLearnCardgroupRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *mockLearnCardgroupRepo) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	return m.cardgroup, m.err
 }
 

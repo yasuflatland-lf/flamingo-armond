@@ -52,13 +52,13 @@ func TestCardgroupRepository_Update_NameOnly(t *testing.T) {
 
 	cg := newCardgroup(ownerID, "Original")
 	seedCardgroup(t, ctx, cg)
-	before, err := repo.FindByID(ctx, string(cg.ID))
+	before, err := repo.FindByID(ctx, cg.ID)
 	require.NoError(t, err)
 
 	time.Sleep(5 * time.Millisecond)
 
 	newName := "Renamed"
-	got, err := repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{Name: &newName})
+	got, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: &newName})
 	require.NoError(t, err)
 	require.Equal(t, "Renamed", got.Name.String())
 	require.True(t, got.UpdatedAt.After(before.UpdatedAt),
@@ -74,10 +74,10 @@ func TestCardgroupRepository_Update_EmptyPatchReturnsCurrent(t *testing.T) {
 	cg := newCardgroup(ownerID, "Stable")
 	seedCardgroup(t, ctx, cg)
 
-	before, err := repo.FindByID(ctx, string(cg.ID))
+	before, err := repo.FindByID(ctx, cg.ID)
 	require.NoError(t, err)
 
-	after, err := repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{})
+	after, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{})
 	require.NoError(t, err)
 	require.Equal(t, before.UpdatedAt.UnixNano(), after.UpdatedAt.UnixNano(),
 		"empty patch must not bump updated_at")
@@ -90,7 +90,7 @@ func TestCardgroupRepository_Update_NotFound(t *testing.T) {
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
 	name := "ghost"
-	_, err := repo.Update(ctx, uuid.NewString(), repository.CardgroupUpdate{Name: &name})
+	_, err := repo.Update(ctx, domain.CardgroupID(uuid.NewString()), repository.CardgroupUpdate{Name: &name})
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound, got %v", err)
 }
@@ -104,9 +104,9 @@ func TestCardgroupRepository_Delete_Success(t *testing.T) {
 	cg := newCardgroup(ownerID, "To Delete")
 	seedCardgroup(t, ctx, cg)
 
-	require.NoError(t, repo.Delete(ctx, string(cg.ID)))
+	require.NoError(t, repo.Delete(ctx, cg.ID))
 
-	_, err := repo.FindByID(ctx, string(cg.ID))
+	_, err := repo.FindByID(ctx, cg.ID)
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"deleted cardgroup should not be found")
 }
@@ -116,7 +116,7 @@ func TestCardgroupRepository_Delete_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
-	err := repo.Delete(ctx, uuid.NewString())
+	err := repo.Delete(ctx, domain.CardgroupID(uuid.NewString()))
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound for non-existent id, got %v", err)
 }
@@ -134,7 +134,7 @@ func TestCardgroupRepository_OnUserDeleteCascade(t *testing.T) {
 	_, err := sqlDB.ExecContext(ctx, `DELETE FROM auth.users WHERE id = $1`, ownerID)
 	require.NoError(t, err)
 
-	_, err = repo.FindByID(ctx, string(cg.ID))
+	_, err = repo.FindByID(ctx, cg.ID)
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"cardgroup should be gone after cascade delete of owning user")
 }
@@ -152,7 +152,7 @@ func insertNamedCardgroups(t *testing.T, ctx context.Context, ownerID string, na
 			CreatedAt: now,
 		}
 		seedCardgroup(t, ctx, cg)
-		persisted, err := repo.FindByID(ctx, string(cg.ID))
+		persisted, err := repo.FindByID(ctx, cg.ID)
 		require.NoError(t, err)
 		cgs[i] = persisted
 	}
@@ -184,7 +184,7 @@ func TestCardgroupRepo_FindPageByOwner_Cursor_UpdatedAtTie_TupleComparison(t *te
 	).Error)
 	want := map[string]struct{}{string(cgs[0].ID): {}, string(cgs[1].ID): {}, string(cgs[2].ID): {}}
 
-	all, err := repo.FindPageByOwner(ctx, ownerID, nil, 100, nil)
+	all, err := repo.FindPageByOwner(ctx, domain.UserID(ownerID), nil, 100, nil)
 	require.NoError(t, err)
 	mine := pickOwnerCardgroups(all, want)
 	require.Len(t, mine, 3)
@@ -194,7 +194,7 @@ func TestCardgroupRepo_FindPageByOwner_Cursor_UpdatedAtTie_TupleComparison(t *te
 
 	ua := mine[0].UpdatedAt
 	cursor := &repository.CardgroupCursor{ID: string(mine[0].ID), UpdatedAt: &ua}
-	pageAfter, err := repo.FindPageByOwner(ctx, ownerID, cursor, 100, nil)
+	pageAfter, err := repo.FindPageByOwner(ctx, domain.UserID(ownerID), cursor, 100, nil)
 	require.NoError(t, err)
 	myAfter := pickOwnerCardgroups(pageAfter, want)
 	require.Len(t, myAfter, 2, "tuple compare must not skip the second tie row")
@@ -211,7 +211,7 @@ func TestCardgroupRepo_FindPageByOwner_NegativeFirstClampedToZero(t *testing.T) 
 	insertNamedCardgroups(t, ctx, ownerID, []string{"x"})
 
 	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, -10, nil,
+		ctx, domain.UserID(ownerID), nil, -10, nil,
 	)
 	require.NoError(t, err)
 	require.Empty(t, got, "negative first must clamp to 0 and short-circuit")

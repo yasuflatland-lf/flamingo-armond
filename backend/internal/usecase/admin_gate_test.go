@@ -15,10 +15,10 @@ import (
 
 // The map-based adminAuthChecker cannot inject arbitrary errors.
 type stubAdminGateChecker struct {
-	fn func(ctx context.Context, userID string) (bool, error)
+	fn func(ctx context.Context, userID domain.UserID) (bool, error)
 }
 
-func (s *stubAdminGateChecker) IsAdmin(ctx context.Context, userID string) (bool, error) {
+func (s *stubAdminGateChecker) IsAdmin(ctx context.Context, userID domain.UserID) (bool, error) {
 	if s.fn == nil {
 		panic("stubAdminGateChecker.IsAdmin called without fn set")
 	}
@@ -51,7 +51,7 @@ func TestAdminGateRequire(t *testing.T) {
 	cases := []struct {
 		name         string
 		ctx          func(t *testing.T) context.Context
-		stubFn       func(ctx context.Context, userID string) (bool, error)
+		stubFn       func(ctx context.Context, userID domain.UserID) (bool, error)
 		callerPrefix string
 		wantErrKind  wantErr
 		wantSame     error
@@ -77,14 +77,14 @@ func TestAdminGateRequire(t *testing.T) {
 		{
 			name:         "not_admin",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, nil },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return false, nil },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantForbidden,
 		},
 		{
 			name:         "success",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return true, nil },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return true, nil },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantNil,
 			wantCallerID: "user-1",
@@ -92,7 +92,7 @@ func TestAdminGateRequire(t *testing.T) {
 		{
 			name:         "context_canceled",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, context.Canceled },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return false, context.Canceled },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantContextCanceled,
 			wantSame:     context.Canceled,
@@ -100,7 +100,7 @@ func TestAdminGateRequire(t *testing.T) {
 		{
 			name:         "context_deadline",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, context.DeadlineExceeded },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return false, context.DeadlineExceeded },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantContextDeadline,
 			wantSame:     context.DeadlineExceeded,
@@ -108,7 +108,7 @@ func TestAdminGateRequire(t *testing.T) {
 		{
 			name:         "isadmin_returns_unauthenticated",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, ucerr.ErrUnauthenticated },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return false, ucerr.ErrUnauthenticated },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantUnauthenticated,
 			wantSame:     ucerr.ErrUnauthenticated,
@@ -116,7 +116,7 @@ func TestAdminGateRequire(t *testing.T) {
 		{
 			name:         "isadmin_returns_forbidden",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, downstreamForbidden },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return false, downstreamForbidden },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantForbidden,
 			wantSame:     downstreamForbidden,
@@ -124,7 +124,7 @@ func TestAdminGateRequire(t *testing.T) {
 		{
 			name:         "isadmin_returns_infra_error",
 			ctx:          func(t *testing.T) context.Context { t.Helper(); return authedCtx("user-1") },
-			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, errors.New("db: timeout") },
+			stubFn:       func(_ context.Context, _ domain.UserID) (bool, error) { return false, errors.New("db: timeout") },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantWrapped,
 		},
@@ -142,7 +142,7 @@ func TestAdminGateRequire(t *testing.T) {
 			switch tc.wantErrKind {
 			case wantNil:
 				require.NoError(t, err)
-				require.Equal(t, tc.wantCallerID, callerID)
+				require.Equal(t, tc.wantCallerID, string(callerID))
 
 			case wantUnauthenticated:
 				assertUnauthenticated(t, err)
@@ -189,9 +189,9 @@ func (s *callerTxStub) AcquireAdminRoleLockTx(_ context.Context, tx repository.T
 	return s.lockErr
 }
 
-func (s *callerTxStub) HasRoleTx(_ context.Context, tx repository.Tx, id string, role domain.RoleName) (bool, error) {
+func (s *callerTxStub) HasRoleTx(_ context.Context, tx repository.Tx, id domain.UserID, role domain.RoleName) (bool, error) {
 	require.Same(s.t, s.tx, tx)
-	require.Equal(s.t, "caller", id)
+	require.Equal(s.t, "caller", string(id))
 	require.Equal(s.t, domain.AdminRoleName, role)
 	s.calls = append(s.calls, "read")
 	return s.admin, s.readErr
@@ -242,7 +242,7 @@ func TestRequireAdminCallerTx(t *testing.T) {
 type testAdminReader struct{ AdminChecker }
 
 func (testAdminReader) AcquireAdminRoleLockTx(context.Context, repository.Tx) error { return nil }
-func (r testAdminReader) HasRoleTx(ctx context.Context, _ repository.Tx, id string, _ domain.RoleName) (bool, error) {
+func (r testAdminReader) HasRoleTx(ctx context.Context, _ repository.Tx, id domain.UserID, _ domain.RoleName) (bool, error) {
 	return r.IsAdmin(ctx, id)
 }
 

@@ -17,9 +17,9 @@ type cursorWalkRepo struct {
 	rows []*domain.Cardgroup
 }
 
-func (r *cursorWalkRepo) FindByID(_ context.Context, id string) (*domain.Cardgroup, error) {
+func (r *cursorWalkRepo) FindByID(_ context.Context, id domain.CardgroupID) (*domain.Cardgroup, error) {
 	for _, cg := range r.rows {
-		if string(cg.ID) == id {
+		if cg.ID == id {
 			return cg, nil
 		}
 	}
@@ -35,14 +35,14 @@ func afterInDescTuple(row *domain.Cardgroup, curKey time.Time, curID string) boo
 
 func (r *cursorWalkRepo) FindPageByOwner(
 	_ context.Context,
-	ownerID string,
+	ownerID domain.UserID,
 	after *repository.CardgroupCursor,
 	first int,
 	_ *string,
 ) ([]*domain.Cardgroup, error) {
 	owned := make([]*domain.Cardgroup, 0, len(r.rows))
 	for _, cg := range r.rows {
-		if cg.IsOwnedBy(domain.UserID(ownerID)) {
+		if cg.IsOwnedBy(ownerID) {
 			owned = append(owned, cg)
 		}
 	}
@@ -71,17 +71,17 @@ func (r *cursorWalkRepo) FindPageByOwner(
 	return owned, nil
 }
 
-func (r *cursorWalkRepo) CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error) {
+func (r *cursorWalkRepo) CountByOwnerMatching(ctx context.Context, ownerID domain.UserID, search *string) (int64, error) {
 	var total int64
 	for _, cg := range r.rows {
-		if cg.IsOwnedBy(domain.UserID(ownerID)) {
+		if cg.IsOwnedBy(ownerID) {
 			total++
 		}
 	}
 	return total, nil
 }
 
-func (r *cursorWalkRepo) CountByOwnerTx(_ context.Context, _ repository.Tx, _ string) (int64, error) {
+func (r *cursorWalkRepo) CountByOwnerTx(_ context.Context, _ repository.Tx, _ domain.UserID) (int64, error) {
 	return int64(len(r.rows)), nil
 }
 
@@ -89,15 +89,15 @@ func (r *cursorWalkRepo) CreateTx(_ context.Context, _ repository.Tx, _ *domain.
 	return nil
 }
 
-func (r *cursorWalkRepo) AcquireUserCardgroupLockTx(_ context.Context, _ repository.Tx, _ string) error {
+func (r *cursorWalkRepo) AcquireUserCardgroupLockTx(_ context.Context, _ repository.Tx, _ domain.UserID) error {
 	return nil
 }
 
-func (r *cursorWalkRepo) Update(_ context.Context, _ string, _ repository.CardgroupUpdate) (*domain.Cardgroup, error) {
+func (r *cursorWalkRepo) Update(_ context.Context, _ domain.CardgroupID, _ repository.CardgroupUpdate) (*domain.Cardgroup, error) {
 	return nil, nil
 }
 
-func (r *cursorWalkRepo) Delete(_ context.Context, _ string) error { return nil }
+func (r *cursorWalkRepo) Delete(_ context.Context, _ domain.CardgroupID) error { return nil }
 
 var walkBase = time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 

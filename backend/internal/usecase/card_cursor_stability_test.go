@@ -24,7 +24,7 @@ func (r *cardWalkRepo) FindByID(context.Context, domain.CardID) (*domain.Card, e
 }
 
 func (r *cardWalkRepo) FindPageByCardgroup(
-	_ context.Context, cardgroupID string, after *repository.CardCursor, first int, _ *string,
+	_ context.Context, cardgroupID domain.CardgroupID, after *repository.CardCursor, first int, _ *string,
 ) ([]*domain.Card, error) {
 	compare := func(a, b *domain.Card) int {
 		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID))
@@ -35,7 +35,7 @@ func (r *cardWalkRepo) FindPageByCardgroup(
 	}
 	var rows []*domain.Card
 	for _, c := range r.cards {
-		if c.CardgroupID != domain.CardgroupID(cardgroupID) {
+		if c.CardgroupID != cardgroupID {
 			continue
 		}
 		if boundary == nil || compare(c, boundary) > 0 {
@@ -49,10 +49,10 @@ func (r *cardWalkRepo) FindPageByCardgroup(
 	return rows, nil
 }
 
-func (r *cardWalkRepo) CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error) {
+func (r *cardWalkRepo) CountByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, search *string) (int64, error) {
 	var total int64
 	for _, c := range r.cards {
-		if c.CardgroupID == domain.CardgroupID(cardgroupID) {
+		if c.CardgroupID == cardgroupID {
 			total++
 		}
 	}

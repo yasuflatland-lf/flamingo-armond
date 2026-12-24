@@ -45,11 +45,11 @@ type UserUpdate struct {
 }
 
 type UserRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
 	// The version bump prevents stale admin edits from overwriting this change.
-	Update(ctx context.Context, id string, patch UserUpdate) (*domain.User, error)
-	UpdateTxVersioned(ctx context.Context, tx Tx, id string, patch UserUpdate, expectedVersion int64) error
-	FindCursor(ctx context.Context, id string) (*UserCursor, error)
+	Update(ctx context.Context, id domain.UserID, patch UserUpdate) (*domain.User, error)
+	UpdateTxVersioned(ctx context.Context, tx Tx, id domain.UserID, patch UserUpdate, expectedVersion int64) error
+	FindCursor(ctx context.Context, id domain.UserID) (*UserCursor, error)
 	// The page cap leaves room for one extra row even at the maximum page size.
 	ListPage(
 		ctx context.Context,
@@ -62,11 +62,11 @@ type UserRepository interface {
 	// ON DELETE CASCADE makes separate deletes for dependent rows unnecessary.
 	// The admin-role lock must cover both the last-admin count and deletion to prevent a race.
 	// The connection role needs DELETE on auth.users.
-	DeleteAuthUserTx(ctx context.Context, tx Tx, id string) error
+	DeleteAuthUserTx(ctx context.Context, tx Tx, id domain.UserID) error
 
 	// A missing public.users row can mean account deletion or a pending handle_new_user trigger.
 	// The connection role needs SELECT on auth.users.
-	AuthUserExists(ctx context.Context, id string) (bool, error)
+	AuthUserExists(ctx context.Context, id domain.UserID) (bool, error)
 
 	// The connection role needs SELECT on auth.users.
 	LastSignInByUserIDs(ctx context.Context, ids []string) (map[string]*time.Time, error)
@@ -76,7 +76,7 @@ type userRepo struct{ db *gorm.DB }
 
 func NewUserRepository(db *gorm.DB) UserRepository { return &userRepo{db: db} }
 
-func (r *userRepo) FindByID(ctx context.Context, id string) (*domain.User, error) {
+func (r *userRepo) FindByID(ctx context.Context, id domain.UserID) (*domain.User, error) {
 	var row gormUser
 	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
 	if err != nil {
@@ -89,7 +89,7 @@ func (r *userRepo) FindByID(ctx context.Context, id string) (*domain.User, error
 	return userToDomain(row), nil
 }
 
-func (r *userRepo) Update(ctx context.Context, id string, patch UserUpdate) (*domain.User, error) {
+func (r *userRepo) Update(ctx context.Context, id domain.UserID, patch UserUpdate) (*domain.User, error) {
 	updates := userUpdates(patch)
 	if len(updates) == 0 {
 		return r.FindByID(ctx, id)
@@ -105,7 +105,7 @@ func (r *userRepo) Update(ctx context.Context, id string, patch UserUpdate) (*do
 		func() (*domain.User, error) { return r.FindByID(ctx, id) }, "")
 }
 
-func (r *userRepo) UpdateTxVersioned(ctx context.Context, tx Tx, id string, patch UserUpdate, expectedVersion int64) error {
+func (r *userRepo) UpdateTxVersioned(ctx context.Context, tx Tx, id domain.UserID, patch UserUpdate, expectedVersion int64) error {
 	updates := userUpdates(patch)
 	updates["version"] = gorm.Expr("version + 1")
 
@@ -135,7 +135,7 @@ func (r *userRepo) UpdateTxVersioned(ctx context.Context, tx Tx, id string, patc
 	return ErrConcurrentUpdate
 }
 
-func (r *userRepo) DeleteAuthUserTx(ctx context.Context, tx Tx, id string) error {
+func (r *userRepo) DeleteAuthUserTx(ctx context.Context, tx Tx, id domain.UserID) error {
 	if tx == nil {
 		return eris.New("repository: user: delete auth user tx is nil")
 	}
@@ -153,7 +153,7 @@ func (r *userRepo) DeleteAuthUserTx(ctx context.Context, tx Tx, id string) error
 	return nil
 }
 
-func (r *userRepo) AuthUserExists(ctx context.Context, id string) (bool, error) {
+func (r *userRepo) AuthUserExists(ctx context.Context, id domain.UserID) (bool, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).
 		Table("auth.users").
@@ -207,7 +207,7 @@ func usersMatching(db *gorm.DB, search *string) *gorm.DB {
 	return q
 }
 
-func (r *userRepo) FindCursor(ctx context.Context, id string) (*UserCursor, error) {
+func (r *userRepo) FindCursor(ctx context.Context, id domain.UserID) (*UserCursor, error) {
 	var row gormUser
 	err := r.db.WithContext(ctx).Select("id", "created_at").
 		Where("id = ?", id).Take(&row).Error

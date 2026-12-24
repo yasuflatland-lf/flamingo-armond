@@ -11,7 +11,7 @@ import (
 )
 
 type displayNameGateRepo interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
 }
 
 type DisplayNameGate struct{ users displayNameGateRepo }
@@ -28,7 +28,7 @@ func (g *DisplayNameGate) Require(ctx context.Context) error {
 	if caller == nil || caller.Sub == "" {
 		return nil
 	}
-	user, err := g.users.FindByID(ctx, caller.Sub)
+	user, err := g.users.FindByID(ctx, domain.UserID(caller.Sub))
 	if errors.Is(err, repository.ErrNotFound) {
 		return ucerr.ErrDisplayNameMissing
 	}

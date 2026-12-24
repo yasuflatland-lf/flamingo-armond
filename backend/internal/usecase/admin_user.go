@@ -39,9 +39,9 @@ type AdminUserUsecase interface {
 
 // A narrow interface keeps test scaffolding small.
 type adminUserRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
-	UpdateTxVersioned(ctx context.Context, tx repository.Tx, id string, patch repository.UserUpdate, expectedVersion int64) error
-	FindCursor(ctx context.Context, id string) (*repository.UserCursor, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
+	UpdateTxVersioned(ctx context.Context, tx repository.Tx, id domain.UserID, patch repository.UserUpdate, expectedVersion int64) error
+	FindCursor(ctx context.Context, id domain.UserID) (*repository.UserCursor, error)
 	ListPage(
 		ctx context.Context,
 		after *repository.UserCursor,
@@ -49,7 +49,7 @@ type adminUserRepository interface {
 		search *string,
 	) ([]*domain.User, error)
 	CountMatching(ctx context.Context, search *string) (int64, error)
-	DeleteAuthUserTx(ctx context.Context, tx repository.Tx, id string) error
+	DeleteAuthUserTx(ctx context.Context, tx repository.Tx, id domain.UserID) error
 }
 
 // FOR UPDATE prevents role renames or deletions between the guard check and the role write.
@@ -58,9 +58,9 @@ type adminRoleRepository interface {
 }
 
 type adminUserRoleRepository interface {
-	SetUserRolesTx(ctx context.Context, tx repository.Tx, userID string, roleIDs []domain.RoleID) error
+	SetUserRolesTx(ctx context.Context, tx repository.Tx, userID domain.UserID, roleIDs []domain.RoleID) error
 	// Without the admin lock, a concurrent promotion could invalidate the membership check.
-	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID domain.UserID, roleName domain.RoleName) (bool, error)
 	AcquireAdminRoleLockTx(ctx context.Context, tx repository.Tx) error
 	CountAdminsTx(ctx context.Context, tx repository.Tx) (int64, error)
 }
@@ -110,7 +110,7 @@ func (u *adminUserUsecase) List(
 	}
 	var cursor *repository.UserCursor
 	if afterPresent {
-		cursor, err = u.users.FindCursor(ctx, afterCur.ID)
+		cursor, err = u.users.FindCursor(ctx, domain.UserID(afterCur.ID))
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, ucerr.NewValidationError("after", "cursor not found")
 		}
@@ -144,7 +144,7 @@ func (u *adminUserUsecase) Get(ctx context.Context, id string) (*domain.User, er
 	if !ok {
 		return nil, nil
 	}
-	user, err := u.users.FindByID(ctx, string(targetID))
+	user, err := u.users.FindByID(ctx, targetID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, nil
@@ -210,14 +210,14 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 		return AdminEditUserOutcome{Validation: info}, nil
 	}
 
-	user, err := refetchUser(ctx, u.users, string(targetID), "usecase: admin user edit: refetch")
+	user, err := refetchUser(ctx, u.users, targetID, "usecase: admin user edit: refetch")
 	if err != nil {
 		return AdminEditUserOutcome{}, err
 	}
 	return AdminEditUserOutcome{User: user}, nil
 }
 
-func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.Tx, callerID string, targetID domain.UserID, roleIDs []domain.RoleID) (blocked *AdminEditUserOutcome, err error) {
+func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.Tx, callerID domain.UserID, targetID domain.UserID, roleIDs []domain.RoleID) (blocked *AdminEditUserOutcome, err error) {
 	if err := requireAdminCallerTx(ctx, tx, u.userRoles, callerID, "usecase: admin user edit"); err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.
 		resolved = domain.NewRoleSet(slices.Collect(maps.Values(roles))...)
 	}
 
-	switch domain.EvaluateRoleChange(domain.UserID(callerID) == targetID, len(roleIDs), resolved) {
+	switch domain.EvaluateRoleChange(callerID == targetID, len(roleIDs), resolved) {
 	case domain.RoleChangeUnknownRole:
 		return &AdminEditUserOutcome{Validation: NewInputValidationInfo("roleIds", "role not found")}, nil
 	case domain.RoleChangeRevokesOwnAdmin:
@@ -240,7 +240,7 @@ func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.
 			ctx,
 			tx,
 			u.userRoles,
-			string(targetID),
+			targetID,
 			"usecase: admin user edit",
 			"cannot remove the admin role from the last admin account",
 		)
@@ -249,10 +249,10 @@ func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.
 }
 
 func (u *adminUserUsecase) applyUserEditTx(ctx context.Context, tx repository.Tx, targetID domain.UserID, patch repository.UserUpdate, expectedVersion int64, roleIDs []domain.RoleID) error {
-	if err := u.users.UpdateTxVersioned(ctx, tx, string(targetID), patch, expectedVersion); err != nil {
+	if err := u.users.UpdateTxVersioned(ctx, tx, targetID, patch, expectedVersion); err != nil {
 		return wrapInfraErr(err, "usecase: admin user edit: update profile")
 	}
-	if err := u.userRoles.SetUserRolesTx(ctx, tx, string(targetID), roleIDs); err != nil {
+	if err := u.userRoles.SetUserRolesTx(ctx, tx, targetID, roleIDs); err != nil {
 		return wrapInfraErr(err, "usecase: admin user edit: replace roles")
 	}
 	return nil
@@ -270,7 +270,7 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 	if !ok {
 		return ucerr.NewValidationError("id", "user not found")
 	}
-	if domain.UserID(callerID) == targetID {
+	if callerID == targetID {
 		return ucerr.NewForbiddenError("cannot delete your own account from the admin panel; use deleteMyAccount")
 	}
 
@@ -282,7 +282,7 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 			ctx,
 			tx,
 			u.userRoles,
-			string(targetID),
+			targetID,
 			"usecase: admin user: delete",
 			"cannot delete the last admin account",
 		); gerr != nil {
@@ -292,7 +292,7 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 			return gerr
 		}
 
-		if derr := u.users.DeleteAuthUserTx(ctx, tx, string(targetID)); derr != nil {
+		if derr := u.users.DeleteAuthUserTx(ctx, tx, targetID); derr != nil {
 			if errors.Is(derr, repository.ErrNotFound) {
 				return ucerr.NewValidationError("id", "user not found")
 			}

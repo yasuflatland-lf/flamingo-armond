@@ -82,13 +82,13 @@ func TestCardgroupCreate_Integration_DemotionWhileWaitingOnOwnerLockEnforcesQuot
 
 	adminID := roleIDByName(t, ctx, string(domain.AdminRoleName))
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, []domain.RoleID{domain.RoleID(adminID)})
+		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), domain.UserID(ownerID), []domain.RoleID{domain.RoleID(adminID)})
 	}))
 
 	holder := db.Begin()
 	require.NoError(t, holder.Error)
 	defer holder.Rollback()
-	require.NoError(t, cgRepo.AcquireUserCardgroupLockTx(ctx, repository.NewTxForTest(holder), ownerID))
+	require.NoError(t, cgRepo.AcquireUserCardgroupLockTx(ctx, repository.NewTxForTest(holder), domain.UserID(ownerID)))
 	var holderPID int
 	require.NoError(t, holder.Raw("SELECT pg_backend_pid()").Scan(&holderPID).Error)
 
@@ -126,7 +126,7 @@ func TestCardgroupCreate_Integration_DemotionWhileWaitingOnOwnerLockEnforcesQuot
 	}
 
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, nil)
+		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), domain.UserID(ownerID), nil)
 	}))
 	require.NoError(t, holder.Rollback().Error)
 
@@ -243,13 +243,13 @@ func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testin
 
 	adminID := roleIDByName(t, ctx, string(domain.AdminRoleName))
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, []domain.RoleID{domain.RoleID(adminID)})
+		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), domain.UserID(ownerID), []domain.RoleID{domain.RoleID(adminID)})
 	}))
 
 	holder := db.Begin()
 	require.NoError(t, holder.Error)
 	defer holder.Rollback()
-	require.NoError(t, cgRepo.AcquireUserCardgroupLockTx(ctx, repository.NewTxForTest(holder), ownerID))
+	require.NoError(t, cgRepo.AcquireUserCardgroupLockTx(ctx, repository.NewTxForTest(holder), domain.UserID(ownerID)))
 	var holderPID int
 	require.NoError(t, holder.Raw("SELECT pg_backend_pid()").Scan(&holderPID).Error)
 
@@ -287,7 +287,7 @@ func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testin
 	}
 
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, nil)
+		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), domain.UserID(ownerID), nil)
 	}))
 	require.NoError(t, holder.Rollback().Error)
 

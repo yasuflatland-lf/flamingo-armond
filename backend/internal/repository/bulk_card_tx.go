@@ -58,7 +58,7 @@ func (r *cardRepo) upsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card
 // Stable IDs preserve FSRS state and swipes. The database owns updated_at [#1112].
 // Fronts must be distinct under LOWER so chunks cannot target the same row.
 // NOT EXISTS cannot see an exact match committed after the statement snapshot.
-func (r *cardRepo) FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID string, fronts []string) (int64, error) {
+func (r *cardRepo) FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID domain.CardgroupID, fronts []string) (int64, error) {
 	if len(fronts) == 0 {
 		return 0, nil
 	}
@@ -74,7 +74,7 @@ func (r *cardRepo) FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID str
 	return total, nil
 }
 
-func foldFrontCaseChunkTx(ctx context.Context, tx Tx, cardgroupID string, fronts []string) (int64, error) {
+func foldFrontCaseChunkTx(ctx context.Context, tx Tx, cardgroupID domain.CardgroupID, fronts []string) (int64, error) {
 	var sb strings.Builder
 	sb.WriteString("WITH incoming(front) AS (VALUES ")
 	args := make([]any, 0, len(fronts)+1)

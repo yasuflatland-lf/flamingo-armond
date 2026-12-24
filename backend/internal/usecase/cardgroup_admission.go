@@ -8,20 +8,20 @@ import (
 )
 
 type cardgroupAdmissionRepo interface {
-	AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID string) error
-	CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID string) (int64, error)
+	AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID domain.UserID) error
+	CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID domain.UserID) (int64, error)
 }
 
 type AdminRoleTxReader interface {
-	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
+	HasRoleTx(ctx context.Context, tx repository.Tx, userID domain.UserID, roleName domain.RoleName) (bool, error)
 }
 
 func lockOwnerCardgroupsTx(ctx context.Context, tx repository.Tx, repo cardgroupAdmissionRepo, owner domain.UserID) error {
-	return wrapInfraErr(repo.AcquireUserCardgroupLockTx(ctx, tx, string(owner)), "acquire owner cardgroup lock")
+	return wrapInfraErr(repo.AcquireUserCardgroupLockTx(ctx, tx, owner), "acquire owner cardgroup lock")
 }
 
 func countOwnerCardgroupsTx(ctx context.Context, tx repository.Tx, repo cardgroupAdmissionRepo, owner domain.UserID) (int64, error) {
-	count, err := repo.CountByOwnerTx(ctx, tx, string(owner))
+	count, err := repo.CountByOwnerTx(ctx, tx, owner)
 	return count, wrapInfraErr(err, "count owner cardgroups")
 }
 
@@ -30,7 +30,7 @@ func admitNewCardgroupTx(ctx context.Context, tx repository.Tx, repo cardgroupAd
 		return domain.CardgroupQuota{}, err
 	}
 	// Under READ COMMITTED, this sees demotions committed while waiting for the lock.
-	exempt, err := roles.HasRoleTx(ctx, tx, string(owner), domain.AdminRoleName)
+	exempt, err := roles.HasRoleTx(ctx, tx, owner, domain.AdminRoleName)
 	if err != nil {
 		return domain.CardgroupQuota{}, wrapInfraErr(err, "read admin role")
 	}

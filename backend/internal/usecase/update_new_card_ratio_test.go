@@ -18,9 +18,9 @@ type mockNewCardRatioPrefRepo struct {
 	gotDen    int
 }
 
-func (m *mockNewCardRatioPrefRepo) UpsertNewCardRatio(_ context.Context, userID string, num, den int) error {
+func (m *mockNewCardRatioPrefRepo) UpsertNewCardRatio(_ context.Context, userID domain.UserID, num, den int) error {
 	m.called++
-	m.gotUserID = userID
+	m.gotUserID = string(userID)
 	m.gotNum = num
 	m.gotDen = den
 	return m.err
@@ -31,7 +31,7 @@ type mockNewCardRatioUserRepo struct {
 	calls int
 }
 
-func (m *mockNewCardRatioUserRepo) FindByID(_ context.Context, _ string) (*domain.User, error) {
+func (m *mockNewCardRatioUserRepo) FindByID(_ context.Context, _ domain.UserID) (*domain.User, error) {
 	m.calls++
 	return m.user, nil
 }

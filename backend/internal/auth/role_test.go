@@ -16,8 +16,8 @@ type stubUserRoles struct {
 	gotRole domain.RoleName
 }
 
-func (s *stubUserRoles) HasRole(_ context.Context, userID string, roleName domain.RoleName) (bool, error) {
-	s.gotUID = userID
+func (s *stubUserRoles) HasRole(_ context.Context, userID domain.UserID, roleName domain.RoleName) (bool, error) {
+	s.gotUID = string(userID)
 	s.gotRole = roleName
 	return s.hasRole, s.err
 }

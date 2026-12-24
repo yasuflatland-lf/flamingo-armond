@@ -88,12 +88,12 @@ func TestCardgroupRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 	cg := newCardgroup(ownerID, capName)
 	seedCardgroup(t, ctx, cg)
 
-	got, err := repo.FindByID(ctx, string(cg.ID))
+	got, err := repo.FindByID(ctx, cg.ID)
 	require.NoError(t, err)
 	require.Equal(t, capName, got.Name.String())
 
 	newName := maxGraphemeText(domain.CardgroupNameMax-1) + "a"
-	updated, err := repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{Name: &newName})
+	updated, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: &newName})
 	require.NoError(t, err)
 	require.Equal(t, newName, updated.Name.String())
 }
@@ -128,7 +128,7 @@ func TestCardgroupRepository_Update_CheckViolation_ClassifiesAsTextLengthError(t
 	cg := newCardgroup(ownerID, "Within Bounds")
 	seedCardgroup(t, ctx, cg)
 
-	_, err := repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{Name: &overBound})
+	_, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: &overBound})
 	require.Error(t, err)
 	var updated *repository.TextLengthViolationError
 	require.ErrorAs(t, err, &updated)

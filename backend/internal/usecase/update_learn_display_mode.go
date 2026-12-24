@@ -11,11 +11,11 @@ type UpdateLearnDisplayModeUsecase interface {
 }
 
 type updateLearnDisplayModePrefsRepo interface {
-	UpsertLearnDisplayMode(ctx context.Context, userID, mode string) error
+	UpsertLearnDisplayMode(ctx context.Context, userID domain.UserID, mode string) error
 }
 
 type updateLearnDisplayModeUsersRepo interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
 }
 
 type updateLearnDisplayModeUsecase struct {
@@ -31,7 +31,7 @@ func NewUpdateLearnDisplayMode(
 }
 
 func (u *updateLearnDisplayModeUsecase) Set(ctx context.Context, mode domain.LearnDisplayMode) (*domain.User, error) {
-	return setUserPreference(ctx, func(ctx context.Context, sub string) error {
+	return setUserPreference(ctx, func(ctx context.Context, sub domain.UserID) error {
 		return u.prefs.UpsertLearnDisplayMode(ctx, sub, mode.String())
 	}, u.users, "usecase: update learn display mode")
 }

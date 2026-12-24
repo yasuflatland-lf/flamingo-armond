@@ -17,9 +17,9 @@ type mockLearnModePrefRepo struct {
 	gotMode   string
 }
 
-func (m *mockLearnModePrefRepo) UpsertLearnDisplayMode(_ context.Context, userID, mode string) error {
+func (m *mockLearnModePrefRepo) UpsertLearnDisplayMode(_ context.Context, userID domain.UserID, mode string) error {
 	m.called++
-	m.gotUserID = userID
+	m.gotUserID = string(userID)
 	m.gotMode = mode
 	return m.err
 }
@@ -29,7 +29,7 @@ type mockLearnModeUserRepo struct {
 	calls int
 }
 
-func (m *mockLearnModeUserRepo) FindByID(_ context.Context, _ string) (*domain.User, error) {
+func (m *mockLearnModeUserRepo) FindByID(_ context.Context, _ domain.UserID) (*domain.User, error) {
 	m.calls++
 	return m.user, nil
 }

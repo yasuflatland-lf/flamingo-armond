@@ -63,7 +63,7 @@ func TestTallyMasteryByUser_Property_MatchesReferenceModel(t *testing.T) {
 			want = append(want, domain.MasteryTally{CardgroupID: deck, Tier: tier, Count: count})
 		}
 	}
-	got, err := repository.NewUserCardFSRSRepository(testDB.GORM).TallyMasteryByUser(ctx, user)
+	got, err := repository.NewUserCardFSRSRepository(testDB.GORM).TallyMasteryByUser(ctx, domain.UserID(user))
 	require.NoError(t, err)
 	require.ElementsMatch(t, want, got)
 }
@@ -90,7 +90,7 @@ func TestTallyMasteryByUser_InvalidRowErrors(t *testing.T) {
 			user := insertAuthUser(t, ctx)
 			deck := insertCardgroup(t, ctx, user).ID
 			id := seedStatsCard(t, user, deck, tc.phase, tc.stability, 1)
-			_, err := repo.TallyMasteryByUser(ctx, user)
+			_, err := repo.TallyMasteryByUser(ctx, domain.UserID(user))
 			require.ErrorContains(t, err, id)
 		})
 	}
@@ -139,7 +139,7 @@ func TestListStrugglingCards_Property_MatchesReferenceModel(t *testing.T) {
 	}
 	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
 	for _, limit := range []int{0, 1, 2, 10, 100} {
-		got, err := repo.ListStrugglingCards(ctx, user, limit)
+		got, err := repo.ListStrugglingCards(ctx, domain.UserID(user), limit)
 		require.NoError(t, err)
 		require.Equal(t, want[:min(limit, len(want))], got, "limit %d", limit)
 	}
@@ -153,7 +153,7 @@ func TestListStrugglingCards_LeavesOutLearnedCards(t *testing.T) {
 	seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 30, 8)
 	id := seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 2, 3)
 	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
-	cards, err := repo.ListStrugglingCards(ctx, user, 10)
+	cards, err := repo.ListStrugglingCards(ctx, domain.UserID(user), 10)
 	require.NoError(t, err)
 	require.Equal(t, []domain.StrugglingCard{{CardID: domain.CardID(id), Lapses: 3}}, cards)
 }
@@ -168,7 +168,7 @@ func TestListStrugglingCards_LearnedCardsDoNotUseTheLimit(t *testing.T) {
 	}
 	id := seedStatsCard(t, user, deck, domain.FSRSPhaseReview, 2, 1)
 	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
-	cards, err := repo.ListStrugglingCards(ctx, user, 10)
+	cards, err := repo.ListStrugglingCards(ctx, domain.UserID(user), 10)
 	require.NoError(t, err)
 	require.Equal(t, []domain.StrugglingCard{{CardID: domain.CardID(id), Lapses: 1}}, cards)
 }
@@ -181,10 +181,10 @@ func TestStatsQueries_ScopeByViewer(t *testing.T) {
 	id := seedStatsCard(t, viewer, deck, domain.FSRSPhaseReview, 6, 2)
 	seedStatsCard(t, owner, deck, domain.FSRSPhaseReview, 21, 5)
 	repo := repository.NewUserCardFSRSRepository(testDB.GORM)
-	tallies, err := repo.TallyMasteryByUser(ctx, viewer)
+	tallies, err := repo.TallyMasteryByUser(ctx, domain.UserID(viewer))
 	require.NoError(t, err)
 	require.Equal(t, []domain.MasteryTally{{CardgroupID: deck, Tier: domain.TierInProgress, Count: 1}}, tallies)
-	cards, err := repo.ListStrugglingCards(ctx, viewer, 10)
+	cards, err := repo.ListStrugglingCards(ctx, domain.UserID(viewer), 10)
 	require.NoError(t, err)
 	require.Equal(t, []domain.StrugglingCard{{CardID: domain.CardID(id), Lapses: 2}}, cards)
 }

@@ -89,12 +89,12 @@ func (db *adminEditDB) requireLockedTx(tx repository.Tx) {
 	}
 }
 
-func (db *adminEditDB) HasRoleTx(_ context.Context, tx repository.Tx, id string, name domain.RoleName) (bool, error) {
+func (db *adminEditDB) HasRoleTx(_ context.Context, tx repository.Tx, id domain.UserID, name domain.RoleName) (bool, error) {
 	db.requireLockedTx(tx)
-	if err := db.failures["membership/"+id]; err != nil {
+	if err := db.failures["membership/"+string(id)]; err != nil {
 		return false, err
 	}
-	for roleID := range db.rows[id].roles {
+	for roleID := range db.rows[string(id)].roles {
 		if db.roles[roleID].Name == name {
 			return true, nil
 		}
@@ -124,13 +124,13 @@ func (db *adminEditDB) FindByIDsTx(_ context.Context, tx repository.Tx, ids []do
 	return found, nil
 }
 
-func (db *adminEditDB) UpdateTxVersioned(_ context.Context, tx repository.Tx, id string, patch repository.UserUpdate, version int64) error {
+func (db *adminEditDB) UpdateTxVersioned(_ context.Context, tx repository.Tx, id domain.UserID, patch repository.UserUpdate, version int64) error {
 	db.requireLockedTx(tx)
 	db.writes = append(db.writes, "update")
 	if err := db.failures["update"]; err != nil {
 		return err
 	}
-	row, ok := db.rows[id]
+	row, ok := db.rows[string(id)]
 	if !ok {
 		return repository.ErrNotFound
 	}
@@ -144,17 +144,17 @@ func (db *adminEditDB) UpdateTxVersioned(_ context.Context, tx repository.Tx, id
 		row.user.Bio = domain.BioFromPtr(patch.Bio)
 	}
 	row.user.Version++
-	db.rows[id] = row
+	db.rows[string(id)] = row
 	return nil
 }
 
-func (db *adminEditDB) SetUserRolesTx(_ context.Context, tx repository.Tx, id string, ids []domain.RoleID) error {
+func (db *adminEditDB) SetUserRolesTx(_ context.Context, tx repository.Tx, id domain.UserID, ids []domain.RoleID) error {
 	db.requireLockedTx(tx)
 	db.writes = append(db.writes, "replace")
 	if err := db.failures["replace"]; err != nil {
 		return err
 	}
-	row, ok := db.rows[id]
+	row, ok := db.rows[string(id)]
 	if !ok {
 		return repository.ErrUserNotFound
 	}
@@ -165,34 +165,34 @@ func (db *adminEditDB) SetUserRolesTx(_ context.Context, tx repository.Tx, id st
 		}
 		row.roles[role] = true
 	}
-	db.rows[id] = row
+	db.rows[string(id)] = row
 	return nil
 }
 
-func (db *adminEditDB) FindByID(_ context.Context, id string) (*domain.User, error) {
+func (db *adminEditDB) FindByID(_ context.Context, id domain.UserID) (*domain.User, error) {
 	if db.tx != nil {
 		panic("refetch before commit")
 	}
 	if err := db.failures["refetch"]; err != nil {
 		return nil, err
 	}
-	row, ok := db.rows[id]
+	row, ok := db.rows[string(id)]
 	if !ok {
 		return nil, repository.ErrNotFound
 	}
 	return &row.user, nil
 }
 
-func (db *adminEditDB) DeleteAuthUserTx(_ context.Context, tx repository.Tx, id string) error {
+func (db *adminEditDB) DeleteAuthUserTx(_ context.Context, tx repository.Tx, id domain.UserID) error {
 	db.requireLockedTx(tx)
 	db.writes = append(db.writes, "delete")
 	if err := db.failures["delete"]; err != nil {
 		return err
 	}
-	if _, ok := db.rows[id]; !ok {
+	if _, ok := db.rows[string(id)]; !ok {
 		return repository.ErrNotFound
 	}
-	delete(db.rows, id)
+	delete(db.rows, string(id))
 	return nil
 }
 

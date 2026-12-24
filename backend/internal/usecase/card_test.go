@@ -67,9 +67,9 @@ func (m *mockCardRepository) LockSwipeTargetTx(_ context.Context, _ repository.T
 	}
 	return repository.SwipeTarget{CardID: m.findResult.ID, CardgroupID: m.findResult.CardgroupID}, nil
 }
-func (m *mockCardRepository) DeleteByIDs(_ context.Context, ownerID string, ids []domain.CardID) (int64, error) {
+func (m *mockCardRepository) DeleteByIDs(_ context.Context, ownerID domain.UserID, ids []domain.CardID) (int64, error) {
 	m.deleteByIDsCalls++
-	m.capturedDeleteOwn = ownerID
+	m.capturedDeleteOwn = string(ownerID)
 	m.capturedDeleteIDs = append([]domain.CardID(nil), ids...)
 	return m.deleteByIDsResult, m.deleteByIDsErr
 }
@@ -77,8 +77,8 @@ func (m *mockCardRepository) Create(_ context.Context, card *domain.Card) error 
 	m.capturedCreate = card
 	return m.createErr
 }
-func (m *mockCardRepository) FindByCardgroupAndFront(_ context.Context, cardgroupID string, front string) (*domain.Card, error) {
-	m.findByCardgroupAndFrontCalledWithCardgroupID = cardgroupID
+func (m *mockCardRepository) FindByCardgroupAndFront(_ context.Context, cardgroupID domain.CardgroupID, front string) (*domain.Card, error) {
+	m.findByCardgroupAndFrontCalledWithCardgroupID = string(cardgroupID)
 	m.findByCardgroupAndFrontCalledWithFront = front
 	return m.findByCardgroupAndFrontResult, m.findByCardgroupAndFrontErr
 }
@@ -93,21 +93,21 @@ func (m *mockCardRepository) Delete(_ context.Context, id domain.CardID) error {
 }
 func (m *mockCardRepository) FindPageByCardgroup(
 	_ context.Context,
-	cardgroupID string,
+	cardgroupID domain.CardgroupID,
 	after *repository.CardCursor,
 	first int,
 	search *string,
 ) ([]*domain.Card, error) {
-	m.capturedFindPage.cardgroupID = cardgroupID
+	m.capturedFindPage.cardgroupID = string(cardgroupID)
 	m.capturedFindPage.after = after
 	m.capturedFindPage.first = first
 	m.capturedFindPage.search = search
 	return m.findPageRows, m.findPageErr
 }
 
-func (m *mockCardRepository) CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error) {
+func (m *mockCardRepository) CountByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, search *string) (int64, error) {
 	if m.countFn != nil {
-		return m.countFn(ctx, cardgroupID, search)
+		return m.countFn(ctx, string(cardgroupID), search)
 	}
 	return m.findPageTotal, nil
 }
@@ -140,7 +140,7 @@ type mockCardgroupRepoForCard struct {
 	findErr       error
 }
 
-func (m *mockCardgroupRepoForCard) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *mockCardgroupRepoForCard) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	m.findByIDCalls++
 	return m.findResult, m.findErr
 }

@@ -16,7 +16,7 @@ type mockOwnershipFinder struct {
 	err    error
 }
 
-func (m *mockOwnershipFinder) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *mockOwnershipFinder) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	return m.result, m.err
 }
 

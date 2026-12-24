@@ -65,13 +65,13 @@ type CardReadRepository interface {
 	FindByID(ctx context.Context, id domain.CardID) (*domain.Card, error)
 	LockSwipeTargetTx(ctx context.Context, tx Tx, cardID domain.CardID, cardgroupID domain.CardgroupID, ownerID domain.UserID) (SwipeTarget, error)
 	FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Card, error)
-	FindByCardgroupAndFront(ctx context.Context, cardgroupID, front string) (*domain.Card, error)
-	CountMatchingFrontsFold(ctx context.Context, cardgroupID string, loweredFronts []string) (int64, error)
+	FindByCardgroupAndFront(ctx context.Context, cardgroupID domain.CardgroupID, front string) (*domain.Card, error)
+	CountMatchingFrontsFold(ctx context.Context, cardgroupID domain.CardgroupID, loweredFronts []string) (int64, error)
 }
 
 type CardPageRepository interface {
-	FindPageByCardgroup(ctx context.Context, cardgroupID string, after *CardCursor, first int, search *string) ([]*domain.Card, error)
-	CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error)
+	FindPageByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, after *CardCursor, first int, search *string) ([]*domain.Card, error)
+	CountByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, search *string) (int64, error)
 }
 
 type CardSessionRepository interface {
@@ -83,10 +83,10 @@ type CardWriteRepository interface {
 	Create(ctx context.Context, card *domain.Card) error
 	Update(ctx context.Context, id domain.CardID, patch CardUpdate) (*domain.Card, error)
 	Delete(ctx context.Context, id domain.CardID) error
-	DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error)
+	DeleteByIDs(ctx context.Context, ownerID domain.UserID, ids []domain.CardID) (int64, error)
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
-	FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID string, fronts []string) (int64, error)
+	FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID domain.CardgroupID, fronts []string) (int64, error)
 }
 
 type CardRepository interface {
@@ -174,7 +174,7 @@ func (r *cardRepo) Create(ctx context.Context, card *domain.Card) error {
 	return nil
 }
 
-func (r *cardRepo) FindByCardgroupAndFront(ctx context.Context, cardgroupID, front string) (*domain.Card, error) {
+func (r *cardRepo) FindByCardgroupAndFront(ctx context.Context, cardgroupID domain.CardgroupID, front string) (*domain.Card, error) {
 	var row gormCard
 	err := r.db.WithContext(ctx).
 		Where("cardgroup_id = ? AND front = ?", cardgroupID, front).
@@ -188,7 +188,7 @@ func (r *cardRepo) FindByCardgroupAndFront(ctx context.Context, cardgroupID, fro
 	return cardToDomain(row), nil
 }
 
-func (r *cardRepo) CountMatchingFrontsFold(ctx context.Context, cardgroupID string, loweredFronts []string) (int64, error) {
+func (r *cardRepo) CountMatchingFrontsFold(ctx context.Context, cardgroupID domain.CardgroupID, loweredFronts []string) (int64, error) {
 	if len(loweredFronts) == 0 {
 		return 0, nil
 	}
@@ -243,7 +243,7 @@ func (r *cardRepo) Delete(ctx context.Context, id domain.CardID) error {
 	return nil
 }
 
-func (r *cardRepo) DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error) {
+func (r *cardRepo) DeleteByIDs(ctx context.Context, ownerID domain.UserID, ids []domain.CardID) (int64, error) {
 	// GORM can omit an empty IN clause, risking a mass delete.
 	if len(ids) == 0 {
 		return 0, nil

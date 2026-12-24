@@ -139,7 +139,7 @@ func (u *cardImportUsecase) Import(ctx context.Context, input ImportCardsInput) 
 	if input.CardgroupID == "" {
 		return ImportCardsOutput{}, ucerr.NewValidationError("cardgroupId", "cardgroupId is required")
 	}
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(input.CardgroupID), domain.UserID(caller.Sub), cardgroupNotFound("cardgroupId")); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(input.CardgroupID), domain.UserID(caller.Sub), cardgroupNotFoundInput()); err != nil {
 		return ImportCardsOutput{}, err
 	}
 

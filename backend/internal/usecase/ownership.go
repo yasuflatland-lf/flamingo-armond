@@ -10,7 +10,7 @@ import (
 )
 
 type CardgroupOwnershipFinder interface {
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 }
 
 // The same error for a missing and a foreign cardgroup keeps existence private.
@@ -21,7 +21,7 @@ func findOwnedCardgroup(
 	userID domain.UserID,
 	notFound error,
 ) (*domain.Cardgroup, error) {
-	cg, err := repo.FindByID(ctx, string(id))
+	cg, err := repo.FindByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, notFound
@@ -43,6 +43,10 @@ func authorizeOwnedCardgroup(
 ) error {
 	_, err := findOwnedCardgroup(ctx, repo, id, userID, notFound)
 	return err
+}
+
+func cardgroupNotFoundInput() error {
+	return cardgroupNotFound("cardgroupId")
 }
 
 func cardgroupNotFound(field string) error {

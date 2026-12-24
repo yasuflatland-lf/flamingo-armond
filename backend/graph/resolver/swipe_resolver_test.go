@@ -29,7 +29,7 @@ type swipeCGRepo struct {
 	findByIDErr    error
 }
 
-func (m *swipeCGRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *swipeCGRepo) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	return m.findByIDResult, m.findByIDErr
 }
 

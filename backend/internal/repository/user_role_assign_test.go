@@ -53,7 +53,7 @@ func TestUserRoleRepository_SetUserRolesTx_Property_MatchesSetModel(t *testing.T
 				want[i][string(id)] = true
 			}
 			require.NoError(rt, runTx(ctx, func(tx repository.Tx) error {
-				return repo.SetUserRolesTx(ctx, tx, users[i], target)
+				return repo.SetUserRolesTx(ctx, tx, domain.UserID(users[i]), target)
 			}))
 
 			rows, err := repo.ListByUserIDs(ctx, users)
@@ -78,7 +78,7 @@ func TestUserRoleRepository_SetUserRolesTx_UserNotFound(t *testing.T) {
 	missingUser := uuid.NewString()
 
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.SetUserRolesTx(ctx, repository.NewTxForTest(tx), missingUser, []domain.RoleID{domain.RoleID(adminID)})
+		return repo.SetUserRolesTx(ctx, repository.NewTxForTest(tx), domain.UserID(missingUser), []domain.RoleID{domain.RoleID(adminID)})
 	})
 	if !errors.Is(err, repository.ErrUserNotFound) {
 		t.Fatalf("SetUserRolesTx(missing user): want ErrUserNotFound, got %v", err)
@@ -102,7 +102,7 @@ func TestUserRoleRepository_SetUserRolesTx_RoleNotFoundKeepsExistingRoles(t *tes
 
 	missingRole := uuid.NewString()
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.SetUserRolesTx(ctx, repository.NewTxForTest(tx), userID, []domain.RoleID{domain.RoleID(missingRole)})
+		return repo.SetUserRolesTx(ctx, repository.NewTxForTest(tx), domain.UserID(userID), []domain.RoleID{domain.RoleID(missingRole)})
 	})
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("SetUserRolesTx(missing role): want ErrRoleNotFound, got %v", err)

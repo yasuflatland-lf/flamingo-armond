@@ -64,9 +64,9 @@ type countByOwnerCall struct {
 	OwnerID string
 }
 
-func (m *mockCardgroupRepository) FindByID(_ context.Context, id string) (*domain.Cardgroup, error) {
+func (m *mockCardgroupRepository) FindByID(_ context.Context, id domain.CardgroupID) (*domain.Cardgroup, error) {
 	if m.findByIDFn != nil {
-		cg, err := m.findByIDFn(id)
+		cg, err := m.findByIDFn(string(id))
 		if err == nil {
 			m.lastFoundCardgroup = cg
 		}
@@ -85,13 +85,13 @@ func (m *mockCardgroupRepository) CreateTx(_ context.Context, tx repository.Tx, 
 	return m.createErr
 }
 
-func (m *mockCardgroupRepository) AcquireUserCardgroupLockTx(_ context.Context, tx repository.Tx, _ string) error {
+func (m *mockCardgroupRepository) AcquireUserCardgroupLockTx(_ context.Context, tx repository.Tx, _ domain.UserID) error {
 	m.events = append(m.events, "lock")
 	m.lockTx = tx
 	return m.lockErr
 }
 
-func (m *mockCardgroupRepository) Update(_ context.Context, _ string, patch repository.CardgroupUpdate) (*domain.Cardgroup, error) {
+func (m *mockCardgroupRepository) Update(_ context.Context, _ domain.CardgroupID, patch repository.CardgroupUpdate) (*domain.Cardgroup, error) {
 	if m.lastFoundCardgroup != nil {
 		m.nameAtUpdateCall = m.lastFoundCardgroup.Name
 	}
@@ -100,37 +100,37 @@ func (m *mockCardgroupRepository) Update(_ context.Context, _ string, patch repo
 	return m.updateResult, m.updateErr
 }
 
-func (m *mockCardgroupRepository) Delete(_ context.Context, _ string) error {
+func (m *mockCardgroupRepository) Delete(_ context.Context, _ domain.CardgroupID) error {
 	m.deleteCalled = true
 	return m.deleteErr
 }
 
 func (m *mockCardgroupRepository) FindPageByOwner(
 	_ context.Context,
-	ownerID string,
+	ownerID domain.UserID,
 	_ *repository.CardgroupCursor,
 	first int,
 	search *string,
 ) ([]*domain.Cardgroup, error) {
 	m.findPageCalls = append(m.findPageCalls, findPageByOwnerCall{
-		OwnerID: ownerID,
+		OwnerID: string(ownerID),
 		First:   first,
 		Search:  search,
 	})
 	return m.findPageResult, m.findPageErr
 }
 
-func (m *mockCardgroupRepository) CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error) {
+func (m *mockCardgroupRepository) CountByOwnerMatching(ctx context.Context, ownerID domain.UserID, search *string) (int64, error) {
 	if m.countFn != nil {
-		return m.countFn(ctx, ownerID, search)
+		return m.countFn(ctx, string(ownerID), search)
 	}
 	return m.findPageTotal, nil
 }
 
-func (m *mockCardgroupRepository) CountByOwnerTx(_ context.Context, tx repository.Tx, ownerID string) (int64, error) {
+func (m *mockCardgroupRepository) CountByOwnerTx(_ context.Context, tx repository.Tx, ownerID domain.UserID) (int64, error) {
 	m.events = append(m.events, "count")
 	m.countTx = tx
-	m.countCalls = append(m.countCalls, countByOwnerCall{OwnerID: ownerID})
+	m.countCalls = append(m.countCalls, countByOwnerCall{OwnerID: string(ownerID)})
 	return m.countResult, m.countErr
 }
 
@@ -144,10 +144,10 @@ type mockAdminRoleTxReader struct {
 	onCall  func()
 }
 
-func (m *mockAdminRoleTxReader) HasRoleTx(_ context.Context, tx repository.Tx, userID string, role domain.RoleName) (bool, error) {
+func (m *mockAdminRoleTxReader) HasRoleTx(_ context.Context, tx repository.Tx, userID domain.UserID, role domain.RoleName) (bool, error) {
 	m.calls++
 	m.gotTx = tx
-	m.gotUser = userID
+	m.gotUser = string(userID)
 	m.gotRole = role
 	if m.onCall != nil {
 		m.onCall()
