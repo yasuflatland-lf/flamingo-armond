@@ -7,6 +7,7 @@ import { GraphQLError } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateCardgroupDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../../../../messages/en.json";
 import { CardgroupRenameForm } from "./cardgroup-rename-form";
 
 const mockRefresh = vi.fn();
@@ -68,7 +69,33 @@ describe("<CardgroupRenameForm>", () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
-  it("InputValidationError field=name renders the inline name error and keeps the form open", async () => {
+  it("shows the not-found banner when updateCardgroup answers InputValidationError for field id", async () => {
+    const user = userEvent.setup();
+    const { onSaved } = renderForm([
+      makeUpdateMock(
+        { id: CARDGROUP.id, input: { name: CARDGROUP.name } },
+        {
+          data: {
+            updateCardgroup: {
+              __typename: "InputValidationError",
+              field: "id",
+              message: "Invalid ID",
+            },
+          },
+        },
+      ),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.notFound);
+    expect(screen.getByRole("textbox").parentElement?.querySelector("p")).toBeNull();
+    expect(screen.queryByText("Invalid ID")).not.toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("keeps a name validation error under the name field", async () => {
     const user = userEvent.setup();
     const { onSaved } = renderForm([
       makeUpdateMock(
@@ -88,8 +115,13 @@ describe("<CardgroupRenameForm>", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("name already exists")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("name already exists")).not.toBeInTheDocument();
     });
+    expect(screen.getByRole("textbox").parentElement).toHaveTextContent(
+      enMessages.Validation.rejected,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -109,7 +141,7 @@ describe("<CardgroupRenameForm>", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Errors.network)).toBeInTheDocument();
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
@@ -133,7 +165,7 @@ describe("<CardgroupRenameForm>", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Errors.unauthenticated)).toBeInTheDocument();
     });
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();

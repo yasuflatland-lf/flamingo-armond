@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { computeFitFontSize, solveFitBySearch } from "./use-fit-text";
+import { computeFitFontSize, solveFitBySearch } from "./fit-text";
 
 describe("computeFitFontSize", () => {
   const BOUNDS = { maxPx: 48, minPx: 18 };

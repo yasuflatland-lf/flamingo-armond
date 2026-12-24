@@ -6,12 +6,12 @@ import {
   prependConnectionEdge,
   removeConnectionEdgeAcrossVariants,
 } from "@/lib/apollo/connection-cache";
-import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import type {
   MutationOutcome,
   UnexpectedPayload,
   ValidationFailure,
 } from "@/lib/apollo/mutation-outcome";
+import { runTypedMutation } from "@/lib/apollo/run-typed-mutation";
 import type { MasterFormValues } from "./admin-master-form";
 import {
   ADMIN_MASTERS_DEFAULT_VARS,
@@ -73,115 +73,112 @@ export function useMasterMutations() {
   const [runUnpublish] = useMutation(AdminUnpublishMasterMutation);
 
   const createMaster = useCallback(
-    async (values: MasterFormValues): Promise<CreateMasterOutcome> => {
-      try {
-        const result = await runCreate({ variables: { input: values } });
-        const payload = result.data?.adminCreateMasterCardgroup;
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "InputValidationError") {
-          return { status: "validation", field: payload.field, message: payload.message };
-        }
-        if (payload?.__typename === "CreateMasterCardgroupSuccess") {
-          return { status: "success", id: payload.master.id };
-        }
-        console.warn("[useMasterMutations] unexpected createMaster payload", { typename });
-        return { status: "unexpected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useMasterMutations", "createMaster");
-      }
-    },
+    (values: MasterFormValues): Promise<CreateMasterOutcome> =>
+      runTypedMutation({
+        scope: "useMasterMutations",
+        op: "createMaster",
+        run: async () => {
+          const result = await runCreate({ variables: { input: values } });
+          return { payload: result.data?.adminCreateMasterCardgroup };
+        },
+        onPayload(payload): CreateMasterOutcome | undefined {
+          if (payload.__typename === "InputValidationError") {
+            return { status: "validation", field: payload.field, message: payload.message };
+          }
+          if (payload.__typename === "CreateMasterCardgroupSuccess") {
+            return { status: "success", id: payload.master.id };
+          }
+        },
+        unexpected: { status: "unexpected" },
+      }),
     [runCreate],
   );
 
   const updateMaster = useCallback(
-    async (id: string, values: MasterFormValues): Promise<UpdateMasterOutcome> => {
-      try {
-        const result = await runUpdate({ variables: { id, input: values } });
-        const payload = result.data?.adminUpdateMasterCardgroup;
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "InputValidationError") {
-          return { status: "validation", field: payload.field, message: payload.message };
-        }
-        if (payload?.__typename === "UpdateMasterCardgroupSuccess") {
-          return { status: "success" };
-        }
-        console.warn("[useMasterMutations] unexpected updateMaster payload", { typename });
-        return { status: "unexpected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useMasterMutations", "updateMaster", {
-          masterId: id,
-        });
-      }
-    },
+    (id: string, values: MasterFormValues): Promise<UpdateMasterOutcome> =>
+      runTypedMutation({
+        scope: "useMasterMutations",
+        op: "updateMaster",
+        extra: { masterId: id },
+        run: async () => {
+          const result = await runUpdate({ variables: { id, input: values } });
+          return { payload: result.data?.adminUpdateMasterCardgroup };
+        },
+        onPayload(payload): UpdateMasterOutcome | undefined {
+          if (payload.__typename === "InputValidationError") {
+            return { status: "validation", field: payload.field, message: payload.message };
+          }
+          if (payload.__typename === "UpdateMasterCardgroupSuccess") {
+            return { status: "success" };
+          }
+        },
+        unexpected: { status: "unexpected" },
+      }),
     [runUpdate],
   );
 
   const deleteMaster = useCallback(
-    async (id: string): Promise<DeleteMasterOutcome> => {
-      try {
-        const result = await runDelete({ variables: { id } });
-        if (!result.data?.adminDeleteMasterCardgroup) {
-          console.warn("[useMasterMutations] deleteMaster returned false", { masterId: id });
-          return { status: "rejected" };
-        }
-        removeConnectionEdgeAcrossVariants(apolloClient.cache, {
-          connectionField: "adminMasters",
-          entityTypename: "MasterCardgroup",
-          id,
-        });
-        return { status: "success" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useMasterMutations", "deleteMaster", {
-          masterId: id,
-        });
-      }
-    },
+    (id: string): Promise<DeleteMasterOutcome> =>
+      runTypedMutation({
+        scope: "useMasterMutations",
+        op: "deleteMaster",
+        extra: { masterId: id },
+        run: async () => {
+          const result = await runDelete({ variables: { id } });
+          return { payload: result.data?.adminDeleteMasterCardgroup };
+        },
+        onPayload(payload): DeleteMasterOutcome | undefined {
+          if (payload !== true) return undefined;
+          removeConnectionEdgeAcrossVariants(apolloClient.cache, {
+            connectionField: "adminMasters",
+            entityTypename: "MasterCardgroup",
+            id,
+          });
+          return { status: "success" };
+        },
+        unexpected: { status: "rejected" },
+      }),
     [apolloClient, runDelete],
   );
 
   const publishMaster = useCallback(
-    async (id: string): Promise<PublishMasterOutcome> => {
-      try {
-        const result = await runPublish({ variables: { id } });
-        const payload = result.data?.adminPublishMasterCardgroup;
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "PublishMasterCardgroupSuccess") {
-          return { status: "success" };
-        }
-        if (payload?.__typename === "MasterCardgroupEmptyError") {
-          return { status: "empty" };
-        }
-        console.warn("[useMasterMutations] unexpected publishMaster payload", {
-          masterId: id,
-          typename,
-        });
-        return { status: "unexpected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useMasterMutations", "publishMaster", {
-          masterId: id,
-        });
-      }
-    },
+    (id: string): Promise<PublishMasterOutcome> =>
+      runTypedMutation({
+        scope: "useMasterMutations",
+        op: "publishMaster",
+        extra: { masterId: id },
+        run: async () => {
+          const result = await runPublish({ variables: { id } });
+          return { payload: result.data?.adminPublishMasterCardgroup };
+        },
+        onPayload(payload): PublishMasterOutcome | undefined {
+          if (payload.__typename === "PublishMasterCardgroupSuccess") {
+            return { status: "success" };
+          }
+          if (payload.__typename === "MasterCardgroupEmptyError") {
+            return { status: "empty" };
+          }
+        },
+        unexpected: { status: "unexpected" },
+      }),
     [runPublish],
   );
 
   const unpublishMaster = useCallback(
-    async (id: string): Promise<UnpublishMasterOutcome> => {
-      try {
-        const result = await runUnpublish({ variables: { id } });
-        if (!result.data?.adminUnpublishMasterCardgroup) {
-          console.warn("[useMasterMutations] unpublishMaster returned null payload", {
-            masterId: id,
-          });
-          return { status: "unexpected" };
-        }
-        return { status: "success" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useMasterMutations", "unpublishMaster", {
-          masterId: id,
-        });
-      }
-    },
+    (id: string): Promise<UnpublishMasterOutcome> =>
+      runTypedMutation({
+        scope: "useMasterMutations",
+        op: "unpublishMaster",
+        extra: { masterId: id },
+        run: async () => {
+          const result = await runUnpublish({ variables: { id } });
+          return { payload: result.data?.adminUnpublishMasterCardgroup };
+        },
+        onPayload(): UnpublishMasterOutcome | undefined {
+          return { status: "success" };
+        },
+        unexpected: { status: "unexpected" },
+      }),
     [runUnpublish],
   );
 

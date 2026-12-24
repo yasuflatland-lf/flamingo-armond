@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { assertBoundedTextLaw, GO_SPACES } from "@/test/text-arbitraries";
+import { fieldIssue } from "./field-issue";
 import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
 import { masterDescriptionSchema, masterNameSchema, masterSortOrderSchema } from "./master";
 
@@ -9,9 +10,8 @@ const INT32_MAX = 2n ** 31n - 1n;
 
 describe("masterNameSchema", () => {
   it("rejects NUL in name", () => {
-    expect(() => masterNameSchema.parse("a\0b")).toThrow(
-      "name contains a character that cannot be saved",
-    );
+    const result = masterNameSchema.safeParse("a\0b");
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("unsavable"));
   });
 
   it(`accepts 1..${CARDGROUP_NAME_MAX} graphemes after Go TrimSpace and outputs the trimmed name (property)`, () => {
@@ -20,8 +20,7 @@ describe("masterNameSchema", () => {
       (d: string) => d,
       {
         max: CARDGROUP_NAME_MAX,
-        required: "name is required",
-        tooLong: `name must be at most ${CARDGROUP_NAME_MAX} characters`,
+        required: true,
       },
     );
   });
@@ -31,15 +30,15 @@ describe("masterNameSchema", () => {
   });
 
   it("requires visible text for a name of only U+FEFF", () => {
-    expect(() => masterNameSchema.parse("\uFEFF")).toThrow("name is required");
+    const result = masterNameSchema.safeParse("\uFEFF");
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("required"));
   });
 });
 
 describe("masterDescriptionSchema", () => {
   it("rejects NUL in description", () => {
-    expect(() => masterDescriptionSchema.parse("a\0b")).toThrow(
-      "description contains a character that cannot be saved",
-    );
+    const result = masterDescriptionSchema.safeParse("a\0b");
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("unsavable"));
   });
 
   it(`accepts 0..${DESCRIPTION_MAX} graphemes after Go TrimSpace and outputs the trimmed text (property)`, () => {
@@ -48,7 +47,6 @@ describe("masterDescriptionSchema", () => {
       (d: string) => d,
       {
         max: DESCRIPTION_MAX,
-        tooLong: `description must be at most ${DESCRIPTION_MAX} characters`,
       },
     );
   });
@@ -91,7 +89,10 @@ describe("masterSortOrderSchema", () => {
   });
 
   it("rejects a decimal sortOrder", () => {
-    expect(masterSortOrderSchema.safeParse("1.5").success).toBe(false);
+    const result = masterSortOrderSchema.safeParse("1.5");
+    expect(result.error?.issues[0]?.message).toBe(
+      fieldIssue("sortOrderRange", { min: Number(INT32_MIN), max: Number(INT32_MAX) }),
+    );
   });
 
   it("rejects a non-numeric sortOrder", () => {

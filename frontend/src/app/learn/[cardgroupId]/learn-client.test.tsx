@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CefrBadge } from "@/components/learn/cefr-badge";
 import { CardContent, type SwipeCardData } from "@/components/learn/swipe-card";
@@ -25,7 +26,9 @@ import enMessages from "../../../../messages/en.json";
 import jaMessages from "../../../../messages/ja.json";
 import { LEARN_PAGE_LIMIT } from "../queries";
 import { LearnClient } from "./learn-client";
-import { PREFETCH_THRESHOLD } from "./use-learn-queue";
+
+// Pinned on purpose: changing a threshold must fail these tests.
+const PREFETCH_THRESHOLD = 5;
 
 // React 19 passes refs as ordinary props.
 type SwipeCardStackOnCardSwiped = Parameters<
@@ -35,6 +38,8 @@ type SwipeCardStackOnCardSwiped = Parameters<
 const capturedOnCardSwiped: SwipeCardStackOnCardSwiped[] = [];
 const capturedCardSnapshots: SwipeCardData[][] = [];
 const capturedDisplayModes: Array<LearnDisplayMode | undefined> = [];
+
+vi.mock("sonner", () => ({ toast: vi.fn() }));
 
 vi.mock("@/components/learn/swipe-card-stack", () => ({
   SwipeCardStack: (props: {
@@ -95,6 +100,7 @@ vi.mock("./practice-client", () => ({
 let leakSpy: ApolloMockLeakSpyResult;
 
 beforeEach(() => {
+  vi.mocked(toast).mockClear();
   vi.useRealTimers();
   leakSpy = installApolloMockLeakSpy({
     operationNames: ["HandleSwipe", "SetLastViewedCardgroup", "LearnNextDueCards"],
@@ -195,7 +201,7 @@ function renderLearnClient(
   );
 }
 
-function makeSwipeMock(rating: 1 | 2 | 4) {
+function makeSwipeMock(rating: 1 | 2 | 4, counted = true) {
   let called = false;
   return {
     mock: {
@@ -207,7 +213,7 @@ function makeSwipeMock(rating: 1 | 2 | 4) {
         called = true;
         return {
           data: {
-            handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+            handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted },
           },
         };
       },
@@ -217,6 +223,34 @@ function makeSwipeMock(rating: 1 | 2 | 4) {
 }
 
 describe("<LearnClient>", () => {
+  it("shows a brief notice when a rating was not counted", async () => {
+    renderLearnClient([makeSwipeMock(4, false).mock]);
+    await userEvent.click(screen.getByRole("button", { name: "Rate as Easy" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast).toHaveBeenCalledWith(enMessages.Learn.ratingNotCounted, {
+      id: "learn-rating-not-counted",
+    });
+  });
+
+  it("shows no notice for a counted rating", async () => {
+    renderLearnClient([makeSwipeMock(4).mock]);
+    await userEvent.click(screen.getByRole("button", { name: "Rate as Easy" }));
+    await screen.findByText(enMessages.Learn.completeHeading);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("renders the not-counted notice in the active locale", async () => {
+    renderLearnClient([makeSwipeMock(4, false).mock], [CARD_1], {
+      intl: { locale: "ja", messages: jaMessages },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Rate as Easy" }));
+    await waitFor(() => {
+      expect(toast).toHaveBeenCalledWith(jaMessages.Learn.ratingNotCounted, {
+        id: "learn-rating-not-counted",
+      });
+    });
+  });
+
   it("forwards ALWAYS_VISIBLE display mode to SwipeCardStack and shows the back immediately", () => {
     renderLearnClient([], [CARD_1], { displayMode: "ALWAYS_VISIBLE" });
 
@@ -376,7 +410,7 @@ describe("<LearnClient>", () => {
       { skipDefaultPrefetchMocks: true },
     );
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server");
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.network);
     expect(screen.getByRole("link", { name: "Back to cardgroups" })).toHaveAttribute(
       "href",
       "/cardgroups",
@@ -499,7 +533,7 @@ describe("<LearnClient>", () => {
         },
         result: {
           data: {
-            handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+            handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
           },
         },
       };
@@ -552,7 +586,7 @@ describe("<LearnClient>", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       vi.setSystemTime(new Date("2026-07-20T23:59:00.000Z"));
       const recordSwipe = vi.fn(() => ({
-        data: { handleSwipe: { __typename: "HandleSwipeSuccess" as const } },
+        data: { handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true } },
       }));
       const successMock = {
         request: {
@@ -590,7 +624,7 @@ describe("<LearnClient>", () => {
         request,
         result: {
           data: {
-            handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+            handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
           },
         },
       };
@@ -632,7 +666,7 @@ describe("<LearnClient>", () => {
         },
         result: {
           data: {
-            handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+            handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
           },
         },
       };
@@ -871,7 +905,7 @@ describe("<LearnClient> onSwipe identity stability", () => {
       },
       result: {
         data: {
-          handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+          handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
         },
       },
     };
@@ -952,7 +986,7 @@ function makeSwipeSuccessMock(cardId: string) {
         called = true;
         return {
           data: {
-            handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+            handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
           },
         };
       },
@@ -989,7 +1023,7 @@ describe("<LearnClient> queue prefetch", () => {
       },
       result: {
         data: {
-          handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+          handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
         },
       },
     };
@@ -1082,7 +1116,7 @@ describe("<LearnClient> queue prefetch", () => {
       },
       result: {
         data: {
-          handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+          handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
         },
       },
     };
@@ -1148,7 +1182,7 @@ describe("<LearnClient> queue prefetch", () => {
       delay: 80,
       result: {
         data: {
-          handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+          handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
         },
       },
     };
@@ -1183,7 +1217,7 @@ describe("<LearnClient> queue prefetch", () => {
       },
       result: {
         data: {
-          handleSwipe: { __typename: "HandleSwipeSuccess" as const },
+          handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
         },
       },
     };

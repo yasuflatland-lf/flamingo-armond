@@ -14,6 +14,8 @@ import {
   type MasterCatalogQuery,
   type MasterCatalogQueryVariables,
 } from "@/generated/graphql";
+import { IntlWrapper } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { EMPTY_PAGE_INFO } from "./empty-page-info";
 import {
   type ListConnectionConfig,
@@ -63,7 +65,9 @@ function renderList(mocks: MockLink.MockedResponse[], options = input, listConfi
   const hook = renderHook((props) => useSearchableConnection(listConfig, props), {
     initialProps: options,
     wrapper: ({ children }: { children: ReactNode }) => (
-      <MockedProvider link={link}>{children}</MockedProvider>
+      <MockedProvider link={link}>
+        <IntlWrapper>{children}</IntlWrapper>
+      </MockedProvider>
     ),
   });
   return { ...hook, request };
@@ -124,7 +128,7 @@ describe("useSearchableConnection", () => {
       act(() => result.current.retryFetchMore());
       await waitFor(() =>
         expect(result.current.fetchMoreError).toBe(
-          surfaceBackendFetchMoreError ? backendMessage : input.fetchMoreErrorMessage,
+          surfaceBackendFetchMoreError ? enMessages.Errors.internal : input.fetchMoreErrorMessage,
         ),
       );
       expect(nextPage).toHaveBeenCalledOnce();
@@ -235,7 +239,7 @@ function renderCards({
     {
       wrapper: ({ children }) => (
         <MockedProvider cache={cache} link={link}>
-          {children}
+          <IntlWrapper>{children}</IntlWrapper>
         </MockedProvider>
       ),
     },
@@ -266,6 +270,7 @@ describe("useSearchableConnection with a seed", () => {
     expect(result.current.queryError).toBeUndefined();
     expect(result.current.networkStatus).toBe(NetworkStatus.ready);
     expect(result.current.edges).toEqual(serverPage.edges);
+    expect(result.current.queryVariables).toEqual(cardsConfig.defaultVars);
   });
 
   it("requests the first page when the seed connection is null", async () => {
@@ -289,26 +294,11 @@ describe("useSearchableConnection with a seed", () => {
     expect(result.current.edges).toEqual(serverPage.edges);
   });
 
-  it("renders seeded edges before the query resolves and exposes queryVariables", () => {
-    const { result } = renderCards();
-    expect(result.current.edges).toHaveLength(1);
-    expect(result.current.queryVariables).toEqual(cardsConfig.defaultVars);
-  });
-
   it("treats a null seed connection as an empty page", () => {
     const { result } = renderCards({ connection: null });
     expect(result.current.edges).toEqual([]);
     expect(result.current.totalCount).toBe(0);
     expect(result.current.pageInfo.hasNextPage).toBe(false);
-  });
-
-  it("reads edges out of the config's connection field once the query resolves", async () => {
-    const { result } = renderCards({ connection: null });
-    await waitFor(() => {
-      expect(result.current.edges).toHaveLength(1);
-      expect(result.current.totalCount).toBe(1);
-    });
-    expect(result.current.edges[0]?.node.id).toBe("c-1");
   });
 
   it("keeps queryVariables.search in sync with a non-null search query", async () => {

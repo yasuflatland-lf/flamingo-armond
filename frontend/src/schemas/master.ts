@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fieldIssue } from "./field-issue";
 import { hasVisibleText, isStorableText, trimLikeGo } from "./go-text";
 import { graphemeCount } from "./grapheme";
 import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
@@ -7,18 +8,18 @@ import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
 export const masterNameSchema = z
   .string()
   .transform(trimLikeGo)
-  .refine(hasVisibleText, { message: "name is required" })
-  .refine(isStorableText, { message: "name contains a character that cannot be saved" })
+  .refine(hasVisibleText, { message: fieldIssue("required") })
+  .refine(isStorableText, { message: fieldIssue("unsavable") })
   .refine((s) => graphemeCount(s) <= CARDGROUP_NAME_MAX, {
-    message: `name must be at most ${CARDGROUP_NAME_MAX} characters`,
+    message: fieldIssue("tooLong", { max: CARDGROUP_NAME_MAX }),
   });
 
 export const masterDescriptionSchema = z
   .string()
   .transform(trimLikeGo)
-  .refine(isStorableText, { message: "description contains a character that cannot be saved" })
+  .refine(isStorableText, { message: fieldIssue("unsavable") })
   .refine((s) => graphemeCount(s) <= DESCRIPTION_MAX, {
-    message: `description must be at most ${DESCRIPTION_MAX} characters`,
+    message: fieldIssue("tooLong", { max: DESCRIPTION_MAX }),
   });
 
 // Number() also accepts hexadecimal, scientific notation and leading plus signs.
@@ -34,5 +35,5 @@ export const masterSortOrderSchema = z.string().refine(
     const n = Number(trimmed);
     return n >= SORT_ORDER_MIN && n <= SORT_ORDER_MAX;
   },
-  { message: `sort order must be a whole number between ${SORT_ORDER_MIN} and ${SORT_ORDER_MAX}` },
+  { message: fieldIssue("sortOrderRange", { min: SORT_ORDER_MIN, max: SORT_ORDER_MAX }) },
 );

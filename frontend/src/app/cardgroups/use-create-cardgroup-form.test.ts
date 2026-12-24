@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+
 import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, renderHook } from "@testing-library/react";
 import { GraphQLError } from "graphql";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IntlWrapper } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { CreateCardgroupMutation } from "./queries";
 import { useCreateCardgroupForm } from "./use-create-cardgroup-form";
 
@@ -32,7 +35,7 @@ function successMock(name: string): MockedResponse {
 function render(mocks: MockedResponse[]) {
   return renderHook(() => useCreateCardgroupForm(), {
     wrapper: ({ children }: { children: ReactNode }) =>
-      createElement(MockedProvider, { mocks }, children),
+      createElement(IntlWrapper, null, createElement(MockedProvider, { mocks }, children)),
   });
 }
 
@@ -85,8 +88,9 @@ describe("useCreateCardgroupForm.submit", () => {
     });
     expect(result.current.validationError).toEqual({
       field: "name",
-      message: "name already exists",
+      message: enMessages.Validation.rejected,
     });
+    expect(result.current.validationError?.message).not.toBe("name already exists");
     expect(result.current.unexpectedError).toBeNull();
   });
 

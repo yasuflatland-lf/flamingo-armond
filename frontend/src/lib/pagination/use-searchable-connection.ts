@@ -2,7 +2,7 @@
 
 import { NetworkStatus, type OperationVariables, type TypedDocumentNode } from "@apollo/client";
 import { useCallback, useMemo } from "react";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { EMPTY_PAGE_INFO } from "./empty-page-info";
 import { makeMergeConnection } from "./make-merge-connection";
 import type { EdgeOf, PageInfoOf } from "./types";
@@ -81,6 +81,7 @@ export function useSearchableConnection<
     surfaceBackendFetchMoreError,
     skeletonOnFirstLoadOnly,
   } = config;
+  const { bannerOf } = useBackendErrorText();
   const variables = useMemo(
     () => (searchQuery === null ? defaultVars : { ...defaultVars, search: searchQuery }),
     [defaultVars, searchQuery],
@@ -121,7 +122,7 @@ export function useSearchableConnection<
     initial: (seed?.connection ?? EMPTY_CONNECTION) as unknown as Connection,
     resolveFetchMoreError: (err) =>
       surfaceBackendFetchMoreError
-        ? (getBackendErrorBanner(err) ?? fetchMoreErrorMessage)
+        ? (bannerOf(err, fetchMoreErrorMessage) ?? fetchMoreErrorMessage)
         : fetchMoreErrorMessage,
   });
   const { edges, loading, networkStatus } = pagination;

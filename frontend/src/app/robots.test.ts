@@ -4,35 +4,13 @@ import robots from "@/app/robots";
 describe("robots()", () => {
   const result = robots();
 
-  test("disallows /admin/ from crawlers", () => {
-    const { disallow } = result.rules as { disallow: string[] };
-    expect(disallow).toContain("/admin/");
-  });
-
-  test("disallows /api/ from crawlers", () => {
-    const { disallow } = result.rules as { disallow: string[] };
-    expect(disallow).toContain("/api/");
-  });
-
-  test("disallows /profile/ from crawlers", () => {
-    const { disallow } = result.rules as { disallow: string[] };
-    expect(disallow).toContain("/profile/");
-  });
-
-  test("disallows /learn/ from crawlers", () => {
-    const { disallow } = result.rules as { disallow: string[] };
-    expect(disallow).toContain("/learn/");
-  });
-
-  test("disallows /cardgroups/ from crawlers", () => {
-    const { disallow } = result.rules as { disallow: string[] };
-    expect(disallow).toContain("/cardgroups/");
-  });
-
-  test("disallows /auth/ from crawlers", () => {
-    const { disallow } = result.rules as { disallow: string[] };
-    expect(disallow).toContain("/auth/");
-  });
+  test.each(["/admin/", "/api/", "/profile/", "/learn/", "/cardgroups/", "/auth/"])(
+    "disallows %s from crawlers",
+    (path) => {
+      const { disallow } = result.rules as { disallow: string[] };
+      expect(disallow).toContain(path);
+    },
+  );
 
   test("allows the root path", () => {
     const { allow } = result.rules as { allow: string };

@@ -8,6 +8,11 @@ import { AppleInstallHint } from "./apple-install-hint";
 
 const DISMISSED_KEY = "pwa-ios-install-hint-dismissed";
 
+const IOS_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const DESKTOP_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
 beforeEach(() => {
   Object.defineProperty(navigator, "standalone", {
     value: undefined,
@@ -49,9 +54,7 @@ function mockMatchMedia(matches: boolean) {
 describe("<AppleInstallHint>", () => {
   describe("on an iOS device, non-standalone, not dismissed", () => {
     beforeEach(() => {
-      mockUserAgent(
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-      );
+      mockUserAgent(IOS_UA);
       mockMatchMedia(false);
       localStorage.removeItem(DISMISSED_KEY);
     });
@@ -66,14 +69,6 @@ describe("<AppleInstallHint>", () => {
     it("renders the 'Install flamingo' heading", async () => {
       renderWithIntl(<AppleInstallHint />);
       await screen.findByText("Install flamingo");
-    });
-
-    it("renders a dismiss button", async () => {
-      renderWithIntl(<AppleInstallHint />);
-      const btn = await screen.findByRole("button", {
-        name: "Dismiss install hint",
-      });
-      expect(btn).toBeInTheDocument();
     });
 
     it("hides the banner and sets localStorage when dismiss is clicked", async () => {
@@ -91,73 +86,30 @@ describe("<AppleInstallHint>", () => {
     });
   });
 
-  describe("on a non-iOS UA", () => {
-    beforeEach(() => {
-      mockUserAgent(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-      );
-      mockMatchMedia(false);
-      localStorage.removeItem(DISMISSED_KEY);
-    });
+  describe("shows the hint only on iOS when not installed and not dismissed (all 16 combinations)", () => {
+    const flags = [false, true];
+    const states = flags.flatMap((ios) =>
+      flags.flatMap((matches) =>
+        [true, undefined].flatMap((standalone) =>
+          flags.map((dismissed) => ({ ios, matches, standalone, dismissed })),
+        ),
+      ),
+    );
 
-    it("does not render the install banner", async () => {
-      renderWithIntl(<AppleInstallHint />);
-      await new Promise((r) => setTimeout(r, 0));
-      expect(screen.queryByLabelText("Install hint")).not.toBeInTheDocument();
-    });
-  });
+    it.each(states)(
+      "ios=$ios matches=$matches standalone=$standalone dismissed=$dismissed",
+      ({ ios, matches, standalone, dismissed }) => {
+        mockUserAgent(ios ? IOS_UA : DESKTOP_UA);
+        mockMatchMedia(matches);
+        Object.defineProperty(navigator, "standalone", { value: standalone });
+        if (dismissed) localStorage.setItem(DISMISSED_KEY, "true");
+        else localStorage.removeItem(DISMISSED_KEY);
 
-  describe("when display-mode is standalone (already installed)", () => {
-    beforeEach(() => {
-      mockUserAgent(
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-      );
-      mockMatchMedia(true);
-      localStorage.removeItem(DISMISSED_KEY);
-    });
-
-    it("does not render the install banner", async () => {
-      renderWithIntl(<AppleInstallHint />);
-      await new Promise((r) => setTimeout(r, 0));
-      expect(screen.queryByLabelText("Install hint")).not.toBeInTheDocument();
-    });
-  });
-
-  describe("when navigator.standalone is true (iOS Safari installed mode)", () => {
-    beforeEach(() => {
-      mockUserAgent(
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-      );
-      mockMatchMedia(false);
-      // iOS Safari sets navigator.standalone for home screen launches.
-      Object.defineProperty(navigator, "standalone", {
-        value: true,
-        writable: true,
-        configurable: true,
-      });
-      localStorage.removeItem(DISMISSED_KEY);
-    });
-
-    it("does not render the install banner", async () => {
-      renderWithIntl(<AppleInstallHint />);
-      await new Promise((r) => setTimeout(r, 0));
-      expect(screen.queryByLabelText("Install hint")).not.toBeInTheDocument();
-    });
-  });
-
-  describe("when the user has already dismissed the hint", () => {
-    beforeEach(() => {
-      mockUserAgent(
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-      );
-      mockMatchMedia(false);
-      localStorage.setItem(DISMISSED_KEY, "true");
-    });
-
-    it("does not render the install banner", async () => {
-      renderWithIntl(<AppleInstallHint />);
-      await new Promise((r) => setTimeout(r, 0));
-      expect(screen.queryByLabelText("Install hint")).not.toBeInTheDocument();
-    });
+        renderWithIntl(<AppleInstallHint />);
+        expect(screen.queryByLabelText("Install hint") !== null).toBe(
+          ios && !matches && standalone !== true && !dismissed,
+        );
+      },
+    );
   });
 });

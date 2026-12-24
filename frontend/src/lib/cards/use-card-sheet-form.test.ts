@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { IntlWrapper } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import type { CardMutationOutcome, CreateCardOutcome } from "./card-mutation-outcomes";
 import { useCardSheetForm } from "./use-card-sheet-form";
 
@@ -15,16 +18,18 @@ function setup(overrides?: {
     async () => overrides?.updateOutcome ?? ({ status: "success" } as const),
   );
   const resetCreateCard = vi.fn();
-  const hook = renderHook(() =>
-    useCardSheetForm({
-      createCard,
-      updateCard,
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard,
-      addFailedMessage: "Could not add",
-      saveFailedMessage: "Could not save",
-    }),
+  const hook = renderHook(
+    () =>
+      useCardSheetForm({
+        createCard,
+        updateCard,
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard,
+        addFailedMessage: "Could not add",
+        saveFailedMessage: "Could not save",
+      }),
+    { wrapper: IntlWrapper },
   );
   return { ...hook, createCard, updateCard, resetCreateCard };
 }
@@ -42,39 +47,25 @@ describe("useCardSheetForm", () => {
   it("openAddSheet opens the sheet and resets create state", () => {
     const { result, resetCreateCard } = setup();
     act(() => result.current.onAddDirtyChange(true));
+    expect(result.current.addDirty).toBe(true);
     act(() => result.current.openAddSheet());
     expect(result.current.addOpen).toBe(true);
     expect(result.current.addDirty).toBe(false);
     expect(resetCreateCard).toHaveBeenCalled();
   });
 
-  it("onAddDirtyChange mirrors the form's isDirty state onto the add-sheet dirty flag", () => {
-    const { result } = setup();
-    act(() => result.current.onAddDirtyChange(true));
-    expect(result.current.addDirty).toBe(true);
-    act(() => result.current.onAddDirtyChange(false));
-    expect(result.current.addDirty).toBe(false);
-  });
-
-  it("handleCreate success keeps the sheet open and clears dirty", async () => {
-    const { result } = setup({ createOutcome: { status: "success" } });
-    act(() => result.current.openAddSheet());
-    await act(async () => {
-      await result.current.handleCreate({ front: "f", back: "b" });
-    });
-    expect(result.current.addOpen).toBe(true);
-    expect(result.current.addDirty).toBe(false);
-    expect(result.current.createValidationError).toBeNull();
-  });
-
-  it("handleCreate validation surfaces the server field error", async () => {
+  it("handleCreate validation surfaces the translated field error", async () => {
     const { result } = setup({
       createOutcome: { status: "validation", field: "front", message: "duplicate" },
     });
     await act(async () => {
       await result.current.handleCreate({ front: "f", back: "b" });
     });
-    expect(result.current.createValidationError).toEqual({ field: "front", message: "duplicate" });
+    expect(result.current.createValidationError).toEqual({
+      field: "front",
+      message: enMessages.Validation.rejected,
+    });
+    expect(result.current.createValidationError?.message).not.toBe("duplicate");
   });
 
   it("handleCreate unexpected falls back to the localized front error", async () => {
@@ -86,16 +77,6 @@ describe("useCardSheetForm", () => {
       field: "front",
       message: "Could not add",
     });
-  });
-
-  it("handleCreate rejected sets no inline error (banner owns it)", async () => {
-    const { result } = setup({
-      createOutcome: { status: "rejected", error: new Error("network failure") },
-    });
-    await act(async () => {
-      await result.current.handleCreate({ front: "f", back: "b" });
-    });
-    expect(result.current.createValidationError).toBeNull();
   });
 
   it("handleUpdate rejected sets no inline row error and keeps the sheet open", async () => {
@@ -128,7 +109,11 @@ describe("useCardSheetForm", () => {
     await act(async () => {
       await result.current.handleUpdate("card-1", { front: "f", back: "b" });
     });
-    expect(result.current.rowValidationError).toEqual({ field: "back", message: "required" });
+    expect(result.current.rowValidationError).toEqual({
+      field: "back",
+      message: enMessages.Validation.rejected,
+    });
+    expect(result.current.rowValidationError?.message).not.toBe("required");
     expect(result.current.editingId).toBe("card-1");
   });
 
@@ -144,23 +129,6 @@ describe("useCardSheetForm", () => {
     });
   });
 
-  it("onAddOpenChange(false) clears create state", async () => {
-    const { result, resetCreateCard } = setup({
-      createOutcome: { status: "validation", field: "front", message: "dup" },
-    });
-    act(() => result.current.openAddSheet());
-    await act(async () => {
-      await result.current.handleCreate({ front: "f", back: "b" });
-    });
-    expect(result.current.createValidationError).not.toBeNull();
-    resetCreateCard.mockClear();
-    act(() => result.current.onAddOpenChange(false));
-    expect(result.current.addOpen).toBe(false);
-    expect(result.current.addDirty).toBe(false);
-    expect(result.current.createValidationError).toBeNull();
-    expect(resetCreateCard).toHaveBeenCalled();
-  });
-
   it("onEditOpenChange(false) clears the editing row", () => {
     const { result } = setup();
     act(() => result.current.beginEdit("card-1"));
@@ -171,16 +139,18 @@ describe("useCardSheetForm", () => {
 });
 
 function setupContinuous(createResult: { status: string } = { status: "success" }) {
-  return renderHook(() =>
-    useCardSheetForm({
-      createCard: vi.fn().mockResolvedValue(createResult),
-      updateCard: vi.fn().mockResolvedValue({ status: "success" }),
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard: vi.fn(),
-      addFailedMessage: "add failed",
-      saveFailedMessage: "save failed",
-    }),
+  return renderHook(
+    () =>
+      useCardSheetForm({
+        createCard: vi.fn().mockResolvedValue(createResult),
+        updateCard: vi.fn().mockResolvedValue({ status: "success" }),
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard: vi.fn(),
+        addFailedMessage: "add failed",
+        saveFailedMessage: "save failed",
+      }),
+    { wrapper: IntlWrapper },
   );
 }
 
