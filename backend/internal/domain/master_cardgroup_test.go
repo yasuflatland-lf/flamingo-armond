@@ -9,6 +9,25 @@ import (
 	"pgregory.net/rapid"
 )
 
+func TestNewDraftMasterCardgroup_Defaults(t *testing.T) {
+	t.Parallel()
+	name, err := ParseCardgroupName("English")
+	require.NoError(t, err)
+	now := time.Unix(123, 0).UTC()
+
+	m, err := NewDraftMasterCardgroup(name, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, m.ID)
+	require.Equal(t, name, m.Name)
+	require.Equal(t, MasterStatusDraft, m.Status)
+	require.Nil(t, m.Description.Ptr())
+	require.False(t, m.IsDefaultStarter)
+	require.Zero(t, m.SortOrder)
+	require.Equal(t, 1, m.Version)
+	require.Equal(t, now, m.CreatedAt)
+	require.Equal(t, now, m.UpdatedAt)
+}
+
 func TestNewMasterCardgroup(t *testing.T) {
 	t.Parallel()
 

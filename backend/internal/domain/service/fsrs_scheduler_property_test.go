@@ -12,25 +12,29 @@ import (
 )
 
 func genFSRSInput() *rapid.Generator[fsrsInput] {
-	base := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	return rapid.Custom(func(t *rapid.T) fsrsInput {
 		stability := rapid.OneOf(
 			rapid.Map(rapid.Float64Range(math.Log(domain.MinStability), math.Log(domain.MaxStability)), math.Exp),
 			rapid.SampledFrom([]float64{domain.MinStability, domain.MaxStability, domain.NewCardStability}),
 		).Draw(t, "stability")
-		last := base.Add(-time.Duration(rapid.Int64Range(0, int64(800*24*time.Hour)).Draw(t, "age")))
+		last := drawInstant(t, "last")
 		var now time.Time
-		switch rapid.IntRange(0, 3).Draw(t, "clock") {
+		switch drawUniform(t, "clock", 4) {
 		case 0:
-			now = last.Add(time.Duration(rapid.Int64Range(0, int64(3*time.Hour)).Draw(t, "withinHours")))
+			now = last.Add(time.Duration(drawUniform(t, "withinHours", int64(3*time.Hour)+1)))
 		case 1:
-			now = last.Add(-time.Duration(rapid.Int64Range(1, int64(time.Hour)).Draw(t, "backward")))
-		default:
-			now = last.Add(time.Duration(rapid.Int64Range(0, int64(800*24*time.Hour)).Draw(t, "elapsed")))
+			now = last.Add(-time.Nanosecond - time.Duration(drawUniform(t, "backward", int64(time.Hour))))
+		case 2:
+			now = last.Add(time.Duration(drawUniform(t, "elapsed", int64(800*24*time.Hour)+1)))
+		case 3:
+			days := 1 + drawUniform(t, "days", 800)
+			start := domain.StartOfLearnDay(last).AddDate(0, 0, int(days))
+			offsets := []time.Duration{-time.Nanosecond, 0, time.Nanosecond}
+			now = start.Add(offsets[drawUniform(t, "offset", int64(len(offsets)))])
 		}
 		return fsrsInput{
 			state: domain.FSRSState{
-				Due:           last.Add(time.Duration(rapid.Int64Range(0, int64(400*24*time.Hour)).Draw(t, "due"))),
+				Due:           last.Add(time.Duration(drawUniform(t, "due", int64(400*24*time.Hour)+1))),
 				Stability:     stability,
 				Difficulty:    rapid.Float64Range(domain.MinDifficulty, domain.MaxDifficulty).Draw(t, "difficulty"),
 				ScheduledDays: rapid.IntRange(0, 400).Draw(t, "scheduledDays"),

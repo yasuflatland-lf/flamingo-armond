@@ -32,6 +32,10 @@ type MasterCardgroup struct {
 	UpdatedAt        time.Time
 }
 
+func NewDraftMasterCardgroup(name CardgroupName, now time.Time) (*MasterCardgroup, error) {
+	return NewMasterCardgroup(name, Description{}, false, 0, now)
+}
+
 func NewMasterCardgroup(
 	name CardgroupName,
 	description Description,

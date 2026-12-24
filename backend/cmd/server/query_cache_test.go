@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -83,11 +84,21 @@ func TestNewGraphQLServer_ReusesParsedDocument(t *testing.T) {
 	require.Same(t, docs[0], docs[1])
 }
 
+func buildOverLimitComplexityQuery() string {
+	var sb strings.Builder
+	sb.WriteString(`{"query":"query {`)
+	for i := 1; i <= 21; i++ {
+		fmt.Fprintf(&sb, " a%d: me { id displayName bio avatarUrl }", i)
+	}
+	sb.WriteString(` }"}`)
+	return sb.String()
+}
+
 func TestNewGraphQLServer_CachedDocumentStillChecksComplexity(t *testing.T) {
 	t.Parallel()
 	ts := httptest.NewServer(newGraphQLServer(&resolver.Resolver{}, stubDisplayNameGate{}, false))
 	t.Cleanup(ts.Close)
-	body := build101ComplexityQuery()
+	body := buildOverLimitComplexityQuery()
 
 	for range 2 {
 		resp := postGraphQL(t, ts.URL, body, "")
