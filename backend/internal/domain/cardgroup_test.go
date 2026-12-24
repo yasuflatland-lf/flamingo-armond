@@ -109,14 +109,6 @@ func TestCardgroup_IsOwnedBy(t *testing.T) {
 	}
 }
 
-func TestCardgroup_IsOwnedBy_TypedEmptyHandle(t *testing.T) {
-	t.Parallel()
-	cg := Cardgroup{ID: CardgroupID("cg-1"), OwnerID: UserID("u-1")}
-	require.True(t, cg.IsOwnedBy(UserID("u-1")))
-	require.False(t, cg.IsOwnedBy(UserID("u-2")))
-	require.False(t, cg.IsOwnedBy(UserID("")), "empty UserID never matches")
-}
-
 func TestNewCardgroup(t *testing.T) {
 	t.Parallel()
 

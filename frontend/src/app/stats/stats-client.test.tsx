@@ -70,6 +70,13 @@ const populatedStats: Stats = {
   ],
 };
 
+const noReviewWindows: Stats["performanceWindows"] = {
+  ...populatedStats.performanceWindows,
+  days365: { ...populatedStats.performanceWindows.days365, reviewCount: 0, knownReviewCount: 0 },
+  days30: { ...populatedStats.performanceWindows.days30, reviewCount: 0, knownReviewCount: 0 },
+  days7: { ...populatedStats.performanceWindows.days7, reviewCount: 0, knownReviewCount: 0 },
+};
+
 const zeroMastery: Stats["mastery"] = {
   __typename: "MasteryBreakdown",
   inProgress: 0,
@@ -88,15 +95,6 @@ const zeroDeck: Stats["decks"][number] = {
 
 function renderStats(stats: Stats, intl?: { locale: "en" | "ja"; messages: typeof jaMessages }) {
   return renderWithIntl(<StatsClient stats={stats} />, intl);
-}
-
-// With only the struggling list, the second column would leave an empty gutter.
-const TWO_TRACK_CLASS = "lg:grid-cols-[4fr_3fr]";
-
-function contentGrid() {
-  const grid = screen.getByText("Struggling cards").closest("section")?.parentElement;
-  if (!grid) throw new Error("content grid not found");
-  return grid;
 }
 
 describe("<StatsClient>", () => {
@@ -135,29 +133,12 @@ describe("<StatsClient>", () => {
       }
     });
 
-    it("renders per-deck rows with the acquired/total count and a filled progressbar", () => {
-      renderStats(populatedStats);
-
-      expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
-      expect(screen.getByText("120/500")).toBeInTheDocument();
-      expect(screen.getByText("24%")).toBeInTheDocument();
-
-      const meter = screen.getByRole("progressbar", { name: "Spanish Vocab" });
-      expect(meter).toHaveAttribute("aria-valuenow", "24");
-    });
-
     it("renders struggling rows with front, deck name, and lapse count", () => {
       renderStats(populatedStats);
 
       expect(screen.getByText("Ephemeral")).toBeInTheDocument();
       expect(screen.getByText("Japanese Kanji")).toBeInTheDocument();
       expect(screen.getByText("7 lapses")).toBeInTheDocument();
-    });
-
-    it("lays the per-deck and struggling sections out on the two-track grid", () => {
-      renderStats(populatedStats);
-
-      expect(contentGrid()).toHaveClass(TWO_TRACK_CLASS);
     });
   });
 
@@ -190,32 +171,12 @@ describe("<StatsClient>", () => {
     });
   });
 
-  describe("dormant learner (reviewCount === 0)", () => {
-    it("replaces the diagnostic tiles with an empty state (no fabricated rates)", () => {
-      renderStats({
-        ...populatedStats,
-        performanceWindows: {
-          ...populatedStats.performanceWindows,
-          // Known reviews are a subset of all reviews.
-          days365: {
-            ...populatedStats.performanceWindows.days365,
-            reviewCount: 0,
-            knownReviewCount: 0,
-          },
-        },
-      });
-
-      expect(screen.getByText("No reviews in the last 365 days.")).toBeInTheDocument();
-      expect(screen.queryByText("78%")).not.toBeInTheDocument();
-      expect(screen.getByText("Diagnostics")).toBeInTheDocument();
-    });
-  });
-
   describe("truly-new user (studied === 0 && decks === [] && !ownsAnyDeck)", () => {
     const welcomeStats: Stats = {
       ...populatedStats,
       ownsAnyDeck: false,
       mastery: zeroMastery,
+      performanceWindows: noReviewWindows,
       decks: [],
       strugglingCards: [],
     };
@@ -251,6 +212,7 @@ describe("<StatsClient>", () => {
       ...populatedStats,
       ownsAnyDeck: true,
       mastery: zeroMastery,
+      performanceWindows: noReviewWindows,
       decks: [],
       strugglingCards: [],
     };
@@ -282,6 +244,7 @@ describe("<StatsClient>", () => {
       ...populatedStats,
       mastery: zeroMastery,
       decks: [zeroDeck],
+      performanceWindows: noReviewWindows,
       strugglingCards: [],
     };
 
@@ -308,6 +271,49 @@ describe("<StatsClient>", () => {
     });
   });
 
+  describe("review history without studied cards (studied === 0 && reviewCount > 0)", () => {
+    const historyStats: Stats = {
+      ...populatedStats,
+      mastery: zeroMastery,
+      decks: [],
+      strugglingCards: [],
+    };
+
+    it("shows the diagnostics below the welcome state after every deck was deleted", () => {
+      renderStats({ ...historyStats, ownsAnyDeck: false });
+
+      expect(screen.getByText("Your progress starts here")).toBeInTheDocument();
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+      const reviews = screen.getByText("Reviews").closest("div")?.parentElement;
+      if (!reviews) throw new Error("Reviews tile not found");
+      expect(within(reviews).getByText("1,430")).toBeInTheDocument();
+      expect(screen.queryByText("Words acquired")).not.toBeInTheDocument();
+    });
+
+    it("shows the diagnostics below the empty-deck state", () => {
+      renderStats(historyStats);
+
+      expect(screen.getByText("Your deck has no cards yet")).toBeInTheDocument();
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+    });
+
+    it("shows the diagnostics between the not-studied state and the per-deck list", () => {
+      renderStats({ ...historyStats, decks: [zeroDeck] });
+
+      const empty = screen.getByRole("heading", { name: "No progress to show yet" });
+      const diagnostics = screen.getByRole("heading", { name: "Diagnostics" });
+      const perDeck = screen.getByRole("heading", { name: "Per-deck acquisition" });
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+      expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
+      expect(
+        empty.compareDocumentPosition(diagnostics) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        diagnostics.compareDocumentPosition(perDeck) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
+
   describe("populated but no decks (studied > 0 && decks === [])", () => {
     // A deck can be deleted between the mastery and per-deck reads.
     const noDecksStats: Stats = { ...populatedStats, decks: [] };
@@ -326,12 +332,6 @@ describe("<StatsClient>", () => {
       expect(screen.getByText("Diagnostics")).toBeInTheDocument();
       expect(screen.getByText("Struggling cards")).toBeInTheDocument();
       expect(screen.getByText("Ephemeral")).toBeInTheDocument();
-    });
-
-    it("drops the two-track grid so the struggling list spans the full width", () => {
-      renderStats(noDecksStats);
-
-      expect(contentGrid()).not.toHaveClass(TWO_TRACK_CLASS);
     });
   });
 

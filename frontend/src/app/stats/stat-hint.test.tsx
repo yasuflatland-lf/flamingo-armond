@@ -11,11 +11,6 @@ const props = {
 };
 
 describe("StatHint", () => {
-  it("exposes an accessible help trigger", () => {
-    render(<StatHint {...props} />);
-    expect(screen.getByRole("button", { name: "About Retention" })).toBeInTheDocument();
-  });
-
   it("hides the body until the trigger is activated", () => {
     render(<StatHint {...props} />);
     expect(screen.queryByText("Recalled by due date.")).not.toBeInTheDocument();

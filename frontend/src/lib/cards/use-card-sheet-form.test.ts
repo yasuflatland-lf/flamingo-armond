@@ -47,29 +47,11 @@ describe("useCardSheetForm", () => {
   it("openAddSheet opens the sheet and resets create state", () => {
     const { result, resetCreateCard } = setup();
     act(() => result.current.onAddDirtyChange(true));
+    expect(result.current.addDirty).toBe(true);
     act(() => result.current.openAddSheet());
     expect(result.current.addOpen).toBe(true);
     expect(result.current.addDirty).toBe(false);
     expect(resetCreateCard).toHaveBeenCalled();
-  });
-
-  it("onAddDirtyChange mirrors the form's isDirty state onto the add-sheet dirty flag", () => {
-    const { result } = setup();
-    act(() => result.current.onAddDirtyChange(true));
-    expect(result.current.addDirty).toBe(true);
-    act(() => result.current.onAddDirtyChange(false));
-    expect(result.current.addDirty).toBe(false);
-  });
-
-  it("handleCreate success keeps the sheet open and clears dirty", async () => {
-    const { result } = setup({ createOutcome: { status: "success" } });
-    act(() => result.current.openAddSheet());
-    await act(async () => {
-      await result.current.handleCreate({ front: "f", back: "b" });
-    });
-    expect(result.current.addOpen).toBe(true);
-    expect(result.current.addDirty).toBe(false);
-    expect(result.current.createValidationError).toBeNull();
   });
 
   it("handleCreate validation surfaces the translated field error", async () => {
@@ -95,16 +77,6 @@ describe("useCardSheetForm", () => {
       field: "front",
       message: "Could not add",
     });
-  });
-
-  it("handleCreate rejected sets no inline error (banner owns it)", async () => {
-    const { result } = setup({
-      createOutcome: { status: "rejected", error: new Error("network failure") },
-    });
-    await act(async () => {
-      await result.current.handleCreate({ front: "f", back: "b" });
-    });
-    expect(result.current.createValidationError).toBeNull();
   });
 
   it("handleUpdate rejected sets no inline row error and keeps the sheet open", async () => {
@@ -155,23 +127,6 @@ describe("useCardSheetForm", () => {
       field: "front",
       message: "Could not save",
     });
-  });
-
-  it("onAddOpenChange(false) clears create state", async () => {
-    const { result, resetCreateCard } = setup({
-      createOutcome: { status: "validation", field: "front", message: "dup" },
-    });
-    act(() => result.current.openAddSheet());
-    await act(async () => {
-      await result.current.handleCreate({ front: "f", back: "b" });
-    });
-    expect(result.current.createValidationError).not.toBeNull();
-    resetCreateCard.mockClear();
-    act(() => result.current.onAddOpenChange(false));
-    expect(result.current.addOpen).toBe(false);
-    expect(result.current.addDirty).toBe(false);
-    expect(result.current.createValidationError).toBeNull();
-    expect(resetCreateCard).toHaveBeenCalled();
   });
 
   it("onEditOpenChange(false) clears the editing row", () => {

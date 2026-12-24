@@ -7,7 +7,9 @@ import {
   classifyMutationAuthError,
   classifyQueryError,
   getBackendFieldErrors,
+  isTargetIdField,
   mutationAuthBanner,
+  TARGET_ID_FIELDS,
 } from "./errors";
 
 type BackendError = { message: string; extensions?: Record<string, unknown> };
@@ -27,7 +29,7 @@ const graphQLErrorArb: fc.Arbitrary<BackendError> = fc.record({
         fc.constantFrom("UNAUTHENTICATED", "FORBIDDEN"),
         fc.constantFrom("CANCELLED", "UNKNOWN", undefined, 500),
       ),
-      field: fc.constantFrom("name", "front", "bio", "", undefined, 1),
+      field: fc.constantFrom("name", "front", "bio", ...TARGET_ID_FIELDS, "", undefined, 1),
     }),
     { nil: undefined },
   ),
@@ -41,12 +43,41 @@ function isFieldError(
   return code === "BAD_USER_INPUT" && typeof field === "string" && field.length > 0;
 }
 
+describe("target ID fields", () => {
+  it("classifies BAD_USER_INPUT on an id field as notFound", () => {
+    for (const field of ["id", "cardgroupId"]) {
+      const err = makeCombinedError([
+        { message: "detail", extensions: { code: "BAD_USER_INPUT", field } },
+      ]);
+      expect(classifyBackendError(err, ["front", "back"])).toBe("notFound");
+    }
+  });
+
+  it("does not classify an id field as notFound when the caller lists it in knownFields", () => {
+    for (const field of ["id", "cardgroupId"]) {
+      const err = makeCombinedError([
+        { message: "detail", extensions: { code: "BAD_USER_INPUT", field } },
+      ]);
+      expect(classifyBackendError(err, [field])).toBeNull();
+    }
+  });
+
+  it("isTargetIdField is true only for id and cardgroupId", () => {
+    expect(TARGET_ID_FIELDS).toEqual(["id", "cardgroupId"]);
+    expect(isTargetIdField("id")).toBe(true);
+    expect(isTargetIdField("cardgroupId")).toBe(true);
+    for (const field of ["", "ids", "cardId", "cardgroupID", "name", "payload"]) {
+      expect(isTargetIdField(field)).toBe(false);
+    }
+  });
+});
+
 describe("backend error laws (property)", () => {
   it("ignores BAD_USER_INPUT errors for known fields and returns null when nothing else is left", () => {
     fc.assert(
       fc.property(
         graphQLErrorsArb,
-        fc.subarray(["name", "front", "bio", "back", ""]),
+        fc.subarray(["name", "front", "bio", ...TARGET_ID_FIELDS, "back", ""]),
         (errors, fields) => {
           const remaining = errors.filter(
             ({ extensions }) =>
@@ -73,13 +104,19 @@ describe("backend error laws (property)", () => {
     );
   });
 
-  it("classifies by priority UNAUTHENTICATED, FORBIDDEN, INTERNAL, CANCELLED, then other, whatever the order", () => {
-    const codes = ["UNAUTHENTICATED", "FORBIDDEN", "INTERNAL", "CANCELLED", "UNKNOWN"];
+  it("keeps the priority UNAUTHENTICATED, FORBIDDEN, INTERNAL, CANCELLED, notFound, other whatever the order", () => {
+    const priority = [
+      { kind: "unauthenticated", extensions: { code: "UNAUTHENTICATED" } },
+      { kind: "forbidden", extensions: { code: "FORBIDDEN" } },
+      { kind: "internal", extensions: { code: "INTERNAL" } },
+      { kind: "cancelled", extensions: { code: "CANCELLED" } },
+      { kind: "notFound", extensions: { code: "BAD_USER_INPUT", field: "id" } },
+      { kind: "other", extensions: { code: "UNKNOWN" } },
+    ];
     fc.assert(
-      fc.property(fc.shuffledSubarray(codes, { minLength: 1 }), (order) => {
-        const first = codes.find((code) => order.includes(code));
-        const expected = first === "UNKNOWN" ? "other" : first?.toLowerCase();
-        const errors = order.map((code) => ({ message: "detail", extensions: { code } }));
+      fc.property(fc.shuffledSubarray(priority, { minLength: 1 }), (order) => {
+        const expected = priority.find((entry) => order.includes(entry))?.kind;
+        const errors = order.map(({ extensions }) => ({ message: "detail", extensions }));
         expect(classifyBackendError(makeCombinedError(errors))).toBe(expected);
         expect(classifyBackendError(makeCombinedError(errors.reverse()))).toBe(expected);
       }),

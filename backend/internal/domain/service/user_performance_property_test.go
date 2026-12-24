@@ -12,8 +12,7 @@ import (
 )
 
 func drawMetricsNow(t *rapid.T) time.Time {
-	midnight := domain.StartOfLearnDay(time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC))
-	return midnight.Add(time.Duration(rapid.IntRange(0, 86400-1).Draw(t, "secondOfDay")) * time.Second)
+	return drawInstant(t, "now")
 }
 
 func genTallies(now time.Time) *rapid.Generator[[]domain.ReviewTally] {

@@ -31,7 +31,7 @@ var cardgroupOrdering = cursorOrderingOf(repository.CardgroupPageOrder)
 
 type CardgroupConnectionInput struct {
 	First  *int
-	After  *string
+	After  *PageCursor
 	Search *string
 }
 
@@ -272,11 +272,11 @@ func applyCardgroupOrderKey(c *repository.CardgroupCursor, key string) error {
 // Even v2 cursors need an ownership check to prevent probing for foreign cardgroups.
 func (u *cardgroupUsecase) resolveCardgroupCursor(
 	ctx context.Context,
-	cursorStr *string,
+	after *PageCursor,
 	ownerID string,
 	field string,
 ) (*repository.CardgroupCursor, error) {
-	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
+	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
 		ordering: cardgroupOrdering,
 		find:     u.repo.FindByID,
 		inScope: func(cg *domain.Cardgroup) bool {

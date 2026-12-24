@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { useQuery } from "@apollo/client/react";
 import { MockedProvider } from "@apollo/client/testing/react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMemo, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,12 +10,14 @@ import { useCardMutations } from "@/features/cards/use-card-mutations";
 import {
   CardsByCardgroupConnectionDocument,
   CreateCardDocument,
+  DeleteCardDocument,
   DeleteCardsDocument,
   UpdateCardDocument,
 } from "@/generated/graphql";
 import { FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 
 // The render counter relies on each CardRow rendering one unmemoized SwipeableRow child.
 let cardRowRenders = 0;
@@ -192,6 +194,36 @@ function QueryHarness() {
 }
 
 describe("<CardListScreen> error banners", () => {
+  it("shows the not-found banner when deleteCard is rejected with BAD_USER_INPUT on id", async () => {
+    vi.useFakeTimers();
+    try {
+      const deleteMock = {
+        request: { query: DeleteCardDocument, variables: { id: "c-0" } },
+        delay: 0,
+        result: {
+          errors: [{ message: "Invalid ID", extensions: { code: "BAD_USER_INPUT", field: "id" } }],
+        },
+      };
+      renderWithIntl(
+        <MockedProvider mocks={[deleteMock]}>
+          <UndoDeleteProvider>
+            <MutationHarness />
+          </UndoDeleteProvider>
+        </MockedProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId("card-delete-c-0"));
+      await act(() => vi.advanceTimersByTimeAsync(5100));
+
+      expect(screen.getByTestId("cards-delete-error")).toHaveTextContent(
+        enMessages.Errors.notFound,
+      );
+      expect(screen.queryByText("Invalid ID")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the bulk-delete fallback banner when the mutation fails with a field-level error", async () => {
     const user = userEvent.setup();
     const deleteMock = {
@@ -226,7 +258,7 @@ describe("<CardListScreen> error banners", () => {
         errors: [
           {
             message: "Invalid cardgroup",
-            extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+            extensions: { code: "BAD_USER_INPUT", field: "payload" },
           },
         ],
       },

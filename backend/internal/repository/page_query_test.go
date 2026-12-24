@@ -25,7 +25,7 @@ func TestPageQuery_Property_WalkReturnsEveryRowOnce(t *testing.T) {
 		t.Run(fmt.Sprintf("trial-%d/rows-%d/first-%d", trial, n, first), func(t *testing.T) {
 			owner := insertAuthUser(t, ctx)
 			parent := insertCardgroup(t, ctx, owner)
-			wantCards := sortByID(insertCards(t, ctx, cards, parent.ID, n))
+			wantCards := sortByBatchOrder(insertCards(t, ctx, cards, parent.ID, n))
 			var cardAfter *repository.CardCursor
 			for offset := 0; ; offset += first {
 				page, err := cards.FindPageByCardgroup(ctx, string(parent.ID), cardAfter, first, nil)
@@ -41,7 +41,7 @@ func TestPageQuery_Property_WalkReturnsEveryRowOnce(t *testing.T) {
 				for i, card := range page {
 					require.Equal(t, wantCards[offset+i].ID, card.ID)
 				}
-				cardAfter = &repository.CardCursor{ID: page[len(page)-1].ID}
+				cardAfter = cardCursorOf(page[len(page)-1])
 			}
 
 			search := "walk-deck"

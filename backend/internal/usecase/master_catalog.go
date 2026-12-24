@@ -25,7 +25,7 @@ var masterCatalogOrdering = cursorOrderingOf(repository.MasterCatalogPageOrder)
 
 type MasterCatalogConnectionInput struct {
 	First  *int
-	After  *string
+	After  *PageCursor
 	Search *string
 }
 
@@ -141,11 +141,11 @@ func applyMasterCatalogOrderKey(c *repository.MasterCatalogCursor, key string) e
 // Even a self-contained cursor must pass the visibility check to avoid exposing hidden decks.
 func resolveMasterCatalogCursor(
 	ctx context.Context,
-	cursorStr *string,
+	after *PageCursor,
 	field string,
 	find masterCatalogFindByID,
 ) (*repository.MasterCatalogCursor, error) {
-	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.MasterCardgroup, repository.MasterCatalogCursor]{
+	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.MasterCardgroup, repository.MasterCatalogCursor]{
 		ordering: masterCatalogOrdering,
 		find:     find,
 		newCursor: func(id string) *repository.MasterCatalogCursor {

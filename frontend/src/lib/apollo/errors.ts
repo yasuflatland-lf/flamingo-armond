@@ -22,8 +22,14 @@ export function getBackendFieldErrors(err: unknown): Record<string, string> {
   return out;
 }
 
+export const TARGET_ID_FIELDS: readonly string[] = ["id", "cardgroupId"];
+
+export function isTargetIdField(field: string): boolean {
+  return TARGET_ID_FIELDS.includes(field);
+}
+
 export type BackendErrorKind =
-  "network" | "unauthenticated" | "forbidden" | "internal" | "cancelled" | "other";
+  "network" | "unauthenticated" | "forbidden" | "internal" | "cancelled" | "notFound" | "other";
 
 // null: nothing to show (no error, or only BAD_USER_INPUT errors for `knownFields`).
 export function classifyBackendError(
@@ -34,17 +40,22 @@ export function classifyBackendError(
   if (!CombinedGraphQLErrors.is(err)) return "network";
   if (err.errors.length === 0) return "other";
 
+  let targetMissing = false;
   const codes = new Set<string | undefined>();
   for (const { extensions } of err.errors) {
     const code = extensionString(extensions, "code");
     const field = extensionString(extensions, "field");
-    if (code === "BAD_USER_INPUT" && field !== undefined && knownFields.includes(field)) continue;
+    if (code === "BAD_USER_INPUT" && field !== undefined) {
+      if (knownFields.includes(field)) continue;
+      if (isTargetIdField(field)) targetMissing = true;
+    }
     codes.add(code);
   }
   if (codes.has("UNAUTHENTICATED")) return "unauthenticated";
   if (codes.has("FORBIDDEN")) return "forbidden";
   if (codes.has("INTERNAL")) return "internal";
   if (codes.has("CANCELLED")) return "cancelled";
+  if (targetMissing) return "notFound";
   return codes.size ? "other" : null;
 }
 
