@@ -8,5 +8,5 @@ type StrugglingCard struct {
 }
 
 func (s FSRSState) IsStruggling() bool {
-	return s.Lapses >= StrugglingMinLapses
+	return s.Lapses >= StrugglingMinLapses && !IsLearned(s.Stability)
 }

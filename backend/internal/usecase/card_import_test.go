@@ -38,7 +38,7 @@ func TestCardImportErrorKindFromSkipKind(t *testing.T) {
 			}
 		})
 	}
-	for _, kind := range []textdic.SkipKind{textdic.SkipKindUnknown, textdic.SkipKind(99)} {
+	for _, kind := range []textdic.SkipKind{textdic.SkipKind(0), textdic.SkipKind(99)} {
 		got, err := cardImportErrorKindFromSkipKind(kind)
 		if got != "" || err == nil || !strings.Contains(err.Error(), "unmapped textdic skip kind") {
 			t.Errorf("cardImportErrorKindFromSkipKind(%d) = %q, %v; want empty kind and unmapped error", kind, got, err)
@@ -62,7 +62,7 @@ func TestCardImportErrorsFromTextdic(t *testing.T) {
 		t.Parallel()
 		got, err := cardImportErrorsFromTextdic([]textdic.ValidationError{
 			{Line: 1, Kind: textdic.SkipKindHard},
-			{Line: 2, Kind: textdic.SkipKindUnknown},
+			{Line: 2, Kind: textdic.SkipKind(0)},
 		})
 		if got != nil || err == nil || !strings.Contains(err.Error(), "unmapped textdic skip kind") {
 			t.Fatalf("cardImportErrorsFromTextdic = %+v, %v; want nil slice and unmapped error", got, err)
@@ -78,7 +78,7 @@ type mockDictCardRepo struct {
 	upsertCalls int
 }
 
-func (m *mockDictCardRepo) UpsertManyTx(_ context.Context, _ repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error) {
+func (m *mockDictCardRepo) UpsertManyKeepPositionTx(_ context.Context, _ repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error) {
 	m.upsertCalls++
 	for _, c := range cards {
 		// Later caller mutations must not affect the captured cards.
@@ -196,9 +196,9 @@ func TestCardImportUsecase_ValidateRequiresNonEmptyCallerSub(t *testing.T) {
 	t.Parallel()
 
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-	uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		t.Fatal("processCardImport should not be called for empty caller sub")
-		return nil, nil, nil
+		return nil, nil
 	}
 
 	_, err := uc.Validate(authedCtx(""), learnerPreview("not-valid-base64"))
@@ -242,18 +242,18 @@ func TestCardImportUsecase_Validate_ValidWithSkippedRows(t *testing.T) {
 	require.Equal(t, 2, out.Errors[0].Line)
 }
 
-func TestCardImportUsecase_ValidateParserFailure(t *testing.T) {
+func TestCardImportUsecase_ValidateUnmappedSkipKind(t *testing.T) {
 	t.Parallel()
 
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-	uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return nil, nil, errors.New("parser boom")
+	uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return nil, []textdic.ValidationError{{Kind: textdic.SkipKind(99)}}
 	}
 	payload := base64.StdEncoding.EncodeToString([]byte("apple " + jpRunes(3)))
 
 	_, err := uc.Validate(authedCtx("user-1"), learnerPreview(payload))
 
-	assertInternalChain(t, err, "usecase: card import validate: parse")
+	assertInternalChain(t, err, "usecase: card import: unmapped textdic skip kind 99")
 }
 
 func TestCardImportUsecase_StampsClockInstant(t *testing.T) {
@@ -311,7 +311,7 @@ func TestCardImportUsecase_OwnerAllInserts(t *testing.T) {
 		t.Fatalf("expected 1 tx invocation, got %d", *calls)
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call, got %d", repo.upsertCalls)
 	}
 	if len(repo.captured) != n {
 		t.Fatalf("expected %d captured cards, got %d", n, len(repo.captured))
@@ -324,6 +324,24 @@ func TestCardImportUsecase_OwnerAllInserts(t *testing.T) {
 			t.Fatalf("captured[%d] CardgroupID=%q, want cg-target", i, c.CardgroupID)
 		}
 	}
+}
+
+func TestCardImportUsecase_Import_KeepsPositionOfExistingCards(t *testing.T) {
+	t.Parallel()
+	repo := &mockDictCardRepo{updated: 2}
+	tx, _ := dictTxRunner()
+	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
+
+	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
+		CardgroupID: "cg-target",
+		Payload:     buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
+	})
+	require.NoError(t, err)
+	require.Empty(t, out.Errors)
+	require.Zero(t, out.Inserted)
+	require.Equal(t, int64(2), out.Updated)
+	require.Equal(t, 1, repo.upsertCalls, "expected UpsertManyKeepPositionTx to be called once")
+	require.Len(t, repo.captured, 2)
 }
 
 func TestCardImportUsecase_NonOwnerUnauthenticated(t *testing.T) {
@@ -499,7 +517,7 @@ func TestCardImportUsecase_BadRowsSurfaceAsErrors(t *testing.T) {
 		}
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call, got %d", repo.upsertCalls)
 	}
 	if len(repo.captured) != 3 {
 		t.Fatalf("expected 3 captured cards, got %d", len(repo.captured))
@@ -526,8 +544,8 @@ func TestCardImportUsecase_ValidateAndImportSkipInvalidRows(t *testing.T) {
 			payload := buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {tc.front, tc.back}, {"cat", uniqueBack(3)}})
 			if tc.stub {
 				// The lexer requires a visible first character.
-				uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-					return []textdic.ParsedWord{{Line: 1, Front: "apple", Back: uniqueBack(1)}, {Line: 2, Front: tc.front, Back: tc.back}, {Line: 3, Front: "cat", Back: uniqueBack(3)}}, nil, nil
+				uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+					return []textdic.ParsedWord{{Line: 1, Front: "apple", Back: uniqueBack(1)}, {Line: 2, Front: tc.front, Back: tc.back}, {Line: 3, Front: "cat", Back: uniqueBack(3)}}, nil
 				}
 			}
 			ctx := authedCtx("user-1")
@@ -586,7 +604,7 @@ func TestCardImportUsecase_ValidSkipValidMixedPayload(t *testing.T) {
 		t.Fatalf("Errors[0].Front = %q, want empty (skip errors do not carry dedupe token text)", out.Errors[0].Front)
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call (valid rows must still persist), got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call (valid rows must still persist), got %d", repo.upsertCalls)
 	}
 	if len(repo.captured) != 2 {
 		t.Fatalf("expected 2 captured cards, got %d", len(repo.captured))
@@ -687,7 +705,7 @@ func TestCardImportUsecase_RepoErrorBecomesInternal(t *testing.T) {
 	})
 	assertInternalChain(t, err, "usecase: card import: repo")
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call (repo was invoked), got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call (repo was invoked), got %d", repo.upsertCalls)
 	}
 }
 
@@ -820,7 +838,7 @@ func TestCardImportUsecase_Import_ContextCancelledDuringUpsert(t *testing.T) {
 		t.Fatalf("expected errors.Is(err, context.Canceled)=true, got %T: %v", err, err)
 	}
 	if repo.upsertCalls != 1 {
-		t.Fatalf("expected 1 UpsertManyTx call before cancellation, got %d", repo.upsertCalls)
+		t.Fatalf("expected 1 UpsertManyKeepPositionTx call before cancellation, got %d", repo.upsertCalls)
 	}
 }
 
@@ -880,10 +898,10 @@ func TestCardImportUsecase_ValidateDetectsRowCap(t *testing.T) {
 
 func TestCardImport_BuildLoopReusesValidatedVOs(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: " apple ", Back: " fruit ", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: " apple ", Back: " fruit ", Line: 1}}, nil
 	}
-	plan, rejection, err := planCardImport(b64("ignored"), process, identityKey, "usecase: test")
+	plan, rejection, err := planCardImport(b64("ignored"), process, identityKey)
 	require.NoError(t, err)
 	require.Nil(t, rejection)
 	require.Equal(t, []importRow{{line: 1, front: "apple", back: "fruit"}}, plan.rows)
@@ -896,7 +914,7 @@ func TestCardImport_BuildLoopReusesValidatedVOs(t *testing.T) {
 func TestPlanCardImport_InvalidLaterDuplicateKeepsValidRow(t *testing.T) {
 	t.Parallel()
 	payload := buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"apple", jpRunes(501)}})
-	plan, rejection, err := planCardImport(payload, nil, identityKey, "usecase: test")
+	plan, rejection, err := planCardImport(payload, textdic.Process, identityKey)
 	require.NoError(t, err)
 	require.Nil(t, rejection)
 	require.Equal(t, []importRow{{line: 1, front: "apple", back: domain.CardText(uniqueBack(1))}}, plan.rows)

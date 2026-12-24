@@ -17,7 +17,7 @@ type lexer struct {
 	lineNo    int
 	tokenLine int
 	pending   []lexToken
-	errors    []error
+	errors    []parseError
 }
 
 func newLexer(input string) *lexer {

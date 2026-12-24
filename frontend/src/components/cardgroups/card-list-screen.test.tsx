@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useQuery } from "@apollo/client/react";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,7 +7,12 @@ import { useMemo, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cardsDefaultVars } from "@/features/cards/documents";
 import { useCardMutations } from "@/features/cards/use-card-mutations";
-import { CreateCardDocument, UpdateCardDocument } from "@/generated/graphql";
+import {
+  CardsByCardgroupConnectionDocument,
+  CreateCardDocument,
+  DeleteCardsDocument,
+  UpdateCardDocument,
+} from "@/generated/graphql";
 import { FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import { renderWithIntl } from "@/test/render-with-intl";
@@ -60,9 +66,11 @@ function makeEdges(n: number): Edge[] {
 function Harness({
   edges,
   realMutations,
+  queryError = null,
 }: {
   edges: Edge[];
   realMutations?: CardListScreenProps["mutations"];
+  queryError?: unknown;
 }) {
   const [input, setInput] = useState("");
 
@@ -75,9 +83,9 @@ function Harness({
       fetchMoreError: null,
       retryFetchMore: () => {},
       sentinelRef: { current: null },
-      queryError: null,
+      queryError,
     }),
-    [edges],
+    [edges, queryError],
   );
 
   const mutations = useMemo<CardListScreenProps["mutations"]>(
@@ -177,6 +185,64 @@ function MutationHarness() {
   const mutations = useCardMutations({ cardgroupId: ownerId, queryVariables });
   return <Harness edges={makeEdges(1)} realMutations={mutations} />;
 }
+
+function QueryHarness() {
+  const { error } = useQuery(CardsByCardgroupConnectionDocument, { variables: queryVariables });
+  return <Harness edges={[]} queryError={error} />;
+}
+
+describe("<CardListScreen> error banners", () => {
+  it("shows the bulk-delete fallback banner when the mutation fails with a field-level error", async () => {
+    const user = userEvent.setup();
+    const deleteMock = {
+      request: { query: DeleteCardsDocument, variables: { ids: ["c-0"] } },
+      result: {
+        errors: [{ message: "Invalid ids", extensions: { code: "BAD_USER_INPUT", field: "ids" } }],
+      },
+    };
+    renderWithIntl(
+      <MockedProvider mocks={[deleteMock]}>
+        <UndoDeleteProvider>
+          <MutationHarness />
+        </UndoDeleteProvider>
+      </MockedProvider>,
+    );
+
+    await user.click(screen.getByTestId("card-select-c-0"));
+    await user.click(screen.getByTestId("cards-bulk-delete-button"));
+    await user.click(screen.getByTestId("cards-bulk-confirm"));
+
+    expect(await screen.findByTestId("cards-bulk-delete-error")).toHaveTextContent(
+      "Could not delete the selected cards. Please try again.",
+    );
+    expect(screen.getByTestId("cards-bulk-action-bar")).toHaveTextContent("1 selected");
+    expect(screen.queryByText("Invalid ids")).not.toBeInTheDocument();
+  });
+
+  it("shows the load-error banner when the list query fails with a field-level error", async () => {
+    const queryMock = {
+      request: { query: CardsByCardgroupConnectionDocument, variables: queryVariables },
+      result: {
+        errors: [
+          {
+            message: "Invalid cardgroup",
+            extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+          },
+        ],
+      },
+    };
+    renderWithIntl(
+      <MockedProvider mocks={[queryMock]}>
+        <QueryHarness />
+      </MockedProvider>,
+    );
+
+    expect(await screen.findByTestId("cards-query-error")).toHaveTextContent(
+      "Could not load cards. Please try again.",
+    );
+    expect(screen.queryByText("Invalid cardgroup")).not.toBeInTheDocument();
+  });
+});
 
 async function submitDuplicate(delay = 0) {
   const createMock = {

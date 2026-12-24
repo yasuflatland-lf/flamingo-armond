@@ -10,25 +10,24 @@ type OrderingPolicy struct{}
 
 func NewOrderingPolicy() *OrderingPolicy { return &OrderingPolicy{} }
 
-func (p *OrderingPolicy) Apply(due []domain.DueCard, ratio domain.NewCardRatio) []domain.DueCard {
-	for _, d := range due {
-		if d.Card == nil {
-			panic("domain/service: OrderingPolicy.Apply: DueCard.Card must not be nil")
+func (p *OrderingPolicy) Compose(c domain.LearnQueueCandidates, ratio domain.NewCardRatio, limit int) []domain.DueCard {
+	for _, cards := range [][]domain.DueCard{c.StrongestReviews, c.WeakestReviews, c.NewCards} {
+		for _, d := range cards {
+			if d.Card == nil {
+				panic("domain/service: OrderingPolicy.Compose: DueCard.Card must not be nil")
+			}
 		}
 	}
-	newCards, reviewCards := partition(due)
-	return interleave(newCards, reviewCards, ratio.Numerator(), ratio.ReviewShare())
+	n, r := ratio.Numerator(), ratio.ReviewShare()
+	newSlots, reviewSlots := slotCounts(len(c.NewCards), len(c.StrongestReviews), limit, n, r)
+	return interleave(c.NewCards[:newSlots], c.ReviewsForSlots(reviewSlots), n, r)
 }
 
-func partition(due []domain.DueCard) (newC, reviewC []domain.DueCard) {
-	for _, d := range due {
-		if d.IsNew() {
-			newC = append(newC, d)
-		} else {
-			reviewC = append(reviewC, d)
-		}
-	}
-	return
+func slotCounts(newCount, reviewCount, limit, nRatio, rRatio int) (newSlots, reviewSlots int) {
+	total := max(0, min(limit, newCount+reviewCount))
+	target := targetNewCount(total, nRatio, nRatio+rRatio)
+	newSlots = min(newCount, max(target, total-reviewCount))
+	return newSlots, total - newSlots
 }
 
 func interleave(newC, reviewC []domain.DueCard, nRatio, rRatio int) []domain.DueCard {

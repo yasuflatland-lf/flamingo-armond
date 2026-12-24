@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"reflect"
 	"strings"
 	"time"
 
@@ -55,6 +54,19 @@ type ParsedRow struct {
 	Line         int
 }
 
+type NotionKeptPageReason string
+
+const (
+	NotionKeptPageOversize        NotionKeptPageReason = "OVERSIZE"
+	NotionKeptPageNoCards         NotionKeptPageReason = "NO_CARDS"
+	NotionKeptPageAllRowsRejected NotionKeptPageReason = "ALL_ROWS_REJECTED"
+)
+
+type NotionKeptPage struct {
+	PageID string
+	Reason NotionKeptPageReason
+}
+
 type MasterNotionSyncOutput struct {
 	CardgroupID string
 	Inserted    int64
@@ -62,6 +74,7 @@ type MasterNotionSyncOutput struct {
 	Deleted     int64
 	Parsed      []ParsedRow
 	ParseErrors []CardImportError
+	KeptPages   []NotionKeptPage
 }
 
 func NewMasterNotionSyncUsecase(
@@ -105,28 +118,13 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncFetch, err), "fetch pages")
 	}
 
-	rows, parseErrs, skippedPages, zeroCardPageIDs, err := parseNotionPages(ctx, u.logger, pages)
+	rows, parseErrs, unreadable, err := parseNotionPages(pages)
 	if err != nil {
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncParse, err), "parse pages")
 	}
-	// Duplicate warnings would cause the classifier to reject skip-only input.
-	if len(rows) == 0 && len(parseErrs) > 0 {
-		if allCardImportErrorsSkipped(parseErrs) {
-			u.logger.InfoContext(ctx, "notion sync: skip-only payload, no persistence",
-				"skipped_count", len(parseErrs),
-				"first_line", parseErrs[0].Line,
-				"first_kind", parseErrs[0].Kind,
-				"first_snippet", parseErrs[0].Snippet,
-			)
-			return MasterNotionSyncOutput{ParseErrors: parseErrs}, nil
-		}
-		u.logger.WarnContext(ctx, "notion sync: all rows failed to parse",
-			"parse_error_count", len(parseErrs),
-			"first_error_line", parseErrs[0].Line,
-			"first_error_kind", parseErrs[0].Kind,
-			"first_error_snippet", parseErrs[0].Snippet,
-		)
-		return MasterNotionSyncOutput{}, eris.Wrap(ErrNotionSyncParse, "all rows failed to parse")
+	if len(rows) == 0 {
+		u.warnNoCards(ctx, len(unreadable))
+		return MasterNotionSyncOutput{ParseErrors: parseErrs, KeptPages: unreadable}, nil
 	}
 	if len(rows) > cardImportParsedRowCap {
 		return MasterNotionSyncOutput{}, eris.Wrap(ErrNotionSyncInvalidInput, "parsed rows exceed cap")
@@ -138,33 +136,23 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncPersist, err), "ensure master cardgroup")
 	}
 
-	plan := computeSyncPlan(rows, parseErrs, skippedPages, cardgroup.ID, now)
+	plan := computeSyncPlan(rows, parseErrs, unreadable, cardgroup.ID, now)
 	// Logging here keeps computeSyncPlan testable without a fake logger.
 	for _, skip := range plan.DomainSkips {
 		u.warnSkippedMasterRow(ctx, cardgroup.ID, skip.Position, skip.Reason)
 	}
-	// Pruning with an empty keep-set would wipe the published deck.
-	if plan.NothingValidToPersist() {
-		first := plan.DomainSkips[0].Diagnostic
-		u.logger.WarnContext(ctx, "notion sync: all rows failed domain validation, no persistence",
-			"cardgroup_id", cardgroup.ID,
-			"skipped_count", len(plan.DomainSkips),
-			"first_line", first.Line,
-			"first_front", first.Front,
-			"first_reason", first.Message,
-		)
-		return MasterNotionSyncOutput{}, eris.Wrapf(
-			ErrNotionSyncInvalidInput,
-			"all %d rows failed domain validation (first: line %d: %s)",
-			len(plan.DomainSkips), first.Line, first.Message,
-		)
-	}
 
 	out := MasterNotionSyncOutput{
 		CardgroupID: cardgroup.ID,
-		Parsed:      plan.Rows,
 		ParseErrors: plan.ParseErrors,
+		KeptPages:   plan.KeptPages,
 	}
+	// Pruning with an empty keep-set would wipe the published deck.
+	if plan.NothingValidToPersist() {
+		u.warnNoCards(ctx, len(plan.KeptPages))
+		return out, nil
+	}
+	out.Parsed = plan.Rows
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
 		upserted, err := u.masterCardRepo.UpsertManyTx(ctx, tx, plan.Cards)
 		if err != nil {
@@ -172,7 +160,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		}
 		out.Inserted = upserted.Inserted
 		out.Updated = upserted.Updated
-		// Pruning would delete existing cards from oversized pages or pages that yielded no cards.
+		// Stored cards lack source page IDs, so pruning cannot exclude individual pages.
 		if !plan.PruneSafe() {
 			return nil
 		}
@@ -191,23 +179,25 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 	if err != nil {
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncPersist, err), "persist master cards")
 	}
-	// Pruning diagnostics must stay out of the skip-only classification.
 	if !plan.PruneSafe() {
-		for _, id := range zeroCardPageIDs {
-			out.ParseErrors = append(out.ParseErrors, zeroCardPageDiagnostic(id))
+		for _, page := range plan.KeptPages {
+			if page.Reason != NotionKeptPageNoCards {
+				continue
+			}
+			out.ParseErrors = append(out.ParseErrors, zeroCardPageDiagnostic(page.PageID))
 			u.logger.WarnContext(ctx, "notion sync: zero-card page kept",
 				"cardgroup_id", cardgroup.ID,
-				"page_id", id,
+				"page_id", page.PageID,
 			)
 		}
 		out.ParseErrors = append(out.ParseErrors, CardImportError{
 			Line:    0,
-			Message: fmt.Sprintf("stale-card pruning deferred: %d page(s) skipped; deletion resumes on the next fully-parsed sync", plan.SkippedPages),
+			Message: fmt.Sprintf("stale-card pruning deferred: %d page(s) skipped; deletion resumes on the next fully-parsed sync", len(plan.KeptPages)),
 			Kind:    CardImportErrKindHard,
 		})
 		u.logger.WarnContext(ctx, "notion sync: stale-card prune deferred",
 			"cardgroup_id", cardgroup.ID,
-			"skipped_pages", plan.SkippedPages,
+			"skipped_pages", len(plan.KeptPages),
 		)
 	}
 
@@ -221,14 +211,8 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 	return out, nil
 }
 
-// Silently skipping unrecognized input could hide data corruption.
-func allCardImportErrorsSkipped(errs []CardImportError) bool {
-	for _, e := range errs {
-		if !e.Kind.IsSoftSkip() {
-			return false
-		}
-	}
-	return len(errs) > 0
+func (u *MasterNotionSyncUsecase) warnNoCards(ctx context.Context, count int) {
+	u.logger.WarnContext(ctx, "notion sync: no card to persist, official cards kept", "kept_pages", count)
 }
 
 func normalizePageIDs(ids []string) []string {
@@ -248,30 +232,20 @@ func normalizePageIDs(ids []string) []string {
 	return out
 }
 
-func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.Page) (
-	rows []ParsedRow, errs []CardImportError, skippedPages int, zeroCardPageIDs []string, err error,
+func parseNotionPages(pages []notion.Page) (
+	rows []ParsedRow, errs []CardImportError, unreadable []NotionKeptPage, err error,
 ) {
 	rows = make([]ParsedRow, 0, len(pages))
 	errs = make([]CardImportError, 0, len(pages))
-	for i, page := range pages {
+	for _, page := range pages {
 		if v := validateImportPayloadSize(len(page.Text)); v != nil {
 			errs = append(errs, CardImportError{Line: v.Line, Message: v.Message, Kind: CardImportErrKindHard})
-			skippedPages++
+			unreadable = append(unreadable, NotionKeptPage{PageID: page.ID, Reason: NotionKeptPageOversize})
 			continue
 		}
-		words, parseErrs, err := textdic.Process(page.Text)
-		if err != nil {
-			logger.ErrorContext(ctx, "notion sync: page parse failed",
-				"page_index", i,
-				"page_id", page.ID,
-				"error_name", reflect.TypeOf(err).String(),
-				"error", err.Error(),
-			)
-			return nil, nil, 0, nil, err
-		}
+		words, parseErrs := textdic.Process(page.Text)
 		if len(words) == 0 {
-			skippedPages++
-			zeroCardPageIDs = append(zeroCardPageIDs, page.ID)
+			unreadable = append(unreadable, NotionKeptPage{PageID: page.ID, Reason: NotionKeptPageNoCards})
 		}
 		for _, word := range words {
 			rows = append(rows, ParsedRow{
@@ -284,7 +258,7 @@ func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.P
 		for _, e := range parseErrs {
 			kind, err := cardImportErrorKindFromSkipKind(e.Kind)
 			if err != nil {
-				return nil, nil, 0, nil, err
+				return nil, nil, nil, err
 			}
 			errs = append(errs, CardImportError{
 				Line:    e.Line,
@@ -294,7 +268,7 @@ func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.P
 			})
 		}
 	}
-	return rows, errs, skippedPages, zeroCardPageIDs, nil
+	return rows, errs, unreadable, nil
 }
 
 func zeroCardPageDiagnostic(pageID string) CardImportError {

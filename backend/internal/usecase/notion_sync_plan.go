@@ -19,29 +19,30 @@ type masterRowSkip struct {
 
 // A plain value lets us check for an empty keep-set before persistence.
 type notionSyncPlan struct {
-	Rows         []ParsedRow
-	ParseErrors  []CardImportError
-	Cards        []*domain.MasterCard
-	KeepFronts   map[string]struct{}
-	DomainSkips  []masterRowSkip
-	SkippedPages int
+	Rows        []ParsedRow
+	ParseErrors []CardImportError
+	Cards       []*domain.MasterCard
+	KeepFronts  map[string]struct{}
+	DomainSkips []masterRowSkip
+	KeptPages   []NotionKeptPage
 }
 
 func (p notionSyncPlan) NothingValidToPersist() bool {
-	return len(p.Cards) == 0 && len(p.DomainSkips) > 0
+	return len(p.Cards) == 0
 }
 
-func (p notionSyncPlan) PruneSafe() bool { return p.SkippedPages == 0 }
+func (p notionSyncPlan) PruneSafe() bool { return len(p.KeptPages) == 0 }
 
 // Deduplicating before validation could let an invalid duplicate displace a valid card.
 func computeSyncPlan(
 	rows []ParsedRow,
 	parseErrs []CardImportError,
-	skippedPages int,
+	unreadable []NotionKeptPage,
 	masterCardgroupID string,
 	now time.Time,
 ) notionSyncPlan {
 	candidates, skips := masterCardsFromParsedRows(masterCardgroupID, rows, now)
+	keptPages := append(unreadable, rejectedPages(rows, candidates)...)
 	key := func(candidate masterCardCandidate) string { return candidate.Card.Front.MatchKey() }
 	kept, dupErrs := dedupeByKey(candidates, key, notionDuplicateFrontDiagnostic)
 
@@ -54,13 +55,28 @@ func computeSyncPlan(
 		keepFronts[key(candidate)] = struct{}{}
 	}
 	return notionSyncPlan{
-		Rows:         dedupedRows,
-		ParseErrors:  append(parseErrs, dupErrs...),
-		Cards:        cards,
-		KeepFronts:   keepFronts,
-		DomainSkips:  skips,
-		SkippedPages: skippedPages,
+		Rows:        dedupedRows,
+		ParseErrors: append(parseErrs, dupErrs...),
+		Cards:       cards,
+		KeepFronts:  keepFronts,
+		DomainSkips: skips,
+		KeptPages:   keptPages,
 	}
+}
+
+func rejectedPages(rows []ParsedRow, candidates []masterCardCandidate) []NotionKeptPage {
+	seen := make(map[string]bool)
+	for _, candidate := range candidates {
+		seen[candidate.Row.SourcePageID] = true
+	}
+	var rejected []NotionKeptPage
+	for _, row := range rows {
+		if !seen[row.SourcePageID] {
+			rejected = append(rejected, NotionKeptPage{PageID: row.SourcePageID, Reason: NotionKeptPageAllRowsRejected})
+			seen[row.SourcePageID] = true
+		}
+	}
+	return rejected
 }
 
 func masterCardsFromParsedRows(

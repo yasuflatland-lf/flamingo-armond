@@ -21,9 +21,9 @@ type MasterCatalogAdminRepository interface {
 	) ([]*repository.MasterCatalogItem, error)
 	CountAnyStatus(ctx context.Context, search *string) (int64, error)
 	CountCards(ctx context.Context, masterCardgroupID string) (int64, error)
-	Create(ctx context.Context, m *domain.MasterCardgroup) error
-	Update(ctx context.Context, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
-	Delete(ctx context.Context, id string) error
+	CreateTx(ctx context.Context, tx repository.Tx, m *domain.MasterCardgroup) error
+	UpdateTx(ctx context.Context, tx repository.Tx, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
+	DeleteTx(ctx context.Context, tx repository.Tx, id string) error
 	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error)
 	SaveLifecycleTx(ctx context.Context, tx repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
 	CountCardsTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) (int64, error)
@@ -118,7 +118,9 @@ func (u *masterCatalogAdminUsecase) AdminMaster(ctx context.Context, id string) 
 }
 
 func (u *masterCatalogAdminUsecase) CreateMaster(ctx context.Context, in CreateMasterInput) (CreateMasterOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: create master"); err != nil {
+	const prefix = "usecase: master catalog: create master"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return CreateMasterOutcome{}, err
 	}
 
@@ -151,22 +153,40 @@ func (u *masterCatalogAdminUsecase) CreateMaster(ctx context.Context, in CreateM
 	if err != nil {
 		return CreateMasterOutcome{}, eris.Wrap(err, "usecase: master catalog: create master: construct")
 	}
-	if err := u.repo.Create(ctx, m); err != nil {
-		if translated := translateTextLengthViolation(err); translated != nil {
-			info, lerr := liftValidationErr(translated)
-			if lerr != nil {
-				return CreateMasterOutcome{}, lerr
-			}
-			return CreateMasterOutcome{Validation: info}, nil
-		}
-		return CreateMasterOutcome{}, wrapInfraErr(err, "usecase: master catalog: create master")
+	var repoErr error
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		repoErr = u.repo.CreateTx(ctx, tx, m)
+		return repoErr
+	})
+	if err == nil {
+		return CreateMasterOutcome{Master: m}, nil
 	}
-	return CreateMasterOutcome{Master: m}, nil
+	if isMasterWritePassthrough(err) {
+		return CreateMasterOutcome{}, err
+	}
+	if repoErr == nil {
+		return CreateMasterOutcome{}, wrapInfraErr(err, prefix+": tx")
+	}
+	if translated := translateTextLengthViolation(repoErr); translated != nil {
+		info, err = liftValidationErr(translated)
+		return CreateMasterOutcome{Validation: info}, err
+	}
+	return CreateMasterOutcome{}, wrapInfraErr(repoErr, prefix)
+}
+
+func isMasterWritePassthrough(err error) bool {
+	if isContextDone(err) {
+		return true
+	}
+	_, ok := errors.AsType[*ucerr.ForbiddenError](err)
+	return ok
 }
 
 // An ApplyPatch method would enforce no additional invariants on IsDefaultStarter or SortOrder.
 func (u *masterCatalogAdminUsecase) UpdateMaster(ctx context.Context, id string, in UpdateMasterInput) (UpdateMasterOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: update master"); err != nil {
+	const prefix = "usecase: master catalog: update master"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return UpdateMasterOutcome{}, err
 	}
 
@@ -197,36 +217,45 @@ func (u *masterCatalogAdminUsecase) UpdateMaster(ctx context.Context, id string,
 		patch.Name = &nameStr
 	}
 
-	updated, err := u.repo.Update(ctx, id, patch)
-	if err != nil {
-		if translated := translateTextLengthViolation(err); translated != nil {
-			info, lerr := liftValidationErr(translated)
-			if lerr != nil {
-				return UpdateMasterOutcome{}, lerr
-			}
-			return UpdateMasterOutcome{Validation: info}, nil
+	var out UpdateMasterOutcome
+	var updateErr, countErr error
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		out.Master, updateErr = u.repo.UpdateTx(ctx, tx, id, patch)
+		if updateErr != nil {
+			return updateErr
 		}
-		info, perr := mapMasterAdminErr(err, "usecase: master catalog: update master")
-		if perr != nil {
-			return UpdateMasterOutcome{}, perr
-		}
-		return UpdateMasterOutcome{Validation: info}, nil
+		out.CardCount, countErr = u.repo.CountCardsTx(ctx, tx, id)
+		return countErr
+	})
+	if err == nil {
+		return out, nil
 	}
-	count, err := u.repo.CountCards(ctx, id)
-	if err != nil {
-		return UpdateMasterOutcome{}, wrapInfraErr(err, "usecase: master catalog: update master: count cards")
+	if isMasterWritePassthrough(err) {
+		return UpdateMasterOutcome{}, err
 	}
-	return UpdateMasterOutcome{Master: updated, CardCount: count}, nil
+	if countErr != nil {
+		return UpdateMasterOutcome{}, wrapInfraErr(countErr, prefix+": count cards")
+	}
+	if updateErr == nil {
+		return UpdateMasterOutcome{}, wrapInfraErr(err, prefix+": tx")
+	}
+	if translated := translateTextLengthViolation(updateErr); translated != nil {
+		info, err = liftValidationErr(translated)
+		return UpdateMasterOutcome{Validation: info}, err
+	}
+	info, err = mapMasterAdminErr(updateErr, prefix)
+	return UpdateMasterOutcome{Validation: info}, err
 }
 
 func (u *masterCatalogAdminUsecase) PublishMaster(ctx context.Context, id string) (PublishMasterOutcome, error) {
 	const prefix = "usecase: master catalog: publish master"
-	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return PublishMasterOutcome{}, err
 	}
 
 	var out PublishMasterOutcome
-	err := runInTx(ctx, u.tx, func(tx repository.Tx) error {
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
 		m, err := u.repo.FindByIDForUpdateTx(ctx, tx, id)
 		if err != nil {
 			return lowerValidationInfo(mapMasterAdminErr(err, prefix+": find"))
@@ -257,12 +286,13 @@ func (u *masterCatalogAdminUsecase) PublishMaster(ctx context.Context, id string
 
 func (u *masterCatalogAdminUsecase) UnpublishMaster(ctx context.Context, id string) (*MasterWithCount, error) {
 	const prefix = "usecase: master catalog: unpublish master"
-	if _, err := u.adminGate.Require(ctx, prefix); err != nil {
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return nil, err
 	}
 
 	var out *MasterWithCount
-	err := runInTx(ctx, u.tx, func(tx repository.Tx) error {
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
 		m, err := u.repo.FindByIDForUpdateTx(ctx, tx, id)
 		if err != nil {
 			return lowerValidationInfo(mapMasterAdminErr(err, prefix))
@@ -287,13 +317,17 @@ func (u *masterCatalogAdminUsecase) UnpublishMaster(ctx context.Context, id stri
 
 // Scalar mutations are exempt from the schema-lint rule for bare objects.
 func (u *masterCatalogAdminUsecase) DeleteMaster(ctx context.Context, id string) error {
-	if _, err := u.adminGate.Require(ctx, "usecase: master catalog: delete master"); err != nil {
+	const prefix = "usecase: master catalog: delete master"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return err
 	}
-	if err := u.repo.Delete(ctx, id); err != nil {
-		return lowerValidationInfo(mapMasterAdminErr(err, "usecase: master catalog: delete master"))
-	}
-	return nil
+	return u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		if err := u.repo.DeleteTx(ctx, tx, id); err != nil {
+			return lowerValidationInfo(mapMasterAdminErr(err, prefix))
+		}
+		return nil
+	})
 }
 
 func (u *masterCatalogAdminUsecase) ListAdminConnection(

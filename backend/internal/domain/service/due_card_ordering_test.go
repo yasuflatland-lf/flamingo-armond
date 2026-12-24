@@ -25,55 +25,55 @@ func cardIDs(cards []domain.DueCard) []string {
 	return out
 }
 
-func TestOrderingPolicy_Apply_Empty(t *testing.T) {
+func TestOrderingPolicy_Compose_Empty(t *testing.T) {
 	t.Parallel()
-
-	got := NewOrderingPolicy().Apply(nil, domain.DefaultNewCardRatio)
-	require.Empty(t, got)
-
-	got = NewOrderingPolicy().Apply([]domain.DueCard{}, domain.DefaultNewCardRatio)
-	require.Empty(t, got)
+	for _, c := range []domain.LearnQueueCandidates{{}, {NewCards: []domain.DueCard{}, StrongestReviews: []domain.DueCard{}, WeakestReviews: []domain.DueCard{}}} {
+		require.Equal(t, []domain.DueCard{}, NewOrderingPolicy().Compose(c, domain.DefaultNewCardRatio, 20))
+	}
 }
 
-func TestOrderingPolicy_Apply_MixedCompositionSlots(t *testing.T) {
+func TestOrderingPolicy_Compose_MixedCompositionSlots(t *testing.T) {
 	t.Parallel()
-
-	base := time.Date(2026, 5, 20, 9, 0, 0, 0, time.UTC)
-	in := make([]domain.DueCard, 0, 25)
-	for i := 0; i < 20; i++ {
-		id := fmt.Sprintf("rev-%d", i)
-		in = append(in, dueCard(id, domain.FSRSPhaseLearning, base.Add(time.Duration(i)*time.Minute)))
+	var c domain.LearnQueueCandidates
+	for i := range 20 {
+		c.StrongestReviews = append(c.StrongestReviews, dueCard(fmt.Sprintf("rev-%d", i), domain.FSRSPhaseReview, time.Time{}))
 	}
-	newSet := make(map[string]bool, 5)
-	for i := 0; i < 5; i++ {
-		newSet[fmt.Sprintf("new-%d", i)] = true
-		in = append(in, dueCard(fmt.Sprintf("new-%d", i), domain.FSRSPhaseNew, base.Add(time.Duration(100+i)*time.Minute)))
+	for i := range 4 {
+		c.WeakestReviews = append(c.WeakestReviews, dueCard(fmt.Sprintf("weak-%d", i), domain.FSRSPhaseReview, time.Time{}))
 	}
-
-	got := NewOrderingPolicy().Apply(in, domain.DefaultNewCardRatio)
-	require.Len(t, got, 25)
-
-	for i, c := range got {
+	for i := range 8 {
+		c.NewCards = append(c.NewCards, dueCard(fmt.Sprintf("new-%d", i), domain.FSRSPhaseNew, time.Time{}))
+	}
+	got := NewOrderingPolicy().Compose(c, domain.DefaultNewCardRatio, 20)
+	require.Len(t, got, 20)
+	var reviews []domain.DueCard
+	for i, d := range got {
 		if i%5 == 2 {
-			require.True(t, newSet[c.Card.ID], "slot %d must be a new card, got %q", i, c.Card.ID)
+			require.Equal(t, c.NewCards[i/5], d)
 		} else {
-			require.False(t, newSet[c.Card.ID], "slot %d must be a review card, got %q", i, c.Card.ID)
+			reviews = append(reviews, d)
 		}
 	}
+	require.Equal(t, []string{"weak-0", "rev-0", "rev-1", "rev-2", "rev-3", "weak-1", "rev-4", "rev-5", "rev-6", "rev-7", "weak-2", "rev-8", "rev-9", "rev-10", "rev-11", "rev-12"}, cardIDs(reviews))
 }
 
-func TestOrderingPolicy_Apply_PanicsOnNilCard(t *testing.T) {
+func TestOrderingPolicy_Compose_PanicsOnNilCard(t *testing.T) {
 	t.Parallel()
-
-	due := []domain.DueCard{
-		{Card: nil},
+	bad := []domain.DueCard{{Card: nil}}
+	for _, c := range []domain.LearnQueueCandidates{{NewCards: bad}, {StrongestReviews: bad}, {WeakestReviews: bad}} {
+		require.PanicsWithValue(t, "domain/service: OrderingPolicy.Compose: DueCard.Card must not be nil", func() { NewOrderingPolicy().Compose(c, domain.DefaultNewCardRatio, 20) })
 	}
-	require.PanicsWithValue(t,
-		"domain/service: OrderingPolicy.Apply: DueCard.Card must not be nil",
-		func() {
-			_ = NewOrderingPolicy().Apply(due, domain.DefaultNewCardRatio)
-		},
-	)
+}
+
+func TestOrderingPolicy_Compose_TruncatesToLimit(t *testing.T) {
+	t.Parallel()
+	cards := []domain.DueCard{{Card: &domain.Card{ID: "a"}}, {Card: &domain.Card{ID: "b"}}, {Card: &domain.Card{ID: "c"}}}
+	for i := range len(cards) + 1 {
+		c := domain.LearnQueueCandidates{NewCards: cards[:i], StrongestReviews: cards[i:]}
+		for limit := range 6 {
+			require.Len(t, NewOrderingPolicy().Compose(c, domain.DefaultNewCardRatio, limit), min(limit, len(c.NewCards)+len(c.StrongestReviews)))
+		}
+	}
 }
 
 func TestInterleave_PanicsOnNonPositiveRatios(t *testing.T) {

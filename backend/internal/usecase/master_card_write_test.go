@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -15,10 +16,14 @@ import (
 	"backend/internal/domain"
 	"backend/internal/repository"
 	"backend/internal/textdic"
+	"backend/internal/usecase/ucerr"
 )
 
 type mockMasterCardWriteRepo struct {
 	panicMasterCardRepo
+	operations []string
+	txs        []repository.Tx
+	onLookup   func()
 
 	createErr   error
 	createCalls []*domain.MasterCard
@@ -48,12 +53,17 @@ type mockMasterCardWriteRepo struct {
 	upsertCalls    int
 }
 
-func (m *mockMasterCardWriteRepo) Create(_ context.Context, c *domain.MasterCard) error {
+func (m *mockMasterCardWriteRepo) CreateTx(_ context.Context, tx repository.Tx, c *domain.MasterCard) error {
+	m.operations = append(m.operations, "CreateTx")
+	m.txs = append(m.txs, tx)
 	m.createCalls = append(m.createCalls, c)
 	return m.createErr
 }
 
 func (m *mockMasterCardWriteRepo) FindByMasterCardgroupAndFront(_ context.Context, masterCardgroupID, front string) (*domain.MasterCard, error) {
+	if m.onLookup != nil {
+		m.onLookup()
+	}
 	m.findByFrontGroup = masterCardgroupID
 	m.findByFrontValue = front
 	if m.findByFrontErr != nil {
@@ -62,7 +72,9 @@ func (m *mockMasterCardWriteRepo) FindByMasterCardgroupAndFront(_ context.Contex
 	return m.findByFrontResult, nil
 }
 
-func (m *mockMasterCardWriteRepo) Update(_ context.Context, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error) {
+func (m *mockMasterCardWriteRepo) UpdateTx(_ context.Context, tx repository.Tx, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error) {
+	m.operations = append(m.operations, "UpdateTx")
+	m.txs = append(m.txs, tx)
 	m.updateID = id
 	m.updatePatch = patch
 	if m.updateErr != nil {
@@ -71,13 +83,17 @@ func (m *mockMasterCardWriteRepo) Update(_ context.Context, id string, patch rep
 	return m.updateResult, nil
 }
 
-func (m *mockMasterCardWriteRepo) Delete(_ context.Context, id string) error {
+func (m *mockMasterCardWriteRepo) DeleteTx(_ context.Context, tx repository.Tx, id string) error {
+	m.operations = append(m.operations, "DeleteTx")
+	m.txs = append(m.txs, tx)
 	m.deleteCalled = true
 	m.deleteID = id
 	return m.deleteErr
 }
 
-func (m *mockMasterCardWriteRepo) DeleteMany(_ context.Context, ids []string) (int64, error) {
+func (m *mockMasterCardWriteRepo) DeleteManyTx(_ context.Context, tx repository.Tx, ids []string) (int64, error) {
+	m.operations = append(m.operations, "DeleteManyTx")
+	m.txs = append(m.txs, tx)
 	m.deleteManyCalled = true
 	m.deleteManyIDs = ids
 	if m.deleteManyErr != nil {
@@ -86,7 +102,9 @@ func (m *mockMasterCardWriteRepo) DeleteMany(_ context.Context, ids []string) (i
 	return m.deleteManyResult, nil
 }
 
-func (m *mockMasterCardWriteRepo) UpsertManyTx(_ context.Context, _ repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
+func (m *mockMasterCardWriteRepo) UpsertManyKeepPositionTx(_ context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
+	m.operations = append(m.operations, "UpsertManyKeepPositionTx")
+	m.txs = append(m.txs, tx)
 	m.upsertCalls++
 	for _, c := range cards {
 		clone := *c
@@ -100,7 +118,7 @@ func (m *mockMasterCardWriteRepo) UpsertManyTx(_ context.Context, _ repository.T
 
 func newMasterCardWriteUC(t *testing.T, mc repository.MasterCardRepository, isAdmin bool) MasterCardUsecase {
 	t.Helper()
-	return NewMasterCardUsecase(nil, mc, &mockMasterCardgroupReadRepo{}, newTestAdminGate(isAdmin), newTestLogger())
+	return NewMasterCardUsecase(fakeTxRunner(), mc, &mockMasterCardgroupReadRepo{}, newTestAdminGate(isAdmin), newTestLogger())
 }
 
 func newMasterCardImportUC(
@@ -108,7 +126,7 @@ func newMasterCardImportUC(
 	mc repository.MasterCardRepository,
 	tx repository.TxRunner,
 	isAdmin bool,
-	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error),
+	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError),
 ) MasterCardUsecase {
 	t.Helper()
 	uc := NewMasterCardUsecase(tx, mc, &mockMasterCardgroupReadRepo{}, newTestAdminGate(isAdmin), newTestLogger())
@@ -590,11 +608,11 @@ func TestMasterCardUsecase_ImportStampsClockInstant(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "back-a", Line: 1},
 			{Front: "Banana", Back: "back-b", Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1, Updated: 1}}
 	tx, calls := dictTxRunner()
@@ -614,7 +632,7 @@ func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 		t.Fatalf("expected the tx runner to run once, got %d", *calls)
 	}
 	if mc.upsertCalls != 1 || len(mc.upsertCaptured) != 2 {
-		t.Fatalf("expected UpsertManyTx called once with 2 cards, got calls=%d cards=%d", mc.upsertCalls, len(mc.upsertCaptured))
+		t.Fatalf("expected UpsertManyKeepPositionTx called once with 2 cards, got calls=%d cards=%d", mc.upsertCalls, len(mc.upsertCaptured))
 	}
 	for _, c := range mc.upsertCaptured {
 		if c.MasterCardgroupID != "m1" {
@@ -623,12 +641,29 @@ func TestMasterCard_ImportMasterCards_InsertsAndUpdates(t *testing.T) {
 	}
 }
 
+func TestMasterCard_ImportMasterCards_KeepsPositionOfExistingCards(t *testing.T) {
+	t.Parallel()
+	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Updated: 2}}
+	tx, _ := dictTxRunner()
+	uc := newMasterCardImportUC(t, mc, tx, true, nil)
+
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{
+		MasterCardgroupID: "m1",
+		Payload:           buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
+	})
+	require.NoError(t, err)
+	require.Empty(t, out.Errors)
+	require.Zero(t, out.Inserted)
+	require.Equal(t, int64(2), out.Updated)
+	require.Equal(t, 1, mc.upsertCalls, "expected UpsertManyKeepPositionTx to be called once")
+	require.Len(t, mc.upsertCaptured, 2)
+}
+
 func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}},
-			[]textdic.ValidationError{{Line: 2, Message: "lone front", Kind: textdic.SkipKindFrontOnly, Snippet: "Lone"}},
-			nil
+			[]textdic.ValidationError{{Line: 2, Message: "lone front", Kind: textdic.SkipKindFrontOnly, Snippet: "Lone"}}
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1}}
 	tx, _ := dictTxRunner()
@@ -652,11 +687,11 @@ func TestMasterCard_ImportMasterCards_PerLineErrors(t *testing.T) {
 // Case variants collide under citext, and PostgreSQL rejects updating the same row twice in one upsert (SQLSTATE 21000).
 func TestMasterCard_ImportMasterCards_DeduplicatesCaseInsensitiveFront(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "first", Line: 1},
 			{Front: "apple", Back: "second", Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertResult: repository.UpsertManyTxResult{Inserted: 1}}
 	tx, _ := dictTxRunner()
@@ -674,12 +709,12 @@ func TestMasterCard_ImportMasterCards_DeduplicatesCaseInsensitiveFront(t *testin
 
 func TestMasterCard_ImportMasterCards_OverCap(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		words := make([]textdic.ParsedWord, cardImportParsedRowCap+1)
 		for i := range words {
 			words[i] = textdic.ParsedWord{Front: "f", Back: "b", Line: i + 1}
 		}
-		return words, nil, nil
+		return words, nil
 	}
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
@@ -694,11 +729,11 @@ func TestMasterCard_ImportMasterCards_OverCap(t *testing.T) {
 func TestMasterCard_ImportMasterCards_OverLengthFront(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a", domain.CardTextMax+1)
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "back-a", Line: 1},
 			{Front: long, Back: "back-b", Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
@@ -717,11 +752,11 @@ func TestMasterCard_ImportMasterCards_OverLengthFront(t *testing.T) {
 func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("b", domain.CardTextMax+1)
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{
 			{Front: "Apple", Back: "back-a", Line: 1},
 			{Front: "Banana", Back: long, Line: 2},
-		}, nil, nil
+		}, nil
 	}
 	tx, calls := dictTxRunner()
 	mc := &mockMasterCardWriteRepo{}
@@ -739,8 +774,8 @@ func TestMasterCard_ImportMasterCards_OverLengthBack(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return nil, []textdic.ValidationError{{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard}}, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return nil, []textdic.ValidationError{{Line: 1, Message: "empty payload", Kind: textdic.SkipKindHard}}
 	}
 	mc := &mockMasterCardWriteRepo{}
 	tx, calls := dictTxRunner()
@@ -755,8 +790,8 @@ func TestMasterCard_ImportMasterCards_EmptyParseNoPersist(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertErr: context.Canceled}
 	tx, _ := dictTxRunner()
@@ -767,8 +802,8 @@ func TestMasterCard_ImportMasterCards_PropagatesCancelled(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_RepoErrorWrapped(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertErr: eris.New("db boom")}
 	tx, _ := dictTxRunner()
@@ -787,12 +822,92 @@ func TestMasterCard_CreateMasterCard_NonexistentGroupValidation(t *testing.T) {
 
 func TestMasterCard_ImportMasterCards_NonexistentGroupValidation(t *testing.T) {
 	t.Parallel()
-	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error) {
-		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil, nil
+	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
+		return []textdic.ParsedWord{{Front: "Apple", Back: "back-a", Line: 1}}, nil
 	}
 	mc := &mockMasterCardWriteRepo{upsertErr: repository.ErrMasterCardgroupNotFound}
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m-missing", Payload: b64("ignored")})
 	assertValidationError(t, err, "masterCardgroupId", "")
+}
+
+func TestMasterCard_AdminWrites_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	testMasterCardAdminWrites(t, false)
+}
+
+func TestMasterCard_AdminWrites_UseTheGateTransaction(t *testing.T) {
+	testMasterCardAdminWrites(t, true)
+}
+
+func testMasterCardAdminWrites(t *testing.T, admin bool) {
+	t.Helper()
+	for _, tc := range []struct{ op, want string }{
+		{"create", "CreateTx"}, {"update", "UpdateTx"}, {"delete", "DeleteTx"},
+		{"bulk delete", "DeleteManyTx"}, {"import", "UpsertManyKeepPositionTx"},
+	} {
+		t.Run(tc.op, func(t *testing.T) {
+			caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: admin}
+			checker := &adminAuthChecker{admins: map[string]bool{"caller": true}}
+			repo := &mockMasterCardWriteRepo{}
+			uc := NewMasterCardUsecase(caller.run, repo, &mockMasterCardgroupReadRepo{}, NewAdminGate(checker, caller), newTestLogger())
+			ctx := authedCtx("caller")
+			var err error
+			switch tc.op {
+			case "create":
+				_, err = uc.CreateMasterCard(ctx, CreateMasterCardInput{MasterCardgroupID: "m1", Front: "front", Back: "back"})
+			case "update":
+				_, err = uc.UpdateMasterCard(ctx, "id", UpdateMasterCardInput{})
+			case "delete":
+				err = uc.DeleteMasterCard(ctx, "id")
+			case "bulk delete":
+				_, err = uc.DeleteMasterCards(ctx, []string{uuid.NewString()})
+			case "import":
+				_, err = uc.ImportMasterCards(ctx, ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: buildPayload(t, [][2]string{{"apple", uniqueBack(1)}})})
+			}
+			require.Equal(t, 1, checker.calls)
+			require.Equal(t, []string{"lock", "read"}, caller.calls)
+			if !admin {
+				forbidden, ok := errors.AsType[*ucerr.ForbiddenError](err)
+				require.True(t, ok)
+				require.Same(t, forbidden, err)
+				require.Empty(t, repo.operations)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{tc.want}, repo.operations)
+			require.Len(t, repo.txs, 1)
+			require.Same(t, caller.tx, repo.txs[0])
+		})
+	}
+}
+
+func TestMasterCard_Create_DuplicateFront_LooksUpAfterTheTransactionEnds(t *testing.T) {
+	t.Parallel()
+	ended := false
+	run := func(ctx context.Context, fn func(repository.Tx) error) error {
+		err := fakeTxRunner()(ctx, fn)
+		ended = true
+		return err
+	}
+	repo := &mockMasterCardWriteRepo{
+		createErr:         repository.ErrCardDuplicateFront,
+		findByFrontResult: &domain.MasterCard{ID: "existing", Back: "back"},
+		onLookup:          func() { require.True(t, ended) },
+	}
+	uc := NewMasterCardUsecase(run, repo, &mockMasterCardgroupReadRepo{}, newTestAdminGate(true), newTestLogger())
+	out, err := uc.CreateMasterCard(authedCtx("caller"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "front", Back: "back"})
+	require.NoError(t, err)
+	require.NotNil(t, out.Duplicate)
+	require.Equal(t, "front", repo.findByFrontValue)
+}
+
+func TestMasterCard_DeleteMasterCards_NoParseableIDs_OpensNoTransaction(t *testing.T) {
+	t.Parallel()
+	run, calls := dictTxRunner()
+	uc := NewMasterCardUsecase(run, &mockMasterCardWriteRepo{}, &mockMasterCardgroupReadRepo{}, newTestAdminGate(true), newTestLogger())
+	deleted, err := uc.DeleteMasterCards(authedCtx("caller"), []string{"invalid", ""})
+	require.NoError(t, err)
+	require.Zero(t, deleted)
+	require.Zero(t, *calls)
 }

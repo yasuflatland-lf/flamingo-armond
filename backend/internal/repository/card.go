@@ -75,7 +75,7 @@ type CardPageRepository interface {
 }
 
 type CardSessionRepository interface {
-	FindDueCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) ([]domain.DueCard, error)
+	FindDueCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error)
 	FindPracticeCardsForUser(ctx context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, reviewedAfter time.Time, limit int) ([]domain.DueCard, error)
 }
 
@@ -85,6 +85,7 @@ type CardWriteRepository interface {
 	Delete(ctx context.Context, id string) error
 	DeleteByIDs(ctx context.Context, ownerID string, ids []string) (int64, error)
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
+	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
 	FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID string, fronts []string) (int64, error)
 }
 

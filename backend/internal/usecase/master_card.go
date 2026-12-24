@@ -34,12 +34,12 @@ type MasterCardConnectionInput struct {
 }
 
 type masterCardRepoForMasterCard interface {
-	Create(ctx context.Context, c *domain.MasterCard) error
+	CreateTx(ctx context.Context, tx repository.Tx, c *domain.MasterCard) error
 	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error)
-	Update(ctx context.Context, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error)
-	Delete(ctx context.Context, id string) error
-	DeleteMany(ctx context.Context, ids []string) (int64, error)
-	UpsertManyTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
+	UpdateTx(ctx context.Context, tx repository.Tx, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error)
+	DeleteTx(ctx context.Context, tx repository.Tx, id string) error
+	DeleteManyTx(ctx context.Context, tx repository.Tx, ids []string) (int64, error)
+	UpsertManyKeepPositionTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
 		masterCardgroupID string,
@@ -59,7 +59,7 @@ type masterCardUsecase struct {
 	gate              publishedMasterGate
 	adminGate         *AdminGate
 	tx                repository.TxRunner
-	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
+	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError)
 	logger            *slog.Logger
 }
 
@@ -128,7 +128,9 @@ type ImportMasterCardsOutput struct {
 
 // PostgreSQL compares master_cards.front case-insensitively because it uses citext.
 func (u *masterCardUsecase) CreateMasterCard(ctx context.Context, in CreateMasterCardInput) (CreateMasterCardOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master card: create"); err != nil {
+	const prefix = "usecase: master card: create"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return CreateMasterCardOutcome{}, err
 	}
 	if in.MasterCardgroupID == "" {
@@ -139,8 +141,20 @@ func (u *masterCardUsecase) CreateMasterCard(ctx context.Context, in CreateMaste
 	if err != nil {
 		return CreateMasterCardOutcome{}, translateCardErr(err)
 	}
-	if err := u.masterCardRepo.Create(ctx, card); err != nil {
-		if errors.Is(err, repository.ErrCardDuplicateFront) {
+
+	var repoErr error
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		repoErr = u.masterCardRepo.CreateTx(ctx, tx, card)
+		return repoErr
+	})
+	if err != nil {
+		if isMasterWritePassthrough(err) {
+			return CreateMasterCardOutcome{}, err
+		}
+		if repoErr == nil {
+			return CreateMasterCardOutcome{}, wrapInfraErr(err, prefix+": tx")
+		}
+		if errors.Is(repoErr, repository.ErrCardDuplicateFront) {
 			dup, recoverErr := recoverDuplicateFront(func() (string, string, error) {
 				existing, lookupErr := u.masterCardRepo.FindByMasterCardgroupAndFront(ctx, in.MasterCardgroupID, string(card.Front))
 				if lookupErr != nil {
@@ -153,19 +167,21 @@ func (u *masterCardUsecase) CreateMasterCard(ctx context.Context, in CreateMaste
 			}
 			return CreateMasterCardOutcome{Duplicate: dup}, nil
 		}
-		if errors.Is(err, repository.ErrMasterCardgroupNotFound) {
+		if errors.Is(repoErr, repository.ErrMasterCardgroupNotFound) {
 			return CreateMasterCardOutcome{}, ucerr.NewValidationError("masterCardgroupId", "master cardgroup not found")
 		}
-		if translated := translateTextLengthViolation(err); translated != nil {
+		if translated := translateTextLengthViolation(repoErr); translated != nil {
 			return CreateMasterCardOutcome{}, translated
 		}
-		return CreateMasterCardOutcome{}, wrapInfraErr(err, "usecase: master card: create: repo create")
+		return CreateMasterCardOutcome{}, wrapInfraErr(repoErr, prefix+": repo create")
 	}
 	return CreateMasterCardOutcome{Card: card}, nil
 }
 
 func (u *masterCardUsecase) UpdateMasterCard(ctx context.Context, id string, in UpdateMasterCardInput) (UpdateMasterCardOutcome, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master card: update"); err != nil {
+	const prefix = "usecase: master card: update"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return UpdateMasterCardOutcome{}, err
 	}
 
@@ -178,58 +194,89 @@ func (u *masterCardUsecase) UpdateMasterCard(ctx context.Context, id string, in 
 		return UpdateMasterCardOutcome{Validation: info}, nil
 	}
 	patch := repository.MasterCardUpdate{Front: frontPatch, Back: backPatch}
-	updated, err := u.masterCardRepo.Update(ctx, id, patch)
+	var updated *domain.MasterCard
+	var repoErr error
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		updated, repoErr = u.masterCardRepo.UpdateTx(ctx, tx, id, patch)
+		return repoErr
+	})
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
+		if isMasterWritePassthrough(err) {
+			return UpdateMasterCardOutcome{}, err
+		}
+		if repoErr == nil {
+			return UpdateMasterCardOutcome{}, wrapInfraErr(err, prefix+": tx")
+		}
+		if errors.Is(repoErr, repository.ErrNotFound) {
 			return UpdateMasterCardOutcome{}, ucerr.NewValidationError("id", "master card not found")
 		}
-		return UpdateMasterCardOutcome{}, mapCardFaceUpdateErr(err, "usecase: master card: update: repo update")
+		return UpdateMasterCardOutcome{}, mapCardFaceUpdateErr(repoErr, prefix+": repo update")
 	}
 	return UpdateMasterCardOutcome{Card: updated}, nil
 }
 
 func (u *masterCardUsecase) DeleteMasterCard(ctx context.Context, id string) error {
-	if _, err := u.adminGate.Require(ctx, "usecase: master card: delete"); err != nil {
+	const prefix = "usecase: master card: delete"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return err
 	}
-	if err := u.masterCardRepo.Delete(ctx, id); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
+
+	var repoErr error
+	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+		repoErr = u.masterCardRepo.DeleteTx(ctx, tx, id)
+		return repoErr
+	})
+	if err != nil {
+		if isMasterWritePassthrough(err) {
+			return err
+		}
+		if repoErr == nil {
+			return wrapInfraErr(err, prefix+": tx")
+		}
+		if errors.Is(repoErr, repository.ErrNotFound) {
 			return ucerr.NewValidationError("id", "master card not found")
 		}
-		return wrapInfraErr(err, "usecase: master card: delete: repo delete")
+		return wrapInfraErr(repoErr, prefix+": repo delete")
 	}
 	return nil
 }
 
 func (u *masterCardUsecase) DeleteMasterCards(ctx context.Context, ids []string) (int64, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master card: bulk delete"); err != nil {
-		return 0, err
-	}
-	if err := checkBulkDeleteCap(ids); err != nil {
-		return 0, err
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	valid := filterParseableIDs(ids)
-	if len(valid) == 0 {
-		return 0, nil
-	}
-	n, err := u.masterCardRepo.DeleteMany(ctx, valid)
+	const prefix = "usecase: master card: bulk delete"
+	callerID, err := u.adminGate.Require(ctx, prefix)
 	if err != nil {
-		return 0, wrapInfraErr(err, "usecase: master card: bulk delete: repo delete many")
+		return 0, err
 	}
-	if n < int64(len(ids)) {
+	return bulkDeleteCards(ids, func(valid []string) (int64, error) {
+		var deleted int64
+		var repoErr error
+		err := u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
+			deleted, repoErr = u.masterCardRepo.DeleteManyTx(ctx, tx, valid)
+			return repoErr
+		})
+		if err != nil {
+			if isMasterWritePassthrough(err) {
+				return 0, err
+			}
+			if repoErr == nil {
+				return 0, wrapInfraErr(err, prefix+": tx")
+			}
+			return 0, wrapInfraErr(repoErr, prefix+": repo delete many")
+		}
+		return deleted, nil
+	}, func(requested int, deleted int64) {
 		u.logger.LogAttrs(ctx, slog.LevelInfo, "master card bulk delete: partial match",
-			slog.Int("requested", len(ids)),
-			slog.Int64("deleted", n),
+			slog.Int("requested", requested),
+			slog.Int64("deleted", deleted),
 		)
-	}
-	return n, nil
+	})
 }
 
 func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMasterCardsInput) (ImportMasterCardsOutput, error) {
-	if _, err := u.adminGate.Require(ctx, "usecase: master card: import"); err != nil {
+	const prefix = "usecase: master card: import"
+	callerID, err := u.adminGate.Require(ctx, prefix)
+	if err != nil {
 		return ImportMasterCardsOutput{}, err
 	}
 
@@ -240,18 +287,25 @@ func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMast
 
 	res, err := runCardImport(ctx, in.Payload, cardImportPipeline[*domain.MasterCard]{
 		now:     u.clock.Now().UTC(),
-		wrap:    "usecase: master card: import",
+		wrap:    prefix,
 		process: u.processCardImport,
 		// PostgreSQL raises 21000 if one upsert targets the same citext key twice.
 		dedupeKey: masterFrontKey,
 		newRow: func(front, back domain.CardText, now time.Time) (*domain.MasterCard, error) {
 			return domain.NewMasterCardFromValidated(in.MasterCardgroupID, front, back, 0, now)
 		},
-		tx: u.tx,
-		upsert: func(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
-			return u.masterCardRepo.UpsertManyTx(ctx, tx, cards)
+		tx: func(ctx context.Context, fn func(repository.Tx) error) error {
+			return u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, fn)
 		},
-		translateTxErr: translateMasterCardgroupNotFound,
+		upsert: func(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
+			return u.masterCardRepo.UpsertManyKeepPositionTx(ctx, tx, cards)
+		},
+		translateTxErr: func(err error) error {
+			if forbidden, ok := errors.AsType[*ucerr.ForbiddenError](err); ok {
+				return forbidden
+			}
+			return translateMasterCardgroupNotFound(err)
+		},
 	})
 	if err != nil {
 		return ImportMasterCardsOutput{}, err

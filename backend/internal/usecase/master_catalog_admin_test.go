@@ -214,7 +214,7 @@ func TestMasterCatalog_UpdateMaster_Success(t *testing.T) {
 		updateFn: func(_ string, _ repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 			return mcg, nil
 		},
-		countCardsRes: 5,
+		countCardsTxFn: func(repository.Tx, string) (int64, error) { return 5, nil },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
@@ -504,7 +504,7 @@ func TestMasterCatalog_UpdateMaster_CountCardsErrorAfterUpdate(t *testing.T) {
 		updateFn: func(_ string, _ repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 			return mcg, nil
 		},
-		countCardsErr: sentinel,
+		countCardsTxFn: func(repository.Tx, string) (int64, error) { return 0, sentinel },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
@@ -555,7 +555,7 @@ func TestMasterCatalog_AdminWrites_PropagateCancelled(t *testing.T) {
 				updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 					return draft, nil
 				},
-				countCardsErr: context.Canceled,
+				countCardsTxFn: func(repository.Tx, string) (int64, error) { return 0, context.Canceled },
 			},
 			call: func(ctx context.Context, uc MasterCatalogAdminUsecase) error {
 				_, err := uc.UpdateMaster(ctx, "id-1", UpdateMasterInput{})
@@ -595,4 +595,118 @@ func TestMasterCatalog_AdminWrites_PropagateCancelled(t *testing.T) {
 			require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
 		})
 	}
+}
+
+func testMasterCatalogAdminWrites(t *testing.T, admin bool) {
+	t.Helper()
+	for _, tc := range []struct {
+		op   string
+		want []string
+	}{
+		{"create", []string{"CreateTx"}},
+		{"update", []string{"UpdateTx", "CountCardsTx"}},
+		{"publish", []string{"FindByIDForUpdateTx", "CountCardsTx", "SaveLifecycleTx"}},
+		{"unpublish", []string{"FindByIDForUpdateTx", "SaveLifecycleTx", "CountCardsTx"}},
+		{"delete", []string{"DeleteTx"}},
+	} {
+		t.Run(tc.op, func(t *testing.T) {
+			caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: admin}
+			checker := &adminAuthChecker{admins: map[string]bool{"caller": true}}
+			m := masterCardgroup("id")
+			if tc.op == "unpublish" {
+				m.Status = domain.MasterStatusPublished
+			}
+			repo := &mockMasterCatalogRepository{
+				updateFn:              func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) { return m, nil },
+				findByIDForUpdateTxFn: func(repository.Tx, string) (*domain.MasterCardgroup, error) { return m, nil },
+				countCardsTxFn:        func(repository.Tx, string) (int64, error) { return 2, nil },
+				saveLifecycleTxFn:     func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) { return m, nil },
+			}
+			uc := NewMasterCatalogAdminUsecase(caller.run, repo, NewAdminGate(checker, caller))
+			ctx := authedCtx("caller")
+			var err error
+			switch tc.op {
+			case "create":
+				_, err = uc.CreateMaster(ctx, CreateMasterInput{Name: "Deck"})
+			case "update":
+				_, err = uc.UpdateMaster(ctx, m.ID, UpdateMasterInput{})
+			case "publish":
+				_, err = uc.PublishMaster(ctx, m.ID)
+			case "unpublish":
+				_, err = uc.UnpublishMaster(ctx, m.ID)
+			case "delete":
+				err = uc.DeleteMaster(ctx, m.ID)
+			}
+			require.Equal(t, 1, checker.calls)
+			require.Equal(t, []string{"lock", "read"}, caller.calls)
+			if !admin {
+				assertForbidden(t, err, "admin only")
+				require.Empty(t, repo.operations)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, repo.operations)
+			require.Len(t, repo.txs, len(tc.want))
+			for _, tx := range repo.txs {
+				require.Same(t, caller.tx, tx)
+			}
+		})
+	}
+}
+
+func TestMasterCatalog_AdminWrites_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
+	testMasterCatalogAdminWrites(t, false)
+}
+
+func TestMasterCatalog_AdminWrites_UseTheGateTransaction(t *testing.T) {
+	testMasterCatalogAdminWrites(t, true)
+}
+
+func TestMasterCatalog_CreateUpdate_RoleCheckFailure_NotClassifiedAsRepositoryError(t *testing.T) {
+	for _, op := range []string{"create", "update"} {
+		t.Run(op, func(t *testing.T) {
+			caller := &callerTxStub{t: t, tx: &fakeTx{}, lockErr: repository.ErrNotFound}
+			checker := &adminAuthChecker{admins: map[string]bool{"caller": true}}
+			repo := &mockMasterCatalogRepository{}
+			uc := NewMasterCatalogAdminUsecase(caller.run, repo, NewAdminGate(checker, caller))
+			ctx := authedCtx("caller")
+			var validation *InputValidationInfo
+			var err error
+			switch op {
+			case "create":
+				var out CreateMasterOutcome
+				out, err = uc.CreateMaster(ctx, CreateMasterInput{Name: "Deck"})
+				validation = out.Validation
+			case "update":
+				var out UpdateMasterOutcome
+				out, err = uc.UpdateMaster(ctx, "id", UpdateMasterInput{})
+				validation = out.Validation
+			}
+			require.ErrorContains(t, err, "usecase: master catalog: "+op+" master: tx")
+			require.Nil(t, validation)
+			require.Equal(t, []string{"lock"}, caller.calls)
+			require.Empty(t, repo.operations)
+		})
+	}
+}
+
+func TestMasterCatalog_UpdateMaster_CountsCardsOnTheWriteTransaction(t *testing.T) {
+	caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: true}
+	repo := &mockMasterCatalogRepository{
+		updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+			return masterCardgroup("id"), nil
+		},
+		countCardsTxFn: func(tx repository.Tx, id string) (int64, error) {
+			require.Equal(t, "id", id)
+			return 7, nil
+		},
+		countCardsErr: errors.New("unexpected pool read"),
+	}
+	uc := NewMasterCatalogAdminUsecase(caller.run, repo, newTestAdminGate(true))
+	out, err := uc.UpdateMaster(authedCtx("caller"), "id", UpdateMasterInput{})
+	require.NoError(t, err)
+	require.Equal(t, int64(7), out.CardCount)
+	require.Equal(t, []string{"UpdateTx", "CountCardsTx"}, repo.operations)
+	require.Same(t, caller.tx, repo.txs[0])
+	require.Same(t, repo.txs[0], repo.txs[1])
 }

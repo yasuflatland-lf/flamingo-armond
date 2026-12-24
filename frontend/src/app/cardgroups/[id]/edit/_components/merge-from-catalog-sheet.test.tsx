@@ -204,6 +204,29 @@ afterEach(() => {
 });
 
 describe("<MergeFromCatalogSheet>", () => {
+  it("shows the catalog load-error banner when the catalog query fails with a field-level error", async () => {
+    renderSheet({
+      mocks: [
+        {
+          request: BASE_CATALOG.request,
+          result: {
+            errors: [
+              {
+                message: "Invalid search",
+                extensions: { code: "BAD_USER_INPUT", field: "search" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(await screen.findByTestId("merge-from-catalog-query-error")).toHaveTextContent(
+      "Could not load the catalog. Please try again.",
+    );
+    expect(screen.queryByText("Invalid search")).not.toBeInTheDocument();
+  });
+
   it("renders catalog rows in a FormSheet and filters via debounced search variables", async () => {
     const user = userEvent.setup();
     renderSheet({ mocks: [BASE_CATALOG, SEARCH_CATALOG] });
