@@ -36,6 +36,10 @@ describe.each([
     }
   });
 
+  it("returns Errors.notFound for notFound in both locales and ignores the fallback", () => {
+    expect(setup().textOf("notFound", fallback)).toBe(messages.Errors.notFound);
+  });
+
   it("returns the fallback for other", () => {
     expect(setup().textOf("other", fallback)).toBe(fallback);
   });

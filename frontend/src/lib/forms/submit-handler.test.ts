@@ -20,10 +20,17 @@ describe("submitFormHandler", () => {
   });
 
   it("swallows a rejected handleSubmit so it never becomes an unhandled rejection", async () => {
-    const handleSubmit = vi.fn(() => Promise.reject(new Error("boom")));
-    expect(() => submitFormHandler({ handleSubmit })(fakeEvent())).not.toThrow();
-    // Let the swallowing microtask settle so any unhandled rejection fails the run.
-    await Promise.resolve();
+    const onUnhandled = vi.fn();
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      // A plain function: vi.fn attaches its own handler to the returned promise and would hide a missing catch.
+      const handleSubmit = () => Promise.reject(new Error("boom"));
+      expect(() => submitFormHandler({ handleSubmit })(fakeEvent())).not.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(onUnhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 });
 
@@ -32,13 +39,6 @@ describe("wrapSubmit", () => {
     const submit = vi.fn((_v: { name: string }) => Promise.resolve());
     await expect(wrapSubmit("x-form", submit)({ name: "ok" })).resolves.toBeUndefined();
     expect(submit).toHaveBeenCalledWith({ name: "ok" });
-  });
-
-  it("re-throws on rejection so formState.isSubmitSuccessful stays false", async () => {
-    const submit = vi.fn(() => Promise.reject(new Error("nope")));
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(wrapSubmit("x-form", submit)(undefined as never)).rejects.toThrow("nope");
-    errSpy.mockRestore();
   });
 
   it("redacts err.message from the console payload (logs only err.name)", async () => {

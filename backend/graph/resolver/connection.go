@@ -12,6 +12,25 @@ import (
 	"backend/internal/usecase"
 )
 
+func decodePageCursor(raw *string) *usecase.PageCursor {
+	if raw == nil {
+		return nil
+	}
+	if *raw == "" {
+		return &usecase.PageCursor{}
+	}
+	p, err := cursor.Decode(*raw)
+	if err != nil || p.ID == "" {
+		return &usecase.PageCursor{Malformed: true}
+	}
+	return &usecase.PageCursor{
+		ID:          p.ID,
+		HasOrdering: p.HasOrdering,
+		Ordering:    usecase.PageOrdering{OrderBy: p.OrderBy, Direction: p.Direction},
+		OrderKey:    p.OrderKey,
+	}
+}
+
 func cursorEncoderFor[T any](conn *usecase.Connection[T]) func(string) string {
 	if conn.Ordering == (usecase.PageOrdering{}) {
 		return cursor.Encode

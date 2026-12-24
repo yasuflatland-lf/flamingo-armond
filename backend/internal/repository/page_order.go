@@ -7,15 +7,23 @@ const (
 	SortByUpdatedAt
 	SortByPosition
 	SortBySortOrder
+	SortByCreatedAt
 )
 
 type PageOrder struct {
-	Key       PageSortKey
-	Direction SortOrder
+	Key          PageSortKey
+	Direction    SortOrder
+	TieKey       PageSortKey // zero: no second key
+	TieDirection SortOrder
+	IDDirection  SortOrder // empty: same as Direction
 }
 
 var (
-	CardPageOrder          = PageOrder{Key: SortByID, Direction: SortAsc}
+	CardBatchOrder = PageOrder{
+		Key: SortByCreatedAt, Direction: SortDesc,
+		TieKey: SortByPosition, TieDirection: SortAsc,
+		IDDirection: SortAsc,
+	}
 	CardgroupPageOrder     = PageOrder{Key: SortByUpdatedAt, Direction: SortDesc}
 	MasterCardPageOrder    = PageOrder{Key: SortByPosition, Direction: SortAsc}
 	MasterCatalogPageOrder = PageOrder{Key: SortBySortOrder, Direction: SortAsc}
@@ -31,6 +39,8 @@ func (k PageSortKey) column() string {
 		return "position"
 	case SortBySortOrder:
 		return "sort_order"
+	case SortByCreatedAt:
+		return "created_at"
 	default:
 		panic("unknown page sort key")
 	}

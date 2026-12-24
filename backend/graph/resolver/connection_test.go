@@ -9,9 +9,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"backend/graph/model"
 	"backend/internal/cursor"
+	"backend/internal/domain"
 	"backend/internal/usecase"
 )
 
@@ -169,4 +171,117 @@ func TestToConnectionParts_NilConnectionIsEmptyPage(t *testing.T) {
 	assert.Equal(t, []*buildEdgesEdge{}, parts.Edges)
 	assert.Equal(t, &model.PageInfo{}, parts.PageInfo)
 	assert.Zero(t, mustResolveTotal(t, parts.CountTotal))
+}
+
+func TestDecodePageCursor_NilIsNil(t *testing.T) {
+	t.Parallel()
+	require.Nil(t, decodePageCursor(nil))
+}
+
+func TestDecodePageCursor_EmptyStringIsSuppliedButEmpty(t *testing.T) {
+	t.Parallel()
+	raw := ""
+	require.Equal(t, &usecase.PageCursor{}, decodePageCursor(&raw))
+}
+
+func TestDecodePageCursor_UndecodableIsMalformed(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"v1:!!!", "v2:!!!", "v2:bm90LWpzb24", "v1:", cursor.EncodeV2(cursor.Payload{OrderBy: "id", Direction: "ASC"})} {
+		require.Equal(t, &usecase.PageCursor{Malformed: true}, decodePageCursor(&raw), raw)
+	}
+}
+
+func TestDecodePageCursor_BareIDIsUnorderedCursor(t *testing.T) {
+	t.Parallel()
+	raw := "bare-id"
+	require.Equal(t, &usecase.PageCursor{ID: raw}, decodePageCursor(&raw))
+}
+
+func TestDecodePageCursor_Property_RoundTripsEncodedCursors(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		id := rapid.String().Filter(func(s string) bool { return s != "" }).Draw(t, "id")
+		v1 := cursorEncoderFor(&usecase.Connection[string]{})(id)
+		require.Equal(t, &usecase.PageCursor{ID: id}, decodePageCursor(&v1))
+
+		ord := usecase.PageOrdering{
+			OrderBy:   rapid.String().Draw(t, "orderBy"),
+			Direction: rapid.String().Draw(t, "direction"),
+		}
+		if ord == (usecase.PageOrdering{}) {
+			require.Equal(t, v1, cursorEncoderFor(&usecase.Connection[string]{Ordering: ord})(id))
+			return
+		}
+		key := rapid.String().Draw(t, "key")
+		v2 := cursorEncoderFor(&usecase.Connection[string]{Ordering: ord, OrderKeys: map[string]string{id: key}})(id)
+		require.Equal(t, &usecase.PageCursor{ID: id, HasOrdering: true, Ordering: ord, OrderKey: key}, decodePageCursor(&v2))
+	})
+}
+
+func TestDecodePageCursor_PreviouslyIssuedCursorsDecode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		encoded, orderBy, direction, key string
+	}{
+		{"v2:eyJpIjoiYWJjIiwibyI6ImlkIiwiZCI6IkFTQyIsImsiOiIifQ", "id", "ASC", ""},
+		{"v2:eyJpIjoiYWJjIiwibyI6InVwZGF0ZWRfYXQiLCJkIjoiREVTQyIsImsiOiIyMDI2LTAxLTAxVDAwOjAwOjAwWiJ9", "updated_at", "DESC", "2026-01-01T00:00:00Z"},
+		{"v2:eyJpIjoiYWJjIiwibyI6InBvc2l0aW9uIiwiZCI6IkFTQyIsImsiOiIzIn0", "position", "ASC", "3"},
+		{"v2:eyJpIjoiYWJjIiwibyI6InNvcnRfb3JkZXIiLCJkIjoiQVNDIiwiayI6IjcifQ", "sort_order", "ASC", "7"},
+	} {
+		require.Equal(t, &usecase.PageCursor{
+			ID: "abc", HasOrdering: true,
+			Ordering: usecase.PageOrdering{OrderBy: tc.orderBy, Direction: tc.direction},
+			OrderKey: tc.key,
+		}, decodePageCursor(&tc.encoded))
+	}
+}
+
+type captureCardUsecase struct {
+	usecase.CardUsecase
+	after *usecase.PageCursor
+}
+
+func (s *captureCardUsecase) ListCardsByCardgroupConnection(_ context.Context, in usecase.CardConnectionInput) (*usecase.Connection[*domain.Card], error) {
+	s.after = in.After
+	return nil, nil
+}
+
+func TestQueryResolver_CardsByCardgroupConnection_DecodesAfter(t *testing.T) {
+	t.Parallel()
+	stub := &captureCardUsecase{}
+	qr := &queryResolver{&Resolver{CardUC: stub}}
+	first := 2
+	raw := cursor.EncodeV2(cursor.Payload{ID: "after-id", OrderBy: "id", Direction: "ASC", OrderKey: "card-key"})
+	_, err := qr.CardsByCardgroupConnection(t.Context(), "cg1", &first, &raw, nil)
+	require.NoError(t, err)
+	require.Equal(t, &usecase.PageCursor{
+		ID: "after-id", HasOrdering: true,
+		Ordering: usecase.PageOrdering{OrderBy: "id", Direction: "ASC"},
+		OrderKey: "card-key",
+	}, stub.after)
+}
+
+type captureCardgroupUsecase struct {
+	usecase.CardgroupUsecase
+	after *usecase.PageCursor
+}
+
+func (s *captureCardgroupUsecase) ListCardgroupsByOwnerConnection(_ context.Context, in usecase.CardgroupConnectionInput) (*usecase.Connection[*domain.Cardgroup], error) {
+	s.after = in.After
+	return nil, nil
+}
+
+func TestQueryResolver_MyCardgroupsConnection_DecodesAfter(t *testing.T) {
+	t.Parallel()
+	stub := &captureCardgroupUsecase{}
+	qr := &queryResolver{&Resolver{CardgroupUC: stub}}
+	first := 2
+	raw := cursor.EncodeV2(cursor.Payload{ID: "after-id", OrderBy: "updated_at", Direction: "DESC", OrderKey: "2026-01-01T00:00:00Z"})
+	_, err := qr.MyCardgroupsConnection(t.Context(), &first, &raw, nil)
+	require.NoError(t, err)
+	require.Equal(t, &usecase.PageCursor{
+		ID: "after-id", HasOrdering: true,
+		Ordering: usecase.PageOrdering{OrderBy: "updated_at", Direction: "DESC"},
+		OrderKey: "2026-01-01T00:00:00Z",
+	}, stub.after)
 }

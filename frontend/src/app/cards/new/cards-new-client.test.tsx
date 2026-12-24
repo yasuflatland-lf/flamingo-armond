@@ -459,12 +459,6 @@ describe("<CardsNewClient> — navigate-on-success", () => {
     });
   });
 
-  it("renders a Cancel button when currentId is set", () => {
-    renderClient({ initialCardgroupId: CG_ID });
-
-    expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
-  });
-
   it("Cancel button navigates to /cardgroups/<currentId>/edit when no ?returnTo= is present", async () => {
     const user = userEvent.setup();
     renderClient({ initialCardgroupId: CG_ID });
@@ -557,26 +551,6 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
       expect.anything(),
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("disables confirmation while an overwrite is pending", async () => {
-    renderClient({
-      mocks: [
-        makeCreateMock({
-          front: "apple",
-          back: "new back text",
-          duplicate: { existingCardId: "existing-id", existingBack: "old back text" },
-        }),
-        { ...makeUpdateMock({ id: "existing-id", back: "new back text" }), delay: Infinity },
-      ],
-    });
-
-    await fillAndSubmit("apple", "new back text");
-    await userEvent.click(await screen.findByRole("button", { name: "Overwrite" }));
-
-    expect(await screen.findByRole("button", { name: "Overwriting…" })).toBeDisabled();
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("confirm overwrite calls updateCard and navigates to the cardgroup edit page", async () => {

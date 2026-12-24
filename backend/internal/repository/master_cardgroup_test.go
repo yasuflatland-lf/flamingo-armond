@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -116,116 +115,39 @@ func TestMasterCardgroupRepository_FindByID_NotFound(t *testing.T) {
 		"want ErrNotFound, got %v", err)
 }
 
-func TestMasterCardgroupRepository_EnsureByName_Idempotent(t *testing.T) {
+func TestMasterCardgroupRepository_LockAndFindByNameTx_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	name := "Ensure Idempotent " + uuid.NewString()
-
-	now := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
-	first, err := repo.EnsureByName(ctx, name, now)
+	name, err := domain.ParseCardgroupName("Deck " + uuid.NewString())
 	require.NoError(t, err)
-	require.NotEmpty(t, first.ID)
-	require.Equal(t, name, first.Name.String())
-	require.True(t, now.Equal(first.CreatedAt), "first call must use the supplied creation time")
-	require.False(t, first.UpdatedAt.IsZero(),
-		"EnsureByName must return the database-assigned updated_at")
 
-	second, err := repo.EnsureByName(ctx, name, now.Add(time.Hour))
-	require.NoError(t, err)
-	require.Equal(t, first.ID, second.ID, "second call must return the same ID")
-	require.True(t, now.Equal(second.CreatedAt), "second call must preserve the stored creation time")
-	stored, err := repo.FindByID(ctx, first.ID)
-	require.NoError(t, err)
-	require.True(t, now.Equal(stored.CreatedAt), "the stored creation time must remain unchanged")
-
-	require.Equal(t, 1, first.Version)
-	require.Equal(t, domain.MasterStatusDraft, first.Status)
-	require.False(t, first.IsDefaultStarter)
-	require.Equal(t, 0, first.SortOrder)
+	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.LockAndFindByNameTx(ctx, tx, name)
+		return err
+	})
+	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 
-func TestMasterCardgroupRepository_EnsureByName_DifferentNames_DifferentIDs(t *testing.T) {
+func TestMasterCardgroupRepository_LockAndFindByNameTx_FindsIgnoringCase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	nameA := "Ensure A " + base
-	nameB := "Ensure B " + base
-
-	a, err := repo.EnsureByName(ctx, nameA, time.Now().UTC())
-	require.NoError(t, err)
-
-	b, err := repo.EnsureByName(ctx, nameB, time.Now().UTC())
-	require.NoError(t, err)
-
-	require.NotEqual(t, a.ID, b.ID, "different names must yield different IDs")
-}
-
-// The database allows up to 2,000 code points, beyond the domain grapheme limit.
-func TestMasterCardgroupRepository_EnsureByName_InvalidName(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	cases := []struct {
-		name         string
-		input        string
-		wantSentinel error
-	}{
-		{
-			name:         "over cap",
-			input:        strings.Repeat("a", domain.CardgroupNameMax+1),
-			wantSentinel: domain.ErrCardgroupNameTooLong,
-		},
-		{
-			name:         "blank",
-			input:        "   ",
-			wantSentinel: domain.ErrCardgroupNameRequired,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := repo.EnsureByName(ctx, tc.input, time.Now().UTC())
-			require.Nil(t, got)
-			require.ErrorIs(t, err, tc.wantSentinel,
-				"an invalid name must surface the domain sentinel, not a database constraint error")
-		})
-	}
-}
-
-func TestMasterCardgroupRepository_EnsureByName_TrimsName(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	name := "Ensure Trim " + uuid.NewString()
-
-	first, err := repo.EnsureByName(ctx, name, time.Now().UTC())
-	require.NoError(t, err)
-	require.Equal(t, name, first.Name.String())
-
-	padded, err := repo.EnsureByName(ctx, "  "+name+"  ", time.Now().UTC())
-	require.NoError(t, err)
-	require.Equal(t, first.ID, padded.ID,
-		"a whitespace-padded name must resolve to the row its trimmed form created")
-}
-
-func TestMasterCardgroupRepository_EnsureByName_Race(t *testing.T) {
-	t.Parallel()
-	name := "Ensure Race Master " + uuid.NewString()
-	checkEnsureByNameRace(t, name, name)
-}
-
-func TestMasterCardgroupRepository_EnsureByName_Race_CaseVariants(t *testing.T) {
-	t.Parallel()
 	suffix := uuid.NewString()
-	checkEnsureByNameRace(t, "Deck "+suffix, "DECK "+suffix)
+	deck := newMasterCardgroupMinimal("Deck " + suffix)
+	createMasterCardgroupForTest(t, ctx, repo, deck)
+	name, err := domain.ParseCardgroupName("DECK " + suffix)
+	require.NoError(t, err)
+
+	var got *domain.MasterCardgroup
+	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		var lookupErr error
+		got, lookupErr = repo.LockAndFindByNameTx(ctx, tx, name)
+		return lookupErr
+	})
+	require.NoError(t, err)
+	require.Equal(t, deck.ID, got.ID)
+	require.Equal(t, deck.Name, got.Name)
 }
 
 func requireSingleMasterName(t *testing.T, name string) {
@@ -235,32 +157,48 @@ func requireSingleMasterName(t *testing.T, name string) {
 	require.Equal(t, int64(1), count)
 }
 
-func checkEnsureByNameRace(t *testing.T, first, second string) {
-	t.Helper()
+func TestMasterCardgroupRepository_LockAndFindByNameTx_SerializesConcurrentFindOrCreate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-	names := []string{first, second}
-	workers := len(names)
-	results := make([]*domain.MasterCardgroup, workers)
-	errs := make([]error, workers)
+	run := repository.NewTxRunner(testDB.GORM)
+	name, err := domain.ParseCardgroupName("Deck " + uuid.NewString())
+	require.NoError(t, err)
+
+	const workers = 8
+	var ids [workers]string
+	var errs [workers]error
 	var wg sync.WaitGroup
-	wg.Add(workers)
-	for i := 0; i < workers; i++ {
-		go func(i int) {
-			defer wg.Done()
-			results[i], errs[i] = repo.EnsureByName(ctx, names[i], time.Now().UTC())
-		}(i)
+	start := make(chan struct{})
+	for i := range workers {
+		wg.Go(func() {
+			<-start
+			errs[i] = run(ctx, func(tx repository.Tx) error {
+				deck, err := repo.LockAndFindByNameTx(ctx, tx, name)
+				if errors.Is(err, repository.ErrNotFound) {
+					deck, err = domain.NewDraftMasterCardgroup(name, time.Now().UTC())
+					if err != nil {
+						return err
+					}
+					err = repo.CreateTx(ctx, tx, deck)
+				}
+				if err != nil {
+					return err
+				}
+				ids[i] = deck.ID
+				return nil
+			})
+		})
 	}
+	close(start)
 	wg.Wait()
 
-	for _, err := range errs {
-		require.NoError(t, err)
+	for i, err := range errs {
+		require.NoError(t, err, "worker %d", i)
+		require.NotEmpty(t, ids[i])
+		require.Equal(t, ids[0], ids[i])
 	}
-	require.NotNil(t, results[0])
-	require.NotNil(t, results[1])
-	require.Equal(t, results[0].ID, results[1].ID,
-		"concurrent EnsureByName must produce exactly one row")
-	requireSingleMasterName(t, first)
+	requireSingleMasterName(t, name.String())
 }
 
 func TestMasterCardgroupRepository_Update_PartialPatch(t *testing.T) {
@@ -475,22 +413,4 @@ func filterMasterCardgroupsByIDs(rows []*domain.MasterCardgroup, wantIDs []strin
 		}
 	}
 	return out
-}
-
-func TestMasterCardgroupRepository_EnsureByName_FindsCaseVariant(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-	suffix := uuid.NewString()
-	deck := newMasterCardgroupMinimal("Deck " + suffix)
-	createMasterCardgroupForTest(t, ctx, repo, deck)
-	name := "DECK " + suffix
-	got, err := repo.EnsureByName(ctx, name, time.Now().UTC())
-	require.NoError(t, err)
-	require.Equal(t, deck.ID, got.ID)
-	require.Equal(t, deck.Name, got.Name)
-	stored, err := repo.FindByID(ctx, deck.ID)
-	require.NoError(t, err)
-	require.Equal(t, deck.Name, stored.Name)
-	requireSingleMasterName(t, name)
 }

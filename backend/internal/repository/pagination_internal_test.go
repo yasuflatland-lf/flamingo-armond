@@ -42,17 +42,46 @@ func TestCursorSpec_IDDirection(t *testing.T) {
 	}
 }
 
+func TestCursorSpec_TieKey(t *testing.T) {
+	t.Parallel()
+	cur := &CardCursor{ID: "cid", CreatedAt: time.Now().UTC(), Position: 4}
+	for _, tc := range []struct{ alias, order, where string }{
+		{"cards", "cards.created_at DESC, cards.position ASC, cards.id ASC", "(cards.created_at <= ? AND (cards.created_at < ? OR cards.position > ? OR (cards.position = ? AND cards.id > ?)))"},
+		{"", "created_at DESC, position ASC, id ASC", "(created_at <= ? AND (created_at < ? OR position > ? OR (position = ? AND id > ?)))"},
+	} {
+		spec := cardCursorSpec(tc.alias, cur)
+		require.Equal(t, tc.order, buildOrderClause(spec, CardBatchOrder.Direction))
+		clause, args, err := buildCursorWhere(spec, CardBatchOrder.Direction, cur.ID)
+		require.NoError(t, err)
+		require.Equal(t, tc.where, clause)
+		require.Equal(t, []any{cur.CreatedAt, cur.CreatedAt, 4, 4, cur.ID}, args)
+	}
+	reverse := cardCursorSpec("", cur)
+	reverse.tieDir, reverse.idDir = SortDesc, SortDesc
+	require.Equal(t, "created_at ASC, position DESC, id DESC", buildOrderClause(reverse, SortAsc))
+	clause, _, err := buildCursorWhere(reverse, SortAsc, cur.ID)
+	require.NoError(t, err)
+	require.Equal(t, "(created_at >= ? AND (created_at > ? OR position < ? OR (position = ? AND id < ?)))", clause)
+
+	empty := cardCursorSpec("", nil)
+	_, err = empty.fieldValue()
+	require.Error(t, err)
+	_, err = empty.tieValue()
+	require.Error(t, err)
+}
+
 func TestOrderClause_Card(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, "cards.id ASC", buildOrderClause(cardCursorSpec(), CardPageOrder.Direction))
+	require.Equal(t, "cards.created_at DESC, cards.position ASC, cards.id ASC", buildOrderClause(cardCursorSpec("cards", nil), CardBatchOrder.Direction))
 }
 
 func TestCursorWhere_Card(t *testing.T) {
 	t.Parallel()
-	clause, args, err := buildCursorWhere(cardCursorSpec(), CardPageOrder.Direction, "cid")
+	cur := &CardCursor{ID: "cid", CreatedAt: time.Now().UTC(), Position: 4}
+	clause, args, err := buildCursorWhere(cardCursorSpec("cards", cur), CardBatchOrder.Direction, cur.ID)
 	require.NoError(t, err)
-	require.Equal(t, "cards.id > ?", clause)
-	require.Equal(t, []any{"cid"}, args)
+	require.Equal(t, "(cards.created_at <= ? AND (cards.created_at < ? OR cards.position > ? OR (cards.position = ? AND cards.id > ?)))", clause)
+	require.Equal(t, []any{cur.CreatedAt, cur.CreatedAt, 4, 4, cur.ID}, args)
 }
 
 func TestOrderClause_Cardgroup(t *testing.T) {
@@ -120,7 +149,7 @@ func TestCursorWhere_MasterCatalog(t *testing.T) {
 func TestPageSortKey_EveryKeyHasColumn(t *testing.T) {
 	t.Parallel()
 	seen := make(map[string]PageSortKey)
-	for key := SortByID; key <= SortBySortOrder; key++ {
+	for key := SortByID; key <= SortByCreatedAt; key++ {
 		col := key.column()
 		require.NotEmpty(t, col)
 		require.NotContains(t, seen, col)

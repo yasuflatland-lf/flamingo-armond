@@ -108,7 +108,7 @@ func (r *mutationResolver) AdminDeleteUser(ctx context.Context, id string) (bool
 
 // Users is the resolver for the users field.
 func (r *queryResolver) Users(ctx context.Context, first *int, after *string, search *string) (*model.UserConnection, error) {
-	uc, err := r.AdminUserUC.List(ctx, first, after, search)
+	uc, err := r.AdminUserUC.List(ctx, first, decodePageCursor(after), search)
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)
 	}
