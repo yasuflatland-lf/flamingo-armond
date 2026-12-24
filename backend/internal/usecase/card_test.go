@@ -23,6 +23,7 @@ type mockCardRepository struct {
 	capturedCreate     *domain.Card
 	updateResult       *domain.Card
 	updateErr          error
+	updateCalls        int
 	capturedPatch      repository.CardUpdate
 	deleteErr          error
 	deleteCalls        []string
@@ -79,6 +80,7 @@ func (m *mockCardRepository) FindByCardgroupAndFront(_ context.Context, cardgrou
 	return m.findByCardgroupAndFrontResult, m.findByCardgroupAndFrontErr
 }
 func (m *mockCardRepository) Update(_ context.Context, _ string, patch repository.CardUpdate) (*domain.Card, error) {
+	m.updateCalls++
 	m.capturedPatch = patch
 	return m.updateResult, m.updateErr
 }
@@ -176,11 +178,12 @@ func TestCardUsecase_Create(t *testing.T) {
 			wantErrField: "cardgroupId",
 		},
 		{
-			name:        "non owner",
-			ctx:         authedCtx("u2"),
-			cardgroup:   &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
-			input:       CreateCardInput{CardgroupID: "cg1", Front: "front", Back: "back"},
-			wantErrCode: "UNAUTHENTICATED",
+			name:         "non owner",
+			ctx:          authedCtx("u2"),
+			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
+			input:        CreateCardInput{CardgroupID: "cg1", Front: "front", Back: "back"},
+			wantErrCode:  "BAD_USER_INPUT",
+			wantErrField: "cardgroupId",
 		},
 		{
 			name:         "empty front",
@@ -310,8 +313,9 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 			newTestLogger(),
 		)
-		_, err := uc.Update(authedCtx("u2"), "card1", UpdateCardInput{Front: ptr("new")})
-		assertUnauthenticated(t, err)
+		out, err := uc.Update(authedCtx("u2"), "card1", UpdateCardInput{Front: ptr("new")})
+		require.NoError(t, err)
+		require.Equal(t, NewInputValidationInfo("id", "card not found"), out.Validation)
 	})
 
 	t.Run("valid partial update", func(t *testing.T) {
@@ -567,8 +571,9 @@ func TestCardUsecase_Update_NotFoundMasksExistence(t *testing.T) {
 		newTestLogger(),
 	)
 
-	_, err := uc.Update(authedCtx("u1"), "missing", UpdateCardInput{})
-	assertUnauthenticated(t, err)
+	out, err := uc.Update(authedCtx("u1"), "missing", UpdateCardInput{})
+	require.NoError(t, err)
+	require.Equal(t, NewInputValidationInfo("id", "card not found"), out.Validation)
 }
 
 func TestCardUsecase_AnonymousRejectedBeforeRead(t *testing.T) {
@@ -621,7 +626,7 @@ func TestCardUsecase_Delete_Errors(t *testing.T) {
 		uc := NewCardUsecase(cards, groups, newTestLogger())
 
 		err := uc.Delete(authedCtx("u1"), "card-1")
-		assertUnauthenticated(t, err)
+		assertValidationError(t, err, "id", "card not found")
 		require.Empty(t, cards.deleteCalls)
 	})
 
@@ -657,7 +662,7 @@ func TestCardUsecase_Delete_NotFoundMasksExistence(t *testing.T) {
 	)
 
 	err := uc.Delete(authedCtx("u1"), "missing")
-	assertUnauthenticated(t, err)
+	assertValidationError(t, err, "id", "card not found")
 }
 
 func TestCardUsecase_ListCardsByCardgroupConnection_Anonymous(t *testing.T) {
@@ -674,7 +679,7 @@ func TestCardUsecase_ListCardsByCardgroupConnection_NonOwner(t *testing.T) {
 		newTestLogger(),
 	)
 	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u2"), CardConnectionInput{CardgroupID: "cg1"})
-	assertUnauthenticated(t, err)
+	assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 }
 
 const cardCursorID = "abcdef12-3456-789a-bcde-123456789abc"
