@@ -21,13 +21,13 @@ type StatsUsecase interface {
 }
 
 type statsFSRSRepo interface {
-	TallyMasteryByUser(ctx context.Context, userID string) ([]domain.MasteryTally, error)
-	ListStrugglingCards(ctx context.Context, userID string, limit int) ([]domain.StrugglingCard, error)
-	CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[domain.CardgroupID]int, error)
+	TallyMasteryByUser(ctx context.Context, userID domain.UserID) ([]domain.MasteryTally, error)
+	ListStrugglingCards(ctx context.Context, userID domain.UserID, limit int) ([]domain.StrugglingCard, error)
+	CountCardsByCardgroupForUser(ctx context.Context, userID domain.UserID) (map[domain.CardgroupID]int, error)
 }
 
 type statsSwipeRepo interface {
-	TallyReviewsByUser(ctx context.Context, userID string, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error)
+	TallyReviewsByUser(ctx context.Context, userID domain.UserID, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error)
 }
 
 type statsUsecase struct {
@@ -66,22 +66,22 @@ func (u *statsUsecase) MyLearningStats(ctx context.Context) (*LearningStatsResul
 	err := runConcurrently(ctx,
 		func(ctx context.Context) error {
 			var err error
-			masteryTallies, err = u.fsrsRepo.TallyMasteryByUser(ctx, caller.Sub)
+			masteryTallies, err = u.fsrsRepo.TallyMasteryByUser(ctx, domain.UserID(caller.Sub))
 			return wrapInfraErr(err, "usecase: stats: tally mastery")
 		},
 		func(ctx context.Context) error {
 			var err error
-			struggling, err = u.fsrsRepo.ListStrugglingCards(ctx, caller.Sub, strugglingCardsLimit)
+			struggling, err = u.fsrsRepo.ListStrugglingCards(ctx, domain.UserID(caller.Sub), strugglingCardsLimit)
 			return wrapInfraErr(err, "usecase: stats: list struggling cards")
 		},
 		func(ctx context.Context) error {
 			var err error
-			totals, err = u.fsrsRepo.CountCardsByCardgroupForUser(ctx, caller.Sub)
+			totals, err = u.fsrsRepo.CountCardsByCardgroupForUser(ctx, domain.UserID(caller.Sub))
 			return wrapInfraErr(err, "usecase: stats: count cards by cardgroup")
 		},
 		func(ctx context.Context) error {
 			var err error
-			tallies, err = u.swipeRepo.TallyReviewsByUser(ctx, caller.Sub, window)
+			tallies, err = u.swipeRepo.TallyReviewsByUser(ctx, domain.UserID(caller.Sub), window)
 			return wrapInfraErr(err, "usecase: stats: tally reviews")
 		},
 	)

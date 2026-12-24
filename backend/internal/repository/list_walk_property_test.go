@@ -237,10 +237,10 @@ func checkCardWalk(t *testing.T) {
 		id:      func(c *domain.Card) string { return string(c.ID) },
 		columns: func(c *domain.Card) []string { return []string{string(c.Front), string(c.Back)} },
 		page: func(ctx context.Context, a *repository.CardCursor, n int, s *string) ([]*domain.Card, error) {
-			return repo.FindPageByCardgroup(ctx, string(deck.ID), a, n, s)
+			return repo.FindPageByCardgroup(ctx, deck.ID, a, n, s)
 		},
 		count: func(ctx context.Context, s *string) (int64, error) {
-			return repo.CountByCardgroup(ctx, string(deck.ID), s)
+			return repo.CountByCardgroup(ctx, deck.ID, s)
 		},
 	}.check(t)
 }
@@ -280,9 +280,11 @@ func checkDeckWalk(t *testing.T) {
 			return &repository.CardgroupCursor{ID: string(d.ID), UpdatedAt: &d.UpdatedAt}
 		},
 		page: func(ctx context.Context, a *repository.CardgroupCursor, n int, s *string) ([]*domain.Cardgroup, error) {
-			return repo.FindPageByOwner(ctx, owner, a, n, s)
+			return repo.FindPageByOwner(ctx, domain.UserID(owner), a, n, s)
 		},
-		count: func(ctx context.Context, s *string) (int64, error) { return repo.CountByOwnerMatching(ctx, owner, s) },
+		count: func(ctx context.Context, s *string) (int64, error) {
+			return repo.CountByOwnerMatching(ctx, domain.UserID(owner), s)
+		},
 	}.check(t)
 }
 
@@ -377,7 +379,7 @@ func checkUserWalk(t *testing.T) {
 	for i := range slices.Backward(ids) {
 		stamp := now.Add(time.Duration(i%4) * time.Second)
 		id := insertUserWithName(t, ctx, names[i], stamp, ids[i])
-		cursor, err := repo.FindCursor(ctx, id)
+		cursor, err := repo.FindCursor(ctx, domain.UserID(id))
 		require.NoError(t, err)
 		name := domain.DisplayName(names[i])
 		u := &domain.User{ID: domain.UserID(id), DisplayName: &name}
@@ -397,7 +399,7 @@ func checkUserWalk(t *testing.T) {
 				return c
 			}
 			// Another test can delete a page boundary before we hydrate it. Retry that page.
-			c, err := repo.FindCursor(ctx, string(u.ID))
+			c, err := repo.FindCursor(ctx, u.ID)
 			if errors.Is(err, repository.ErrNotFound) {
 				return nil
 			}

@@ -176,7 +176,7 @@ func TestUserCardFSRSRepository_CountCardsByCardgroupForUser_ScopesByOwner(t *te
 	require.NoError(t, cardRepo.Create(ctx, newCard(domain.CardgroupID(cgB), "b1", "back")))
 	require.NoError(t, cardRepo.Create(ctx, newCard(domain.CardgroupID(cgOther), "o1", "back")))
 
-	totals, err := ucsRepo.CountCardsByCardgroupForUser(ctx, ownerID)
+	totals, err := ucsRepo.CountCardsByCardgroupForUser(ctx, domain.UserID(ownerID))
 	require.NoError(t, err)
 	require.Len(t, totals, 3)
 	require.Equal(t, 2, totals[domain.CardgroupID(cgA)])

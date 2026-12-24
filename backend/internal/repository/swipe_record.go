@@ -11,7 +11,7 @@ import (
 )
 
 type SwipeRecordRepository interface {
-	TallyReviewsByUser(ctx context.Context, userID string, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error)
+	TallyReviewsByUser(ctx context.Context, userID domain.UserID, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error)
 	SaveReviewTx(ctx context.Context, tx Tx, review domain.CardReview) error
 }
 
@@ -21,7 +21,7 @@ func NewSwipeRecordRepository(db *gorm.DB) SwipeRecordRepository {
 	return &swipeRecordRepo{db: db}
 }
 
-func (r *swipeRecordRepo) TallyReviewsByUser(ctx context.Context, userID string, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error) {
+func (r *swipeRecordRepo) TallyReviewsByUser(ctx context.Context, userID domain.UserID, window domain.ReviewTallyWindow) ([]domain.ReviewTally, error) {
 	const query = `
 WITH classified AS (
     SELECT id, rating, difficulty,
@@ -96,7 +96,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	sr := review.Record
 	if err := tx.conn().WithContext(ctx).Exec(query,
 		f.UserID, f.CardID, f.State, f.Due, f.Stability, f.Difficulty, f.Reps, f.Lapses, f.LastReview, f.ScheduledDays, f.CreatedAt,
-		sr.ID, string(sr.UserID), string(sr.CardID), string(sr.CardgroupID), int(sr.Rating), sr.ReviewedAt,
+		sr.ID, sr.UserID, string(sr.CardID), sr.CardgroupID, int(sr.Rating), sr.ReviewedAt,
 		sr.DifficultyAfter, int16(sr.PhaseBefore), sr.StabilityBefore, sr.DueBefore,
 	).Error; err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

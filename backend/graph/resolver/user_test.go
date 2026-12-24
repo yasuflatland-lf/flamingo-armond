@@ -27,20 +27,20 @@ type mockUserRepository struct {
 	deleteAuthErr error
 }
 
-func (m *mockUserRepository) FindByID(_ context.Context, _ string) (*domain.User, error) {
+func (m *mockUserRepository) FindByID(_ context.Context, _ domain.UserID) (*domain.User, error) {
 	return m.findResult, m.findErr
 }
 
-func (m *mockUserRepository) Update(_ context.Context, _ string, patch repository.UserUpdate) (*domain.User, error) {
+func (m *mockUserRepository) Update(_ context.Context, _ domain.UserID, patch repository.UserUpdate) (*domain.User, error) {
 	m.capturedPatch = patch
 	return m.updateResult, nil
 }
 
-func (m *mockUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx, _ string) error {
+func (m *mockUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx, _ domain.UserID) error {
 	return m.deleteAuthErr
 }
 
-func (m *mockUserRepository) AuthUserExists(_ context.Context, _ string) (bool, error) {
+func (m *mockUserRepository) AuthUserExists(_ context.Context, _ domain.UserID) (bool, error) {
 	return true, nil
 }
 

@@ -48,28 +48,28 @@ type mockAdminUserRepository struct {
 	deleteAuthCalls int
 }
 
-func (m *mockAdminUserRepository) FindByID(_ context.Context, id string) (*domain.User, error) {
+func (m *mockAdminUserRepository) FindByID(_ context.Context, id domain.UserID) (*domain.User, error) {
 	m.findCalls++
 	if m.findErr != nil {
 		return nil, m.findErr
 	}
-	if u, ok := m.users[id]; ok {
+	if u, ok := m.users[string(id)]; ok {
 		return u, nil
 	}
 	return nil, repository.ErrNotFound
 }
 
-func (m *mockAdminUserRepository) UpdateTxVersioned(_ context.Context, _ repository.Tx, id string, _ repository.UserUpdate, _ int64) error {
+func (m *mockAdminUserRepository) UpdateTxVersioned(_ context.Context, _ repository.Tx, id domain.UserID, _ repository.UserUpdate, _ int64) error {
 	m.updateTxCalls++
-	if _, ok := m.users[id]; ok {
+	if _, ok := m.users[string(id)]; ok {
 		return nil
 	}
 	return repository.ErrNotFound
 }
 
-func (m *mockAdminUserRepository) FindCursor(_ context.Context, id string) (*repository.UserCursor, error) {
+func (m *mockAdminUserRepository) FindCursor(_ context.Context, id domain.UserID) (*repository.UserCursor, error) {
 	m.cursorCalls++
-	m.lastCursorID = id
+	m.lastCursorID = string(id)
 	return m.cursorResult, m.cursorErr
 }
 
@@ -96,7 +96,7 @@ func (m *mockAdminUserRepository) CountMatching(ctx context.Context, search *str
 	return m.listTotal, nil
 }
 
-func (m *mockAdminUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx, _ string) error {
+func (m *mockAdminUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx, _ domain.UserID) error {
 	m.deleteAuthCalls++
 	return nil
 }
@@ -124,13 +124,13 @@ type mockAdminUserRoleRepository struct {
 	adminCount    int64
 }
 
-func (m *mockAdminUserRoleRepository) SetUserRolesTx(_ context.Context, _ repository.Tx, _ string, _ []domain.RoleID) error {
+func (m *mockAdminUserRoleRepository) SetUserRolesTx(_ context.Context, _ repository.Tx, _ domain.UserID, _ []domain.RoleID) error {
 	m.setCalls++
 	return nil
 }
 
-func (m *mockAdminUserRoleRepository) HasRoleTx(_ context.Context, _ repository.Tx, userID string, _ domain.RoleName) (bool, error) {
-	return m.hasRoleByUser[userID], nil
+func (m *mockAdminUserRoleRepository) HasRoleTx(_ context.Context, _ repository.Tx, userID domain.UserID, _ domain.RoleName) (bool, error) {
+	return m.hasRoleByUser[string(userID)], nil
 }
 
 func (m *mockAdminUserRoleRepository) AcquireAdminRoleLockTx(_ context.Context, _ repository.Tx) error {
@@ -147,12 +147,12 @@ type adminAuthChecker struct {
 	calls  int
 }
 
-func (a *adminAuthChecker) IsAdmin(_ context.Context, userID string) (bool, error) {
+func (a *adminAuthChecker) IsAdmin(_ context.Context, userID domain.UserID) (bool, error) {
 	a.calls++
 	if a.err != nil {
 		return false, a.err
 	}
-	return a.admins[userID], nil
+	return a.admins[string(userID)], nil
 }
 
 func buildAdminUC(

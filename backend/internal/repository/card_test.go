@@ -315,7 +315,7 @@ func TestCardRepo_FindByCardgroupAndFront(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	got, err := repo.FindByCardgroupAndFront(ctx, string(cg.ID), "find-front")
+	got, err := repo.FindByCardgroupAndFront(ctx, cg.ID, "find-front")
 	if err != nil {
 		t.Fatalf("FindByCardgroupAndFront (hit): %v", err)
 	}
@@ -326,7 +326,7 @@ func TestCardRepo_FindByCardgroupAndFront(t *testing.T) {
 		t.Errorf("FindByCardgroupAndFront (hit): Back = %q, want %q", string(got.Back), "find-back")
 	}
 
-	_, err = repo.FindByCardgroupAndFront(ctx, string(cg.ID), "no-such-front")
+	_, err = repo.FindByCardgroupAndFront(ctx, cg.ID, "no-such-front")
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("FindByCardgroupAndFront (miss): want ErrNotFound, got %v", err)
 	}
@@ -342,7 +342,7 @@ func TestCardRepository_OnCardgroupDeleteCascade(t *testing.T) {
 
 	card := newCard(cg.ID, "front", "back")
 	require.NoError(t, cardRepo.Create(ctx, card))
-	require.NoError(t, cgRepo.Delete(ctx, string(cg.ID)))
+	require.NoError(t, cgRepo.Delete(ctx, cg.ID))
 
 	_, err := cardRepo.FindByID(ctx, card.ID)
 	require.True(t, errors.Is(err, repository.ErrNotFound), "got %v", err)
@@ -362,7 +362,7 @@ func TestCardRepo_FindByCardgroupAndFront_CardgroupScoped(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, cardA))
 	require.NoError(t, repo.Create(ctx, cardB))
 
-	got, err := repo.FindByCardgroupAndFront(ctx, string(cgB.ID), "apple")
+	got, err := repo.FindByCardgroupAndFront(ctx, cgB.ID, "apple")
 	require.NoError(t, err)
 	require.Equal(t, cardB.ID, got.ID, "must return cardgroup B's card, not cardgroup A's")
 }
@@ -377,7 +377,7 @@ func TestCardRepo_FindByCardgroupAndFront_TrimSensitive(t *testing.T) {
 	card := newCard(cg.ID, "apple", "back")
 	require.NoError(t, repo.Create(ctx, card))
 
-	_, err := repo.FindByCardgroupAndFront(ctx, string(cg.ID), " apple ")
+	_, err := repo.FindByCardgroupAndFront(ctx, cg.ID, " apple ")
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"padded front must not match exact-stored value; got %v", err)
 }
@@ -572,11 +572,11 @@ func TestCardRepo_CountMatchingFrontsFold_DistinctCaseVariants(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, appleLower))
 	require.NoError(t, repo.Create(ctx, banana))
 
-	n, err := repo.CountMatchingFrontsFold(ctx, string(cg.ID), []string{"apple", "banana", "cherry"})
+	n, err := repo.CountMatchingFrontsFold(ctx, cg.ID, []string{"apple", "banana", "cherry"})
 	require.NoError(t, err)
 	require.Equal(t, int64(2), n, "Apple/apple count once and banana counts once")
 
-	n0, err := repo.CountMatchingFrontsFold(ctx, string(cg.ID), []string{})
+	n0, err := repo.CountMatchingFrontsFold(ctx, cg.ID, []string{})
 	require.NoError(t, err)
 	require.Equal(t, int64(0), n0)
 }
@@ -607,7 +607,7 @@ func TestCardRepo_CountMatchingFrontsFold_SpansChunks(t *testing.T) {
 		return txErr
 	}))
 
-	n, err := repo.CountMatchingFrontsFold(ctx, string(cg.ID), fronts)
+	n, err := repo.CountMatchingFrontsFold(ctx, cg.ID, fronts)
 	require.NoError(t, err)
 	require.Equal(t, int64(count), n)
 }

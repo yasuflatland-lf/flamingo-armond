@@ -78,7 +78,7 @@ func (m *mockRoleByUserIDRepo) AcquireAdminRoleLockTx(_ context.Context, _ repos
 	return nil
 }
 
-func (m *mockRoleByUserIDRepo) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+func (m *mockRoleByUserIDRepo) HasRoleTx(_ context.Context, _ repository.Tx, _ domain.UserID, _ domain.RoleName) (bool, error) {
 	return false, nil
 }
 

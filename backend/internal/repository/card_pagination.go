@@ -24,7 +24,7 @@ type CardCursor struct {
 	Position  int
 }
 
-func cardsInGroup(db *gorm.DB, cardgroupID string, search *string) *gorm.DB {
+func cardsInGroup(db *gorm.DB, cardgroupID domain.CardgroupID, search *string) *gorm.DB {
 	base := db.Model(&gormCard{}).Where("cards.cardgroup_id = ?", cardgroupID)
 
 	if pattern, ok := searchLikePattern(search); ok {
@@ -33,7 +33,7 @@ func cardsInGroup(db *gorm.DB, cardgroupID string, search *string) *gorm.DB {
 	return base
 }
 
-func (r *cardRepo) CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error) {
+func (r *cardRepo) CountByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, search *string) (int64, error) {
 	page := pageQuery[gormCard, *domain.Card]{
 		count: cardsInGroup(r.db.WithContext(ctx), cardgroupID, search),
 		wrap:  pageQueryWrap{count: "repository: count cards by cardgroup"},
@@ -43,7 +43,7 @@ func (r *cardRepo) CountByCardgroup(ctx context.Context, cardgroupID string, sea
 
 func (r *cardRepo) FindPageByCardgroup(
 	ctx context.Context,
-	cardgroupID string,
+	cardgroupID domain.CardgroupID,
 	after *CardCursor,
 	first int,
 	search *string,

@@ -20,7 +20,7 @@ type CardRepoForLearn interface {
 }
 
 type CardgroupRepoForLearn interface {
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 }
 
 type UserPrefsForLearn interface {
@@ -63,19 +63,20 @@ func NewLearnUsecase(
 	}
 }
 
-func (u *learnUsecase) authorizeCardgroupForLearn(ctx context.Context, cardgroupID string) (*auth.AuthUser, error) {
+func (u *learnUsecase) authorizeCardgroupForLearn(ctx context.Context, cardgroupID domain.CardgroupID) (*auth.AuthUser, error) {
 	user := auth.UserFrom(ctx)
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(cardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
 		return nil, err
 	}
 	return user, nil
 }
 
 func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, limit *int) ([]domain.DueCard, error) {
-	user, err := u.authorizeCardgroupForLearn(ctx, cardgroupID)
+	groupID := domain.CardgroupID(cardgroupID)
+	user, err := u.authorizeCardgroupForLearn(ctx, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +87,7 @@ func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, lim
 	n = u.clampLimit(n)
 	now := u.clock.Now().UTC()
 	// FSRS gives no scheduling credit for repeat reviews on the same UTC date.
-	candidates, err := u.cardRepo.FindDueCardsForUser(ctx, domain.UserID(user.Sub), domain.CardgroupID(cardgroupID), domain.NewLearnWindow(now), n)
+	candidates, err := u.cardRepo.FindDueCardsForUser(ctx, domain.UserID(user.Sub), groupID, domain.NewLearnWindow(now), n)
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: learn: find due cards")
 	}
@@ -98,7 +99,8 @@ func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, lim
 }
 
 func (u *learnUsecase) PracticeTodaysCards(ctx context.Context, cardgroupID string, limit *int) ([]domain.DueCard, error) {
-	user, err := u.authorizeCardgroupForLearn(ctx, cardgroupID)
+	groupID := domain.CardgroupID(cardgroupID)
+	user, err := u.authorizeCardgroupForLearn(ctx, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +111,7 @@ func (u *learnUsecase) PracticeTodaysCards(ctx context.Context, cardgroupID stri
 	n = u.clampPracticeLimit(n)
 	now := u.clock.Now().UTC()
 	reviewedAfter := domain.NewLearnWindow(now).PracticeReviewedAfter()
-	rows, err := u.cardRepo.FindPracticeCardsForUser(ctx, domain.UserID(user.Sub), domain.CardgroupID(cardgroupID), reviewedAfter, n)
+	rows, err := u.cardRepo.FindPracticeCardsForUser(ctx, domain.UserID(user.Sub), groupID, reviewedAfter, n)
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: learn: find practice cards")
 	}

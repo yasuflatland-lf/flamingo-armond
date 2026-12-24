@@ -28,13 +28,13 @@ type masterDeckCardRepo interface {
 
 type masterDeckUserCardRepo interface {
 	UpsertManyTx(ctx context.Context, tx repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error)
-	FoldFrontCaseToTx(ctx context.Context, tx repository.Tx, cardgroupID string, fronts []string) (int64, error)
-	CountMatchingFrontsFold(ctx context.Context, cardgroupID string, loweredFronts []string) (int64, error)
+	FoldFrontCaseToTx(ctx context.Context, tx repository.Tx, cardgroupID domain.CardgroupID, fronts []string) (int64, error)
+	CountMatchingFrontsFold(ctx context.Context, cardgroupID domain.CardgroupID, loweredFronts []string) (int64, error)
 }
 
 type masterDeckUserCardgroupRepo interface {
 	cardgroupAdmissionRepo
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 	CreateTx(ctx context.Context, tx repository.Tx, cg *domain.Cardgroup) error
 }
 
@@ -251,7 +251,7 @@ func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repositor
 func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 	ctx context.Context, masterID domain.MasterCardgroupID, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
 ) (*MergeMasterResult, error) {
-	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFound("cardgroupId")); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFoundInput()); err != nil {
 		return nil, err
 	}
 
@@ -273,7 +273,7 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 		for i, card := range cards {
 			fronts[i] = string(card.Front)
 		}
-		if _, err := u.userCard.FoldFrontCaseToTx(ctx, tx, string(destCardgroupID), fronts); err != nil {
+		if _, err := u.userCard.FoldFrontCaseToTx(ctx, tx, destCardgroupID, fronts); err != nil {
 			if isContextDone(err) {
 				return err
 			}
@@ -300,7 +300,7 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 		return nil, eris.Wrap(err, "usecase: master deck: merge master into cardgroup")
 	}
 
-	cg, err := u.userCG.FindByID(ctx, string(destCardgroupID))
+	cg, err := u.userCG.FindByID(ctx, destCardgroupID)
 	if err != nil {
 		if isContextDone(err) {
 			return nil, err
@@ -317,7 +317,7 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 func (u *masterDeckUsecase) PreviewMergeMasterIntoCardgroup(
 	ctx context.Context, masterID domain.MasterCardgroupID, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
 ) (PreviewMergeResult, error) {
-	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFound("cardgroupId")); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFoundInput()); err != nil {
 		return PreviewMergeResult{}, err
 	}
 
@@ -336,7 +336,7 @@ func (u *masterDeckUsecase) PreviewMergeMasterIntoCardgroup(
 		fronts[i] = c.Front.MatchKey()
 	}
 
-	overlap, err := u.userCard.CountMatchingFrontsFold(ctx, string(destCardgroupID), fronts)
+	overlap, err := u.userCard.CountMatchingFrontsFold(ctx, destCardgroupID, fronts)
 	if err != nil {
 		return PreviewMergeResult{}, wrapInfraErr(err, "usecase: master deck: preview merge: count matching fronts fold")
 	}

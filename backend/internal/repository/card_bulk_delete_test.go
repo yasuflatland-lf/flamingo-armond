@@ -48,12 +48,12 @@ func TestCardRepository_DeleteByIDs_Property_DeletesOnlyOwnRequestedCards(t *tes
 		for _, id := range requested {
 			delete(want[0], string(id))
 		}
-		affected, err := repo.DeleteByIDs(ctx, users[0], requested)
+		affected, err := repo.DeleteByIDs(ctx, domain.UserID(users[0]), requested)
 		require.NoError(rt, err)
 		require.Equal(rt, int64(before-len(want[0])), affected)
 
 		for i, deck := range decks {
-			rows, err := repo.FindPageByCardgroup(ctx, deck, nil, 100, nil)
+			rows, err := repo.FindPageByCardgroup(ctx, domain.CardgroupID(deck), nil, 100, nil)
 			require.NoError(rt, err)
 			require.Len(rt, rows, len(want[i]))
 			got := make(map[string]bool)

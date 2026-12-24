@@ -55,7 +55,7 @@ func TestUserPreferenceRepository_Property_SettingsAreIndependent(t *testing.T) 
 				require.True(rt, errors.Is(err, repository.ErrNotFound), "got %v", err)
 			case "mode":
 				mode := modes.Draw(rt, "mode")
-				require.NoError(rt, repo.UpsertLearnDisplayMode(ctx, user, mode.String()))
+				require.NoError(rt, repo.UpsertLearnDisplayMode(ctx, domain.UserID(user), mode.String()))
 				want[i].mode = mode
 				want[i].exists = true
 			case "ratio":
@@ -63,7 +63,7 @@ func TestUserPreferenceRepository_Property_SettingsAreIndependent(t *testing.T) 
 				num := rapid.IntRange(1, den*4/5).Draw(rt, "numerator")
 				ratio, err := domain.ParseNewCardRatio(num, den)
 				require.NoError(rt, err)
-				require.NoError(rt, repo.UpsertNewCardRatio(ctx, user, ratio.Numerator(), ratio.Denominator()))
+				require.NoError(rt, repo.UpsertNewCardRatio(ctx, domain.UserID(user), ratio.Numerator(), ratio.Denominator()))
 				want[i].ratio = ratio
 				want[i].exists = true
 			}

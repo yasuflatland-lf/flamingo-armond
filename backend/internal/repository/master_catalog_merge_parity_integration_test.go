@@ -76,7 +76,7 @@ func TestMergeCaseFold_PreservesCardIDAndFSRS(t *testing.T) {
 
 	cardRepo := repository.NewCardRepository(testDB.GORM)
 	fsrsRepo := repository.NewUserCardFSRSRepository(testDB.GORM)
-	original, err := cardRepo.FindByCardgroupAndFront(ctx, string(destID), "apple")
+	original, err := cardRepo.FindByCardgroupAndFront(ctx, destID, "apple")
 	require.NoError(t, err)
 	studiedAt := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 	state := domain.NewUserCardFSRSForNewCard(domain.UserID(ownerID), original.ID, studiedAt)
@@ -129,9 +129,9 @@ func TestMergeCaseFold_ExactVariantWins(t *testing.T) {
 		{front: "Apple", back: "exact-back"},
 	})
 	cardRepo := repository.NewCardRepository(testDB.GORM)
-	lower, err := cardRepo.FindByCardgroupAndFront(ctx, string(destID), "apple")
+	lower, err := cardRepo.FindByCardgroupAndFront(ctx, destID, "apple")
 	require.NoError(t, err)
-	exact, err := cardRepo.FindByCardgroupAndFront(ctx, string(destID), "Apple")
+	exact, err := cardRepo.FindByCardgroupAndFront(ctx, destID, "Apple")
 	require.NoError(t, err)
 
 	uc := newMasterCatalogImportUsecaseForParityTest(t)

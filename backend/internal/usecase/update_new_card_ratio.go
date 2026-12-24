@@ -16,11 +16,11 @@ type UpdateNewCardRatioUsecase interface {
 }
 
 type updateNewCardRatioPrefsRepo interface {
-	UpsertNewCardRatio(ctx context.Context, userID string, num, den int) error
+	UpsertNewCardRatio(ctx context.Context, userID domain.UserID, num, den int) error
 }
 
 type updateNewCardRatioUsersRepo interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
 }
 
 type updateNewCardRatioUsecase struct {
@@ -46,7 +46,7 @@ func (u *updateNewCardRatioUsecase) Set(ctx context.Context, numerator, denomina
 		return nil, translateNewCardRatioErr(err)
 	}
 
-	return setUserPreference(ctx, func(ctx context.Context, sub string) error {
+	return setUserPreference(ctx, func(ctx context.Context, sub domain.UserID) error {
 		return u.prefs.UpsertNewCardRatio(ctx, sub, ratio.Numerator(), ratio.Denominator())
 	}, u.users, "usecase: update new card ratio")
 }

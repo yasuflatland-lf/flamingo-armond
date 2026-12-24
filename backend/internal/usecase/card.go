@@ -15,17 +15,17 @@ import (
 
 type CardRepository interface {
 	FindByID(ctx context.Context, id domain.CardID) (*domain.Card, error)
-	FindPageByCardgroup(ctx context.Context, cardgroupID string, after *repository.CardCursor, first int, search *string) ([]*domain.Card, error)
-	CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error)
+	FindPageByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, after *repository.CardCursor, first int, search *string) ([]*domain.Card, error)
+	CountByCardgroup(ctx context.Context, cardgroupID domain.CardgroupID, search *string) (int64, error)
 	Create(ctx context.Context, card *domain.Card) error
-	FindByCardgroupAndFront(ctx context.Context, cardgroupID, front string) (*domain.Card, error)
+	FindByCardgroupAndFront(ctx context.Context, cardgroupID domain.CardgroupID, front string) (*domain.Card, error)
 	Update(ctx context.Context, id domain.CardID, patch repository.CardUpdate) (*domain.Card, error)
 	Delete(ctx context.Context, id domain.CardID) error
-	DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error)
+	DeleteByIDs(ctx context.Context, ownerID domain.UserID, ids []domain.CardID) (int64, error)
 }
 
 type CardgroupRepositoryForCard interface {
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 }
 
 type CardUsecase interface {
@@ -105,19 +105,20 @@ func (u *cardUsecase) Create(ctx context.Context, in CreateCardInput) (CreateCar
 	if err := requireCallerSub(user); err != nil {
 		return CreateCardOutcome{}, err
 	}
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(in.CardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
+	cardgroupID := domain.CardgroupID(in.CardgroupID)
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
 		return CreateCardOutcome{}, err
 	}
 
 	now := u.clock.Now().UTC()
-	card, err := domain.NewCard(domain.CardgroupID(in.CardgroupID), in.Front, in.Back, 0, now)
+	card, err := domain.NewCard(cardgroupID, in.Front, in.Back, 0, now)
 	if err != nil {
 		return CreateCardOutcome{}, translateCardErr(err)
 	}
 	if err := u.cardRepo.Create(ctx, card); err != nil {
 		if errors.Is(err, repository.ErrCardDuplicateFront) {
 			dup, recoverErr := recoverDuplicateFront(func() (string, string, error) {
-				existing, lookupErr := u.cardRepo.FindByCardgroupAndFront(ctx, in.CardgroupID, string(card.Front))
+				existing, lookupErr := u.cardRepo.FindByCardgroupAndFront(ctx, cardgroupID, string(card.Front))
 				if lookupErr != nil {
 					return "", "", lookupErr
 				}
@@ -203,7 +204,8 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(in.CardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
+	cardgroupID := domain.CardgroupID(in.CardgroupID)
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
 		return nil, err
 	}
 
@@ -227,14 +229,14 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 		orderKey: func(c *domain.Card) (string, string, bool) { return string(c.ID), cardOrderKey(c), true },
 	}, func(want int) ([]*domain.Card, error) {
 		rows, e := u.cardRepo.FindPageByCardgroup(
-			ctx, in.CardgroupID, after, want, search,
+			ctx, cardgroupID, after, want, search,
 		)
 		if e != nil {
 			return nil, wrapInfraErr(e, "usecase: card: list by cardgroup: find page")
 		}
 		return rows, nil
 	}, func(ctx context.Context) (int64, error) {
-		total, err := u.cardRepo.CountByCardgroup(ctx, in.CardgroupID, search)
+		total, err := u.cardRepo.CountByCardgroup(ctx, cardgroupID, search)
 		if err != nil {
 			return 0, wrapInfraErr(err, "usecase: card: list by cardgroup: count")
 		}
@@ -289,7 +291,7 @@ func (u *cardUsecase) BulkDelete(ctx context.Context, ids []string) (int64, erro
 		return 0, err
 	}
 	return bulkDeleteCards(ids, func(valid []domain.CardID) (int64, error) {
-		deleted, err := u.cardRepo.DeleteByIDs(ctx, user.Sub, valid)
+		deleted, err := u.cardRepo.DeleteByIDs(ctx, domain.UserID(user.Sub), valid)
 		if err != nil {
 			return 0, wrapInfraErr(err, "usecase: card: bulk delete")
 		}

@@ -11,20 +11,20 @@ import (
 )
 
 type CardgroupRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
+	FindByID(ctx context.Context, id domain.CardgroupID) (*domain.Cardgroup, error)
 	FindPageByOwner(
 		ctx context.Context,
-		ownerID string,
+		ownerID domain.UserID,
 		after *repository.CardgroupCursor,
 		first int,
 		search *string,
 	) ([]*domain.Cardgroup, error)
-	CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error)
-	CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID string) (int64, error)
+	CountByOwnerMatching(ctx context.Context, ownerID domain.UserID, search *string) (int64, error)
+	CountByOwnerTx(ctx context.Context, tx repository.Tx, ownerID domain.UserID) (int64, error)
 	CreateTx(ctx context.Context, tx repository.Tx, cg *domain.Cardgroup) error
-	AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID string) error
-	Update(ctx context.Context, id string, patch repository.CardgroupUpdate) (*domain.Cardgroup, error)
-	Delete(ctx context.Context, id string) error
+	AcquireUserCardgroupLockTx(ctx context.Context, tx repository.Tx, userID domain.UserID) error
+	Update(ctx context.Context, id domain.CardgroupID, patch repository.CardgroupUpdate) (*domain.Cardgroup, error)
+	Delete(ctx context.Context, id domain.CardgroupID) error
 }
 
 var cardgroupOrdering = cursorOrderingOf(repository.CardgroupPageOrder)
@@ -62,7 +62,7 @@ func (u *cardgroupUsecase) Cardgroup(ctx context.Context, id string) (*domain.Ca
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	cg, err := u.repo.FindByID(ctx, id)
+	cg, err := u.repo.FindByID(ctx, domain.CardgroupID(id))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, nil
@@ -178,7 +178,7 @@ func (u *cardgroupUsecase) Update(ctx context.Context, id string, in UpdateCardg
 	}
 
 	nameStr := existing.Name.String()
-	updated, err := u.repo.Update(ctx, id, repository.CardgroupUpdate{Name: &nameStr})
+	updated, err := u.repo.Update(ctx, domain.CardgroupID(id), repository.CardgroupUpdate{Name: &nameStr})
 	if err != nil {
 		if translated := translateTextLengthViolation(err); translated != nil {
 			info, lerr := liftValidationErr(translated)
@@ -202,7 +202,7 @@ func (u *cardgroupUsecase) Delete(ctx context.Context, id string) error {
 		return err
 	}
 
-	if err := u.repo.Delete(ctx, id); err != nil {
+	if err := u.repo.Delete(ctx, domain.CardgroupID(id)); err != nil {
 		return wrapInfraErr(err, "usecase: cardgroup: delete")
 	}
 	return nil
@@ -221,12 +221,12 @@ func (u *cardgroupUsecase) ListCardgroupsByOwnerConnection(
 		return nil, err
 	}
 
-	after, err := u.resolveCardgroupCursor(ctx, in.After, user.Sub, "after")
+	ownerID := domain.UserID(user.Sub)
+	after, err := u.resolveCardgroupCursor(ctx, in.After, ownerID, "after")
 	if err != nil {
 		return nil, err
 	}
 
-	ownerID := user.Sub
 	return buildConnection(first, after != nil, connectionSpec[*domain.Cardgroup]{
 		ordering: cardgroupOrdering,
 		id:       func(cg *domain.Cardgroup) string { return string(cg.ID) },
@@ -272,14 +272,16 @@ func applyCardgroupOrderKey(c *repository.CardgroupCursor, key string) error {
 func (u *cardgroupUsecase) resolveCardgroupCursor(
 	ctx context.Context,
 	after *PageCursor,
-	ownerID string,
+	ownerID domain.UserID,
 	field string,
 ) (*repository.CardgroupCursor, error) {
 	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
 		ordering: cardgroupOrdering,
-		find:     u.repo.FindByID,
+		find: func(ctx context.Context, id string) (*domain.Cardgroup, error) {
+			return u.repo.FindByID(ctx, domain.CardgroupID(id))
+		},
 		inScope: func(cg *domain.Cardgroup) bool {
-			return cg.IsOwnedBy(domain.UserID(ownerID))
+			return cg.IsOwnedBy(ownerID)
 		},
 		newCursor: func(id string) *repository.CardgroupCursor {
 			return &repository.CardgroupCursor{ID: id}

@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"backend/internal/database"
+	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
@@ -35,10 +36,10 @@ func TestPageQuery_ZeroFirst_CountsWithoutReadingRows(t *testing.T) {
 		}
 	})
 	repo := repository.NewCardgroupRepository(db)
-	page, err := repo.FindPageByOwner(ctx, owner, nil, 0, &search)
+	page, err := repo.FindPageByOwner(ctx, domain.UserID(owner), nil, 0, &search)
 	require.NoError(t, err)
 	require.Zero(t, counts)
-	total, err := repo.CountByOwnerMatching(ctx, owner, &search)
+	total, err := repo.CountByOwnerMatching(ctx, domain.UserID(owner), &search)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), total)
 	require.NotNil(t, page)
@@ -70,9 +71,9 @@ func TestPageQuery_WrapMessages(t *testing.T) {
 			repo := repository.NewCardgroupRepository(db)
 			var err error
 			if tc.stage == "count" {
-				_, err = repo.CountByOwnerMatching(t.Context(), owner, nil)
+				_, err = repo.CountByOwnerMatching(t.Context(), domain.UserID(owner), nil)
 			} else {
-				_, err = repo.FindPageByOwner(t.Context(), owner, tc.after, 1, nil)
+				_, err = repo.FindPageByOwner(t.Context(), domain.UserID(owner), tc.after, 1, nil)
 			}
 			require.EqualError(t, err, tc.want)
 		})
@@ -87,9 +88,9 @@ func TestPageQuery_ClampsFirst(t *testing.T) {
 	repo := repository.NewCardRepository(testDB.GORM)
 	insertCards(t, ctx, repo, parent.ID, 102)
 
-	page, err := repo.FindPageByCardgroup(ctx, string(parent.ID), nil, 1000, nil)
+	page, err := repo.FindPageByCardgroup(ctx, parent.ID, nil, 1000, nil)
 	require.NoError(t, err)
-	total, err := repo.CountByCardgroup(ctx, string(parent.ID), nil)
+	total, err := repo.CountByCardgroup(ctx, parent.ID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(102), total)
 	require.Len(t, page, 101)

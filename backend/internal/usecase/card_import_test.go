@@ -96,7 +96,7 @@ type mockCardImportCardgroupRepo struct {
 	findCalls  int
 }
 
-func (m *mockCardImportCardgroupRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *mockCardImportCardgroupRepo) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	m.findCalls++
 	return m.findResult, m.findErr
 }

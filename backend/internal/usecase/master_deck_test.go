@@ -101,10 +101,10 @@ type fakeUserCardRepo struct {
 	upsertTxHandles   []repository.Tx
 }
 
-func (f *fakeUserCardRepo) CountMatchingFrontsFold(_ context.Context, cardgroupID string, loweredFronts []string) (int64, error) {
+func (f *fakeUserCardRepo) CountMatchingFrontsFold(_ context.Context, cardgroupID domain.CardgroupID, loweredFronts []string) (int64, error) {
 	f.countFrontsCalls++
 	f.countFrontsInputs = append(f.countFrontsInputs, append([]string(nil), loweredFronts...))
-	present := f.existingFronts[cardgroupID]
+	present := f.existingFronts[string(cardgroupID)]
 	var n int64
 	for _, lowered := range loweredFronts {
 		for front := range present {
@@ -117,7 +117,7 @@ func (f *fakeUserCardRepo) CountMatchingFrontsFold(_ context.Context, cardgroupI
 	return n, nil
 }
 
-func (f *fakeUserCardRepo) FoldFrontCaseToTx(_ context.Context, tx repository.Tx, _ string, fronts []string) (int64, error) {
+func (f *fakeUserCardRepo) FoldFrontCaseToTx(_ context.Context, tx repository.Tx, _ domain.CardgroupID, fronts []string) (int64, error) {
 	f.foldCalls++
 	f.writeEvents = append(f.writeEvents, "fold")
 	f.foldTxHandles = append(f.foldTxHandles, tx)
@@ -169,28 +169,28 @@ type fakeUserCG struct {
 	countTx           repository.Tx
 }
 
-func (f *fakeUserCG) FindByID(_ context.Context, id string) (*domain.Cardgroup, error) {
+func (f *fakeUserCG) FindByID(_ context.Context, id domain.CardgroupID) (*domain.Cardgroup, error) {
 	f.findByIDCalls++
 	if f.findByIDErrOnCall != 0 && f.findByIDCalls == f.findByIDErrOnCall {
 		return nil, f.findByIDErr
 	}
-	cg, ok := f.byID[id]
+	cg, ok := f.byID[string(id)]
 	if !ok {
 		return nil, repository.ErrNotFound
 	}
 	return cg, nil
 }
 
-func (f *fakeUserCG) CountByOwnerTx(_ context.Context, tx repository.Tx, ownerID string) (int64, error) {
+func (f *fakeUserCG) CountByOwnerTx(_ context.Context, tx repository.Tx, ownerID domain.UserID) (int64, error) {
 	f.calls++
-	f.lastUser = ownerID
+	f.lastUser = string(ownerID)
 	f.countTx = tx
 	return f.count, f.countErr
 }
 
-func (f *fakeUserCG) AcquireUserCardgroupLockTx(_ context.Context, tx repository.Tx, userID string) error {
+func (f *fakeUserCG) AcquireUserCardgroupLockTx(_ context.Context, tx repository.Tx, userID domain.UserID) error {
 	f.lockCalls++
-	f.lockUser = userID
+	f.lockUser = string(userID)
 	f.lockCountAtCall = f.calls
 	f.lockTx = tx
 	if f.onLock != nil {

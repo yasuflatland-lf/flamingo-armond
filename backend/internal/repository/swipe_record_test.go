@@ -142,7 +142,7 @@ func TestSwipeRecordRepository_OnDeleteCardgroup_KeepsTallies(t *testing.T) {
 	}
 	userID, _ := seedTallyReviews(t, reviews...)
 	repo := repository.NewSwipeRecordRepository(testDB.GORM)
-	before, err := repo.TallyReviewsByUser(ctx, userID, window)
+	before, err := repo.TallyReviewsByUser(ctx, domain.UserID(userID), window)
 	require.NoError(t, err)
 	var gotDays []string
 	var total int
@@ -159,7 +159,7 @@ func TestSwipeRecordRepository_OnDeleteCardgroup_KeepsTallies(t *testing.T) {
 	deleted, err := result.RowsAffected()
 	require.NoError(t, err)
 	require.EqualValues(t, 1, deleted)
-	after, err := repo.TallyReviewsByUser(ctx, userID, window)
+	after, err := repo.TallyReviewsByUser(ctx, domain.UserID(userID), window)
 	require.NoError(t, err)
 	require.ElementsMatch(t, before, after)
 }

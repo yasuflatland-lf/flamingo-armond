@@ -26,7 +26,7 @@ type lastViewedCardgroupRepo interface {
 }
 
 type lastViewedCardgroupUsersRepo interface {
-	FindByID(ctx context.Context, id string) (*domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (*domain.User, error)
 }
 
 type lastViewedCardgroupUsecase struct {
@@ -63,7 +63,7 @@ func (u *lastViewedCardgroupUsecase) Set(ctx context.Context, cardgroupID string
 	}
 
 	// A concurrent deletion from auth.users can remove the user between the update and refetch.
-	user, err := refetchUser(ctx, u.users, caller.Sub, "usecase: last viewed cardgroup: refetch own user row")
+	user, err := refetchUser(ctx, u.users, domain.UserID(caller.Sub), "usecase: last viewed cardgroup: refetch own user row")
 	if err != nil {
 		return SetLastViewedCardgroupOutcome{}, err
 	}

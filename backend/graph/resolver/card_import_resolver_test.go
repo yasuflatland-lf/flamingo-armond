@@ -21,7 +21,7 @@ import (
 
 type cardImportResolverCardgroupRepo struct{}
 
-func (cardImportResolverCardgroupRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (cardImportResolverCardgroupRepo) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	return nil, nil
 }
 
@@ -30,11 +30,11 @@ type mockUserRoleRepository struct {
 	err     error
 }
 
-func (m *mockUserRoleRepository) HasRole(_ context.Context, _ string, _ domain.RoleName) (bool, error) {
+func (m *mockUserRoleRepository) HasRole(_ context.Context, _ domain.UserID, _ domain.RoleName) (bool, error) {
 	return m.isAdmin, m.err
 }
 
-func (m *mockUserRoleRepository) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+func (m *mockUserRoleRepository) HasRoleTx(_ context.Context, _ repository.Tx, _ domain.UserID, _ domain.RoleName) (bool, error) {
 	return m.isAdmin, m.err
 }
 

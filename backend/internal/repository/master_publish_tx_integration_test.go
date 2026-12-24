@@ -15,7 +15,7 @@ import (
 
 type stubPublishAdminChecker struct{}
 
-func (stubPublishAdminChecker) IsAdmin(_ context.Context, _ string) (bool, error) {
+func (stubPublishAdminChecker) IsAdmin(_ context.Context, _ domain.UserID) (bool, error) {
 	return true, nil
 }
 

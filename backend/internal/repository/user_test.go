@@ -17,6 +17,7 @@ import (
 
 	"backend/internal/database"
 	"backend/internal/database/testsupport"
+	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
@@ -156,7 +157,7 @@ func TestFindByID_Success(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 
 	repo := repository.NewUserRepository(testDB.GORM)
-	got, err := repo.FindByID(ctx, id)
+	got, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
@@ -235,7 +236,7 @@ func TestFindByID_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewUserRepository(testDB.GORM)
-	_, err := repo.FindByID(ctx, uuid.NewString())
+	_, err := repo.FindByID(ctx, domain.UserID(uuid.NewString()))
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
@@ -252,7 +253,7 @@ func TestUpdate_Success_DisplayNameOnly(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 
 	name := "Alice"
-	got, err := repo.Update(ctx, id, repository.UserUpdate{DisplayName: &name})
+	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &name})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -281,12 +282,12 @@ func TestUpdate_PartialBioOnly(t *testing.T) {
 	repo := repository.NewUserRepository(testDB.GORM)
 
 	name := "Bob"
-	if _, err := repo.Update(ctx, id, repository.UserUpdate{DisplayName: &name}); err != nil {
+	if _, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &name}); err != nil {
 		t.Fatalf("seed Update: %v", err)
 	}
 
 	bio := "hello world"
-	got, err := repo.Update(ctx, id, repository.UserUpdate{Bio: &bio})
+	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{Bio: &bio})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -305,7 +306,7 @@ func TestUpdate_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewUserRepository(testDB.GORM)
 	name := "nobody"
-	_, err := repo.Update(ctx, uuid.NewString(), repository.UserUpdate{DisplayName: &name})
+	_, err := repo.Update(ctx, domain.UserID(uuid.NewString()), repository.UserUpdate{DisplayName: &name})
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
@@ -318,12 +319,12 @@ func TestUpdate_EmptyStringClearsField(t *testing.T) {
 	repo := repository.NewUserRepository(testDB.GORM)
 
 	name := "x"
-	if _, err := repo.Update(ctx, id, repository.UserUpdate{DisplayName: &name}); err != nil {
+	if _, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &name}); err != nil {
 		t.Fatalf("seed Update: %v", err)
 	}
 
 	empty := ""
-	got, err := repo.Update(ctx, id, repository.UserUpdate{DisplayName: &empty})
+	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &empty})
 	if err != nil {
 		t.Fatalf("Update (clear): %v", err)
 	}
@@ -341,7 +342,7 @@ func TestUser_OnDeleteCascade(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	if _, err := repo.FindByID(ctx, id); err != nil {
+	if _, err := repo.FindByID(ctx, domain.UserID(id)); err != nil {
 		t.Fatalf("precondition FindByID: %v", err)
 	}
 
@@ -350,14 +351,14 @@ func TestUser_OnDeleteCascade(t *testing.T) {
 		t.Fatalf("delete auth.users: %v", err)
 	}
 
-	if _, err := repo.FindByID(ctx, id); !errors.Is(err, repository.ErrNotFound) {
+	if _, err := repo.FindByID(ctx, domain.UserID(id)); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("want ErrNotFound after cascade, got %v", err)
 	}
 }
 
 func deleteAuthUserInTx(ctx context.Context, repo repository.UserRepository, id string) error {
 	return testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.DeleteAuthUserTx(ctx, repository.NewTxForTest(tx), id)
+		return repo.DeleteAuthUserTx(ctx, repository.NewTxForTest(tx), domain.UserID(id))
 	})
 }
 
@@ -367,13 +368,13 @@ func TestDeleteAuthUserTx_Success(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	if _, err := repo.FindByID(ctx, id); err != nil {
+	if _, err := repo.FindByID(ctx, domain.UserID(id)); err != nil {
 		t.Fatalf("precondition FindByID: %v", err)
 	}
 	if err := deleteAuthUserInTx(ctx, repo, id); err != nil {
 		t.Fatalf("DeleteAuthUserTx: %v", err)
 	}
-	if _, err := repo.FindByID(ctx, id); !errors.Is(err, repository.ErrNotFound) {
+	if _, err := repo.FindByID(ctx, domain.UserID(id)); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("want ErrNotFound after delete, got %v", err)
 	}
 }
@@ -384,7 +385,7 @@ func TestAuthUserExists(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	exists, err := repo.AuthUserExists(ctx, id)
+	exists, err := repo.AuthUserExists(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("AuthUserExists: %v", err)
 	}
@@ -396,7 +397,7 @@ func TestAuthUserExists(t *testing.T) {
 		t.Fatalf("DeleteAuthUserTx: %v", err)
 	}
 
-	exists, err = repo.AuthUserExists(ctx, id)
+	exists, err = repo.AuthUserExists(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("AuthUserExists after delete: %v", err)
 	}
@@ -449,13 +450,13 @@ func TestUpdate_EmptyPatchReturnsCurrentRow(t *testing.T) {
 
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	before, err := repo.FindByID(ctx, id)
+	before, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
 	_, beforeUpdated := userTimestamps(t, ctx, id)
 
-	after, err := repo.Update(ctx, id, repository.UserUpdate{})
+	after, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{})
 	if err != nil {
 		t.Fatalf("Update with empty patch: %v", err)
 	}
@@ -477,7 +478,7 @@ func TestUpdateTxVersioned_EmptyPatchIncrementsVersion(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	before, err := repo.FindByID(ctx, id)
+	before, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID (before): %v", err)
 	}
@@ -488,13 +489,13 @@ func TestUpdateTxVersioned_EmptyPatchIncrementsVersion(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), id, repository.UserUpdate{}, 0)
+		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{}, 0)
 	})
 	if err != nil {
 		t.Fatalf("UpdateTxVersioned: %v", err)
 	}
 
-	after, err := repo.FindByID(ctx, id)
+	after, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID (after): %v", err)
 	}
@@ -515,7 +516,7 @@ func TestUpdateTxVersioned_StaleVersionReturnsConcurrentUpdate(t *testing.T) {
 
 	firstName := "first"
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), id, repository.UserUpdate{DisplayName: &firstName}, 0)
+		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{DisplayName: &firstName}, 0)
 	})
 	if err != nil {
 		t.Fatalf("UpdateTxVersioned (first): %v", err)
@@ -523,13 +524,13 @@ func TestUpdateTxVersioned_StaleVersionReturnsConcurrentUpdate(t *testing.T) {
 
 	staleName := "stale"
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), id, repository.UserUpdate{DisplayName: &staleName}, 0)
+		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{DisplayName: &staleName}, 0)
 	})
 	if !errors.Is(err, repository.ErrConcurrentUpdate) {
 		t.Fatalf("UpdateTxVersioned stale: want ErrConcurrentUpdate, got %v", err)
 	}
 
-	got, err := repo.FindByID(ctx, id)
+	got, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
@@ -549,7 +550,7 @@ func TestUpdateTxVersioned_NotFound(t *testing.T) {
 	name := "nobody"
 	missing := uuid.NewString()
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), missing, repository.UserUpdate{DisplayName: &name}, 0)
+		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(missing), repository.UserUpdate{DisplayName: &name}, 0)
 	})
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("UpdateTxVersioned(missing): want ErrNotFound, got %v", err)
@@ -562,7 +563,7 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	before, err := repo.FindByID(ctx, id)
+	before, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID (before): %v", err)
 	}
@@ -571,7 +572,7 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 	}
 
 	first := "first"
-	got, err := repo.Update(ctx, id, repository.UserUpdate{DisplayName: &first})
+	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &first})
 	if err != nil {
 		t.Fatalf("Update (first): %v", err)
 	}
@@ -580,7 +581,7 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 	}
 
 	second := "second"
-	got, err = repo.Update(ctx, id, repository.UserUpdate{DisplayName: &second})
+	got, err = repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &second})
 	if err != nil {
 		t.Fatalf("Update (second): %v", err)
 	}
@@ -588,7 +589,7 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 		t.Fatalf("Version after second Update = %d, want 2", got.Version)
 	}
 
-	reread, err := repo.FindByID(ctx, id)
+	reread, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID (after): %v", err)
 	}
@@ -603,7 +604,7 @@ func TestUserRepository_SelfUpdateInvalidatesStaleAdminVersion(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	before, err := repo.FindByID(ctx, id)
+	before, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID (before): %v", err)
 	}
@@ -612,19 +613,19 @@ func TestUserRepository_SelfUpdateInvalidatesStaleAdminVersion(t *testing.T) {
 	}
 
 	self := "self"
-	if _, err := repo.Update(ctx, id, repository.UserUpdate{DisplayName: &self}); err != nil {
+	if _, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &self}); err != nil {
 		t.Fatalf("Update (self): %v", err)
 	}
 
 	stale := "admin-stale"
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), id, repository.UserUpdate{DisplayName: &stale}, before.Version)
+		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{DisplayName: &stale}, before.Version)
 	})
 	if !errors.Is(err, repository.ErrConcurrentUpdate) {
 		t.Fatalf("UpdateTxVersioned (stale admin): want ErrConcurrentUpdate, got %v", err)
 	}
 
-	got, err := repo.FindByID(ctx, id)
+	got, err := repo.FindByID(ctx, domain.UserID(id))
 	if err != nil {
 		t.Fatalf("FindByID (after): %v", err)
 	}
@@ -644,7 +645,7 @@ func TestUserRoleRepository_HasRole(t *testing.T) {
 	adminID := roleIDByName(t, ctx, "admin")
 
 	userRoleRepo := repository.NewUserRoleRepository(testDB.GORM)
-	hasRole, err := userRoleRepo.HasRole(ctx, userID, "admin")
+	hasRole, err := userRoleRepo.HasRole(ctx, domain.UserID(userID), "admin")
 	if err != nil {
 		t.Fatalf("HasRole before insert: %v", err)
 	}
@@ -658,7 +659,7 @@ func TestUserRoleRepository_HasRole(t *testing.T) {
 		t.Fatalf("insert user_roles: %v", err)
 	}
 
-	hasRole, err = userRoleRepo.HasRole(ctx, userID, "admin")
+	hasRole, err = userRoleRepo.HasRole(ctx, domain.UserID(userID), "admin")
 	if err != nil {
 		t.Fatalf("HasRole after insert: %v", err)
 	}

@@ -25,7 +25,7 @@ func TestCardgroupRepository_CreateTx(t *testing.T) {
 		return repo.CreateTx(ctx, repository.NewTxForTest(tx), cg)
 	}))
 
-	got, err := repo.FindByID(ctx, string(cg.ID))
+	got, err := repo.FindByID(ctx, cg.ID)
 	require.NoError(t, err)
 	require.Equal(t, cg.ID, got.ID)
 	require.Equal(t, ownerID, string(got.OwnerID), "owner_id is persisted")
@@ -70,6 +70,6 @@ func TestCardgroupRepository_CreateTx_RollsBackOnError(t *testing.T) {
 	})
 	require.ErrorIs(t, err, wantErr)
 
-	_, err = repo.FindByID(ctx, string(cg.ID))
+	_, err = repo.FindByID(ctx, cg.ID)
 	require.ErrorIs(t, err, repository.ErrNotFound, "the insert was rolled back with the transaction")
 }

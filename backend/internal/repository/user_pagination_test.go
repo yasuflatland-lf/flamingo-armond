@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
@@ -63,7 +64,7 @@ func TestUserRepository_FindCursor_ReturnsCreatedAt(t *testing.T) {
 	createdAt := time.Now().UTC().Truncate(time.Microsecond)
 	id := insertUserAt(t, ctx, createdAt)
 
-	cursor, err := repo.FindCursor(ctx, id)
+	cursor, err := repo.FindCursor(ctx, domain.UserID(id))
 	require.NoError(t, err)
 	require.Equal(t, id, cursor.ID)
 	require.True(t, cursor.CreatedAt.Equal(createdAt))
@@ -73,7 +74,7 @@ func TestUserRepository_FindCursor_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	_, err := repo.FindCursor(t.Context(), uuid.NewString())
+	_, err := repo.FindCursor(t.Context(), domain.UserID(uuid.NewString()))
 	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 

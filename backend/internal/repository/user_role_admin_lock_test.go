@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
@@ -21,11 +22,11 @@ func TestUserRoleRepository_HasRoleTx_SeesOwnTransaction(t *testing.T) {
 	defer tx.Rollback()
 	require.NoError(t, tx.Exec("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userID, roleID).Error)
 
-	inTx, err := repo.HasRoleTx(ctx, repository.NewTxForTest(tx), userID, "admin")
+	inTx, err := repo.HasRoleTx(ctx, repository.NewTxForTest(tx), domain.UserID(userID), "admin")
 	require.NoError(t, err)
 	require.True(t, inTx)
 
-	outsideTx, err := repo.HasRole(ctx, userID, "admin")
+	outsideTx, err := repo.HasRole(ctx, domain.UserID(userID), "admin")
 	require.NoError(t, err)
 	require.False(t, outsideTx)
 }

@@ -124,7 +124,7 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 					f := &ownershipFixture{ctx: ctx, id: id}
 					f.groups.findByIDFn = func(key string) (*domain.Cardgroup, error) {
 						require.Equal(t, id, key)
-						return f.destinations.FindByID(ctx, key)
+						return f.destinations.FindByID(ctx, domain.CardgroupID(key))
 					}
 					if group != nil {
 						f.destinations.byID = map[string]*domain.Cardgroup{id: group}

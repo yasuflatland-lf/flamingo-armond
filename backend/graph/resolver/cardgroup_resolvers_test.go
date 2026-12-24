@@ -35,13 +35,13 @@ type mockCardgroupRepoForResolver struct {
 	updateErr    error
 }
 
-func (m *mockCardgroupRepoForResolver) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
+func (m *mockCardgroupRepoForResolver) FindByID(_ context.Context, _ domain.CardgroupID) (*domain.Cardgroup, error) {
 	return m.findByIDResult, m.findByIDErr
 }
 
 func (m *mockCardgroupRepoForResolver) FindPageByOwner(
 	_ context.Context,
-	_ string,
+	_ domain.UserID,
 	_ *repository.CardgroupCursor,
 	_ int,
 	_ *string,
@@ -49,11 +49,11 @@ func (m *mockCardgroupRepoForResolver) FindPageByOwner(
 	return m.findPageResult, nil
 }
 
-func (m *mockCardgroupRepoForResolver) CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error) {
+func (m *mockCardgroupRepoForResolver) CountByOwnerMatching(ctx context.Context, ownerID domain.UserID, search *string) (int64, error) {
 	return m.findPageTotal, nil
 }
 
-func (m *mockCardgroupRepoForResolver) CountByOwnerTx(_ context.Context, _ repository.Tx, _ string) (int64, error) {
+func (m *mockCardgroupRepoForResolver) CountByOwnerTx(_ context.Context, _ repository.Tx, _ domain.UserID) (int64, error) {
 	return m.countResult, m.countErr
 }
 
@@ -61,16 +61,16 @@ func (m *mockCardgroupRepoForResolver) CreateTx(_ context.Context, _ repository.
 	return nil
 }
 
-func (m *mockCardgroupRepoForResolver) AcquireUserCardgroupLockTx(_ context.Context, _ repository.Tx, _ string) error {
+func (m *mockCardgroupRepoForResolver) AcquireUserCardgroupLockTx(_ context.Context, _ repository.Tx, _ domain.UserID) error {
 	return nil
 }
 
-func (m *mockCardgroupRepoForResolver) Update(_ context.Context, _ string, _ repository.CardgroupUpdate) (*domain.Cardgroup, error) {
+func (m *mockCardgroupRepoForResolver) Update(_ context.Context, _ domain.CardgroupID, _ repository.CardgroupUpdate) (*domain.Cardgroup, error) {
 	m.updateCalled = true
 	return m.updateResult, m.updateErr
 }
 
-func (m *mockCardgroupRepoForResolver) Delete(_ context.Context, _ string) error {
+func (m *mockCardgroupRepoForResolver) Delete(_ context.Context, _ domain.CardgroupID) error {
 	return nil
 }
 
@@ -78,7 +78,7 @@ type stubAdminRoleTxReaderForResolver struct {
 	isAdmin bool
 }
 
-func (s stubAdminRoleTxReaderForResolver) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
+func (s stubAdminRoleTxReaderForResolver) HasRoleTx(_ context.Context, _ repository.Tx, _ domain.UserID, _ domain.RoleName) (bool, error) {
 	return s.isAdmin, nil
 }
 

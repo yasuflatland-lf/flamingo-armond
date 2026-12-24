@@ -29,9 +29,9 @@ func (gormUserCardFSRS) TableName() string { return "user_card_fsrs" }
 type UserCardFSRSRepository interface {
 	FindByUserAndCardIDs(ctx context.Context, userID string, cardIDs []string) (map[string]*domain.UserCardFSRS, error)
 	FindByUserAndCardIDsTx(ctx context.Context, tx Tx, userID string, cardIDs []string) (map[string]*domain.UserCardFSRS, error)
-	TallyMasteryByUser(ctx context.Context, userID string) ([]domain.MasteryTally, error)
-	ListStrugglingCards(ctx context.Context, userID string, limit int) ([]domain.StrugglingCard, error)
-	CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[domain.CardgroupID]int, error)
+	TallyMasteryByUser(ctx context.Context, userID domain.UserID) ([]domain.MasteryTally, error)
+	ListStrugglingCards(ctx context.Context, userID domain.UserID, limit int) ([]domain.StrugglingCard, error)
+	CountCardsByCardgroupForUser(ctx context.Context, userID domain.UserID) (map[domain.CardgroupID]int, error)
 }
 
 type userCardFSRSRepo struct{ db *gorm.DB }
@@ -41,7 +41,7 @@ func NewUserCardFSRSRepository(db *gorm.DB) UserCardFSRSRepository {
 }
 
 // An invalid ID per group keeps corrupt rows from silently skewing statistics.
-func (r *userCardFSRSRepo) TallyMasteryByUser(ctx context.Context, userID string) ([]domain.MasteryTally, error) {
+func (r *userCardFSRSRepo) TallyMasteryByUser(ctx context.Context, userID domain.UserID) ([]domain.MasteryTally, error) {
 	var rows []struct {
 		domain.MasteryTally
 		InvalidCardID *string
@@ -73,7 +73,7 @@ func (r *userCardFSRSRepo) TallyMasteryByUser(ctx context.Context, userID string
 }
 
 // The card ID breaks ties at the cutoff deterministically.
-func (r *userCardFSRSRepo) ListStrugglingCards(ctx context.Context, userID string, limit int) ([]domain.StrugglingCard, error) {
+func (r *userCardFSRSRepo) ListStrugglingCards(ctx context.Context, userID domain.UserID, limit int) ([]domain.StrugglingCard, error) {
 	cards := make([]domain.StrugglingCard, 0)
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT card_id, lapses
@@ -88,7 +88,7 @@ func (r *userCardFSRSRepo) ListStrugglingCards(ctx context.Context, userID strin
 }
 
 // Empty decks must be included to distinguish ownership from absence.
-func (r *userCardFSRSRepo) CountCardsByCardgroupForUser(ctx context.Context, userID string) (map[domain.CardgroupID]int, error) {
+func (r *userCardFSRSRepo) CountCardsByCardgroupForUser(ctx context.Context, userID domain.UserID) (map[domain.CardgroupID]int, error) {
 	type countRow struct {
 		CardgroupID domain.CardgroupID
 		Total       int
