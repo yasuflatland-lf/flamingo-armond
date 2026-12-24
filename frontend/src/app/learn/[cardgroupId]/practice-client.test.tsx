@@ -79,12 +79,6 @@ afterEach(() => {
 
 const CG_ID = "cg-1";
 
-const userCardState = (due: string, state: number) => ({
-  __typename: "UserCardState" as const,
-  due,
-  state,
-});
-
 function makeCard(id: string, front: string, back: string): SwipeCardData & { __typename: "Card" } {
   return {
     __typename: "Card" as const,
@@ -92,7 +86,6 @@ function makeCard(id: string, front: string, back: string): SwipeCardData & { __
     front,
     back,
     cefrLevel: null,
-    userCardState: userCardState("2026-04-30T00:00:00Z", 0),
     cardgroupId: CG_ID,
   };
 }

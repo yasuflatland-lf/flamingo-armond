@@ -34,8 +34,6 @@ export function prependMyCardgroupEdge(cache: ApolloCache, node: MyCardgroupNode
       pageInfo: {
         __typename: "PageInfo" as const,
         hasNextPage: false,
-        hasPreviousPage: false,
-        startCursor: node.id,
         endCursor: node.id,
       },
       totalCount: 1,

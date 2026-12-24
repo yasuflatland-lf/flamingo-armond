@@ -24,19 +24,13 @@ const MASTER_ID = "m-1";
 const pageInfo = {
   __typename: "PageInfo" as const,
   hasNextPage: false,
-  hasPreviousPage: false,
-  startCursor: "c-1",
   endCursor: "c-1",
 };
 const node = {
   __typename: "MasterCard" as const,
   id: "c-1",
-  masterCardgroupId: MASTER_ID,
   front: "apple",
   back: "fruit",
-  position: 0,
-  createdAt: "2026-01-01T00:00:00Z",
-  updatedAt: "2026-01-01T00:00:00Z",
 };
 
 it("renders MasterCardsClient with the seed and exposes the live count to renderPageHeader", async () => {

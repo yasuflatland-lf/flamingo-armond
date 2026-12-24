@@ -30,8 +30,6 @@ const baseSeed = {
         pageInfo: {
           __typename: "PageInfo" as const,
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
         totalCount: 0,
@@ -103,12 +101,8 @@ describe("useMasterCardMutations", () => {
               masterCard: {
                 __typename: "MasterCard",
                 id: "x-1",
-                masterCardgroupId: MASTER_ID,
                 front: "Original front",
                 back: "new",
-                position: 0,
-                createdAt: "2026-01-01T00:00:00Z",
-                updatedAt: "2026-01-01T00:00:00Z",
               },
             },
           },

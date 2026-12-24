@@ -68,8 +68,6 @@ function makeConnection(items: MasterNode[], hasNextPage = false, totalCount?: n
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: items[0]?.id ?? null,
       endCursor: items[items.length - 1]?.id ?? null,
     },
     totalCount: totalCount ?? items.length,

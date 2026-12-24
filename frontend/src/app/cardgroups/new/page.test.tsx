@@ -504,8 +504,6 @@ describe("<NewCardgroupPage> (client)", () => {
           pageInfo: {
             __typename: "PageInfo" as const,
             hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: EXISTING_CARDGROUP.id,
             endCursor: EXISTING_CARDGROUP.id,
           },
           totalCount: 1,

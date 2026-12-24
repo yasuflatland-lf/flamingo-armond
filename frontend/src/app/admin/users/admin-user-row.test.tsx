@@ -22,7 +22,6 @@ function makeUser(overrides: Partial<AdminUserRowView> = {}): AdminUserRowView {
     bio: "bio text",
     avatarUrl: null,
     lastSignInAt: null,
-    roles: [{ id: "r-admin", name: "admin" }],
     ...overrides,
   };
 }

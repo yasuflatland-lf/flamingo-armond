@@ -13,8 +13,7 @@ export const SetLastViewedCardgroupMutation = graphql(`
         }
       }
       ... on InputValidationError {
-        field
-        message
+        __typename
       }
     }
   }

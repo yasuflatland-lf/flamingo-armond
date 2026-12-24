@@ -7,7 +7,6 @@ import { type AdminMasterListItem, AdminMasterRow } from "./admin-master-row";
 
 const BASE: AdminMasterListItem = {
   id: "m-1",
-  version: 1,
   name: "Spanish A1",
   description: null,
   isDefaultStarter: false,

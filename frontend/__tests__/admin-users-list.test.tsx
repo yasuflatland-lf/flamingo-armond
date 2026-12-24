@@ -61,7 +61,6 @@ type UserNode = {
   bio: null;
   avatarUrl: null;
   lastSignInAt: null;
-  roles: Array<{ __typename: "Role"; id: string; name: string }>;
 };
 
 type UserEdge = {
@@ -87,7 +86,6 @@ function makeUser(i: number): UserNode {
     bio: null,
     avatarUrl: null,
     lastSignInAt: null,
-    roles: [{ __typename: "Role", id: `role-general`, name: "general" }],
   };
 }
 
@@ -108,8 +106,6 @@ function makeConnection(
   pageInfo: {
     __typename: "PageInfo";
     hasNextPage: boolean;
-    hasPreviousPage: boolean;
-    startCursor: string | null;
     endCursor: string | null;
   };
   totalCount: number;
@@ -120,8 +116,6 @@ function makeConnection(
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: users[0]?.id ?? null,
       endCursor: users[users.length - 1]?.id ?? null,
     },
     totalCount: users.length,
@@ -223,7 +217,6 @@ describe("AdminUsersClient", () => {
         bio: null,
         avatarUrl: null,
         lastSignInAt: null,
-        roles: [{ __typename: "Role" as const, id: "role-general", name: "general" }],
       },
     ];
 

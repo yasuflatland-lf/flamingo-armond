@@ -64,7 +64,6 @@ type MasterNode = {
   id: string;
   name: string;
   description: string | null;
-  version: number;
   status: "DRAFT" | "PUBLISHED";
   isDefaultStarter: boolean;
   sortOrder: number;
@@ -83,8 +82,6 @@ type MasterConnection = {
   pageInfo: {
     __typename: "PageInfo";
     hasNextPage: boolean;
-    hasPreviousPage: boolean;
-    startCursor: string | null;
     endCursor: string | null;
   };
   totalCount: number;
@@ -96,7 +93,6 @@ function makeMaster(i: number): MasterNode {
     id: `m-${i}`,
     name: `Deck m-${i}`,
     description: null,
-    version: 1,
     status: "DRAFT",
     isDefaultStarter: false,
     sortOrder: i,
@@ -119,8 +115,6 @@ function makeConnection(masters: MasterNode[], hasNextPage: boolean): MasterConn
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: masters[0]?.id ?? null,
       endCursor: masters[masters.length - 1]?.id ?? null,
     },
     totalCount: masters.length,

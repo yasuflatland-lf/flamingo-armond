@@ -70,8 +70,6 @@ describe("HomePage (root redirect)", () => {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
       },
@@ -108,8 +106,6 @@ describe("HomePage (root redirect)", () => {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
       },
@@ -129,8 +125,6 @@ describe("HomePage (root redirect)", () => {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
       },
@@ -150,8 +144,6 @@ describe("HomePage (root redirect)", () => {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
       },
@@ -183,8 +175,6 @@ describe("HomePage (root redirect)", () => {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
       },

@@ -38,7 +38,6 @@ function masterNode(
     id,
     name: "Deck A",
     description: null,
-    version: 1,
     status: "DRAFT" as MasterCardgroupStatus,
     isDefaultStarter: false,
     sortOrder: 0,
@@ -109,8 +108,6 @@ describe("useMasterMutations.createMaster", () => {
           pageInfo: {
             __typename: "PageInfo",
             hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: "m-0",
             endCursor: "m-0",
           },
           totalCount: 1,
@@ -291,8 +288,6 @@ describe("useMasterMutations.deleteMaster", () => {
           pageInfo: {
             __typename: "PageInfo",
             hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: "v1:enc-m-1",
             endCursor: "v1:enc-m-2",
           },
           totalCount: 2,

@@ -708,8 +708,6 @@ describe("AdminRolesClient — edit role sheet", () => {
             updateRole: {
               __typename: "CannotModifySystemRoleError" as const,
               message: 'cannot rename system role "admin"',
-              roleId: CUSTOM_ROLE.id,
-              roleName: "admin",
             },
           },
         }),

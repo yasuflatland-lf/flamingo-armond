@@ -38,7 +38,6 @@ function makeCards(count: number): SwipeCardData[] {
     front: `front-${id}`,
     back: `back-${id}`,
     cefrLevel: null,
-    userCardState: { due: "2026-01-01", state: 0 },
     cardgroupId: "cg-1",
   }));
 }

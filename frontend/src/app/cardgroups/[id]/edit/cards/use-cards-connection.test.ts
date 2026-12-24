@@ -18,18 +18,11 @@ import { type UseCardsConnectionResult, useCardsConnection } from "./use-cards-c
 const CG_ID = "cg-1";
 const PAGE_SIZE = 20;
 
-const userCardState = (due: string, state: number) => ({
-  __typename: "UserCardState" as const,
-  due,
-  state,
-});
-
 const CARD_1 = {
   __typename: "Card" as const,
   id: "c-1",
   front: "Hello",
   back: "Hola",
-  userCardState: userCardState("2024-06-15", 0),
   cardgroupId: CG_ID,
 };
 
@@ -38,7 +31,6 @@ const CARD_2 = {
   id: "c-2",
   front: "Bye",
   back: "Adios",
-  userCardState: userCardState("2024-06-15", 0),
   cardgroupId: CG_ID,
 };
 
@@ -47,7 +39,6 @@ const CARD_3 = {
   id: "c-3",
   front: "Three",
   back: "Tres",
-  userCardState: userCardState("2024-06-15", 0),
   cardgroupId: CG_ID,
 };
 
@@ -70,8 +61,6 @@ function connection(cards: ReadonlyArray<CardLike>, hasNext = false): CardConnec
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage: hasNext,
-      hasPreviousPage: false,
-      startCursor: cards[0]?.id ?? null,
       endCursor: cards[cards.length - 1]?.id ?? null,
     },
     totalCount: cards.length,

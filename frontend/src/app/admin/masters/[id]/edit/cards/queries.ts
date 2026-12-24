@@ -20,18 +20,12 @@ export const AdminMasterCardsConnectionQuery = graphql(`
         cursor
         node {
           id
-          masterCardgroupId
           front
           back
-          position
-          createdAt
-          updatedAt
         }
       }
       pageInfo {
         hasNextPage
-        hasPreviousPage
-        startCursor
         endCursor
       }
       totalCount @include(if: $withTotalCount)
@@ -57,12 +51,8 @@ export const AdminCreateMasterCard = graphql(`
       ... on CreateMasterCardSuccess {
         masterCard {
           id
-          masterCardgroupId
           front
           back
-          position
-          createdAt
-          updatedAt
         }
       }
       ... on MasterCardDuplicateFrontError {
@@ -81,12 +71,8 @@ export const AdminUpdateMasterCard = graphql(`
       ... on UpdateMasterCardSuccess {
         masterCard {
           id
-          masterCardgroupId
           front
           back
-          position
-          createdAt
-          updatedAt
         }
       }
       ... on InputValidationError {

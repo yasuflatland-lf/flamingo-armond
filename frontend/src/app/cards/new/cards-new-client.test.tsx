@@ -123,11 +123,6 @@ function makeCreateMock(args: {
               id: cardId,
               front,
               back,
-              userCardState: {
-                __typename: "UserCardState" as const,
-                due: "2026-04-30T00:00:00Z",
-                state: 0,
-              },
               cardgroupId,
             },
           },
@@ -175,11 +170,6 @@ function makeUpdateMock(args: {
               id,
               front,
               back,
-              userCardState: {
-                __typename: "UserCardState" as const,
-                due: "2026-04-30T00:00:00Z",
-                state: 0,
-              },
               cardgroupId,
             },
           },

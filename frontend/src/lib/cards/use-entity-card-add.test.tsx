@@ -34,8 +34,6 @@ function setup(search: string | undefined, mock: MockedResponse) {
           pageInfo: {
             __typename: "PageInfo",
             hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: null,
             endCursor: null,
           },
           totalCount: 0,
@@ -86,11 +84,6 @@ describe("useEntityCardAdd", () => {
                 __typename: "Card",
                 id: "card-1",
                 ...values,
-                userCardState: {
-                  __typename: "UserCardState",
-                  due: "2026-05-23T00:00:00Z",
-                  state: 0,
-                },
                 cardgroupId: ownerId,
               },
             },

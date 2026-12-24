@@ -182,11 +182,6 @@ const edge = (id: string): CardEdge => ({
     id,
     front: `front-${id}`,
     back: `back-${id}`,
-    userCardState: {
-      __typename: "UserCardState",
-      due: "2026-01-01T00:00:00Z",
-      state: 0,
-    },
     cardgroupId: CARDGROUP_ID,
   },
 });
@@ -194,8 +189,6 @@ const edge = (id: string): CardEdge => ({
 const seedPageInfo = {
   __typename: "PageInfo" as const,
   hasNextPage: false,
-  hasPreviousPage: false,
-  startCursor: "c-1",
   endCursor: "c-1",
 };
 
@@ -256,7 +249,7 @@ function cacheWithCards() {
       cardsByCardgroupConnection: {
         ...serverPage,
         edges: [edge("c-9")],
-        pageInfo: { ...seedPageInfo, startCursor: "c-9", endCursor: "c-9" },
+        pageInfo: { ...seedPageInfo, endCursor: "c-9" },
       },
     },
   });

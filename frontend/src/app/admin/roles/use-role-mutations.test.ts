@@ -261,8 +261,6 @@ describe("useRoleMutations.updateRole", () => {
             updateRole: {
               __typename: "CannotModifySystemRoleError",
               message: 'cannot rename system role "admin"',
-              roleId: "r-1",
-              roleName: "admin",
             },
           },
         },

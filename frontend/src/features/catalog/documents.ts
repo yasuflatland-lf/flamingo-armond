@@ -39,8 +39,6 @@ export const MasterCatalogQuery = graphql(`
       }
       pageInfo {
         hasNextPage
-        hasPreviousPage
-        startCursor
         endCursor
       }
       totalCount @include(if: $withTotalCount)

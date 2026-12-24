@@ -69,7 +69,6 @@ describe("useUpdateProfileSubmit", () => {
                 id: "user-1",
                 displayName: "Alice",
                 bio: null,
-                avatarUrl: null,
               },
             },
           },

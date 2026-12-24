@@ -14,7 +14,6 @@ const MeQuery = graphql(`
       id
       displayName
       bio
-      avatarUrl
       learnDisplayMode
     }
   }

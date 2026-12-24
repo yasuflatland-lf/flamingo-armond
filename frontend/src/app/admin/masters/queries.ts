@@ -25,7 +25,6 @@ export const AdminMastersQuery = graphql(`
           id
           name
           description
-          version
           status
           isDefaultStarter
           sortOrder
@@ -34,8 +33,6 @@ export const AdminMastersQuery = graphql(`
       }
       pageInfo {
         hasNextPage
-        hasPreviousPage
-        startCursor
         endCursor
       }
       totalCount @include(if: $withTotalCount)
@@ -52,7 +49,6 @@ export const AdminCreateMasterMutation = graphql(`
           id
           name
           description
-          version
           status
           isDefaultStarter
           sortOrder
@@ -76,7 +72,6 @@ export const AdminUpdateMasterMutation = graphql(`
           id
           name
           description
-          version
           status
           isDefaultStarter
           sortOrder
@@ -100,7 +95,6 @@ export const AdminPublishMasterMutation = graphql(`
           id
           name
           description
-          version
           status
           isDefaultStarter
           sortOrder
@@ -120,7 +114,6 @@ export const AdminUnpublishMasterMutation = graphql(`
       id
       name
       description
-      version
       status
       isDefaultStarter
       sortOrder

@@ -56,8 +56,6 @@ export function useMasterMutations() {
             pageInfo: {
               __typename: "PageInfo" as const,
               hasNextPage: false,
-              hasPreviousPage: false,
-              startCursor: created.id,
               endCursor: created.id,
             },
             totalCount: 1,

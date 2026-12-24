@@ -31,7 +31,6 @@ function session(count: number) {
       back: id,
       cardgroupId: "group",
       cefrLevel: null,
-      userCardState: { __typename: "UserCardState", due: "2026-01-01T00:00:00Z", state: 0 },
     });
   }
   for (let i = 1; i <= count; i++) addCard(i);

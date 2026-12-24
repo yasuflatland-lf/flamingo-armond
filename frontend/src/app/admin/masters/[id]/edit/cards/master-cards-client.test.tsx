@@ -34,12 +34,8 @@ const edge = (id: string, front: string) => ({
   node: {
     __typename: "MasterCard" as const,
     id,
-    masterCardgroupId: MASTER_ID,
     front,
     back: `${front}-back`,
-    position: 0,
-    createdAt: "2026-01-01T00:00:00Z",
-    updatedAt: "2026-01-01T00:00:00Z",
   },
 });
 
@@ -56,8 +52,6 @@ const seed = {
         pageInfo: {
           __typename: "PageInfo" as const,
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: "c-1",
           endCursor: "c-1",
         },
         totalCount: 1,
@@ -222,12 +216,8 @@ describe("<MasterCardsClient>", () => {
             masterCard: {
               __typename: "MasterCard" as const,
               id: "new-1",
-              masterCardgroupId: MASTER_ID,
               front: "hello",
               back: "world",
-              position: 0,
-              createdAt: "2026-01-01T00:00:00Z",
-              updatedAt: "2026-01-01T00:00:00Z",
             },
           },
         },
@@ -254,8 +244,6 @@ describe("<MasterCardsClient>", () => {
     const pageInfoWithNext = {
       __typename: "PageInfo" as const,
       hasNextPage: true,
-      hasPreviousPage: false,
-      startCursor: "c-1",
       endCursor: "c-1",
     };
     const seedWithNext = {

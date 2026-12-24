@@ -54,8 +54,6 @@ const connectionResult = {
     edges: [],
     pageInfo: {
       hasNextPage: false,
-      hasPreviousPage: false,
-      startCursor: null,
       endCursor: null,
     },
     totalCount: 7,

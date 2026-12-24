@@ -81,8 +81,6 @@ function connectionResponse(cards: ReturnType<typeof masterCard>[]) {
       pageInfo: {
         __typename: "PageInfo" as const,
         hasNextPage: false,
-        hasPreviousPage: false,
-        startCursor: cards[0]?.id ?? null,
         endCursor: cards[cards.length - 1]?.id ?? null,
       },
       totalCount: cards.length,

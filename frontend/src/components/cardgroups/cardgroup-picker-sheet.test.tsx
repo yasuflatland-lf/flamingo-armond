@@ -52,8 +52,6 @@ function makeConnectionData(cardgroups: (typeof CG_1)[]) {
       pageInfo: {
         __typename: "PageInfo" as const,
         hasNextPage: false,
-        hasPreviousPage: false,
-        startCursor: cardgroups[0]?.id ?? null,
         endCursor: cardgroups[cardgroups.length - 1]?.id ?? null,
       },
       totalCount: cardgroups.length,

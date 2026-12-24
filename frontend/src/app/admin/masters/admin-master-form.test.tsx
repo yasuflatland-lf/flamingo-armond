@@ -10,7 +10,6 @@ import type { AdminMasterListItem } from "./admin-master-row";
 
 const EXISTING: AdminMasterListItem = {
   id: "m-1",
-  version: 3,
   name: "Spanish A1",
   description: "Beginner",
   isDefaultStarter: false,

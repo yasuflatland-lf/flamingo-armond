@@ -73,8 +73,6 @@ function makeBootstrapData(opts: { myCardgroups: Cardgroup[]; lastViewedId?: str
       pageInfo: {
         __typename: "PageInfo" as const,
         hasNextPage: false,
-        hasPreviousPage: false,
-        startCursor: null,
         endCursor: null,
       },
     },

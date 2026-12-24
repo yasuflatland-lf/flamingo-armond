@@ -39,11 +39,6 @@ type Card = {
   id: string;
   front: string;
   back: string;
-  userCardState: {
-    __typename: "UserCardState";
-    due: string;
-    state: number;
-  };
   cardgroupId: string;
 };
 
@@ -53,11 +48,6 @@ function makeCard(i: number): Card {
     id: `c-${i}`,
     front: `front-${i}`,
     back: `back-${i}`,
-    userCardState: {
-      __typename: "UserCardState",
-      due: "2024-06-15",
-      state: 0,
-    },
     cardgroupId: CG_ID,
   };
 }
@@ -77,8 +67,6 @@ function makeConnection(cards: Card[], hasNextPage = false) {
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: cards[0]?.id ?? null,
       endCursor: cards[cards.length - 1]?.id ?? null,
     },
     totalCount: cards.length,

@@ -27,7 +27,6 @@ function makeUser(overrides: Partial<AdminUserProfileView> = {}): AdminUserProfi
     version: 41,
     displayName: "Alice",
     bio: "bio text",
-    avatarUrl: null,
     roles: [ADMIN_ROLE],
     ...overrides,
   };
@@ -49,7 +48,6 @@ function successPayload(roleIds: string[] = [ADMIN_ROLE.id]) {
       version: 42,
       displayName: "Alice 2",
       bio: "bio text",
-      avatarUrl: null,
       roles,
     },
   };

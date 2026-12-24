@@ -22,7 +22,7 @@ function page(id: string): CatalogMasterCardsConnectionQuery["masterCardsConnect
         node: { __typename: "MasterCard", id, front: "front", back: "back" },
       },
     ],
-    pageInfo: { ...EMPTY_PAGE_INFO, startCursor: id, endCursor: id },
+    pageInfo: { ...EMPTY_PAGE_INFO, endCursor: id },
     totalCount: 1,
   };
 }
