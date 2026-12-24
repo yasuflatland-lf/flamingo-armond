@@ -921,6 +921,43 @@ func TestCopyMasterToUser_ContextCancelled_PassesThrough(t *testing.T) {
 	}
 }
 
+func TestCopyMasterToUser_ListMasterCards_ContextCancelled_PassesThrough(t *testing.T) {
+	t.Parallel()
+
+	const masterID = "master-id"
+	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Deck")}}
+	card := &fakeMasterCardRepo{listErr: context.Canceled}
+	uc, _ := newSeedUsecase(t, cg, card, &fakeUserCardRepo{}, &fakeUserCG{})
+
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-cancel")
+	require.Error(t, err)
+	assert.Nil(t, copyRes.Cardgroup)
+	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
+}
+
+func TestCopyMasterToUser_CreateUserCardgroup_ContextCancelled_PassesThrough(t *testing.T) {
+	t.Parallel()
+
+	const masterID = "master-id"
+	cg := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Deck")}}
+	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{
+		masterID: {masterCard("mc1", masterID, "f1", "b1", 0)},
+	}}
+	userCG := &fakeUserCG{createErr: context.Canceled}
+	uc, _ := newSeedUsecase(t, cg, card, &fakeUserCardRepo{}, userCG)
+
+	copyRes, err := uc.CopyMasterToUser(context.Background(), masterID, "owner-cancel")
+	require.Error(t, err)
+	assert.Nil(t, copyRes.Cardgroup)
+	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
+}
+
 func TestCopyMasterToUser_ListCardsError_ReturnsInternalChain(t *testing.T) {
 	t.Parallel()
 
@@ -1367,6 +1404,32 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_ContextCancelled_PassesThrou
 	uc := NewMasterDeckUsecase(
 		&fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Master")}},
 		&fakeMasterCardRepo{listErr: context.Canceled},
+		&fakeUserCardRepo{},
+		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
+		stubTxRunner,
+		newTestLogger(),
+	)
+
+	_, err := uc.MergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), domain.UserID(ownerID))
+	require.Error(t, err)
+	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
+}
+
+func TestMasterDeckUsecase_MergeMasterIntoCardgroup_VerifyPublishedMaster_ContextCancelled_PassesThrough(t *testing.T) {
+	t.Parallel()
+	const ownerID = "11111111-1111-7111-8111-111111111111"
+	const destID = "22222222-2222-7222-8222-222222222222"
+	const masterID = "master-id"
+
+	destCG := mustCardgroup(t, destID, ownerID, "My Deck")
+
+	uc := NewMasterDeckUsecase(
+		&fakeMasterCGRepo{findErr: context.Canceled},
+		&fakeMasterCardRepo{},
 		&fakeUserCardRepo{},
 		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
 		&mockAdminRoleTxReader{},
