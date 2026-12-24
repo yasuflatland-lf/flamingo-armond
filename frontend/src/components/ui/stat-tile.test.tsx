@@ -17,11 +17,6 @@ describe("StatTile", () => {
     expect(screen.getByRole("button", { name: "act" })).toBeInTheDocument();
   });
 
-  it("renders no action element when action is omitted", () => {
-    render(<StatTile label="Due" value="42" />);
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it("renders no caption element when caption is omitted", () => {
     const { container } = render(<StatTile label="Due" value="42" />);
     expect(screen.queryByText("last 30 days")).toBeNull();

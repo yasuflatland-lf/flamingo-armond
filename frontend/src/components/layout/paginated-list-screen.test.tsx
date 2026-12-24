@@ -68,7 +68,7 @@ function renderShell(
   return { ...view, props };
 }
 
-function searchProps(query: string) {
+function searchProps(query: string | null) {
   return { search: makeSearch({ query }), placeholder: "Search decks", ariaLabel: "Search decks" };
 }
 
@@ -81,39 +81,39 @@ describe("<PaginatedListScreen>", () => {
     expect(screen.getByTestId("demo-desktop-search")).toBeInTheDocument();
   });
 
-  it("shows the first-load line and suppresses the empty branches while loading", () => {
-    renderShell({ connection: { initialLoading: true, edges: [] } });
+  describe("shows exactly the branches its state calls for in all 24 inline-mode states", () => {
+    const flags = [false, true];
+    const states = flags.flatMap((initialLoading) =>
+      flags.flatMap((empty) =>
+        [null, "", "abc"].flatMap((query) =>
+          flags.map((hasError) => ({ initialLoading, empty, query, hasError })),
+        ),
+      ),
+    );
 
-    const loading = screen.getByTestId("demo-loading");
-    expect(loading).toBeInTheDocument();
-    expect(loading).toHaveTextContent("Loading…");
-    expect(screen.queryByTestId("demo-empty")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty-search")).not.toBeInTheDocument();
-  });
+    it.each(states)(
+      "initialLoading=$initialLoading empty=$empty query=$query hasError=$hasError",
+      ({ initialLoading, empty, query, hasError }) => {
+        const queryError = hasError
+          ? new CombinedGraphQLErrors({ errors: [{ message: "boom" }] })
+          : undefined;
+        renderShell({
+          connection: { initialLoading, edges: empty ? [] : [{}], queryError },
+          search: searchProps(query),
+        });
 
-  it("shows the empty state when isEmpty and no active search", () => {
-    renderShell({ connection: { edges: [] } });
-
-    expect(screen.getByTestId("demo-empty")).toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty-search")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("demo-loading")).not.toBeInTheDocument();
-  });
-
-  it("shows the no-match state when isEmpty and a search is active", () => {
-    renderShell({ connection: { edges: [] }, search: searchProps("abc") });
-
-    expect(screen.getByTestId("demo-empty-search")).toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("demo-loading")).not.toBeInTheDocument();
-  });
-
-  it("renders children (the list) and no trio branches when not empty", () => {
-    renderShell();
-
-    expect(screen.getByTestId("demo-list")).toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty-search")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("demo-loading")).not.toBeInTheDocument();
+        const showEmpty = !initialLoading && !hasError && empty;
+        expect(screen.queryByTestId("demo-loading") !== null).toBe(initialLoading);
+        expect(screen.queryByTestId("demo-query-error") !== null).toBe(hasError);
+        expect(screen.queryByTestId("demo-empty") !== null).toBe(
+          showEmpty && (query === null || query === ""),
+        );
+        expect(screen.queryByTestId("demo-empty-search") !== null).toBe(
+          showEmpty && query === "abc",
+        );
+        expect(screen.getByTestId("demo-list")).toBeInTheDocument();
+      },
+    );
   });
 
   it("wires the footer with the prefixed sentinel and attaches the ref", () => {
@@ -138,21 +138,6 @@ describe("<PaginatedListScreen>", () => {
 
     expect(screen.getByTestId("demo-query-error")).toHaveTextContent(enMessages.Errors.unknown);
     expect(screen.queryByTestId("demo-empty")).toBeNull();
-  });
-
-  it("suppresses the no-match state when a query error is present", () => {
-    renderShell({
-      search: searchProps("abc"),
-      connection: {
-        edges: [],
-        queryError: new CombinedGraphQLErrors({
-          errors: [{ message: "Expired", extensions: { code: "UNAUTHENTICATED" } }],
-        }),
-      },
-    });
-
-    expect(screen.getByTestId("demo-query-error")).toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty-search")).toBeNull();
   });
 
   it("keeps the mobile takeover bar closed while search.searchOpen is false", () => {
@@ -196,13 +181,5 @@ describe("<PaginatedListScreen>", () => {
     rerender(<PaginatedListScreen {...props} connection={{ ...props.connection, edges: [] }} />);
     expect(screen.getByTestId("demo-list")).toBe(list);
     expect(screen.queryByTestId("skeleton")).toBeNull();
-  });
-
-  it("derives the empty-search branch from the search query", () => {
-    const { props, rerender } = renderShell({ connection: { edges: [] }, search: searchProps("") });
-    expect(screen.getByTestId("demo-empty")).toBeInTheDocument();
-    rerender(<PaginatedListScreen {...props} search={searchProps("deck")} />);
-    expect(screen.getByTestId("demo-empty-search")).toBeInTheDocument();
-    expect(screen.queryByTestId("demo-empty")).toBeNull();
   });
 });
