@@ -141,7 +141,7 @@ func TestTallyReviewsByUser_OverdueRecallsCountAsRetained(t *testing.T) {
 	owner, _ := seedTallyReviews(t, reviews...)
 	tallies, err := repository.NewSwipeRecordRepository(testDB.GORM).TallyReviewsByUser(context.Background(), owner, tallyWindow())
 	require.NoError(t, err)
-	got := service.ComputeWindowedMetrics(tallies, now).Days365
+	got := service.ComputeWindowedMetrics(tallies).Days365
 	require.Equal(t, 1.0, got.RetentionRate)
 	require.Equal(t, 30, got.KnownReviewCount)
 }

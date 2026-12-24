@@ -41,13 +41,13 @@ const populatedStats: MyLearningStatsQuery["myLearningStats"] = {
       matureCards: 20,
     },
   ],
+  studyStreak: { __typename: "StudyStreak", days: 9, throughPreviousDay: false },
   performanceWindows: {
     __typename: "PerformanceWindows",
     days365: {
       __typename: "PerformanceMetrics",
       retentionRate: 0.78,
       successRate: 0.84,
-      studyStreak: 9,
       reviewCount: 1430,
       knownReviewCount: 1200,
       // The backend normalizes this value to the 0–1 range.
@@ -57,7 +57,6 @@ const populatedStats: MyLearningStatsQuery["myLearningStats"] = {
       __typename: "PerformanceMetrics",
       retentionRate: 0.75,
       successRate: 0.8,
-      studyStreak: 9,
       reviewCount: 300,
       knownReviewCount: 250,
       avgDifficulty: 0.6,
@@ -66,7 +65,6 @@ const populatedStats: MyLearningStatsQuery["myLearningStats"] = {
       __typename: "PerformanceMetrics",
       retentionRate: 0.7,
       successRate: 0.76,
-      studyStreak: 9,
       reviewCount: 70,
       knownReviewCount: 60,
       avgDifficulty: 0.58,

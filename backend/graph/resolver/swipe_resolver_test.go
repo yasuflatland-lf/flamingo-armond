@@ -50,6 +50,14 @@ func (m *userCardFSRSRepo) FindByUserAndCardIDsTx(_ context.Context, _ repositor
 	return m.findByIDsTxResult, m.findByIDsTxErr
 }
 
+type fixedSwipeUsecase struct {
+	outcome usecase.HandleSwipeOutcome
+}
+
+func (m fixedSwipeUsecase) HandleSwipe(_ context.Context, _ usecase.HandleSwipeInput) (usecase.HandleSwipeOutcome, error) {
+	return m.outcome, nil
+}
+
 func swipeFakeTx() func(context.Context, func(repository.Tx) error) error {
 	return func(_ context.Context, fn func(repository.Tx) error) error {
 		return fn(nil)
@@ -82,7 +90,7 @@ func handleSwipeMutation(cardID, cardgroupID string, rating int) string {
 		"query": `mutation($input: HandleSwipeInput!) {
 			handleSwipe(input: $input) {
 				__typename
-				... on HandleSwipeSuccess { cardId }
+				... on HandleSwipeSuccess { cardId counted }
 				... on InputValidationError { field message }
 			}
 		}`,
@@ -130,6 +138,40 @@ func TestResolver_HandleSwipe_HappyPath(t *testing.T) {
 	}
 	if payload["cardId"] != "c-1" {
 		t.Fatalf("expected cardId=c-1, got %v; response: %v", payload["cardId"], resp)
+	}
+	if payload["counted"] != true {
+		t.Fatalf("expected counted=true, got %v; response: %v", payload["counted"], resp)
+	}
+}
+
+func TestResolver_HandleSwipe_NotCounted(t *testing.T) {
+	t.Parallel()
+
+	swipeUC := fixedSwipeUsecase{outcome: usecase.HandleSwipeOutcome{
+		Swipe: &usecase.SwipeOutput{CardID: "c-1", Counted: false},
+	}}
+	r := resolver.NewResolver(nil, nil, nil, swipeUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
+	srv.AddTransport(transport.POST{})
+
+	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation("c-1", "cg-1", 1))
+
+	if _, hasErrs := resp["errors"]; hasErrs {
+		t.Fatalf("unexpected errors: %v", resp["errors"])
+	}
+	data, _ := resp["data"].(map[string]any)
+	payload, _ := data["handleSwipe"].(map[string]any)
+	if payload == nil {
+		t.Fatalf("expected data.handleSwipe, got nil; response: %v", resp)
+	}
+	if payload["__typename"] != "HandleSwipeSuccess" {
+		t.Fatalf("expected __typename=HandleSwipeSuccess, got %v; response: %v", payload["__typename"], resp)
+	}
+	if payload["cardId"] != "c-1" {
+		t.Fatalf("expected cardId=c-1, got %v; response: %v", payload["cardId"], resp)
+	}
+	if payload["counted"] != false {
+		t.Fatalf("expected counted=false, got %v; response: %v", payload["counted"], resp)
 	}
 }
 

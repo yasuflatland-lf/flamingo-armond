@@ -11,11 +11,11 @@ export const MyLearningStatsQuery = graphql(`
         learnedCards
         matureCards
       }
+      studyStreak { days throughPreviousDay }
       performanceWindows {
         days365 {
           retentionRate
           successRate
-          studyStreak
           reviewCount
           knownReviewCount
           avgDifficulty
@@ -23,7 +23,6 @@ export const MyLearningStatsQuery = graphql(`
         days30 {
           retentionRate
           successRate
-          studyStreak
           reviewCount
           knownReviewCount
           avgDifficulty
@@ -31,7 +30,6 @@ export const MyLearningStatsQuery = graphql(`
         days7 {
           retentionRate
           successRate
-          studyStreak
           reviewCount
           knownReviewCount
           avgDifficulty

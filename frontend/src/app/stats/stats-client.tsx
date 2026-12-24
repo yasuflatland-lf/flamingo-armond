@@ -44,7 +44,10 @@ export function StatsClient({ stats }: { stats: MyLearningStatsQuery["myLearning
     content = (
       <div className="flex flex-col gap-4 sm:gap-6">
         <MasterySummary mastery={stats.mastery} />
-        <DiagnosticsPanel performanceWindows={stats.performanceWindows} />
+        <DiagnosticsPanel
+          studyStreak={stats.studyStreak}
+          performanceWindows={stats.performanceWindows}
+        />
         {/* A deck can be deleted between the mastery and per-deck reads.
             A second column would leave an empty gutter beside the struggling list. */}
         <div className={cn("grid gap-4", hasDecks && "lg:grid-cols-[4fr_3fr]")}>
