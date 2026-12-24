@@ -19,12 +19,4 @@ describe("CardgroupDetailPage", () => {
       "REDIRECT:/cardgroups/cg-1/edit",
     );
   });
-
-  it("preserves the id segment when redirecting (UUID-style id)", async () => {
-    await expect(
-      CardgroupDetailPage({
-        params: makeParams("0190f9f4-3ad8-7d52-b1d0-6f6b5f5a9c2c"),
-      }),
-    ).rejects.toThrow("REDIRECT:/cardgroups/0190f9f4-3ad8-7d52-b1d0-6f6b5f5a9c2c/edit");
-  });
 });

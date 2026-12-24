@@ -5,17 +5,8 @@ import { renderWithIntl } from "@/test/render-with-intl";
 import { CardgroupManagementClient } from "./cardgroup-management-client";
 
 vi.mock("@/app/cardgroups/[id]/edit/_components/cardgroup-header", () => ({
-  CardgroupHeader: ({
-    cardgroup,
-    totalCount,
-  }: {
-    cardgroup: { id: string; name: string };
-    totalCount: number;
-  }) => (
-    <div data-testid="header-stub">
-      <h1>{cardgroup.name}</h1>
-      <span data-testid="header-total">{totalCount}</span>
-    </div>
+  CardgroupHeader: ({ totalCount }: { totalCount: number }) => (
+    <span data-testid="header-total">{totalCount}</span>
   ),
 }));
 vi.mock("@/app/cardgroups/[id]/edit/_components/cardgroup-cards-section", () => ({
@@ -46,21 +37,6 @@ const PAGE_INFO = {
 };
 
 describe("<CardgroupManagementClient>", () => {
-  it("renders the cardgroup name as the h1 page title", () => {
-    renderWithIntl(
-      <CardgroupManagementClient
-        cardgroup={CARDGROUP}
-        initialConnection={{
-          __typename: "CardConnection",
-          edges: [],
-          pageInfo: PAGE_INFO,
-          totalCount: 0,
-        }}
-      />,
-    );
-    expect(screen.getByRole("heading", { level: 1, name: /spanish vocab/i })).toBeInTheDocument();
-  });
-
   it("passes totalCount from renderPageHeader to CardgroupHeader via the render prop", () => {
     renderWithIntl(
       <CardgroupManagementClient

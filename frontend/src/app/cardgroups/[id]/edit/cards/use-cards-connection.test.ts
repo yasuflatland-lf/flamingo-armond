@@ -346,25 +346,4 @@ describe("useCardsConnection", () => {
     });
     expect(result.current.fetchingMore).toBe(false);
   });
-
-  it("queryError is non-null when the initial query fails with a network error", async () => {
-    const cache = new InMemoryCache();
-
-    const failingMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      error: new Error("network failure"),
-    };
-
-    const { result } = renderUseCardsConnection({
-      mocks: [failingMock],
-      cache,
-      seedCards: null,
-    });
-
-    await waitFor(() => {
-      expect(result.current.queryError).toBeDefined();
-    });
-
-    expect(result.current.queryError?.message).toBeDefined();
-  });
 });

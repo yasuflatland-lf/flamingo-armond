@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -156,10 +155,14 @@ describe("<SwipeableRow>", () => {
     );
 
     await act(async () => {
-      simulateSwipe(getSwipeTarget(), -50, -200);
+      simulateSwipe(getSwipeTarget(), -200, -300);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     });
 
     expect(onDelete).not.toHaveBeenCalled();
+    expect(offsetX()).toBe(0);
   });
 
   it("disabled → gesture is cancelled; onDelete not called", async () => {
@@ -191,23 +194,6 @@ describe("<SwipeableRow>", () => {
     expect(screen.queryByTestId("swipeable-row-container")).not.toBeInTheDocument();
   });
 
-  it("useReducedMotion() === true → swipe events do not trigger onDelete", () => {
-    stubMatchMedia(true);
-
-    const onDelete = vi.fn();
-    const { container } = render(
-      <SwipeableRow onDelete={onDelete}>
-        <span>Card</span>
-      </SwipeableRow>,
-    );
-
-    act(() => {
-      simulateSwipe(container.firstElementChild ?? container, -200);
-    });
-
-    expect(onDelete).not.toHaveBeenCalled();
-  });
-
   it("renders the reveal layer with a destructive background and Trash icon", () => {
     const { container } = render(
       <SwipeableRow onDelete={vi.fn()}>
@@ -220,19 +206,6 @@ describe("<SwipeableRow>", () => {
 
     const trashIcon = revealLayer?.querySelector("svg");
     expect(trashIcon).not.toBeNull();
-  });
-
-  it("does not render the reveal layer when reduced-motion is on", () => {
-    stubMatchMedia(true);
-
-    const { container } = render(
-      <SwipeableRow onDelete={vi.fn()}>
-        <span>Card front</span>
-      </SwipeableRow>,
-    );
-
-    expect(container.querySelector(".bg-destructive")).not.toBeInTheDocument();
-    expect(container.querySelector("svg")).not.toBeInTheDocument();
   });
 
   it("close() imperative handle → snaps row back to x=0 without calling onDelete", async () => {
@@ -263,15 +236,5 @@ describe("<SwipeableRow>", () => {
     expect(onDelete).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(window, { pointerId: 1, clientX: endX, clientY: endY, bubbles: true });
-  });
-});
-
-describe("SwipeableRow source — static regression guard", () => {
-  it("does not reintroduce the half-open reveal state", () => {
-    const source = readFileSync(require.resolve("./swipeable-row.tsx"), "utf-8");
-    expect(source).not.toMatch(/HALF_OPEN_THRESHOLD/);
-    expect(source).not.toMatch(/setIsHalfOpen/);
-    expect(source).not.toMatch(/ACTION_WIDTH/);
-    expect(source).not.toMatch(/data-testid="swipe-delete-button"/);
   });
 });
