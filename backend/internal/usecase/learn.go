@@ -63,20 +63,20 @@ func NewLearnUsecase(
 	}
 }
 
-func (u *learnUsecase) authorizeCardgroupForLearn(ctx context.Context, cardgroupID domain.CardgroupID) (*auth.AuthUser, error) {
+func (u *learnUsecase) authorizeCardgroupForLearn(ctx context.Context, cardgroupID string) (*auth.AuthUser, domain.CardgroupID, error) {
 	user := auth.UserFrom(ctx)
 	if err := requireCallerSub(user); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub), cardgroupNotFoundInput()); err != nil {
-		return nil, err
+	groupID, err := authorizeCardgroupInput(ctx, u.cardgroupRepo, cardgroupID, domain.UserID(user.Sub))
+	if err != nil {
+		return nil, "", err
 	}
-	return user, nil
+	return user, groupID, nil
 }
 
 func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, limit *int) ([]domain.DueCard, error) {
-	groupID := domain.CardgroupID(cardgroupID)
-	user, err := u.authorizeCardgroupForLearn(ctx, groupID)
+	user, groupID, err := u.authorizeCardgroupForLearn(ctx, cardgroupID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,8 +99,7 @@ func (u *learnUsecase) NextDueCards(ctx context.Context, cardgroupID string, lim
 }
 
 func (u *learnUsecase) PracticeTodaysCards(ctx context.Context, cardgroupID string, limit *int) ([]domain.DueCard, error) {
-	groupID := domain.CardgroupID(cardgroupID)
-	user, err := u.authorizeCardgroupForLearn(ctx, groupID)
+	user, groupID, err := u.authorizeCardgroupForLearn(ctx, cardgroupID)
 	if err != nil {
 		return nil, err
 	}

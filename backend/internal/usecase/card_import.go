@@ -139,7 +139,8 @@ func (u *cardImportUsecase) Import(ctx context.Context, input ImportCardsInput) 
 	if input.CardgroupID == "" {
 		return ImportCardsOutput{}, ucerr.NewValidationError("cardgroupId", "cardgroupId is required")
 	}
-	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(input.CardgroupID), domain.UserID(caller.Sub), cardgroupNotFoundInput()); err != nil {
+	cardgroupID, err := authorizeCardgroupInput(ctx, u.cardgroupRepo, input.CardgroupID, domain.UserID(caller.Sub))
+	if err != nil {
 		return ImportCardsOutput{}, err
 	}
 
@@ -149,7 +150,7 @@ func (u *cardImportUsecase) Import(ctx context.Context, input ImportCardsInput) 
 		process:   u.processCardImport,
 		dedupeKey: identityKey,
 		newRow: func(front, back domain.CardText, now time.Time) (*domain.Card, error) {
-			return domain.NewCardFromValidated(domain.CardgroupID(input.CardgroupID), front, back, 0, now)
+			return domain.NewCardFromValidated(cardgroupID, front, back, 0, now)
 		},
 		tx: u.tx,
 		upsert: func(ctx context.Context, tx repository.Tx, cards []*domain.Card) (repository.UpsertManyTxResult, error) {

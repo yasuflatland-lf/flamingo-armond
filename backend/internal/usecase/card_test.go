@@ -20,6 +20,10 @@ import (
 )
 
 type mockCardRepository struct {
+	foundID            domain.CardID
+	updatedID          domain.CardID
+	lockedCardID       domain.CardID
+	lockedGroupID      domain.CardgroupID
 	findResult         *domain.Card
 	findErr            error
 	createErr          error
@@ -56,11 +60,13 @@ type mockCardRepository struct {
 	findByCardgroupAndFrontCalledWithFront       string
 }
 
-func (m *mockCardRepository) FindByID(_ context.Context, _ domain.CardID) (*domain.Card, error) {
+func (m *mockCardRepository) FindByID(_ context.Context, id domain.CardID) (*domain.Card, error) {
+	m.foundID = id
 	m.findByIDCalls++
 	return m.findResult, m.findErr
 }
-func (m *mockCardRepository) LockSwipeTargetTx(_ context.Context, _ repository.Tx, _ domain.CardID, _ domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
+func (m *mockCardRepository) LockSwipeTargetTx(_ context.Context, _ repository.Tx, cardID domain.CardID, groupID domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
+	m.lockedCardID, m.lockedGroupID = cardID, groupID
 	m.findForUpdateCalls++
 	if m.findErr != nil {
 		return repository.SwipeTarget{}, m.findErr
@@ -82,7 +88,8 @@ func (m *mockCardRepository) FindByCardgroupAndFront(_ context.Context, cardgrou
 	m.findByCardgroupAndFrontCalledWithFront = front
 	return m.findByCardgroupAndFrontResult, m.findByCardgroupAndFrontErr
 }
-func (m *mockCardRepository) Update(_ context.Context, _ domain.CardID, patch repository.CardUpdate) (*domain.Card, error) {
+func (m *mockCardRepository) Update(_ context.Context, id domain.CardID, patch repository.CardUpdate) (*domain.Card, error) {
+	m.updatedID = id
 	m.updateCalls++
 	m.capturedPatch = patch
 	return m.updateResult, m.updateErr
@@ -161,31 +168,31 @@ func TestCardUsecase_Create(t *testing.T) {
 		{
 			name:        "anonymous",
 			ctx:         anonCtx(),
-			input:       CreateCardInput{CardgroupID: "cg1", Front: "front", Back: "back"},
+			input:       CreateCardInput{CardgroupID: testCardgroupID, Front: "front", Back: "back"},
 			wantErrCode: "UNAUTHENTICATED",
 		},
 		{
 			name:         "missing cardgroup",
 			ctx:          authedCtx("u1"),
 			cardgroupErr: repository.ErrNotFound,
-			input:        CreateCardInput{CardgroupID: "missing", Front: "front", Back: "back"},
+			input:        CreateCardInput{CardgroupID: testCardgroupID, Front: "front", Back: "back"},
 			wantErrCode:  "BAD_USER_INPUT",
 			wantErrField: "cardgroupId",
 		},
 		{
 			name:         "non owner",
 			ctx:          authedCtx("u2"),
-			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
-			input:        CreateCardInput{CardgroupID: "cg1", Front: "front", Back: "back"},
+			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"},
+			input:        CreateCardInput{CardgroupID: testCardgroupID, Front: "front", Back: "back"},
 			wantErrCode:  "BAD_USER_INPUT",
 			wantErrField: "cardgroupId",
 		},
 		{
 			name:          "success trims",
 			ctx:           authedCtx("u1"),
-			cardgroup:     &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
-			input:         CreateCardInput{CardgroupID: "cg1", Front: " front ", Back: " back "},
-			wantCreatedID: "cg1",
+			cardgroup:     &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"},
+			input:         CreateCardInput{CardgroupID: testCardgroupID, Front: " front ", Back: " back "},
+			wantCreatedID: testCardgroupID,
 		},
 	}
 
@@ -236,11 +243,11 @@ func TestCardUsecase_Create_StampsClockInstant(t *testing.T) {
 	uc := &cardUsecase{
 		clock:         fixedClock{now: now},
 		cardRepo:      cardRepo,
-		cardgroupRepo: &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}},
+		cardgroupRepo: &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}},
 		logger:        newTestLogger(),
 	}
 
-	_, err := uc.Create(authedCtx("u1"), CreateCardInput{CardgroupID: "cg1", Front: "front", Back: "back"})
+	_, err := uc.Create(authedCtx("u1"), CreateCardInput{CardgroupID: testCardgroupID, Front: "front", Back: "back"})
 	require.NoError(t, err)
 	require.NotNil(t, cardRepo.capturedCreate)
 	require.Equal(t, now.UTC(), cardRepo.capturedCreate.CreatedAt)
@@ -251,11 +258,11 @@ func TestCardUsecase_Create_CardgroupDeletedValidation(t *testing.T) {
 	t.Parallel()
 
 	cardRepo := &mockCardRepository{createErr: repository.ErrCardCardgroupNotFound}
-	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}}
+	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}}
 	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
 
 	_, err := uc.Create(authedCtx("u1"), CreateCardInput{
-		CardgroupID: "cg1",
+		CardgroupID: testCardgroupID,
 		Front:       "front",
 		Back:        "back",
 	})
@@ -266,8 +273,8 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 	t.Parallel()
 
 	existing := &domain.Card{
-		ID:          "card1",
-		CardgroupID: domain.CardgroupID("cg1"),
+		ID:          testCardID,
+		CardgroupID: domain.CardgroupID(testCardgroupID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText("old front"),
 			Back:  domain.CardText("old back"),
@@ -277,10 +284,10 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 	t.Run("non owner", func(t *testing.T) {
 		t.Parallel()
 		uc := NewCardUsecase(&mockCardRepository{findResult: existing},
-			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 			newTestLogger(),
 		)
-		out, err := uc.Update(authedCtx("u2"), "card1", UpdateCardInput{Front: ptr("new")})
+		out, err := uc.Update(authedCtx("u2"), testCardID, UpdateCardInput{Front: ptr("new")})
 		require.NoError(t, err)
 		require.Equal(t, NewInputValidationInfo("id", "card not found"), out.Validation)
 	})
@@ -290,8 +297,8 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		newFront := "new front"
 		// Mutating the shared fixture would race with the parallel "non owner" subtest.
 		existingFront := &domain.Card{
-			ID:          "card1",
-			CardgroupID: domain.CardgroupID("cg1"),
+			ID:          testCardID,
+			CardgroupID: domain.CardgroupID(testCardgroupID),
 			CardFace: domain.CardFace{
 				Front: domain.CardText("old front"),
 				Back:  domain.CardText("old back"),
@@ -299,13 +306,13 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		}
 		cardRepo := &mockCardRepository{
 			findResult:   existingFront,
-			updateResult: &domain.Card{ID: "card1", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: domain.CardText(newFront), Back: "old back"}},
+			updateResult: &domain.Card{ID: testCardID, CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: domain.CardText(newFront), Back: "old back"}},
 		}
 		uc := NewCardUsecase(cardRepo,
-			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 			newTestLogger(),
 		)
-		outcome, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Front: ptr(" new front ")})
+		outcome, err := uc.Update(authedCtx("u1"), testCardID, UpdateCardInput{Front: ptr(" new front ")})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -333,8 +340,8 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		t.Parallel()
 		newBack := "new back"
 		existingBack := &domain.Card{
-			ID:          "card1",
-			CardgroupID: domain.CardgroupID("cg1"),
+			ID:          testCardID,
+			CardgroupID: domain.CardgroupID(testCardgroupID),
 			CardFace: domain.CardFace{
 				Front: domain.CardText("old front"),
 				Back:  domain.CardText("old back"),
@@ -342,13 +349,13 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		}
 		cardRepo := &mockCardRepository{
 			findResult:   existingBack,
-			updateResult: &domain.Card{ID: "card1", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: "old front", Back: domain.CardText(newBack)}},
+			updateResult: &domain.Card{ID: testCardID, CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: "old front", Back: domain.CardText(newBack)}},
 		}
 		uc := NewCardUsecase(cardRepo,
-			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+			&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 			newTestLogger(),
 		)
-		outcome, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Back: ptr(" new back ")})
+		outcome, err := uc.Update(authedCtx("u1"), testCardID, UpdateCardInput{Back: ptr(" new back ")})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -377,8 +384,8 @@ func TestCardUsecase_Update_RepoError_InfraChannel(t *testing.T) {
 	t.Parallel()
 
 	existing := &domain.Card{
-		ID:          "card1",
-		CardgroupID: domain.CardgroupID("cg1"),
+		ID:          testCardID,
+		CardgroupID: domain.CardgroupID(testCardgroupID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText("old front"),
 			Back:  domain.CardText("old back"),
@@ -389,11 +396,11 @@ func TestCardUsecase_Update_RepoError_InfraChannel(t *testing.T) {
 		updateErr:  errors.New("db: storage failure"),
 	}
 	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
 
-	_, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Front: ptr("new front")})
+	_, err := uc.Update(authedCtx("u1"), testCardID, UpdateCardInput{Front: ptr("new front")})
 
 	if err == nil {
 		t.Fatal("expected error from repo, got nil")
@@ -405,8 +412,8 @@ func TestCardUsecase_Update_DuplicateFront_ValidationError(t *testing.T) {
 	t.Parallel()
 
 	existing := &domain.Card{
-		ID:          "card1",
-		CardgroupID: domain.CardgroupID("cg1"),
+		ID:          testCardID,
+		CardgroupID: domain.CardgroupID(testCardgroupID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText("colour"),
 			Back:  domain.CardText("old back"),
@@ -417,11 +424,11 @@ func TestCardUsecase_Update_DuplicateFront_ValidationError(t *testing.T) {
 		updateErr:  repository.ErrCardDuplicateFront,
 	}
 	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
 
-	outcome, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Front: ptr("color")})
+	outcome, err := uc.Update(authedCtx("u1"), testCardID, UpdateCardInput{Front: ptr("color")})
 
 	assertValidationError(t, err, "front", "A card with this front already exists in this cardgroup")
 	if outcome.Card != nil {
@@ -438,7 +445,7 @@ func TestCardUsecase_Update_FindRepoError_Wrapped(t *testing.T) {
 	cardRepo := &mockCardRepository{findErr: errors.New("db down")}
 	uc := NewCardUsecase(cardRepo, &mockCardgroupRepoForCard{}, newTestLogger())
 
-	_, err := uc.Update(authedCtx("u1"), "c1", UpdateCardInput{})
+	_, err := uc.Update(authedCtx("u1"), testCardID, UpdateCardInput{})
 	require.NotErrorIs(t, err, ucerr.ErrUnauthenticated)
 	assertInternalChain(t, err, "usecase: card: update: find by id")
 	require.ErrorIs(t, err, cardRepo.findErr)
@@ -452,7 +459,7 @@ func TestCardUsecase_Update_NotFoundMasksExistence(t *testing.T) {
 		newTestLogger(),
 	)
 
-	out, err := uc.Update(authedCtx("u1"), "missing", UpdateCardInput{})
+	out, err := uc.Update(authedCtx("u1"), testCardID, UpdateCardInput{})
 	require.NoError(t, err)
 	require.Equal(t, NewInputValidationInfo("id", "card not found"), out.Validation)
 }
@@ -471,7 +478,7 @@ func TestCardUsecase_AnonymousRejectedBeforeRead(t *testing.T) {
 			cards := &mockCardRepository{findErr: repository.ErrNotFound}
 			uc := NewCardUsecase(cards, &mockCardgroupRepoForCard{}, newTestLogger())
 
-			_, err := uc.Update(tc.ctx, "card-1", UpdateCardInput{})
+			_, err := uc.Update(tc.ctx, testCardID, UpdateCardInput{})
 			assertUnauthenticated(t, err)
 			require.Zero(t, cards.findByIDCalls)
 		})
@@ -479,7 +486,7 @@ func TestCardUsecase_AnonymousRejectedBeforeRead(t *testing.T) {
 			cards := &mockCardRepository{findErr: repository.ErrNotFound}
 			uc := NewCardUsecase(cards, &mockCardgroupRepoForCard{}, newTestLogger())
 
-			err := uc.Delete(tc.ctx, "card-1")
+			err := uc.Delete(tc.ctx, testCardID)
 			assertUnauthenticated(t, err)
 			require.Zero(t, cards.findByIDCalls)
 			require.Empty(t, cards.deleteCalls)
@@ -490,23 +497,23 @@ func TestCardUsecase_AnonymousRejectedBeforeRead(t *testing.T) {
 func TestCardUsecase_Delete_Success(t *testing.T) {
 	t.Parallel()
 
-	cards := &mockCardRepository{findResult: &domain.Card{ID: "card-1", CardgroupID: "cg1"}}
-	groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}
+	cards := &mockCardRepository{findResult: &domain.Card{ID: testCardID, CardgroupID: testCardgroupID}}
+	groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}}
 	uc := NewCardUsecase(cards, groups, newTestLogger())
 
-	require.NoError(t, uc.Delete(authedCtx("u1"), "card-1"))
-	require.Equal(t, []string{"card-1"}, cards.deleteCalls)
+	require.NoError(t, uc.Delete(authedCtx("u1"), testCardID))
+	require.Equal(t, []string{testCardID}, cards.deleteCalls)
 }
 
 func TestCardUsecase_Delete_Errors(t *testing.T) {
 	t.Parallel()
 
 	t.Run("non_owner", func(t *testing.T) {
-		cards := &mockCardRepository{findResult: &domain.Card{ID: "card-1", CardgroupID: "cg1"}}
-		groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "other"}}
+		cards := &mockCardRepository{findResult: &domain.Card{ID: testCardID, CardgroupID: testCardgroupID}}
+		groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "other"}}
 		uc := NewCardUsecase(cards, groups, newTestLogger())
 
-		err := uc.Delete(authedCtx("u1"), "card-1")
+		err := uc.Delete(authedCtx("u1"), testCardID)
 		assertValidationError(t, err, "id", "card not found")
 		require.Empty(t, cards.deleteCalls)
 	})
@@ -516,7 +523,7 @@ func TestCardUsecase_Delete_Errors(t *testing.T) {
 		cards := &mockCardRepository{findErr: findErr}
 		uc := NewCardUsecase(cards, &mockCardgroupRepoForCard{}, newTestLogger())
 
-		err := uc.Delete(authedCtx("u1"), "card-1")
+		err := uc.Delete(authedCtx("u1"), testCardID)
 		assertInternalChain(t, err, "usecase: card: delete: find by id")
 		require.ErrorIs(t, err, findErr)
 		require.Empty(t, cards.deleteCalls)
@@ -524,11 +531,11 @@ func TestCardUsecase_Delete_Errors(t *testing.T) {
 
 	t.Run("delete", func(t *testing.T) {
 		deleteErr := errors.New("write failed")
-		cards := &mockCardRepository{findResult: &domain.Card{ID: "card-1", CardgroupID: "cg1"}, deleteErr: deleteErr}
-		groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}
+		cards := &mockCardRepository{findResult: &domain.Card{ID: testCardID, CardgroupID: testCardgroupID}, deleteErr: deleteErr}
+		groups := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}}
 		uc := NewCardUsecase(cards, groups, newTestLogger())
 
-		err := uc.Delete(authedCtx("u1"), "card-1")
+		err := uc.Delete(authedCtx("u1"), testCardID)
 		assertInternalChain(t, err, "usecase: card: delete: repo delete")
 		require.ErrorIs(t, err, deleteErr)
 	})
@@ -542,24 +549,24 @@ func TestCardUsecase_Delete_NotFoundMasksExistence(t *testing.T) {
 		newTestLogger(),
 	)
 
-	err := uc.Delete(authedCtx("u1"), "missing")
+	err := uc.Delete(authedCtx("u1"), testCardID)
 	assertValidationError(t, err, "id", "card not found")
 }
 
 func TestCardUsecase_ListCardsByCardgroupConnection_Anonymous(t *testing.T) {
 	t.Parallel()
 	uc := NewCardUsecase(&mockCardRepository{}, &mockCardgroupRepoForCard{}, newTestLogger())
-	_, err := uc.ListCardsByCardgroupConnection(anonCtx(), CardConnectionInput{CardgroupID: "cg1"})
+	_, err := uc.ListCardsByCardgroupConnection(anonCtx(), CardConnectionInput{CardgroupID: testCardgroupID})
 	assertUnauthenticated(t, err)
 }
 
 func TestCardUsecase_ListCardsByCardgroupConnection_NonOwner(t *testing.T) {
 	t.Parallel()
 	uc := NewCardUsecase(&mockCardRepository{},
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u2"), CardConnectionInput{CardgroupID: "cg1"})
+	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u2"), CardConnectionInput{CardgroupID: testCardgroupID})
 	assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 }
 
@@ -569,12 +576,12 @@ func TestCardUsecase_ListCardsByCardgroupConnection_AfterWithoutFirst(t *testing
 	t.Parallel()
 	cardRepo := &mockCardRepository{}
 	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
 	after := idCursor(cardCursorID)
 	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-		CardgroupID: "cg1",
+		CardgroupID: testCardgroupID,
 		After:       after,
 	})
 	assertValidationError(t, err, "after", "after requires first")
@@ -587,10 +594,10 @@ func TestCardUsecase_ListCardsByCardgroupConnection_FindPageError_Wrapped(t *tes
 	t.Parallel()
 
 	cardRepo := &mockCardRepository{findPageErr: errors.New("db down")}
-	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}
+	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}}
 	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
 
-	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{CardgroupID: "cg1"})
+	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{CardgroupID: testCardgroupID})
 	assertInternalChain(t, err, "usecase: card: list by cardgroup: find page")
 	require.ErrorIs(t, err, cardRepo.findPageErr)
 }
@@ -600,16 +607,16 @@ func TestCardUsecase_ListCardsByCardgroupConnection_DefaultsAndPaging(t *testing
 
 	rows := make([]*domain.Card, 21)
 	for i := range rows {
-		rows[i] = &domain.Card{ID: domain.CardID(fmt.Sprintf("00000000-0000-4000-8000-%012d", i)), CardgroupID: domain.CardgroupID("cg1")}
+		rows[i] = &domain.Card{ID: domain.CardID(fmt.Sprintf("00000000-0000-4000-8000-%012d", i)), CardgroupID: domain.CardgroupID(testCardgroupID)}
 	}
 	cardRepo := &mockCardRepository{findPageRows: rows, findPageTotal: 50}
 	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
 
 	out, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-		CardgroupID: "cg1",
+		CardgroupID: testCardgroupID,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -639,7 +646,7 @@ func TestCardUsecase_ResolveCursor_MalformedV1_ReturnsBadUserInput(t *testing.T)
 	t.Parallel()
 
 	uc := NewCardUsecase(&mockCardRepository{},
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
 	malformed := &PageCursor{Malformed: true}
@@ -665,7 +672,7 @@ func assertRejectedCardCursor(t *testing.T, after *PageCursor, message string) {
 			return 0, nil
 		},
 	}
-	uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}, newTestLogger())
+	uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}}, newTestLogger())
 	assertValidationError(t, listCardsWithCursor(uc, after), "after", message)
 	require.Zero(t, repo.findByIDCalls)
 	require.Empty(t, repo.capturedFindPage.cardgroupID)
@@ -677,7 +684,7 @@ func TestCardUsecase_ResolveCursor_V2OrderingMismatch_Rejected(t *testing.T) {
 
 	repo := &mockCardRepository{}
 	uc := NewCardUsecase(repo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 		newTestLogger(),
 	)
 	v2 := orderedCursor(cardCursorID, PageOrdering{OrderBy: "updated_at", Direction: "DESC"}, "2026-07-20T00:00:00Z")
@@ -726,15 +733,15 @@ func decodeJSONRecords(t *testing.T, data []byte) []map[string]any {
 func TestCardUsecase_Create_Duplicate(t *testing.T) {
 	t.Parallel()
 
-	fixture := &domain.Card{ID: "fixture-id", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: domain.CardText("hello"), Back: domain.CardText("fixture-back")}}
+	fixture := &domain.Card{ID: "fixture-id", CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: domain.CardText("hello"), Back: domain.CardText("fixture-back")}}
 	cardRepo := &mockCardRepository{
 		createErr:                     repository.ErrCardDuplicateFront,
 		findByCardgroupAndFrontResult: fixture,
 	}
-	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}}
+	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}}
 	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
 
-	got, err := uc.Create(authedCtx("u1"), CreateCardInput{CardgroupID: "cg1", Front: "  hello  ", Back: "world"})
+	got, err := uc.Create(authedCtx("u1"), CreateCardInput{CardgroupID: testCardgroupID, Front: "  hello  ", Back: "world"})
 	if err != nil {
 		t.Fatalf("expected nil error (duplicate is data, not error), got %v", err)
 	}
@@ -751,9 +758,9 @@ func TestCardUsecase_Create_Duplicate(t *testing.T) {
 		t.Errorf("expected outcome.Duplicate.ExistingBack=%q, got %q", "fixture-back", got.Duplicate.ExistingBack)
 	}
 
-	if cardRepo.findByCardgroupAndFrontCalledWithCardgroupID != "cg1" {
+	if cardRepo.findByCardgroupAndFrontCalledWithCardgroupID != testCardgroupID {
 		t.Errorf("expected FindByCardgroupAndFront cardgroupID=%q, got %q",
-			"cg1", cardRepo.findByCardgroupAndFrontCalledWithCardgroupID)
+			testCardgroupID, cardRepo.findByCardgroupAndFrontCalledWithCardgroupID)
 	}
 	if cardRepo.findByCardgroupAndFrontCalledWithFront != "hello" {
 		t.Errorf("expected FindByCardgroupAndFront front=%q (trimmed), got %q",
@@ -763,7 +770,7 @@ func TestCardUsecase_Create_Duplicate(t *testing.T) {
 
 func TestCardUsecase_Create_DuplicateLookupRace(t *testing.T) {
 	t.Parallel()
-	const wantCardgroupID = "cg-test-id"
+	const wantCardgroupID = testCardgroupID
 
 	cardRepo := &mockCardRepository{
 		createErr:                  repository.ErrCardDuplicateFront,
@@ -807,10 +814,10 @@ func TestCardUsecase_Property_FaceValidationMatchesDomain(t *testing.T) {
 		ctx := authedCtx("u1")
 		createRepo := &mockCardRepository{}
 		createUC := NewCardUsecase(createRepo, &mockCardgroupRepoForCard{
-			findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"},
+			findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"},
 		}, newTestLogger())
 
-		_, err := createUC.Create(ctx, CreateCardInput{CardgroupID: "cg1", Front: front, Back: back})
+		_, err := createUC.Create(ctx, CreateCardInput{CardgroupID: testCardgroupID, Front: front, Back: back})
 		if field := invalidField(&front, &back); field != "" {
 			validation, ok := errors.AsType[*ucerr.ValidationError](err)
 			require.True(t, ok)
@@ -829,16 +836,16 @@ func TestCardUsecase_Property_FaceValidationMatchesDomain(t *testing.T) {
 			patch.Back = &back
 		}
 		existing := &domain.Card{
-			ID: "card1", CardgroupID: "cg1",
+			ID: testCardID, CardgroupID: testCardgroupID,
 			CardFace: domain.CardFace{Front: "old front", Back: "old back"},
 		}
 		updateRepo := &mockCardRepository{findResult: existing, updateResult: existing}
 		updateUC := NewCardUsecase(updateRepo, &mockCardgroupRepoForCard{
-			findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"},
+			findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"},
 		}, newTestLogger())
 
 		field := invalidField(patch.Front, patch.Back)
-		outcome, err := updateUC.Update(ctx, "card1", patch)
+		outcome, err := updateUC.Update(ctx, testCardID, patch)
 		require.NoError(t, err)
 		if field != "" {
 			require.NotNil(t, outcome.Validation)
@@ -855,7 +862,7 @@ func TestCardUsecase_Property_FaceValidationMatchesDomain(t *testing.T) {
 
 func TestCardUsecase_Create_DuplicateLookupCancelled(t *testing.T) {
 	t.Parallel()
-	const wantCardgroupID = "cg-cancelled-id"
+	const wantCardgroupID = testCardgroupID
 
 	cardRepo := &mockCardRepository{
 		createErr:                  repository.ErrCardDuplicateFront,
@@ -920,12 +927,12 @@ func TestCardUsecase_ListCardsByCardgroupConnection_SearchPassthrough(t *testing
 				findPageTotal: 0,
 			}
 			cgRepo := &mockCardgroupRepoForCard{
-				findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
+				findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"},
 			}
 			uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
 
 			_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-				CardgroupID: "cg1",
+				CardgroupID: testCardgroupID,
 				Search:      tc.searchInput,
 			})
 			if err != nil {
@@ -957,13 +964,13 @@ func TestCardUsecase_ListCardsByCardgroupConnection_CountError(t *testing.T) {
 			calls := 0
 			repo := &mockCardRepository{countFn: func(ctx context.Context, id string, search *string) (int64, error) {
 				calls++
-				require.Equal(t, "cg1", id)
+				require.Equal(t, testCardgroupID, id)
 				require.Equal(t, strPtr("apple"), search)
 				require.Equal(t, t.Context(), ctx)
 				return 0, cause
 			}}
-			uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}, newTestLogger())
-			out, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{CardgroupID: "cg1", Search: strPtr(" apple ")})
+			uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}}, newTestLogger())
+			out, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{CardgroupID: testCardgroupID, Search: strPtr(" apple ")})
 			require.NoError(t, err)
 			require.Zero(t, calls)
 			_, err = out.CountTotal(t.Context())
@@ -976,4 +983,66 @@ func TestCardUsecase_ListCardsByCardgroupConnection_CountError(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCard_Create_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		cards, groups := &mockCardRepository{}, &mockOwnershipFinder{}
+		uc := NewCardUsecase(cards, groups, newTestLogger())
+		_, err := uc.Create(authedCtx("caller"), CreateCardInput{CardgroupID: id, Front: "front", Back: "back"})
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Zero(t, *cards)
+		require.Empty(t, groups.ids)
+	})
+}
+
+func TestCard_List_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		cards, groups := &mockCardRepository{}, &mockOwnershipFinder{}
+		uc := NewCardUsecase(cards, groups, newTestLogger())
+		_, err := uc.ListCardsByCardgroupConnection(authedCtx("caller"), CardConnectionInput{CardgroupID: id})
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Zero(t, *cards)
+		require.Empty(t, groups.ids)
+	})
+}
+
+func TestCard_Update_MalformedID_NotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		cards, groups := &mockCardRepository{}, &mockOwnershipFinder{}
+		uc := NewCardUsecase(cards, groups, newTestLogger())
+		out, err := uc.Update(authedCtx("caller"), id, UpdateCardInput{Front: ptr("changed")})
+		require.NoError(t, err)
+		require.Equal(t, UpdateCardOutcome{Validation: NewInputValidationInfo("id", "card not found")}, out)
+		require.Zero(t, *cards)
+		require.Empty(t, groups.ids)
+	})
+}
+
+func TestCard_Delete_MalformedID_NotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		cards, groups := &mockCardRepository{}, &mockOwnershipFinder{}
+		uc := NewCardUsecase(cards, groups, newTestLogger())
+		err := uc.Delete(authedCtx("caller"), id)
+		assertValidationError(t, err, "id", "card not found")
+		require.Zero(t, *cards)
+		require.Empty(t, groups.ids)
+	})
+}
+
+func TestCard_Update_UpperCaseID_ReachesRepositoryLowerCased(t *testing.T) {
+	t.Parallel()
+	card := &domain.Card{ID: testCardID, CardgroupID: testCardgroupID, CardFace: domain.CardFace{Front: "front", Back: "back"}}
+	cards := &mockCardRepository{findResult: card, updateResult: card}
+	groups := &mockOwnershipFinder{result: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "caller"}}
+	uc := NewCardUsecase(cards, groups, newTestLogger())
+	out, err := uc.Update(authedCtx("caller"), strings.ToUpper(testCardID), UpdateCardInput{Front: ptr("changed")})
+	require.NoError(t, err)
+	require.Nil(t, out.Validation)
+	require.Equal(t, domain.CardID(testCardID), cards.foundID)
+	require.Equal(t, domain.CardID(testCardID), cards.updatedID)
 }

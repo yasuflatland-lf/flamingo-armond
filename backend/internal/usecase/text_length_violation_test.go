@@ -228,7 +228,7 @@ func TestCardImportUsecase_TextLengthViolation_BecomesValidationError(t *testing
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 
@@ -241,7 +241,7 @@ func TestCardImportUsecase_TextLengthViolation_BecomesValidationError(t *testing
 func TestCardgroupUsecase_Update_TextLengthViolation_SurfacesAsValidationOutcome(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "user-1", Name: "Original"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1", Name: "Original"},
 		updateErr: eris.Wrap(
 			&repository.TextLengthViolationError{Constraint: "cardgroups_name_length", Field: "name"},
 			"repository: cardgroup: update",
@@ -249,7 +249,7 @@ func TestCardgroupUsecase_Update_TextLengthViolation_SurfacesAsValidationOutcome
 	}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New Name")})
+	outcome, err := uc.Update(authedCtx("user-1"), testCardgroupID, UpdateCardgroupInput{Name: ptr("New Name")})
 
 	require.NoError(t, err)
 	require.Nil(t, outcome.Cardgroup)

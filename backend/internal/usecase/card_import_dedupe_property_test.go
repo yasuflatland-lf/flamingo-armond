@@ -153,7 +153,7 @@ func TestCardImport_Property_PreviewMatchesImport(t *testing.T) {
 						written = append(written, pair{c.Front, c.Back})
 					}
 				} else {
-					out, err := uc.Import(ctx, ImportCardsInput{CardgroupID: "cg-target", Payload: payload})
+					out, err := uc.Import(ctx, ImportCardsInput{CardgroupID: testCardgroupID, Payload: payload})
 					require.NoError(rt, err)
 					warnings = out.Errors
 					for _, c := range repo.captured {
