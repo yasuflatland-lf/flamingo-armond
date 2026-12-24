@@ -220,12 +220,12 @@ func (u *masterDeckUsecase) copyMasterCardsIntoTx(
 func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repository.Tx, masterID string, ownerID domain.UserID) (*domain.Cardgroup, error) {
 	master, err := u.masterCG.FindPublishedByIDTx(ctx, tx, masterID)
 	if err != nil {
-		return nil, eris.Wrap(err, "find published master cardgroup")
+		return nil, wrapInfraErr(err, "find published master cardgroup")
 	}
 
 	cards, err := u.masterCard.ListByMasterCardgroupTx(ctx, tx, masterID)
 	if err != nil {
-		return nil, eris.Wrap(err, "list master cards")
+		return nil, wrapInfraErr(err, "list master cards")
 	}
 	// The master row lock cannot prevent deletion of the last card between reads.
 	if !master.IsCatalogVisible(len(cards)) {
@@ -238,7 +238,7 @@ func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repositor
 		return nil, eris.Wrap(err, "new cardgroup")
 	}
 	if err := u.userCG.CreateTx(ctx, tx, newCG); err != nil {
-		return nil, eris.Wrap(err, "create user cardgroup")
+		return nil, wrapInfraErr(err, "create user cardgroup")
 	}
 
 	if _, err := u.copyMasterCardsIntoTx(ctx, tx, cards, newCG.ID, now); err != nil {
@@ -259,11 +259,11 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 	if err := u.tx(ctx, func(tx repository.Tx) error {
 		master, err := u.masterCG.FindPublishedByIDTx(ctx, tx, masterID)
 		if err != nil {
-			return eris.Wrap(err, "usecase: master deck: merge master into cardgroup: verify published master")
+			return wrapInfraErr(err, "usecase: master deck: merge master into cardgroup: verify published master")
 		}
 		cards, err := u.masterCard.ListByMasterCardgroupTx(ctx, tx, masterID)
 		if err != nil {
-			return eris.Wrap(err, "usecase: master deck: merge master into cardgroup: list master cards")
+			return wrapInfraErr(err, "usecase: master deck: merge master into cardgroup: list master cards")
 		}
 		// The last card can disappear after the catalog check, making an empty merge look successful.
 		if !master.IsCatalogVisible(len(cards)) {
