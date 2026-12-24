@@ -6,8 +6,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { classifyMutationAuthError, getBackendErrorBanner } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { UpdateCardgroupMutation } from "../../../queries";
 
 type Props = {
@@ -18,7 +18,8 @@ type Props = {
 
 export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: Props) {
   const router = useRouter();
-  const t = useTranslations("Cardgroups");
+  const { bannerOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
 
   const [validationError, setValidationError] = useState<ValidationError | null>(null);
@@ -49,12 +50,9 @@ export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: 
         name: err instanceof Error ? err.name : "unknown",
         cardgroupId: cardgroup.id,
       });
-      if (classifyMutationAuthError(err) === "unauthenticated") {
-        setBannerMessage(t("sessionExpiredSignIn"));
-        return null;
-      }
-      const banner = getBackendErrorBanner(err) ?? tCommon("somethingWentWrong");
-      setBannerMessage(banner);
+      setBannerMessage(
+        bannerOf(err, tCommon("somethingWentWrong")) ?? tCommon("somethingWentWrong"),
+      );
       return null;
     });
 
@@ -63,7 +61,7 @@ export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: 
     const payload = result.data?.updateCardgroup;
 
     if (payload?.__typename === "InputValidationError") {
-      setValidationError({ field: payload.field, message: payload.message });
+      setValidationError({ field: payload.field, message: tValidation("rejected") });
       return;
     }
 

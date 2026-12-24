@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { UpdateProfileDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { ProfileForm } from "./profile-form";
 
 vi.mock("next/navigation", () => ({
@@ -127,7 +128,7 @@ describe("<ProfileForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText(/display name is required/i)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.required)).toBeInTheDocument();
     });
   });
 
@@ -149,7 +150,9 @@ describe("<ProfileForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText(/display name must be 50 characters or fewer/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(enMessages.Validation.tooLong.replace("{max}", "50")),
+      ).toBeInTheDocument();
     });
   });
 
@@ -169,7 +172,9 @@ describe("<ProfileForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText(/bio must be 500 characters or fewer/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(enMessages.Validation.tooLong.replace("{max}", "500")),
+      ).toBeInTheDocument();
     });
   });
 
@@ -247,7 +252,8 @@ describe("<ProfileForm>", () => {
 
     await user.click(screen.getByRole("button", { name: /save/i }));
 
-    const errorEl = await screen.findByText("displayName must be 1-50 characters");
+    const errorEl = await screen.findByText(enMessages.Validation.rejected);
+    expect(screen.queryByText("displayName must be 1-50 characters")).not.toBeInTheDocument();
     expect(errorEl).toBeInTheDocument();
     expect(errorEl.className).toMatch(/text-destructive/);
   });
@@ -280,7 +286,7 @@ describe("<ProfileForm>", () => {
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Profile.sessionExpired)).toBeInTheDocument();
     });
   });
 
@@ -311,7 +317,7 @@ describe("<ProfileForm>", () => {
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Errors.network)).toBeInTheDocument();
     });
     expect(onSaved).not.toHaveBeenCalled();
   });

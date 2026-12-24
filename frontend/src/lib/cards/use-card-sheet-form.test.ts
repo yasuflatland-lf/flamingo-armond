@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { IntlWrapper } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import type { CardMutationOutcome, CreateCardOutcome } from "./card-mutation-outcomes";
 import { useCardSheetForm } from "./use-card-sheet-form";
 
@@ -15,16 +18,18 @@ function setup(overrides?: {
     async () => overrides?.updateOutcome ?? ({ status: "success" } as const),
   );
   const resetCreateCard = vi.fn();
-  const hook = renderHook(() =>
-    useCardSheetForm({
-      createCard,
-      updateCard,
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard,
-      addFailedMessage: "Could not add",
-      saveFailedMessage: "Could not save",
-    }),
+  const hook = renderHook(
+    () =>
+      useCardSheetForm({
+        createCard,
+        updateCard,
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard,
+        addFailedMessage: "Could not add",
+        saveFailedMessage: "Could not save",
+      }),
+    { wrapper: IntlWrapper },
   );
   return { ...hook, createCard, updateCard, resetCreateCard };
 }
@@ -67,14 +72,18 @@ describe("useCardSheetForm", () => {
     expect(result.current.createValidationError).toBeNull();
   });
 
-  it("handleCreate validation surfaces the server field error", async () => {
+  it("handleCreate validation surfaces the translated field error", async () => {
     const { result } = setup({
       createOutcome: { status: "validation", field: "front", message: "duplicate" },
     });
     await act(async () => {
       await result.current.handleCreate({ front: "f", back: "b" });
     });
-    expect(result.current.createValidationError).toEqual({ field: "front", message: "duplicate" });
+    expect(result.current.createValidationError).toEqual({
+      field: "front",
+      message: enMessages.Validation.rejected,
+    });
+    expect(result.current.createValidationError?.message).not.toBe("duplicate");
   });
 
   it("handleCreate unexpected falls back to the localized front error", async () => {
@@ -128,7 +137,11 @@ describe("useCardSheetForm", () => {
     await act(async () => {
       await result.current.handleUpdate("card-1", { front: "f", back: "b" });
     });
-    expect(result.current.rowValidationError).toEqual({ field: "back", message: "required" });
+    expect(result.current.rowValidationError).toEqual({
+      field: "back",
+      message: enMessages.Validation.rejected,
+    });
+    expect(result.current.rowValidationError?.message).not.toBe("required");
     expect(result.current.editingId).toBe("card-1");
   });
 
@@ -171,16 +184,18 @@ describe("useCardSheetForm", () => {
 });
 
 function setupContinuous(createResult: { status: string } = { status: "success" }) {
-  return renderHook(() =>
-    useCardSheetForm({
-      createCard: vi.fn().mockResolvedValue(createResult),
-      updateCard: vi.fn().mockResolvedValue({ status: "success" }),
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard: vi.fn(),
-      addFailedMessage: "add failed",
-      saveFailedMessage: "save failed",
-    }),
+  return renderHook(
+    () =>
+      useCardSheetForm({
+        createCard: vi.fn().mockResolvedValue(createResult),
+        updateCard: vi.fn().mockResolvedValue({ status: "success" }),
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard: vi.fn(),
+        addFailedMessage: "add failed",
+        saveFailedMessage: "save failed",
+      }),
+    { wrapper: IntlWrapper },
   );
 }
 

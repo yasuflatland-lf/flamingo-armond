@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, expect, it, vi } from "vitest";
 import { dispatchFlamingo, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
+import { IntlWrapper } from "@/test/render-with-intl";
 import { LEARN_PAGE_LIMIT } from "../queries";
 import { type LearnCard, useLearnQueue } from "./use-learn-queue";
 
@@ -35,7 +36,7 @@ function session(count: number) {
   }
   for (let i = 1; i <= count; i++) addCard(i);
   const page = () => [...due.values()].slice(0, LEARN_PAGE_LIMIT);
-  const saves: ((fail?: boolean) => void)[] = [];
+  const saves: ((fail?: boolean, counted?: boolean) => void)[] = [];
   const reads: ((fail?: boolean) => void)[] = [];
   client.mutate.mockImplementation(
     ({
@@ -44,10 +45,10 @@ function session(count: number) {
       },
     }) =>
       new Promise((resolve, reject) => {
-        saves.push((fail) => {
+        saves.push((fail, counted = true) => {
           if (fail) return reject(new Error("save"));
-          due.delete(cardId);
-          resolve({ data: { handleSwipe: { __typename: "HandleSwipeSuccess" } } });
+          if (counted) due.delete(cardId);
+          resolve({ data: { handleSwipe: { __typename: "HandleSwipeSuccess", counted } } });
         });
       }),
   );
@@ -62,13 +63,15 @@ function session(count: number) {
     });
   });
   const initialCards = page();
+  const onRatingNotCounted = vi.fn();
   const { result, unmount } = renderHook(
     () =>
       useLearnQueue({
         cardgroupId: "group",
         initialCards,
+        onRatingNotCounted,
       }),
-    { reactStrictMode: true },
+    { reactStrictMode: true, wrapper: IntlWrapper },
   );
   function swipe() {
     const card = result.current.queue[0];
@@ -77,7 +80,7 @@ function session(count: number) {
       void result.current.onSwipe(card, "right");
     });
   }
-  return { result, swipe, addCard, due, saves, reads, unmount };
+  return { result, swipe, addCard, due, saves, reads, unmount, onRatingNotCounted };
 }
 
 function announceCard(cardgroupId = "group") {
@@ -85,6 +88,31 @@ function announceCard(cardgroupId = "group") {
     dispatchFlamingo(FLAMINGO_EVENT.cardAdded, { detail: { cardgroupId } });
   });
 }
+
+it("calls onRatingNotCounted once when the server did not count the rating", async () => {
+  const { swipe, saves, onRatingNotCounted } = session(1);
+  swipe();
+  await act(async () => saves.pop()?.(false, false));
+  expect(onRatingNotCounted).toHaveBeenCalledTimes(1);
+});
+
+it("does not call onRatingNotCounted for a counted rating", async () => {
+  const { swipe, saves, onRatingNotCounted } = session(1);
+  swipe();
+  await act(async () => saves.pop()?.());
+  expect(onRatingNotCounted).not.toHaveBeenCalled();
+});
+
+it("serves a card again when its rating was not counted and the server still returns it", async () => {
+  const { result, swipe, saves, reads } = session(1);
+  const card = result.current.queue[0];
+  swipe();
+  await act(async () => saves.pop()?.(false, false));
+  expect(reads).toHaveLength(2);
+  await act(async () => reads.pop()?.());
+  expect(result.current.status).toBe("active");
+  expect(result.current.queue).toEqual([card]);
+});
 
 it("drops a prefetch sent before the learning day changed", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });

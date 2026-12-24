@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { MockedProvider } from "@apollo/client/testing/react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { CardForm } from "./card-form";
 
 function renderForm(props: Partial<Parameters<typeof CardForm>[0]> = {}) {
@@ -43,7 +44,9 @@ describe("<CardForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText("front is required")).toBeInTheDocument();
+      expect(
+        within(frontInput.parentElement as HTMLElement).getByText(enMessages.Validation.required),
+      ).toBeInTheDocument();
     });
   });
 
@@ -56,21 +59,33 @@ describe("<CardForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText("back is required")).toBeInTheDocument();
+      expect(
+        within(backInput.parentElement as HTMLElement).getByText(enMessages.Validation.required),
+      ).toBeInTheDocument();
     });
   });
 
-  it("renders backend BAD_USER_INPUT field error under the front field", () => {
-    const gqlError = new GraphQLError("front already exists", {
-      extensions: { code: "BAD_USER_INPUT", field: "front" },
-    });
-    const combinedError = new CombinedGraphQLErrors({ errors: [gqlError] });
+  it.each(["front", "back"])(
+    "renders backend BAD_USER_INPUT field error under the %s field",
+    (field) => {
+      const gqlError = new GraphQLError("front already exists", {
+        extensions: { code: "BAD_USER_INPUT", field },
+      });
+      const combinedError = new CombinedGraphQLErrors({ errors: [gqlError] });
 
-    renderForm({ defaultValues: { front: "duplicate", back: "something" }, error: combinedError });
+      renderForm({
+        defaultValues: { front: "duplicate", back: "something" },
+        error: combinedError,
+      });
 
-    expect(screen.getByText("front already exists")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
+      const input = screen.getByLabelText(new RegExp(field, "i"));
+      expect(
+        within(input.parentElement as HTMLElement).getByText(enMessages.Validation.rejected),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("front already exists")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
 
   it("shows the add-failed banner when the backend rejects a field the form does not render", () => {
     const gqlError = new GraphQLError("Missing cardgroup", {
@@ -96,7 +111,7 @@ describe("<CardForm>", () => {
     const networkError = new Error("network down");
     renderForm({ defaultValues: { front: "x", back: "y" }, error: networkError });
 
-    expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+    expect(screen.getByText(enMessages.Errors.network)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 

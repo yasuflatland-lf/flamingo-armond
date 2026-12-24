@@ -4,7 +4,7 @@ import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { graphql } from "@/generated";
 import type { UpdateProfileInput } from "@/generated/graphql";
-import { classifyMutationAuthError, getBackendErrorBanner } from "@/lib/apollo/errors";
+import { type BackendErrorKind, classifyBackendError } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import type { UnexpectedPayload, ValidationFailure } from "@/lib/apollo/mutation-outcome";
 
@@ -33,7 +33,7 @@ type UpdateProfileOutcome =
   | ValidationFailure
   | { status: "unauthenticated" }
   | UnexpectedPayload
-  | { status: "rejected"; banner: string | null };
+  | { status: "rejected"; kind: BackendErrorKind };
 
 export function useUpdateProfile() {
   const [updateProfile, { loading, reset }] = useMutation(UpdateProfileMutation);
@@ -55,14 +55,14 @@ export function useUpdateProfile() {
         return { status: "unexpected" };
       } catch (err) {
         const codes = liftGraphQLCodes(err);
-        if (classifyMutationAuthError(err) === "unauthenticated")
-          return { status: "unauthenticated" };
+        const kind = classifyBackendError(err) ?? "other";
+        if (kind === "unauthenticated") return { status: "unauthenticated" };
         // Backend error messages may echo user input.
         console.warn("[useUpdateProfile] updateProfile rejected", {
           name: err instanceof Error ? err.name : "unknown",
           codes,
         });
-        return { status: "rejected", banner: getBackendErrorBanner(err) ?? null };
+        return { status: "rejected", kind };
       }
     },
     [updateProfile],

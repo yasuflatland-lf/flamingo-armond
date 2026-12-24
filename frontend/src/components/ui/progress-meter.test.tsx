@@ -12,16 +12,11 @@ describe("ProgressMeter", () => {
     expect(bar).toBeTruthy();
   });
 
-  it("computes aria-valuenow and fill width from value / max", () => {
-    render(<ProgressMeter value={120} max={500} label="progress" />);
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("24");
-    const fill = bar.firstElementChild as HTMLElement;
-    expect(fill.style.width).toBe("24%");
-  });
-
   it("always exposes a whole percentage in [0, 100] and a fill width that matches it (property)", () => {
-    const input = fc.oneof(fc.integer({ min: -10, max: 2000 }), fc.constantFrom(NaN, Infinity));
+    const input = fc.oneof(
+      fc.integer({ min: -40, max: 8000 }).map((n) => n / 4),
+      fc.constantFrom(NaN, Infinity, -Infinity),
+    );
     const { rerender } = render(<ProgressMeter value={0} max={1} label="progress" />);
     fc.assert(
       fc.property(input, input, (value, max) => {
@@ -38,6 +33,8 @@ describe("ProgressMeter", () => {
           expect(now).toBe(0);
         } else if (value >= max) {
           expect(now).toBe(100);
+        } else {
+          expect(Math.abs(now - (100 * value) / max)).toBeLessThanOrEqual(0.5);
         }
       }),
       {

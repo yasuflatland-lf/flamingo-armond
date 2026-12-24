@@ -12,6 +12,7 @@ import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
 } from "../../../__tests__/utils/mock-apollo-paginated";
+import enMessages from "../../../messages/en.json";
 import CatalogClient from "./catalog-client";
 
 vi.mock("next/link", () => ({
@@ -268,7 +269,9 @@ describe("<CatalogClient>", () => {
     expect(await screen.findByText("Business English")).toBeInTheDocument();
     await user.type(screen.getByTestId("catalog-search"), "zzz");
 
-    expect(await screen.findByTestId("catalog-query-error")).toHaveTextContent("boom");
+    expect(await screen.findByTestId("catalog-query-error")).toHaveTextContent(
+      enMessages.Errors.internal,
+    );
     expect(screen.queryByTestId("catalog-empty-search")).toBeNull();
     expect(screen.queryByTestId("catalog-empty")).toBeNull();
   });

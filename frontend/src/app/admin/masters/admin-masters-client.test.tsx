@@ -139,6 +139,34 @@ describe("AdminMastersClient", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
+  it("shows the rejected copy for a master name rejected during creation", async () => {
+    sheetState = { mode: "new" };
+    const user = userEvent.setup();
+    const input = { name: "Taken", description: null, isDefaultStarter: false, sortOrder: null };
+    const createMock = {
+      request: { query: AdminCreateMasterMutation, variables: { input } },
+      result: {
+        data: {
+          adminCreateMasterCardgroup: {
+            __typename: "InputValidationError" as const,
+            field: "name",
+            message: "name is taken",
+          },
+        },
+      },
+    };
+    renderWithIntl(
+      <MockedProvider mocks={[listMock(["m-1"]), createMock]}>
+        <AdminMastersClient />
+      </MockedProvider>,
+    );
+    await user.type(await screen.findByTestId("master-field-name"), input.name);
+    await user.click(screen.getByTestId("master-form-submit"));
+    expect(await screen.findByText(enMessages.Validation.rejected)).toBeInTheDocument();
+    expect(screen.queryByText("name is taken")).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("navigates to the edit route after a successful create", async () => {
     sheetState = { mode: "new" };
     const user = userEvent.setup();

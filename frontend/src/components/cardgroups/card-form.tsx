@@ -5,12 +5,9 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import {
-  getBackendErrorBanner,
-  getBackendFieldErrors,
-  isHandledFieldError,
-} from "@/lib/apollo/errors";
+import { getBackendFieldErrors } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { DirtyStateBridge } from "@/lib/forms/dirty-state-bridge";
 import { FormField } from "@/lib/forms/form-field";
 import { submitFormHandler, wrapSubmit } from "@/lib/forms/submit-handler";
@@ -45,6 +42,8 @@ export function CardForm({
   onDirtyChange,
 }: CardFormProps) {
   const t = useTranslations("Cards");
+  const { bannerOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const resolvedLabel = submitLabel ?? (mode === "create" ? t("add") : tCommon("save"));
   const schema = cardSchema;
@@ -52,10 +51,11 @@ export function CardForm({
   const backSchema = schema.shape.back;
 
   const fieldErrors = useMemo(() => getBackendFieldErrors(error), [error]);
-  const bannerError =
-    !error || isHandledFieldError(error, CARD_FORM_FIELDS)
-      ? undefined
-      : (getBackendErrorBanner(error) ?? t(mode === "create" ? "addFailed" : "saveFailed"));
+  const bannerError = bannerOf(
+    error,
+    t(mode === "create" ? "addFailed" : "saveFailed"),
+    CARD_FORM_FIELDS,
+  );
 
   const form = useForm({
     defaultValues: { front: defaultValues.front, back: defaultValues.back },
@@ -77,7 +77,11 @@ export function CardForm({
             className="space-y-1"
             autoFocus={mode === "create"}
             backendError={
-              validationError?.field === "front" ? validationError.message : fieldErrors.front
+              validationError?.field === "front"
+                ? validationError.message
+                : fieldErrors.front
+                  ? tValidation("rejected")
+                  : undefined
             }
           />
         )}
@@ -91,7 +95,11 @@ export function CardForm({
             idOverride={`${idPrefix}${field.name}-field`}
             className="space-y-1"
             backendError={
-              validationError?.field === "back" ? validationError.message : fieldErrors.back
+              validationError?.field === "back"
+                ? validationError.message
+                : fieldErrors.back
+                  ? tValidation("rejected")
+                  : undefined
             }
           />
         )}

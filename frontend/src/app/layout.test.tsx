@@ -58,6 +58,7 @@ vi.mock("next-intl/server", () => ({
 
 import { getLocale } from "next-intl/server";
 import RootLayout, { generateMetadata, viewport } from "@/app/layout";
+import manifest from "@/app/manifest";
 
 type ReactElementLike = {
   type: unknown;
@@ -240,5 +241,7 @@ describe("viewport metadata", () => {
 
   test("keeps the brand theme color", () => {
     expect(viewport.themeColor).toBe("#FF6F79");
+    expect(manifest().background_color).toBe(viewport.themeColor);
+    expect(manifest().theme_color).toBe(viewport.themeColor);
   });
 });

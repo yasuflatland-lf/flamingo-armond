@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { repoRoot } from "@/__test-setup__/repo-root";
 import { ADMIN_ROLE_NAME, GENERAL_ROLE_NAME } from "@/lib/auth/roles";
+import { fieldIssue } from "./field-issue";
 import {
   BIO_MAX,
   BULK_DELETE_MAX,
@@ -62,7 +63,7 @@ it("every backend reserved display name is rejected with the reserved message", 
   for (const displayName of backendReservedNames()) {
     const result = updateProfileSchema.safeParse({ displayName });
     expect(result.error?.issues, displayName).toContainEqual(
-      expect.objectContaining({ path: ["displayName"], message: "Display name is reserved" }),
+      expect.objectContaining({ path: ["displayName"], message: fieldIssue("reserved") }),
     );
   }
 });
