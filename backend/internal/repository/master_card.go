@@ -53,8 +53,8 @@ type MasterCardCursor struct {
 }
 
 type MasterCardUpdate struct {
-	Front *string
-	Back  *string
+	Front *domain.CardText
+	Back  *domain.CardText
 }
 
 type MasterCardRepository interface {
@@ -228,10 +228,10 @@ func (r *masterCardRepo) UpdateTx(ctx context.Context, tx Tx, id domain.MasterCa
 	db := tx.conn().WithContext(ctx)
 	updates := map[string]any{}
 	if patch.Front != nil {
-		updates["front"] = *patch.Front
+		updates["front"] = string(*patch.Front)
 	}
 	if patch.Back != nil {
-		updates["back"] = *patch.Back
+		updates["back"] = string(*patch.Back)
 	}
 	if len(updates) == 0 {
 		return findMasterCardByID(db, id)

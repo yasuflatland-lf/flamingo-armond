@@ -30,23 +30,23 @@ type cardFaceMutator interface {
 }
 
 // Rejecting parsed CardText signals an aggregate invariant violation, so BAD_USER_INPUT would blame the client.
-func stageCardFacePatch(target cardFaceMutator, front, back *string, wrapPrefix string) (frontPatch, backPatch *string, info *InputValidationInfo, err error) {
+func stageCardFacePatch(target cardFaceMutator, front, back *string, wrapPrefix string) (frontPatch, backPatch *domain.CardText, info *InputValidationInfo, err error) {
 	frontPatch, info, err = stageCardText(front, domain.ParseCardFront,
-		func(text domain.CardText) (string, error) {
+		func(text domain.CardText) error {
 			if err := target.UpdateFront(text); err != nil {
-				return "", wrapInfraErr(err, wrapPrefix+": update front")
+				return wrapInfraErr(err, wrapPrefix+": update front")
 			}
-			return text.String(), nil
+			return nil
 		})
 	if err != nil || info != nil {
 		return nil, nil, info, err
 	}
 	backPatch, info, err = stageCardText(back, domain.ParseCardBack,
-		func(text domain.CardText) (string, error) {
+		func(text domain.CardText) error {
 			if err := target.UpdateBack(text); err != nil {
-				return "", wrapInfraErr(err, wrapPrefix+": update back")
+				return wrapInfraErr(err, wrapPrefix+": update back")
 			}
-			return text.String(), nil
+			return nil
 		})
 	return frontPatch, backPatch, info, err
 }
@@ -65,8 +65,8 @@ func mapCardFaceUpdateErr(err error, wrap string) error {
 func stageCardText(
 	in *string,
 	parse func(string) (domain.CardText, error),
-	apply func(domain.CardText) (string, error),
-) (*string, *InputValidationInfo, error) {
+	apply func(domain.CardText) error,
+) (*domain.CardText, *InputValidationInfo, error) {
 	if in == nil {
 		return nil, nil, nil
 	}
@@ -78,11 +78,10 @@ func stageCardText(
 		}
 		return nil, info, nil
 	}
-	s, err := apply(text)
-	if err != nil {
+	if err := apply(text); err != nil {
 		return nil, nil, err
 	}
-	return &s, nil, nil
+	return &text, nil, nil
 }
 
 func checkBulkDeleteCap(ids []string) error {

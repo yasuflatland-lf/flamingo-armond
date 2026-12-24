@@ -383,7 +383,7 @@ func TestMasterCardRepository_Update_DuplicateFront(t *testing.T) {
 	second := newMasterCard(string(mcg.ID), "UpdDup-front-two", "back-two", 1)
 	createMasterCardForTest(t, ctx, repo, second)
 
-	front := "UpdDup-front-one"
+	front := domain.CardText("UpdDup-front-one")
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		_, txErr := repo.UpdateTx(ctx, tx, second.ID, repository.MasterCardUpdate{Front: &front})
 		return txErr
@@ -403,7 +403,7 @@ func TestMasterCardRepository_Update_DuplicateFront_CaseInsensitive(t *testing.T
 	second := newMasterCard(string(mcg.ID), "UpdDupCI-Dog", "back-dog", 1)
 	createMasterCardForTest(t, ctx, repo, second)
 
-	front := "upddupci-cat"
+	front := domain.CardText("upddupci-cat")
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		_, txErr := repo.UpdateTx(ctx, tx, second.ID, repository.MasterCardUpdate{Front: &front})
 		return txErr
@@ -421,8 +421,8 @@ func TestMasterCardRepository_Update(t *testing.T) {
 	card := newMasterCard(string(mcg.ID), "Update-front", "Update-back", 0)
 	createMasterCardForTest(t, ctx, repo, card)
 
-	newFront := "Update-front-2"
-	newBack := "Update-back-2"
+	newFront := domain.CardText("Update-front-2")
+	newBack := domain.CardText("Update-back-2")
 	var updated *domain.MasterCard
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		var txErr error
@@ -431,10 +431,10 @@ func TestMasterCardRepository_Update(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotNil(t, updated)
-	require.Equal(t, domain.CardText(newFront), updated.Front)
-	require.Equal(t, domain.CardText(newBack), updated.Back)
+	require.Equal(t, newFront, updated.Front)
+	require.Equal(t, newBack, updated.Back)
 
-	newBackOnly := "Update-back-3"
+	newBackOnly := domain.CardText("Update-back-3")
 	var updated2 *domain.MasterCard
 	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		var txErr error
@@ -442,8 +442,8 @@ func TestMasterCardRepository_Update(t *testing.T) {
 		return txErr
 	})
 	require.NoError(t, err)
-	require.Equal(t, domain.CardText(newFront), updated2.Front, "Front must be preserved when only Back is patched")
-	require.Equal(t, domain.CardText(newBackOnly), updated2.Back)
+	require.Equal(t, newFront, updated2.Front, "Front must be preserved when only Back is patched")
+	require.Equal(t, newBackOnly, updated2.Back)
 
 	var noop *domain.MasterCard
 	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
@@ -452,8 +452,8 @@ func TestMasterCardRepository_Update(t *testing.T) {
 		return txErr
 	})
 	require.NoError(t, err)
-	require.Equal(t, domain.CardText(newFront), noop.Front)
-	require.Equal(t, domain.CardText(newBackOnly), noop.Back)
+	require.Equal(t, newFront, noop.Front)
+	require.Equal(t, newBackOnly, noop.Back)
 
 	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		_, txErr := repo.UpdateTx(ctx, tx, domain.MasterCardID(uuid.NewString()), repository.MasterCardUpdate{Front: &newFront})

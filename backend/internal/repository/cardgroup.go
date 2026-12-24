@@ -28,7 +28,7 @@ type gormCardgroup struct {
 func (gormCardgroup) TableName() string { return "cardgroups" }
 
 type CardgroupUpdate struct {
-	Name *string
+	Name *domain.CardgroupName
 }
 
 // A JWT can outlive its owner. ErrNotFound would suggest the cardgroup itself is missing.
@@ -190,7 +190,7 @@ func (r *cardgroupRepo) AcquireUserCardgroupLockTx(ctx context.Context, tx Tx, u
 func (r *cardgroupRepo) Update(ctx context.Context, id domain.CardgroupID, patch CardgroupUpdate) (*domain.Cardgroup, error) {
 	updates := map[string]any{}
 	if patch.Name != nil {
-		updates["name"] = *patch.Name
+		updates["name"] = string(*patch.Name)
 	}
 	if len(updates) == 0 {
 		return r.FindByID(ctx, id)

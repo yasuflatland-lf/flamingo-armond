@@ -207,7 +207,7 @@ func (u *masterCatalogAdminUsecase) UpdateMaster(ctx context.Context, id string,
 	}
 
 	patch := repository.MasterCardgroupUpdate{
-		Description:      description.Ptr(),
+		Description:      description,
 		IsDefaultStarter: in.IsDefaultStarter,
 		SortOrder:        in.SortOrder,
 	}
@@ -220,8 +220,7 @@ func (u *masterCatalogAdminUsecase) UpdateMaster(ctx context.Context, id string,
 		if info != nil {
 			return UpdateMasterOutcome{Validation: info}, nil
 		}
-		nameStr := name.String()
-		patch.Name = &nameStr
+		patch.Name = &name
 	}
 
 	masterCardgroupID, ok := domain.ParseID[domain.MasterCardgroupID](id)

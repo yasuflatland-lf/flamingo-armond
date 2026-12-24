@@ -210,15 +210,15 @@ func TestResolver_UpdateProfile_BioVariants(t *testing.T) {
 			}
 
 			if tc.checkBioIsNil {
-				if mock.capturedPatch.Bio != nil {
-					t.Fatalf("expected patch.Bio == nil, got %q", *mock.capturedPatch.Bio)
+				if mock.capturedPatch.Bio.Ptr() != nil {
+					t.Fatalf("expected patch.Bio == nil, got %q", *mock.capturedPatch.Bio.Ptr())
 				}
 			} else if tc.wantBio != nil {
-				if mock.capturedPatch.Bio == nil {
+				if mock.capturedPatch.Bio.Ptr() == nil {
 					t.Fatalf("expected patch.Bio == %q, got nil", *tc.wantBio)
 				}
-				if *mock.capturedPatch.Bio != *tc.wantBio {
-					t.Fatalf("expected patch.Bio=%q, got %q", *tc.wantBio, *mock.capturedPatch.Bio)
+				if *mock.capturedPatch.Bio.Ptr() != *tc.wantBio {
+					t.Fatalf("expected patch.Bio=%q, got %q", *tc.wantBio, *mock.capturedPatch.Bio.Ptr())
 				}
 			}
 		})

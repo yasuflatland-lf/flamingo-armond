@@ -57,7 +57,7 @@ func TestCardgroupRepository_Update_NameOnly(t *testing.T) {
 
 	time.Sleep(5 * time.Millisecond)
 
-	newName := "Renamed"
+	newName := domain.CardgroupName("Renamed")
 	got, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: &newName})
 	require.NoError(t, err)
 	require.Equal(t, "Renamed", got.Name.String())
@@ -89,7 +89,7 @@ func TestCardgroupRepository_Update_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewCardgroupRepository(testDB.GORM)
 
-	name := "ghost"
+	name := domain.CardgroupName("ghost")
 	_, err := repo.Update(ctx, domain.CardgroupID(uuid.NewString()), repository.CardgroupUpdate{Name: &name})
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound, got %v", err)

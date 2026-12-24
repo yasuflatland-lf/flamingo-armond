@@ -325,7 +325,7 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		if outcome.Validation != nil {
 			t.Fatalf("expected nil Validation on success, got %+v", outcome.Validation)
 		}
-		if cardRepo.capturedPatch.Front == nil || *cardRepo.capturedPatch.Front != newFront {
+		if cardRepo.capturedPatch.Front == nil || *cardRepo.capturedPatch.Front != domain.CardText(newFront) {
 			t.Fatalf("unexpected patch: %+v", cardRepo.capturedPatch)
 		}
 		if existingFront.Front != domain.CardText(newFront) {
@@ -368,7 +368,7 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 		if outcome.Validation != nil {
 			t.Fatalf("expected nil Validation on success, got %+v", outcome.Validation)
 		}
-		if cardRepo.capturedPatch.Back == nil || *cardRepo.capturedPatch.Back != newBack {
+		if cardRepo.capturedPatch.Back == nil || *cardRepo.capturedPatch.Back != domain.CardText(newBack) {
 			t.Fatalf("unexpected patch: %+v", cardRepo.capturedPatch)
 		}
 		if existingBack.Back != domain.CardText(newBack) {

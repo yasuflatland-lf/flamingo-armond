@@ -39,8 +39,8 @@ type UserCursor struct {
 }
 
 type UserUpdate struct {
-	DisplayName *string
-	Bio         *string
+	DisplayName *domain.DisplayName
+	Bio         domain.Bio
 	AvatarURL   *string
 }
 
@@ -188,10 +188,10 @@ func (r *userRepo) LastSignInByUserIDs(ctx context.Context, ids []string) (map[s
 func userUpdates(patch UserUpdate) map[string]any {
 	updates := map[string]any{}
 	if patch.DisplayName != nil {
-		updates["display_name"] = *patch.DisplayName
+		updates["display_name"] = string(*patch.DisplayName)
 	}
-	if patch.Bio != nil {
-		updates["bio"] = *patch.Bio
+	if p := patch.Bio.Ptr(); p != nil {
+		updates["bio"] = *p
 	}
 	if patch.AvatarURL != nil {
 		updates["avatar_url"] = *patch.AvatarURL

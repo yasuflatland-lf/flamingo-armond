@@ -79,10 +79,10 @@ func TestCardRepository_CRUD(t *testing.T) {
 	require.NotEqual(t, time.Unix(1, 0).UTC(), card.UpdatedAt)
 
 	time.Sleep(5 * time.Millisecond)
-	front := "updated front"
+	front := domain.CardText("updated front")
 	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: &front})
 	require.NoError(t, err)
-	require.Equal(t, domain.CardText(front), updated.Front)
+	require.Equal(t, front, updated.Front)
 	require.Equal(t, domain.CardText("back"), updated.Back)
 	require.True(t, updated.UpdatedAt.After(got.UpdatedAt))
 
@@ -263,7 +263,7 @@ func TestCardRepo_Update_DuplicateFront(t *testing.T) {
 	second := newCard(cg.ID, "other-front", "back-two")
 	require.NoError(t, repo.Create(ctx, second))
 
-	taken := "taken-front"
+	taken := domain.CardText("taken-front")
 	_, err := repo.Update(ctx, second.ID, repository.CardUpdate{Front: &taken})
 	require.ErrorIs(t, err, repository.ErrCardDuplicateFront,
 		"Update onto an existing (cardgroup_id, front) must return ErrCardDuplicateFront")

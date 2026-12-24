@@ -138,10 +138,10 @@ func (db *adminEditDB) UpdateTxVersioned(_ context.Context, tx repository.Tx, id
 		return repository.ErrConcurrentUpdate
 	}
 	if patch.DisplayName != nil {
-		row.user.DisplayName = dnPtr(*patch.DisplayName)
+		row.user.DisplayName = patch.DisplayName
 	}
-	if patch.Bio != nil {
-		row.user.Bio = domain.BioFromPtr(patch.Bio)
+	if patch.Bio.Ptr() != nil {
+		row.user.Bio = patch.Bio
 	}
 	row.user.Version++
 	db.rows[string(id)] = row

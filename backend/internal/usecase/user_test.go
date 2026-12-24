@@ -412,22 +412,22 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 				if repo.capturedPatch.DisplayName == nil {
 					t.Fatal("expected DisplayName in patch, got nil")
 				}
-				if *repo.capturedPatch.DisplayName != *tc.wantRepoName {
+				if *repo.capturedPatch.DisplayName != domain.DisplayName(*tc.wantRepoName) {
 					t.Fatalf("expected repo displayName=%q, got %q", *tc.wantRepoName, *repo.capturedPatch.DisplayName)
 				}
 			}
 
 			switch {
 			case tc.checkBioIsNil:
-				if repo.capturedPatch.Bio != nil {
-					t.Fatalf("expected Bio==nil in patch, got %v", *repo.capturedPatch.Bio)
+				if repo.capturedPatch.Bio.Ptr() != nil {
+					t.Fatalf("expected Bio==nil in patch, got %v", *repo.capturedPatch.Bio.Ptr())
 				}
 			case tc.wantRepoBio != nil:
-				if repo.capturedPatch.Bio == nil {
+				if repo.capturedPatch.Bio.Ptr() == nil {
 					t.Fatalf("expected Bio==%q in patch, got nil", *tc.wantRepoBio)
 				}
-				if *repo.capturedPatch.Bio != *tc.wantRepoBio {
-					t.Fatalf("expected repo bio=%q, got %q", *tc.wantRepoBio, *repo.capturedPatch.Bio)
+				if *repo.capturedPatch.Bio.Ptr() != *tc.wantRepoBio {
+					t.Fatalf("expected repo bio=%q, got %q", *tc.wantRepoBio, *repo.capturedPatch.Bio.Ptr())
 				}
 			}
 		})
