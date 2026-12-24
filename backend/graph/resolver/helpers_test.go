@@ -217,6 +217,20 @@ func TestRequireSelfOrAdmin_NilCallerUnauthenticated(t *testing.T) {
 		"want UNAUTHENTICATED wire code, got %v", got)
 }
 
+func TestRequireSelfOrAdmin_EmptySubUnauthenticated(t *testing.T) {
+	t.Parallel()
+
+	stub := &roleBatchStub{}
+	ctx := auth.ContextWithUser(context.Background(), &auth.AuthUser{Sub: ""})
+
+	got := requireSelfOrAdmin(ctx, loadersWithRoleBatch(stub), "u-target", "resolver: test: admin check")
+
+	require.NotNil(t, got)
+	assert.True(t, gqlerrtest.IsCode(got, gqlerr.CodeUnauthenticated),
+		"want UNAUTHENTICATED wire code, got %v", got)
+	assert.Zero(t, stub.calls, "empty subject must skip the admin role load")
+}
+
 func TestRequireSelfOrAdmin_RoleLoadFailureInternalWithLabel(t *testing.T) {
 	// Keep this test serial because it changes the global slog default.
 	var buf bytes.Buffer
