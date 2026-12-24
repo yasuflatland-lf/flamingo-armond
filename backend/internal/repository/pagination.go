@@ -28,6 +28,9 @@ func cursorTupleWhere(alias, field, fieldOp, idOp string, fieldVal, idVal any) (
 type cursorSpec struct {
 	alias      string
 	orderCol   string
+	tieCol     string
+	tieDir     SortOrder
+	tieValue   func() (any, error)
 	idDir      SortOrder
 	isIDOrder  bool
 	fieldValue func() (any, error)
@@ -50,7 +53,11 @@ func buildOrderClause(spec cursorSpec, dir SortOrder) string {
 	if spec.idDir != "" {
 		idDir = string(spec.idDir)
 	}
-	return spec.orderCol + " " + d + ", " + idCol + " " + idDir
+	order := spec.orderCol + " " + d
+	if spec.tieCol != "" {
+		order += ", " + spec.tieCol + " " + string(spec.tieDir)
+	}
+	return order + ", " + idCol + " " + idDir
 }
 
 func cursorOp(dir SortOrder) string {
@@ -72,6 +79,18 @@ func buildCursorWhere(spec cursorSpec, dir SortOrder, idVal any) (string, []any,
 	val, err := spec.fieldValue()
 	if err != nil {
 		return "", nil, err
+	}
+	if spec.tieCol != "" {
+		tie, err := spec.tieValue()
+		if err != nil {
+			return "", nil, err
+		}
+		// The inclusive bound lets the index skip batches before the cursor.
+		field := spec.orderCol + " " + fieldOp
+		clause := "(" + field + "= ? AND (" + field + " ? OR " +
+			spec.tieCol + " " + cursorOp(spec.tieDir) + " ? OR (" +
+			spec.tieCol + " = ? AND " + spec.idColumn() + " " + idOp + " ?)))"
+		return clause, []any{val, val, tie, tie, idVal}, nil
 	}
 	clause, args := cursorTupleWhere(spec.alias, spec.orderCol, fieldOp, idOp, val, idVal)
 	return clause, args, nil

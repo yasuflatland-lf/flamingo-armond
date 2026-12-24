@@ -1,10 +1,14 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"slices"
-	"sort"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
@@ -16,22 +20,29 @@ type cardWalkRepo struct {
 }
 
 func (r *cardWalkRepo) FindByID(context.Context, string) (*domain.Card, error) {
-	panic("ID cursor must not hydrate a card")
+	panic("Card cursor must not hydrate a card")
 }
 
 func (r *cardWalkRepo) FindPageByCardgroup(
 	_ context.Context, cardgroupID string, after *repository.CardCursor, first int, _ *string,
 ) ([]*domain.Card, error) {
+	compare := func(a, b *domain.Card) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID))
+	}
+	var boundary *domain.Card
+	if after != nil {
+		boundary = &domain.Card{CreatedAt: after.CreatedAt, Position: after.Position, ID: after.ID}
+	}
 	var rows []*domain.Card
 	for _, c := range r.cards {
 		if !c.BelongsToCardgroup(domain.CardgroupID(cardgroupID)) {
 			continue
 		}
-		if after == nil || c.ID > after.ID {
+		if boundary == nil || compare(c, boundary) > 0 {
 			rows = append(rows, c)
 		}
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	slices.SortFunc(rows, compare)
 	if len(rows) > first {
 		rows = rows[:first]
 	}
@@ -57,12 +68,14 @@ const (
 )
 
 func newCardWalkFixture() *cardWalkRepo {
+	now := time.Date(2026, 7, 20, 1, 2, 3, 123456000, time.UTC)
+	old := now.Add(-time.Hour)
 	return &cardWalkRepo{cards: []*domain.Card{
-		{ID: cardWalkE, CardgroupID: "cg1"},
-		{ID: cardWalkC, CardgroupID: "cg1"},
-		{ID: cardWalkA, CardgroupID: "cg1"},
-		{ID: cardWalkD, CardgroupID: "cg1"},
-		{ID: cardWalkB, CardgroupID: "cg1"},
+		{ID: cardWalkE, CardgroupID: "cg1", CreatedAt: now, Position: 1},
+		{ID: cardWalkC, CardgroupID: "cg1", CreatedAt: now, Position: 2},
+		{ID: cardWalkA, CardgroupID: "cg1", CreatedAt: old, Position: 0},
+		{ID: cardWalkD, CardgroupID: "cg1", CreatedAt: now, Position: 2},
+		{ID: cardWalkB, CardgroupID: "cg1", CreatedAt: old, Position: 0},
 		{ID: "00000000-0000-4000-8000-00000000000f", CardgroupID: "cg2"},
 	}}
 }
@@ -93,7 +106,7 @@ func fetchCardWalkPage(t *testing.T, uc CardUsecase, after *PageCursor) *Connect
 	return out
 }
 
-func TestCardCursorWalk_IDOrderingEmitsEmptyOrderKeys(t *testing.T) {
+func TestCardCursorWalk_EmitsBatchOrderKeys(t *testing.T) {
 	t.Parallel()
 	uc := newCardWalkUsecase(newCardWalkFixture())
 	out := fetchCardWalkPage(t, uc, nil)
@@ -102,11 +115,10 @@ func TestCardCursorWalk_IDOrderingEmitsEmptyOrderKeys(t *testing.T) {
 		if page >= 3 {
 			t.Fatal("walk did not terminate after three pages")
 		}
-		if out.Ordering != (PageOrdering{OrderBy: "id", Direction: "ASC"}) {
-			t.Fatalf("Ordering = %+v, want (id, ASC)", out.Ordering)
-		}
-		if out.OrderKeys == nil || len(out.OrderKeys) != 0 {
-			t.Fatalf("OrderKeys = %v, want an empty map", out.OrderKeys)
+		require.Equal(t, cardOrdering, out.Ordering)
+		require.Len(t, out.OrderKeys, len(out.Items))
+		for _, c := range out.Items {
+			require.Equal(t, fmt.Sprintf("%s,%d", c.CreatedAt.Format(time.RFC3339Nano), c.Position), out.OrderKeys[c.ID])
 		}
 		seen = append(seen, cardWalkIDs(out)...)
 		if !out.HasNext {
@@ -115,7 +127,7 @@ func TestCardCursorWalk_IDOrderingEmitsEmptyOrderKeys(t *testing.T) {
 		next := orderedCursor(out.EndCur, out.Ordering, out.OrderKeys[out.EndCur])
 		out = fetchCardWalkPage(t, uc, next)
 	}
-	if want := []string{cardWalkA, cardWalkB, cardWalkC, cardWalkD, cardWalkE}; !slices.Equal(seen, want) {
+	if want := []string{cardWalkE, cardWalkC, cardWalkD, cardWalkA, cardWalkB}; !slices.Equal(seen, want) {
 		t.Fatalf("walk = %v, want %v", seen, want)
 	}
 }
@@ -131,7 +143,7 @@ func TestResolveCardCursor_V2OrderingMismatch_ReturnsBadUserInput(t *testing.T) 
 	t.Parallel()
 	cases := map[string]*PageCursor{
 		"different column":           orderedCursor(cardWalkA, PageOrdering{OrderBy: "due", Direction: "ASC"}, "2026-07-20T12:01:00Z"),
-		"different direction":        orderedCursor(cardWalkA, PageOrdering{OrderBy: "id", Direction: "DESC"}, ""),
+		"different direction":        orderedCursor(cardWalkA, PageOrdering{OrderBy: "created_at,position", Direction: "DESC,DESC,ASC"}, ""),
 		"mismatch before invalid ID": orderedCursor("abc", PageOrdering{OrderBy: "id", Direction: "DESC"}, ""),
 	}
 	for name, p := range cases {

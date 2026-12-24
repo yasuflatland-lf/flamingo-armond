@@ -110,7 +110,7 @@ func TestConnectionCounts_Property_MatchFullWalk(t *testing.T) {
 				func(ctx context.Context, a *repository.CardCursor, n int, s *string) ([]*domain.Card, error) {
 					return cards.FindPageByCardgroup(ctx, string(deck.ID), a, n, s)
 				},
-				func(c *domain.Card) *repository.CardCursor { return &repository.CardCursor{ID: c.ID} })
+				cardCursorOf)
 			checkCountWalk(t, term, first, want,
 				func(ctx context.Context, s *string) (int64, error) { return decks.CountByOwnerMatching(ctx, owner, s) },
 				func(ctx context.Context, a *repository.CardgroupCursor, n int, s *string) ([]*domain.Cardgroup, error) {

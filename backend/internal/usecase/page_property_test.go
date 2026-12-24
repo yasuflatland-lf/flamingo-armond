@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
+	"backend/internal/domain"
+	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -113,6 +115,18 @@ func TestResolvePageSize_Property_StandardClampsAdminRejects(t *testing.T) {
 	})
 }
 
+func TestCardOrderKey_Property_RoundTrip(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		micros := rapid.Int64Range(-62135596800000000, 253402300799999999).Draw(t, "micros")
+		card := &domain.Card{CreatedAt: time.UnixMicro(micros).UTC(), Position: int(rapid.Int32().Draw(t, "position"))}
+		var got repository.CardCursor
+		require.NoError(t, applyCardOrderKey(&got, cardOrderKey(card)))
+		require.Equal(t, card.CreatedAt, got.CreatedAt)
+		require.Equal(t, card.Position, got.Position)
+	})
+}
+
 func TestOrderKeyCodecs_Property_RoundTrip(t *testing.T) {
 	t.Parallel()
 	locations := rapid.SampledFrom([]*time.Location{
@@ -126,7 +140,7 @@ func TestOrderKeyCodecs_Property_RoundTrip(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, got.Equal(want), "decoded %v, want %v", got, want)
 
-		n := rapid.Int().Draw(t, "n")
+		n := int(rapid.Int32().Draw(t, "n"))
 		decoded, err := decodeIntOrderKey(strconv.Itoa(n))
 		require.NoError(t, err)
 		require.Equal(t, n, decoded)

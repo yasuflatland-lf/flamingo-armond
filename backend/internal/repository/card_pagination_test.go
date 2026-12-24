@@ -1,9 +1,12 @@
 package repository_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -22,51 +25,54 @@ func insertCards(t *testing.T, ctx context.Context, repo repository.CardReposito
 	return cards
 }
 
-func TestCardRepository_FindPageByCardgroup_ForwardByID(t *testing.T) {
+func TestCardRepository_FindPageByCardgroup_NewestBatchFirstOriginalOrderInside(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	cg := insertCardgroup(t, ctx, ownerID)
+	ctx := t.Context()
+	cg := insertCardgroup(t, ctx, insertAuthUser(t, ctx))
 	repo := repository.NewCardRepository(testDB.GORM)
+	start := time.Date(2026, 7, 20, 1, 2, 3, 123456000, time.UTC)
+	var cards []*domain.Card
+	for i := range 7 {
+		c := newCard(cg.ID, fmt.Sprintf("front-%d", i), "back")
+		cards = append(cards, c)
+	}
+	slices.SortFunc(cards, func(a, b *domain.Card) int { return cmp.Compare(a.ID, b.ID) })
+	for i, c := range cards {
+		c.CreatedAt = start.Add(time.Duration(i/3) * time.Hour)
+		if i >= 3 && i < 6 {
+			c.Position = 6 - i
+		}
+		require.NoError(t, repo.Create(ctx, c))
+	}
+	want := []string{cards[6].ID, cards[5].ID, cards[4].ID, cards[3].ID, cards[0].ID, cards[1].ID, cards[2].ID}
+	var after *repository.CardCursor
+	for offset := 0; offset < len(want); offset += 2 {
+		page, err := repo.FindPageByCardgroup(ctx, string(cg.ID), after, 2, nil)
+		require.NoError(t, err)
+		require.Len(t, page, min(2, len(want)-offset))
+		for i, c := range page {
+			require.Equal(t, want[offset+i], c.ID)
+		}
+		after = cardCursorOf(page[len(page)-1])
+	}
+}
 
-	cards := insertCards(t, ctx, repo, cg.ID, 5)
-	sorted := sortByID(cards)
-
-	got, err := repo.FindPageByCardgroup(
-		ctx, string(cg.ID), nil, 2, nil,
-	)
+func TestCardRepository_FindPageByCardgroup_PagesPastDeletedBoundaryCard(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	cg := insertCardgroup(t, ctx, insertAuthUser(t, ctx))
+	repo := repository.NewCardRepository(testDB.GORM)
+	want := sortByBatchOrder(insertCards(t, ctx, repo, cg.ID, 4))
+	page, err := repo.FindPageByCardgroup(ctx, string(cg.ID), nil, 2, nil)
 	require.NoError(t, err)
-	total, err := repo.CountByCardgroup(ctx, string(cg.ID), nil)
+	require.Len(t, page, 2)
+	after := cardCursorOf(page[1])
+	require.NoError(t, repo.Delete(ctx, after.ID))
+	page, err = repo.FindPageByCardgroup(ctx, string(cg.ID), after, 2, nil)
 	require.NoError(t, err)
-	require.Equal(t, int64(5), total)
-	require.Len(t, got, 2)
-	require.Equal(t, sorted[0].ID, got[0].ID)
-	require.Equal(t, sorted[1].ID, got[1].ID)
-
-	got, err = repo.FindPageByCardgroup(
-		ctx, string(cg.ID),
-		&repository.CardCursor{ID: sorted[1].ID},
-		2, nil,
-	)
-	require.NoError(t, err)
-	total, err = repo.CountByCardgroup(ctx, string(cg.ID), nil)
-	require.NoError(t, err)
-	require.Equal(t, int64(5), total)
-	require.Len(t, got, 2)
-	require.Equal(t, sorted[2].ID, got[0].ID)
-	require.Equal(t, sorted[3].ID, got[1].ID)
-
-	got, err = repo.FindPageByCardgroup(
-		ctx, string(cg.ID),
-		&repository.CardCursor{ID: sorted[3].ID},
-		2, nil,
-	)
-	require.NoError(t, err)
-	total, err = repo.CountByCardgroup(ctx, string(cg.ID), nil)
-	require.NoError(t, err)
-	require.Equal(t, int64(5), total)
-	require.Len(t, got, 1)
-	require.Equal(t, sorted[4].ID, got[0].ID)
+	require.Len(t, page, 2)
+	require.Equal(t, want[2].ID, page[0].ID)
+	require.Equal(t, want[3].ID, page[1].ID)
 }
 
 func TestCardRepository_FindPageByCardgroup_EmptyGroup(t *testing.T) {
@@ -176,7 +182,7 @@ func TestCardRepo_FindPageByCardgroup_Search_WithAfter(t *testing.T) {
 		nonMatching[i] = c
 	}
 
-	matching = sortByID(matching)
+	matching = sortByBatchOrder(matching)
 
 	search := "apple"
 
@@ -205,9 +211,7 @@ func TestCardRepo_FindPageByCardgroup_Search_WithAfter(t *testing.T) {
 	}
 
 	last1 := page1[len(page1)-1]
-	cursor := &repository.CardCursor{
-		ID: last1.ID,
-	}
+	cursor := cardCursorOf(last1)
 
 	page2, err := repo.FindPageByCardgroup(
 		ctx, string(cg.ID), cursor,
@@ -254,13 +258,14 @@ func TestCardRepo_FindPageByCardgroup_EmptySearchTreatedAsNil(t *testing.T) {
 		"all-whitespace search must NOT filter the page (treated as no search)")
 }
 
-func sortByID(cards []*domain.Card) []*domain.Card {
-	out := make([]*domain.Card, len(cards))
-	copy(out, cards)
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j-1].ID > out[j].ID; j-- {
-			out[j-1], out[j] = out[j], out[j-1]
-		}
-	}
+func cardCursorOf(c *domain.Card) *repository.CardCursor {
+	return &repository.CardCursor{ID: c.ID, CreatedAt: c.CreatedAt, Position: c.Position}
+}
+
+func sortByBatchOrder(cards []*domain.Card) []*domain.Card {
+	out := slices.Clone(cards)
+	slices.SortFunc(out, func(a, b *domain.Card) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID))
+	})
 	return out
 }
