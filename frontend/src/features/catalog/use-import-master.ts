@@ -3,8 +3,8 @@
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { prependMyCardgroupEdge } from "@/features/cardgroups/cache";
-import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import type { MutationOutcome } from "@/lib/apollo/mutation-outcome";
+import { runTypedMutation } from "@/lib/apollo/run-typed-mutation";
 import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/lib/cardgroups/quota";
 import { ImportMasterCardgroupMutation } from "./documents";
 
@@ -26,32 +26,31 @@ export function useImportMaster() {
   });
 
   const importMasterCardgroup = useCallback(
-    async (masterCardgroupId: string): Promise<ImportMasterOutcome> => {
-      try {
-        const result = await importMaster({ variables: { masterCardgroupId } });
-        const payload = result.data?.importMasterCardgroup;
-        // Capture __typename for logging before TypeScript narrows the payload to never.
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "MasterNotFoundError") {
-          return { status: "not_found" };
-        }
-        if (payload?.__typename === "CardgroupLimitReachedError") {
-          return toCardgroupLimitReached(payload);
-        }
-        if (payload?.__typename === "ImportMasterCardgroupSuccess") {
-          return {
-            status: "success",
-            cardgroupId: payload.cardgroup.id,
-            cardgroupName: payload.cardgroup.name,
-          };
-        }
-        console.warn("[useImportMaster] unexpected importMasterCardgroup payload", { typename });
-        return { status: "rejected" };
-      } catch (err) {
-        // Avoid logging err.message because it may echo user input.
-        return classifyAndLogAuthOutcome(err, "useImportMaster", "importMasterCardgroup");
-      }
-    },
+    (masterCardgroupId: string): Promise<ImportMasterOutcome> =>
+      runTypedMutation({
+        scope: "useImportMaster",
+        op: "importMasterCardgroup",
+        run: async () => {
+          const result = await importMaster({ variables: { masterCardgroupId } });
+          return { payload: result.data?.importMasterCardgroup };
+        },
+        onPayload(payload): ImportMasterOutcome | undefined {
+          if (payload.__typename === "MasterNotFoundError") {
+            return { status: "not_found" };
+          }
+          if (payload.__typename === "CardgroupLimitReachedError") {
+            return toCardgroupLimitReached(payload);
+          }
+          if (payload.__typename === "ImportMasterCardgroupSuccess") {
+            return {
+              status: "success",
+              cardgroupId: payload.cardgroup.id,
+              cardgroupName: payload.cardgroup.name,
+            };
+          }
+        },
+        unexpected: { status: "rejected" },
+      }),
     [importMaster],
   );
 
