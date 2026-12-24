@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 
 	"backend/internal/domain"
 	"backend/internal/repository"
+	"backend/internal/usecase/ucerr"
 )
 
 type mockAdminRoleRepoForCRUD struct {
@@ -17,7 +19,6 @@ type mockAdminRoleRepoForCRUD struct {
 	findResult *domain.Role
 	findErr    error
 	findCalls  int
-	lastFindID string
 
 	createErr      error
 	createCalls    int
@@ -38,9 +39,8 @@ type mockAdminRoleRepoForCRUD struct {
 	listCalls  int
 }
 
-func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, id string) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, _ string) (*domain.Role, error) {
 	m.findCalls++
-	m.lastFindID = id
 	if m.findErr != nil {
 		return nil, m.findErr
 	}
@@ -152,7 +152,7 @@ func TestAdminRole_NonAdminForbidden(t *testing.T) {
 			uc, _ := buildAdminRoleUC(roles, authChk)
 
 			err := tc.call(uc)
-			assertForbidden(t, err, "")
+			assertForbidden(t, err, "admin only")
 
 			total := roles.findCalls + roles.createCalls + roles.updateCalls +
 				roles.deleteCalls + roles.listCalls
@@ -544,6 +544,19 @@ func TestAdminRole_Update_RenameSystemRoleConflict(t *testing.T) {
 	}
 }
 
+func TestAdminRole_Update_FindRepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	roles := &mockAdminRoleRepoForCRUD{findErr: errors.New("db down")}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _ := buildAdminRoleUC(roles, authChk)
+
+	_, err := uc.Update(authedCtx("admin-1"), "r-1", "moderator")
+	assertInternalChain(t, err, "usecase: admin role update: find")
+	require.ErrorIs(t, err, roles.findErr)
+	require.Zero(t, roles.updateCalls)
+}
+
 func TestAdminRole_Update_NotFound(t *testing.T) {
 	t.Parallel()
 
@@ -725,7 +738,7 @@ func TestAdminRole_Delete_SystemRoleForbidden(t *testing.T) {
 
 			err := uc.Delete(authedCtx("admin-1"), "r-x")
 			if tc.want == "FORBIDDEN" {
-				assertForbidden(t, err, "")
+				assertForbidden(t, err, fmt.Sprintf("cannot delete system role %q", tc.roleName))
 				if roles.deleteCalls != 0 {
 					t.Fatalf("expected 0 repo delete calls on system-role guard, got %d",
 						roles.deleteCalls)
@@ -743,6 +756,21 @@ func TestAdminRole_Delete_SystemRoleForbidden(t *testing.T) {
 	}
 }
 
+func TestAdminRole_Delete_FindRepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	roles := &mockAdminRoleRepoForCRUD{findErr: errors.New("db down")}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _ := buildAdminRoleUC(roles, authChk)
+
+	err := uc.Delete(authedCtx("admin-1"), "r-1")
+	_, validation := errors.AsType[*ucerr.ValidationError](err)
+	require.False(t, validation)
+	assertInternalChain(t, err, "usecase: admin role delete: find")
+	require.ErrorIs(t, err, roles.findErr)
+	require.Zero(t, roles.deleteCalls)
+}
+
 func TestAdminRole_Delete_NotFound(t *testing.T) {
 	t.Parallel()
 
@@ -751,7 +779,7 @@ func TestAdminRole_Delete_NotFound(t *testing.T) {
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
 	err := uc.Delete(authedCtx("admin-1"), "missing")
-	assertValidationError(t, err, "id", "")
+	assertValidationError(t, err, "id", "role not found")
 	if roles.deleteCalls != 0 {
 		t.Fatalf("expected 0 repo delete calls, got %d", roles.deleteCalls)
 	}
@@ -769,7 +797,7 @@ func TestAdminRole_Delete_TOCTOUNotFound(t *testing.T) {
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
 	err := uc.Delete(authedCtx("admin-1"), "r-1")
-	assertValidationError(t, err, "id", "")
+	assertValidationError(t, err, "id", "role not found")
 }
 
 func TestAdminRole_Delete_RepoInternalError(t *testing.T) {
@@ -804,6 +832,19 @@ func TestAdminRole_Update_RepoInternalError(t *testing.T) {
 	assertInternalChain(t, err, "usecase: admin role update")
 }
 
+func TestAdminRole_Get_RepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	roles := &mockAdminRoleRepoForCRUD{findErr: errors.New("db down")}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _ := buildAdminRoleUC(roles, authChk)
+
+	got, err := uc.Get(authedCtx("admin-1"), "r-1")
+	require.Nil(t, got)
+	assertInternalChain(t, err, "usecase: admin role get")
+	require.ErrorIs(t, err, roles.findErr)
+}
+
 func TestAdminRole_Get_NotFoundReturnsNilNil(t *testing.T) {
 	t.Parallel()
 
@@ -835,6 +876,18 @@ func TestAdminRole_Get_Found(t *testing.T) {
 	if got != want {
 		t.Fatalf("got = %p, want %p", got, want)
 	}
+}
+
+func TestAdminRole_List_RepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	roles := &mockAdminRoleRepoForCRUD{listErr: errors.New("db down")}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _ := buildAdminRoleUC(roles, authChk)
+
+	_, err := uc.List(authedCtx("admin-1"))
+	assertInternalChain(t, err, "usecase: admin role list")
+	require.ErrorIs(t, err, roles.listErr)
 }
 
 func TestAdminRole_List_Empty(t *testing.T) {

@@ -20,55 +20,38 @@ func (m *mockOwnershipFinder) FindByID(_ context.Context, _ string) (*domain.Car
 	return m.result, m.err
 }
 
-func TestAuthorizeCardgroup_ErrorContract(t *testing.T) {
+func TestFindOwnedCardgroup_MissingAndForeignReturnTheSameError(t *testing.T) {
 	t.Parallel()
 
-	assertSuccess := func(t *testing.T, err error) {
-		t.Helper()
-		require.NoError(t, err)
-	}
-	assertNotFound := func(t *testing.T, err error) {
-		t.Helper()
-		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
-	}
-	assertInfraError := func(t *testing.T, err error) {
-		t.Helper()
-		assertInternalChain(t, err, "usecase: authorize cardgroup: find by id")
-		require.EqualError(t, err, "usecase: authorize cardgroup: find by id: db down")
-	}
-	assertContextError := func(want error) func(*testing.T, error) {
-		return func(t *testing.T, err error) {
-			t.Helper()
-			assertCancelled(t, err)
-			require.Equal(t, want, err)
-		}
-	}
-
-	cases := []struct {
-		name                string
-		repo                mockOwnershipFinder
-		wantBadInput        func(*testing.T, error)
-		wantUnauthenticated func(*testing.T, error)
+	notFound := errors.New("hidden")
+	owner := &domain.Cardgroup{ID: "cg", OwnerID: "caller"}
+	infra := errors.New("db down")
+	for _, tc := range []struct {
+		name string
+		repo mockOwnershipFinder
+		want error
 	}{
-		{"owner", mockOwnershipFinder{result: &domain.Cardgroup{ID: "cg-1", OwnerID: "u-1"}}, assertSuccess, assertSuccess},
-		{"non-owner", mockOwnershipFinder{result: &domain.Cardgroup{ID: "cg-1", OwnerID: "other-user"}}, assertUnauthenticated, assertUnauthenticated},
-		{"not found", mockOwnershipFinder{err: repository.ErrNotFound}, assertNotFound, assertUnauthenticated},
-		{"database failure", mockOwnershipFinder{err: errors.New("db down")}, assertInfraError, assertInfraError},
-		{"canceled", mockOwnershipFinder{err: context.Canceled}, assertContextError(context.Canceled), assertContextError(context.Canceled)},
-		{"deadline exceeded", mockOwnershipFinder{err: context.DeadlineExceeded}, assertContextError(context.DeadlineExceeded), assertContextError(context.DeadlineExceeded)},
-	}
-
-	for _, tc := range cases {
+		{"owner", mockOwnershipFinder{result: owner}, nil},
+		{"missing", mockOwnershipFinder{err: repository.ErrNotFound}, notFound},
+		{"foreign", mockOwnershipFinder{result: &domain.Cardgroup{ID: "cg", OwnerID: "other"}}, notFound},
+		{"database failure", mockOwnershipFinder{err: infra}, infra},
+		{"canceled", mockOwnershipFinder{err: context.Canceled}, context.Canceled},
+		{"deadline exceeded", mockOwnershipFinder{err: context.DeadlineExceeded}, context.DeadlineExceeded},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			t.Run("bad input", func(t *testing.T) {
-				err := authorizeCardgroupOrBadInput(context.Background(), &tc.repo, "cg-1", "u-1")
-				tc.wantBadInput(t, err)
-			})
-			t.Run("unauthenticated", func(t *testing.T) {
-				err := authorizeCardgroupOrUnauthenticated(context.Background(), &tc.repo, "cg-1", "u-1")
-				tc.wantUnauthenticated(t, err)
-			})
+			got, err := findOwnedCardgroup(t.Context(), &tc.repo, "cg", "caller", notFound)
+			if tc.want == nil {
+				require.NoError(t, err)
+				require.Same(t, owner, got)
+				return
+			}
+			require.Nil(t, got)
+			if tc.want == infra {
+				require.ErrorIs(t, err, infra)
+				require.EqualError(t, err, "usecase: authorize cardgroup: find by id: db down")
+				return
+			}
+			require.True(t, err == tc.want, "expected identical error, got %v", err)
 		})
 	}
 }

@@ -1,4 +1,4 @@
-import type { RatingTone } from "@/components/learn/types";
+import type { RatingTone } from "@/app/learn/[cardgroupId]/_components/types";
 
 // Five leaves room for new cards while keeping repeats within a short session.
 const PRACTICE_REQUEUE_OFFSET = 5;

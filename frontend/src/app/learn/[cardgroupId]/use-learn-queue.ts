@@ -1,7 +1,11 @@
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RATING_META, SWIPE_RATING, type SwipeDirection } from "@/components/learn/types";
+import {
+  RATING_META,
+  SWIPE_RATING,
+  type SwipeDirection,
+} from "@/app/learn/[cardgroupId]/_components/types";
 import type { HandleSwipeInput, LearnNextDueCardsQuery } from "@/generated/graphql";
 import { classifyMutationAuthError, classifyQueryError } from "@/lib/apollo/errors";
 import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
