@@ -149,7 +149,7 @@ func TestSwipeUsecase_HandleSwipe_RecordsPreRatingPhase(t *testing.T) {
 	}
 }
 
-func TestSwipeUsecase_HandleSwipe_NonOwner_Unauthenticated(t *testing.T) {
+func TestSwipeUsecase_HandleSwipe_NonOwner_Validation(t *testing.T) {
 	t.Parallel()
 
 	cardgroupRepo := &mockCardgroupRepoForCard{
@@ -166,13 +166,16 @@ func TestSwipeUsecase_HandleSwipe_NonOwner_Unauthenticated(t *testing.T) {
 		newTestLogger(),
 	)
 
-	_, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
+	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
 		CardID:      "card-1",
 		CardgroupID: "cg-1",
 		Rating:      int(domain.RatingEasy),
 	})
 
-	assertUnauthenticated(t, err)
+	require.NoError(t, err)
+	require.NotNil(t, outcome.Validation)
+	require.Equal(t, "cardgroupId", outcome.Validation.Field)
+	require.Equal(t, "cardgroup not found", outcome.Validation.Message)
 }
 
 func TestSwipeUsecase_HandleSwipe_AnonymousRejectedBeforeRead(t *testing.T) {

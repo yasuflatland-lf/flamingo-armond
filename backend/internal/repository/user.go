@@ -33,8 +33,10 @@ var ErrNotFound = errors.New("repository: not found")
 
 var ErrConcurrentUpdate = errors.New("repository: concurrent update")
 
-// A plain sentinel lets errors.Is skip the eris chain walk.
-var ErrCursorNotFound = errors.New("user pagination: cursor user not found")
+type UserCursor struct {
+	ID        string
+	CreatedAt time.Time
+}
 
 type UserUpdate struct {
 	DisplayName *string
@@ -47,10 +49,11 @@ type UserRepository interface {
 	// The version bump prevents stale admin edits from overwriting this change.
 	Update(ctx context.Context, id string, patch UserUpdate) (*domain.User, error)
 	UpdateTxVersioned(ctx context.Context, tx Tx, id string, patch UserUpdate, expectedVersion int64) error
+	FindCursor(ctx context.Context, id string) (*UserCursor, error)
 	// The page cap leaves room for one extra row even at the maximum page size.
 	ListPage(
 		ctx context.Context,
-		after *string,
+		after *UserCursor,
 		first int,
 		search *string,
 	) ([]*domain.User, error)
@@ -204,72 +207,63 @@ func usersMatching(db *gorm.DB, search *string) *gorm.DB {
 	return q
 }
 
-func (r *userRepo) CountMatching(ctx context.Context, search *string) (int64, error) {
-	var total int64
-	if err := usersMatching(r.db.WithContext(ctx), search).Count(&total).Error; err != nil {
-		return 0, eris.Wrap(err, "repository: user: count")
+func (r *userRepo) FindCursor(ctx context.Context, id string) (*UserCursor, error) {
+	var row gormUser
+	err := r.db.WithContext(ctx).Select("id", "created_at").
+		Where("id = ?", id).Take(&row).Error
+	if err != nil {
+		// SQLSTATE 22P02 identifies an invalid ID only if no other client input can trigger it.
+		if errors.Is(err, gorm.ErrRecordNotFound) || pgInvalidTextRepresentation(err) {
+			return nil, ErrNotFound
+		}
+		return nil, eris.Wrap(err, "repository: user: find cursor")
 	}
-	return total, nil
+	return &UserCursor{ID: row.ID, CreatedAt: row.CreatedAt}, nil
 }
 
-// The ID breaks timestamp ties so pagination stays deterministic.
+func (r *userRepo) CountMatching(ctx context.Context, search *string) (int64, error) {
+	page := pageQuery[gormUser, *domain.User]{
+		count: usersMatching(r.db.WithContext(ctx), search),
+		wrap:  pageQueryWrap{count: "repository: user: count"},
+	}
+	return page.total()
+}
+
 func (r *userRepo) ListPage(
 	ctx context.Context,
-	after *string,
+	after *UserCursor,
 	first int,
 	search *string,
 ) ([]*domain.User, error) {
-	if first < 0 {
-		return nil, eris.New("user repo: first must be >= 0")
-	}
-	first = ClampPageSize(first)
-
-	if first == 0 {
-		return []*domain.User{}, nil
-	}
-	q := usersMatching(r.db.WithContext(ctx), search)
-	var cursorRow gormUser
+	var afterID *string
 	if after != nil {
-		err := r.db.WithContext(ctx).Select("id", "created_at").
-			Where("id = ?", *after).Take(&cursorRow).Error
-		if err != nil {
-			// SQLSTATE 22P02 identifies an invalid ID only if no other client input can trigger it.
-			if errors.Is(err, gorm.ErrRecordNotFound) || pgInvalidTextRepresentation(err) {
-				return nil, ErrCursorNotFound
-			}
-			return nil, eris.Wrap(err, "repository: user: hydrate cursor")
-		}
+		afterID = &after.ID
 	}
-
-	spec := userCursorSpec(cursorRow)
-	if after != nil {
-		clauseSQL, args, err := buildCursorWhere(spec, SortDesc, cursorRow.ID)
-		if err != nil {
-			return nil, eris.Wrap(err, "repository: user: build cursor where")
-		}
-		q = q.Where(clauseSQL, args...)
+	page := pageQuery[gormUser, *domain.User]{
+		rows:    usersMatching(r.db.WithContext(ctx), search),
+		order:   UserPageOrder,
+		spec:    userCursorSpec(after),
+		afterID: afterID,
+		toDomain: func(row gormUser) (*domain.User, error) {
+			return userToDomain(row), nil
+		},
+		wrap: pageQueryWrap{
+			cursor: "repository: user: build cursor where",
+			find:   "repository: user: list page",
+		},
 	}
-
-	q = q.Order(buildOrderClause(spec, SortDesc)).Limit(first)
-
-	var rows []gormUser
-	if err := q.Find(&rows).Error; err != nil {
-		return nil, eris.Wrap(err, "repository: user: list page")
-	}
-
-	out := make([]*domain.User, len(rows))
-	for i := range rows {
-		out[i] = userToDomain(rows[i])
-	}
-	return out, nil
+	return page.window(first)
 }
 
-func userCursorSpec(cursor gormUser) cursorSpec {
+func userCursorSpec(after *UserCursor) cursorSpec {
 	return cursorSpec{
-		orderCol: "created_at",
-		idDir:    SortAsc,
+		orderCol: UserPageOrder.Key.column(),
+		idDir:    UserPageOrder.IDDirection,
 		fieldValue: func() (any, error) {
-			return cursor.CreatedAt, nil
+			if after == nil {
+				return nil, eris.New("repository: user: missing cursor")
+			}
+			return after.CreatedAt, nil
 		},
 	}
 }
