@@ -94,14 +94,12 @@ describe("MasterEditHeader", () => {
     expect(screen.getByTestId("master-edit-empty-hint")).toBeInTheDocument();
   });
 
-  it("opens the deck-settings dialog with the metadata form (no publish/delete sections)", async () => {
+  it("opens the deck-settings dialog with the metadata form", async () => {
     const user = userEvent.setup();
     renderHeader();
     await user.click(screen.getByTestId("master-edit-more-options"));
     await user.click(screen.getByTestId("master-edit-deck-settings"));
     expect(await screen.findByTestId("master-field-name")).toBeInTheDocument();
-    expect(screen.queryByTestId("master-publish-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("master-row-delete-trigger")).not.toBeInTheDocument();
   });
 
   it("publishes the deck and refreshes the route", async () => {

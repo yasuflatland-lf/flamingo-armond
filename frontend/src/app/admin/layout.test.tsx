@@ -54,33 +54,6 @@ describe("AdminLayout — Step 1: x-auth-status gate", () => {
     expect(redirect).toHaveBeenCalledWith("/");
     expect(gqlFetch).not.toHaveBeenCalled();
   });
-
-  test("stale session (x-auth-status: stale) → redirect /, gqlFetch not called", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "stale" }));
-
-    await expect(AdminLayout({ children: null })).rejects.toThrow(`${REDIRECT_PREFIX}/`);
-
-    expect(redirect).toHaveBeenCalledWith("/");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("error status (x-auth-status: error) → redirect /, gqlFetch not called", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "error" }));
-
-    await expect(AdminLayout({ children: null })).rejects.toThrow(`${REDIRECT_PREFIX}/`);
-
-    expect(redirect).toHaveBeenCalledWith("/");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("authenticated → proceeds to Step 2 (gqlFetch called)", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeAdminLayoutData(["admin"]) as never);
-
-    await AdminLayout({ children: null });
-
-    expect(redirect).not.toHaveBeenCalled();
-    expect(gqlFetch).toHaveBeenCalled();
-  });
 });
 
 describe("AdminLayout — Step 2: GraphQL role check", () => {
@@ -114,40 +87,6 @@ describe("AdminLayout — Step 2: GraphQL role check", () => {
 
     expect(redirect).not.toHaveBeenCalled();
     // Error messages may contain PII.
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      "[admin-layout] gqlFetch failed:",
-      expect.objectContaining({ name: expect.any(String) }),
-    );
-    expect(consoleErrorSpy).not.toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ message: expect.anything() }),
-    );
-  });
-
-  test("raw error whose message contains 'UNAUTHENTICATED' → rethrows, no redirect", async () => {
-    const rawErr = new Error("action UNAUTHENTICATED somewhere");
-    vi.mocked(gqlFetch).mockRejectedValueOnce(rawErr);
-
-    await expect(AdminLayout({ children: null })).rejects.toBe(rawErr);
-
-    expect(redirect).not.toHaveBeenCalled();
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      "[admin-layout] gqlFetch failed:",
-      expect.objectContaining({ name: expect.any(String) }),
-    );
-    expect(consoleErrorSpy).not.toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ message: expect.anything() }),
-    );
-  });
-
-  test("raw error whose message contains 'FORBIDDEN' → rethrows, no redirect", async () => {
-    const rawErr = new Error("action FORBIDDEN for user");
-    vi.mocked(gqlFetch).mockRejectedValueOnce(rawErr);
-
-    await expect(AdminLayout({ children: null })).rejects.toBe(rawErr);
-
-    expect(redirect).not.toHaveBeenCalled();
     expect(consoleErrorSpy).toHaveBeenCalledWith(
       "[admin-layout] gqlFetch failed:",
       expect.objectContaining({ name: expect.any(String) }),

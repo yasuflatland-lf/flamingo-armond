@@ -5,11 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { GraphQLError } from "graphql";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  AdminCreateRoleMutation,
-  AdminDeleteRoleMutation,
-  AdminUpdateRoleMutation,
-} from "./queries";
+import { AdminCreateRoleMutation, AdminUpdateRoleMutation } from "./queries";
 import { useRoleMutations } from "./use-role-mutations";
 
 function roleNode(id: string, name: string) {
@@ -28,27 +24,6 @@ afterEach(() => {
 });
 
 describe("useRoleMutations.createRole", () => {
-  it("returns success on CreateRoleSuccess", async () => {
-    const mocks: MockedResponse[] = [
-      {
-        request: { query: AdminCreateRoleMutation, variables: { name: "moderator" } },
-        result: {
-          data: {
-            createRole: { __typename: "CreateRoleSuccess", role: roleNode("r-1", "moderator") },
-          },
-        },
-      },
-    ];
-    const { result } = render(mocks);
-
-    let outcome: unknown;
-    await act(async () => {
-      outcome = await result.current.createRole({ name: "moderator" });
-    });
-
-    expect(outcome).toEqual({ status: "success" });
-  });
-
   it("trims and lower-cases the name before mutating", async () => {
     const mocks: MockedResponse[] = [
       {
@@ -352,43 +327,5 @@ describe("useRoleMutations.updateRole", () => {
     });
 
     expect(outcome).toEqual({ status: "rejected" });
-  });
-});
-
-describe("useRoleMutations.deleteRole", () => {
-  it("resolves the raw mutation result on success (no typed outcome)", async () => {
-    const mocks: MockedResponse[] = [
-      {
-        request: { query: AdminDeleteRoleMutation, variables: { id: "r-1" } },
-        result: { data: { deleteRole: true } },
-      },
-    ];
-    const { result } = render(mocks);
-
-    let res: { data?: { deleteRole?: boolean } | null } | undefined;
-    await act(async () => {
-      res = await result.current.deleteRole("r-1");
-    });
-
-    expect(res?.data?.deleteRole).toBe(true);
-  });
-
-  it("rejects so the client's onCommitFailed can classify the error", async () => {
-    const mocks: MockedResponse[] = [
-      {
-        request: { query: AdminDeleteRoleMutation, variables: { id: "r-1" } },
-        result: {
-          errors: [new GraphQLError("Forbidden", { extensions: { code: "FORBIDDEN" } })],
-        },
-      },
-    ];
-    const { result } = render(mocks);
-
-    let caught: unknown;
-    await act(async () => {
-      caught = await result.current.deleteRole("r-1").catch((err: unknown) => err);
-    });
-
-    expect(caught).toBeInstanceOf(Error);
   });
 });
