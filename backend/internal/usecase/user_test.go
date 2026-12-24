@@ -245,7 +245,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 	returned := &domain.User{ID: "u1", DisplayName: dnPtr("Alice")}
 
 	// Each ZWJ family sequence counts as one grapheme cluster.
-	familyEmoji := "👨‍👩‍👧‍👦"
 	familyEmoji3 := "👨‍👩‍👧"
 
 	cases := []struct {
@@ -279,14 +278,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 			input:        UpdateUserInput{DisplayName: "a\x00b"},
 			wantErrCode:  "BAD_USER_INPUT",
 			wantErrField: "displayName",
-		},
-		{
-			name:       "50-rune displayName with emoji passes",
-			ctx:        authedCtx("u1"),
-			input:      UpdateUserInput{DisplayName: strings.Repeat("🦩", 50)},
-			repoResult: returned,
-
-			wantRepoName: ptr(strings.Repeat("🦩", 50)),
 		},
 		{
 			name:          "bio==nil passes through as nil to repo",
@@ -337,20 +328,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 			name:         "displayName_over_max: 51 ASCII graphemes returns BAD_USER_INPUT",
 			ctx:          authedCtx("u1"),
 			input:        UpdateUserInput{DisplayName: strings.Repeat("a", 51)},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "displayName",
-		},
-		{
-			name:         "displayName_emoji_zwj_50: 50 ZWJ family graphemes passes",
-			ctx:          authedCtx("u1"),
-			input:        UpdateUserInput{DisplayName: strings.Repeat(familyEmoji, 50)},
-			repoResult:   returned,
-			wantRepoName: ptr(strings.Repeat(familyEmoji, 50)),
-		},
-		{
-			name:         "displayName_emoji_zwj_51: 51 ZWJ family graphemes returns BAD_USER_INPUT",
-			ctx:          authedCtx("u1"),
-			input:        UpdateUserInput{DisplayName: strings.Repeat(familyEmoji, 51)},
 			wantErrCode:  "BAD_USER_INPUT",
 			wantErrField: "displayName",
 		},

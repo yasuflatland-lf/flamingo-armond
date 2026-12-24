@@ -120,6 +120,7 @@ func TestStatsUsecase_MyLearningStats_EmptyHistory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, service.MasteryBreakdown{}, res.Mastery)
 	assert.Empty(t, res.Decks)
+	assert.False(t, res.OwnsAnyDeck, "a user owning no cardgroup is not OwnsAnyDeck")
 	require.NotNil(t, res.StrugglingCards)
 	assert.Empty(t, res.StrugglingCards)
 }
@@ -213,24 +214,6 @@ func TestStatsUsecase_MyLearningStats_WindowCutoffUsesUTCClock(t *testing.T) {
 		"the cutoff carries the UTC location, pinning the normalization rather than only the instant")
 }
 
-func TestStatsUsecase_MyLearningStats_WindowsReflectComputeWindowedMetrics(t *testing.T) {
-	t.Parallel()
-	fixedNow := time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC)
-	tallies := []domain.ReviewTally{
-		{LearnDay: domain.LearnDayKey(fixedNow), Rating: domain.RatingEasy, Count: 2, DifficultySum: 1, InLast30: true, InLast7: true},
-		{LearnDay: domain.LearnDayKey(fixedNow.AddDate(0, 0, -10)), Rating: domain.RatingAgain, Count: 1, DifficultySum: 0.7, InLast30: true},
-	}
-	swipeRepo := &fakeStatsSwipeRepo{tallies: tallies}
-	uc := NewStats(&fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}, swipeRepo, fixedClock{now: fixedNow})
-
-	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
-	require.NoError(t, err)
-	require.NotNil(t, res)
-
-	want := service.ComputeWindowedMetrics(tallies)
-	assert.Equal(t, want, res.Windows)
-}
-
 func TestStatsUsecase_MyLearningStats_StreakCappedAtStatsWindowDays(t *testing.T) {
 	t.Parallel()
 	// Noon UTC puts each fixture in a distinct learning day and the earliest one exactly on the inclusive cutoff.
@@ -252,6 +235,11 @@ func TestStatsUsecase_MyLearningStats_StreakCappedAtStatsWindowDays(t *testing.T
 	require.Equal(t, fixedNow.AddDate(0, 0, -statsWindowDays), swipeRepo.windowArg.Since,
 		"the earliest fixture lands exactly on the inclusive cutoff")
 	assert.Equal(t, domain.StudyStreak{Days: statsWindowDays}, res.StudyStreak)
+	assert.Equal(t, [3]int{366, 31, 8}, [3]int{
+		res.Windows.Days365.ReviewCount,
+		res.Windows.Days30.ReviewCount,
+		res.Windows.Days7.ReviewCount,
+	}, "each review window includes its cutoff day")
 }
 
 func TestStatsUsecase_MyLearningStats_StreakThroughPreviousDay(t *testing.T) {
@@ -291,18 +279,6 @@ func TestStatsUsecase_MyLearningStats_TallyReviewsError(t *testing.T) {
 	assert.Nil(t, res)
 	assert.True(t, errors.Is(err, sentinel))
 	assert.Contains(t, err.Error(), "usecase: stats: tally reviews")
-}
-
-func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_TrulyNew(t *testing.T) {
-	t.Parallel()
-	repo := &fakeStatsFSRSRepo{totals: map[domain.CardgroupID]int{}}
-	uc := NewStats(repo, &fakeStatsSwipeRepo{}, nil)
-
-	res, err := uc.MyLearningStats(authedStatsCtx("user-1"))
-	require.NoError(t, err)
-	require.NotNil(t, res)
-	assert.False(t, res.OwnsAnyDeck, "a user owning no cardgroup is not OwnsAnyDeck")
-	assert.Empty(t, res.Decks)
 }
 
 func TestStatsUsecase_MyLearningStats_OwnsAnyDeck_EmptyDeck(t *testing.T) {
