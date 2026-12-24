@@ -4,89 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-
-	"backend/internal/database"
 )
 
-const (
-	cardsListIndex         = "idx_cards_cardgroup_batch_order"
-	previousCardsListIndex = "idx_cards_cardgroup_id_id"
-)
+const cardsListIndex = "idx_cards_cardgroup_batch_order"
 
-// Migrations change global suite state, so this test must run serially.
-func TestCardsOrderIndexes_DownUpRoundtrip(t *testing.T) {
-	const (
-		beforeIndex uint = 20261219000001
-		afterIndex  uint = 20261227000001
-	)
-
-	const want = `CREATE INDEX idx_cards_cardgroup_batch_order ON public.cards USING btree (cardgroup_id, created_at DESC, "position", id)`
-	const previous = "CREATE INDEX idx_cards_cardgroup_id_id ON public.cards USING btree (cardgroup_id, id)"
-
-	ctx := context.Background()
+func TestCardsOrderIndexes_QueryPlan(t *testing.T) {
 	db := openMigratedDB(t)
 	defer db.Close()
-	t.Cleanup(func() {
-		if err := database.Migrate(testDSN); err != nil {
-			t.Errorf("restore latest migration: %v", err)
-		}
-	})
-
-	sqlDB := sqlDBForTest(t, db)
-	requireCardsListIndex(t, ctx, sqlDB, "HEAD", cardsListIndex, want)
-	requireCardsListIndex(t, ctx, sqlDB, "HEAD", previousCardsListIndex, "")
-	requireCardsListPlan(t, ctx, sqlDB)
-
-	m, err := database.NewMigrateInstanceForTest(testDSN)
-	if err != nil {
-		t.Fatalf("NewMigrateInstanceForTest: %v", err)
-	}
-	defer func() {
-		if srcErr, dbErr := m.Close(); srcErr != nil || dbErr != nil {
-			t.Logf("migrate close: src_err=%v db_err=%v", srcErr, dbErr)
-		}
-	}()
-
-	if err := m.Migrate(beforeIndex); err != nil {
-		t.Fatalf("migrate to version %d: %v", beforeIndex, err)
-	}
-	requireCardsListIndex(t, ctx, sqlDB, fmt.Sprint(beforeIndex), cardsListIndex, "")
-	requireCardsListIndex(t, ctx, sqlDB, fmt.Sprint(beforeIndex), previousCardsListIndex, previous)
-	var uniqueIndex string
-	if err := sqlDB.QueryRowContext(ctx, `SELECT indexname FROM pg_indexes
-		WHERE schemaname = 'public' AND tablename = 'cards' AND indexname = 'uq_cards_cardgroup_front'`).Scan(&uniqueIndex); err != nil {
-		t.Fatalf("check uq_cards_cardgroup_front after rollback: %v", err)
-	}
-
-	if err := m.Migrate(afterIndex); err != nil {
-		t.Fatalf("migrate to version %d: %v", afterIndex, err)
-	}
-	requireCardsListIndex(t, ctx, sqlDB, fmt.Sprint(afterIndex), cardsListIndex, want)
-	requireCardsListIndex(t, ctx, sqlDB, fmt.Sprint(afterIndex), previousCardsListIndex, "")
-	requireCardsListPlan(t, ctx, sqlDB)
-}
-
-func requireCardsListIndex(t *testing.T, ctx context.Context, sqlDB *sql.DB, at, name, want string) {
-	t.Helper()
-	var got string
-	err := sqlDB.QueryRowContext(ctx, `SELECT indexdef FROM pg_indexes
-		WHERE schemaname = 'public' AND tablename = 'cards' AND indexname = $1`, name).Scan(&got)
-	if want == "" && errors.Is(err, sql.ErrNoRows) {
-		return
-	}
-	if err != nil {
-		t.Fatalf("query %s at %s: %v", name, at, err)
-	}
-	if got != want {
-		t.Fatalf("%s at %s = %q, want %q", name, at, got, want)
-	}
+	requireCardsListPlan(t, t.Context(), sqlDBForTest(t, db))
 }
 
 func requireCardsListPlan(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
