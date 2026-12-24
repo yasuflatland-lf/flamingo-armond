@@ -21,19 +21,37 @@ export function StatsClient({ stats }: { stats: MyLearningStatsQuery["myLearning
   const studiedCount = stats.mastery.totalStudied;
   const hasDecks = stats.decks.length > 0;
   const ownsAnyDeck = stats.ownsAnyDeck;
+  const hasHistory = stats.performanceWindows.days365.reviewCount > 0;
+  const diagnostics = (
+    <DiagnosticsPanel
+      studyStreak={stats.studyStreak}
+      performanceWindows={stats.performanceWindows}
+    />
+  );
+
+  function withHistory(emptyState: ReactNode) {
+    if (!hasHistory) return emptyState;
+    return (
+      <div className="flex flex-col gap-4 sm:gap-6">
+        {emptyState}
+        {diagnostics}
+      </div>
+    );
+  }
 
   let content: ReactNode;
   if (studiedCount === 0 && !hasDecks && ownsAnyDeck === false) {
     // A stale query or mock can omit ownsAnyDeck, so only explicit false warrants a creation prompt.
-    content = <WelcomeEmpty />;
+    content = withHistory(<WelcomeEmpty />);
   } else if (studiedCount === 0 && !hasDecks) {
     // The backend omits decks with no cards.
-    content = <EmptyDeckEmpty />;
+    content = withHistory(<EmptyDeckEmpty />);
   } else if (studiedCount === 0) {
     // Lapses require studied cards.
     content = (
       <div className="flex flex-col gap-4 sm:gap-6">
         <NotStudiedEmpty />
+        {hasHistory && diagnostics}
         <div className="grid gap-4 lg:grid-cols-[4fr_3fr]">
           <PerDeckList decks={stats.decks} />
           <StrugglingEmpty />
@@ -44,10 +62,7 @@ export function StatsClient({ stats }: { stats: MyLearningStatsQuery["myLearning
     content = (
       <div className="flex flex-col gap-4 sm:gap-6">
         <MasterySummary mastery={stats.mastery} />
-        <DiagnosticsPanel
-          studyStreak={stats.studyStreak}
-          performanceWindows={stats.performanceWindows}
-        />
+        {diagnostics}
         {/* A deck can be deleted between the mastery and per-deck reads.
             A second column would leave an empty gutter beside the struggling list. */}
         <div className={cn("grid gap-4", hasDecks && "lg:grid-cols-[4fr_3fr]")}>

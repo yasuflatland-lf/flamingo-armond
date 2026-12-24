@@ -165,7 +165,7 @@ func (r *queryResolver) CardsByCardgroupConnection(ctx context.Context, cardgrou
 	out, err := r.CardUC.ListCardsByCardgroupConnection(ctx, usecase.CardConnectionInput{
 		CardgroupID: cardgroupID,
 		First:       first,
-		After:       after,
+		After:       decodePageCursor(after),
 		Search:      search,
 	})
 	if err != nil {
