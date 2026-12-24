@@ -2,12 +2,12 @@
 
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
-import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
 import type {
   MutationOutcome,
   UnexpectedPayload,
   ValidationFailure,
 } from "@/lib/apollo/mutation-outcome";
+import { runTypedMutation } from "@/lib/apollo/run-typed-mutation";
 import { toLowerLikeGo, trimLikeGo } from "@/schemas/go-text";
 import {
   AdminCreateRoleMutation,
@@ -34,49 +34,50 @@ export function useRoleMutations() {
   const [runDelete, { loading: deleting }] = useMutation(AdminDeleteRoleMutation);
 
   const createRole = useCallback(
-    async (values: { name: string }): Promise<CreateRoleOutcome> => {
-      try {
-        const result = await runCreate({ variables: { name: normalizeName(values.name) } });
-        const payload = result.data?.createRole;
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "InputValidationError") {
-          return { status: "validation", field: payload.field, message: payload.message };
-        }
-        if (payload?.__typename === "CreateRoleSuccess") {
-          return { status: "success" };
-        }
-        console.warn("[useRoleMutations] unexpected createRole payload", { typename });
-        return { status: "unexpected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useRoleMutations", "createRole");
-      }
-    },
+    (values: { name: string }): Promise<CreateRoleOutcome> =>
+      runTypedMutation({
+        scope: "useRoleMutations",
+        op: "createRole",
+        run: async () => {
+          const result = await runCreate({ variables: { name: normalizeName(values.name) } });
+          return { payload: result.data?.createRole };
+        },
+        onPayload(payload): CreateRoleOutcome | undefined {
+          if (payload.__typename === "InputValidationError") {
+            return { status: "validation", field: payload.field, message: payload.message };
+          }
+          if (payload.__typename === "CreateRoleSuccess") {
+            return { status: "success" };
+          }
+        },
+        unexpected: { status: "unexpected" },
+      }),
     [runCreate],
   );
 
   const updateRole = useCallback(
-    async (id: string, values: { name: string }): Promise<UpdateRoleOutcome> => {
-      try {
-        const result = await runUpdate({ variables: { id, name: normalizeName(values.name) } });
-        const payload = result.data?.updateRole;
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "InputValidationError") {
-          return { status: "validation", field: payload.field, message: payload.message };
-        }
-        if (payload?.__typename === "CannotModifySystemRoleError") {
-          return { status: "systemRole", message: payload.message };
-        }
-        if (payload?.__typename === "UpdateRoleSuccess") {
-          return { status: "success" };
-        }
-        console.warn("[useRoleMutations] unexpected updateRole payload", { typename });
-        return { status: "unexpected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(err, "useRoleMutations", "updateRole", {
-          roleId: id,
-        });
-      }
-    },
+    (id: string, values: { name: string }): Promise<UpdateRoleOutcome> =>
+      runTypedMutation({
+        scope: "useRoleMutations",
+        op: "updateRole",
+        extra: { roleId: id },
+        run: async () => {
+          const result = await runUpdate({ variables: { id, name: normalizeName(values.name) } });
+          return { payload: result.data?.updateRole };
+        },
+        onPayload(payload): UpdateRoleOutcome | undefined {
+          if (payload.__typename === "InputValidationError") {
+            return { status: "validation", field: payload.field, message: payload.message };
+          }
+          if (payload.__typename === "CannotModifySystemRoleError") {
+            return { status: "systemRole", message: payload.message };
+          }
+          if (payload.__typename === "UpdateRoleSuccess") {
+            return { status: "success" };
+          }
+        },
+        unexpected: { status: "unexpected" },
+      }),
     [runUpdate],
   );
 

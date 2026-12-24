@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
-import { render, screen } from "@testing-library/react";
+
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { FIELD_ISSUE_CODES, fieldIssue } from "@/schemas/field-issue";
+import { renderWithIntl as render } from "@/test/render-with-intl";
+import en from "../../../messages/en.json";
+import ja from "../../../messages/ja.json";
 import { FormField } from "./form-field";
 
 function stringField(overrides?: {
@@ -59,32 +64,59 @@ describe("FormField (text)", () => {
     const input = screen.getByLabelText("Name") as HTMLInputElement;
     expect(input.value).toBe("hi");
     await userEvent.type(input, "x");
-    expect(handleChange).toHaveBeenCalled();
+    expect(handleChange).toHaveBeenLastCalledWith("hix");
     input.blur();
     expect(handleBlur).toHaveBeenCalled();
   });
 
-  it("renders a zod field error message", () => {
-    render(
-      <FormField field={stringField({ errors: [{ message: "name is required" }] })} label="Name" />,
-    );
-    expect(screen.getByText("name is required")).toBeInTheDocument();
+  it("renders the Validation message of a serialized issue in en and ja", () => {
+    for (const locale of ["en", "ja"] as const) {
+      const messages = locale === "en" ? en : ja;
+      const errors = [
+        { message: fieldIssue("sortOrderRange", { min: -2, max: 10 }) },
+        { message: fieldIssue("required") },
+      ];
+      const { unmount } = render(<FormField field={stringField({ errors })} label="Order" />, {
+        locale,
+        messages,
+      });
+      expect(
+        screen.getByText(
+          messages.Validation.sortOrderRange.replace("{min}", "-2").replace("{max}", "10"),
+        ),
+      ).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("renders Validation.invalid for an unrecognized message", () => {
+    const errors = [{ message: "unknown error" }];
+    render(<FormField field={stringField({ errors })} label="Name" />);
+    expect(screen.getByText(en.Validation.invalid)).toBeInTheDocument();
+    expect(screen.queryByText("unknown error")).not.toBeInTheDocument();
+  });
+
+  it("every FieldIssueCode has a Validation key in both locales", () => {
+    for (const code of FIELD_ISSUE_CODES) {
+      expect(en.Validation[code]).toBeTruthy();
+      expect(ja.Validation[code]).toBeTruthy();
+    }
   });
 
   it("renders the backendError when there is no zod error", () => {
-    render(<FormField field={stringField()} label="Name" backendError="already taken" />);
-    expect(screen.getByText("already taken")).toBeInTheDocument();
+    render(<FormField field={stringField()} label="Name" backendError={en.Validation.rejected} />);
+    expect(screen.getByText(en.Validation.rejected)).toBeInTheDocument();
   });
 
   it("prefers the zod error over backendError when both are present", () => {
     render(
       <FormField
-        field={stringField({ errors: [{ message: "zod wins" }] })}
+        field={stringField({ errors: [{ message: fieldIssue("required") }] })}
         label="Name"
         backendError="backend loses"
       />,
     );
-    expect(screen.getByText("zod wins")).toBeInTheDocument();
+    expect(screen.getByText(en.Validation.required)).toBeInTheDocument();
     expect(screen.queryByText("backend loses")).toBeNull();
   });
 
@@ -103,6 +135,15 @@ describe("FormField (textarea / number)", () => {
     expect(el.tagName).toBe("TEXTAREA");
   });
 
+  it("passes the typed text to handleChange for kind=textarea", async () => {
+    const handleChange = vi.fn();
+    render(
+      <FormField field={stringField({ name: "bio", handleChange })} label="Bio" kind="textarea" />,
+    );
+    await userEvent.type(screen.getByLabelText("Bio"), "x");
+    expect(handleChange).toHaveBeenLastCalledWith("x");
+  });
+
   it("forwards rows to a textarea", () => {
     render(<FormField field={stringField({ name: "bio" })} label="Bio" kind="textarea" rows={4} />);
     expect(screen.getByLabelText("Bio")).toHaveAttribute("rows", "4");
@@ -116,37 +157,14 @@ describe("FormField (textarea / number)", () => {
 });
 
 describe("FormField (hint / trailing)", () => {
-  it("renders hint content between the control and the field error", () => {
-    render(
-      <FormField
-        field={stringField({ name: "displayName" })}
-        label="Display name"
-        hint={<p>pick something memorable</p>}
-      />,
-    );
-    expect(screen.getByText("pick something memorable")).toBeInTheDocument();
-  });
-
-  it("renders trailing content (e.g. a clear button)", () => {
-    render(
-      <FormField
-        field={stringField({ name: "bio", value: "hi" })}
-        label="Bio"
-        kind="textarea"
-        trailing={
-          <button type="button" tabIndex={-1}>
-            Clear bio
-          </button>
-        }
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Clear bio" })).toBeInTheDocument();
-  });
-
   it("orders control, then hint, then trailing, then the field error", () => {
     const { container } = render(
       <FormField
-        field={stringField({ name: "displayName", value: "x", errors: [{ message: "required" }] })}
+        field={stringField({
+          name: "displayName",
+          value: "x",
+          errors: [{ message: fieldIssue("required") }],
+        })}
         label="Display name"
         hint={<span data-testid="hint-node">hint text</span>}
         trailing={<span data-testid="trailing-node">trailing node</span>}
@@ -157,7 +175,7 @@ describe("FormField (hint / trailing)", () => {
     const idxControl = children.findIndex((el) => el.tagName === "INPUT");
     const idxHint = children.findIndex((el) => el.dataset.testid === "hint-node");
     const idxTrailing = children.findIndex((el) => el.dataset.testid === "trailing-node");
-    const idxError = children.findIndex((el) => el.textContent === "required");
+    const idxError = children.findIndex((el) => el.textContent === en.Validation.required);
 
     expect(idxControl).toBeGreaterThanOrEqual(0);
     expect(idxControl).toBeLessThan(idxHint);
@@ -181,7 +199,7 @@ describe("FormField (hint / trailing)", () => {
 });
 
 describe("FormField (checkbox)", () => {
-  it("renders a checkbox reflecting the boolean value, with the label after it and no FieldError row", () => {
+  it("renders a checkbox reflecting the boolean value", () => {
     render(
       <FormField field={booleanField({ value: true })} label="Default starter" kind="checkbox" />,
     );

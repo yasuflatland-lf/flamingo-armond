@@ -12,7 +12,7 @@ import type {
   CardImportTarget,
   ImportCardsMutation as ImportCardsMutationData,
 } from "@/generated/graphql";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 // `payload` in ValidateCardImportInput / ImportCardsInput / ImportMasterCardsInput is base64 text.
 import { encodeUtf8Base64 } from "@/lib/encode-utf8-base64";
 import { cn } from "@/lib/utils";
@@ -21,11 +21,6 @@ import { resolveStep1Button } from "./step1-button";
 import { ErrorList, ValidateResult, type ValidationResult } from "./validate-result";
 
 export type ImportResult = ImportCardsMutationData["importCards"];
-
-function resolveErrorBanner(err: unknown, fallback: string): string {
-  if (!err) return "";
-  return getBackendErrorBanner(err) ?? fallback;
-}
 
 function ImportStepper(props: {
   current: 1 | 2;
@@ -96,6 +91,7 @@ export function BatchImportWizard(props: {
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [validatedPayload, setValidatedPayload] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const { bannerOf } = useBackendErrorText();
   const [bannerError, setBannerError] = useState<string>("");
 
   const apollo = useApolloClient();
@@ -117,10 +113,10 @@ export function BatchImportWizard(props: {
         setValidatedPayload(payloadText);
       }
       if (result.error) {
-        setBannerError(resolveErrorBanner(result.error, t("unexpectedError")));
+        setBannerError(bannerOf(result.error, t("unexpectedError")) ?? "");
       }
     } catch (err) {
-      setBannerError(resolveErrorBanner(err, t("unexpectedError")));
+      setBannerError(bannerOf(err, t("unexpectedError")) ?? "");
     }
   }
 
@@ -150,7 +146,7 @@ export function BatchImportWizard(props: {
         onImported?.();
       }
     } catch (err) {
-      setBannerError(resolveErrorBanner(err, t("unexpectedError")));
+      setBannerError(bannerOf(err, t("unexpectedError")) ?? "");
     }
   }
 

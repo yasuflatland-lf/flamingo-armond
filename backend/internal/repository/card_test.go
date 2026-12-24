@@ -1040,36 +1040,50 @@ func TestCardRepository_FindDueCards_NewWindowServesNewestAddedFirst(t *testing.
 	require.Equal(t, []string{cards[4].ID, cards[3].ID, cards[2].ID}, repoCardIDs(got))
 }
 
-func TestCardRepository_FindDueCards_NewWindowBreaksTiesByPositionDesc(t *testing.T) {
+func TestCardRepository_FindDueCards_NewWindowKeepsOfficialOrderInsideBatch(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
+	ctx := t.Context()
 	ownerID := insertAuthUser(t, ctx)
 	cg := insertCardgroup(t, ctx, ownerID)
 	repo := repository.NewCardRepository(testDB.GORM)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
-	// Reversing position relative to ID prevents id DESC alone from passing.
 	ids := []string{uuid.NewString(), uuid.NewString(), uuid.NewString()}
 	sort.Strings(ids)
-	cards := make([]*domain.Card, 3)
-	for i := 0; i < 3; i++ {
-		c := newCard(cg.ID, "tied-"+string(rune('0'+i)), "back")
-		c.ID = ids[i]
+	for i, id := range ids {
+		c := newCard(cg.ID, fmt.Sprintf("official-%d", i), "back")
+		c.ID = id
 		c.CreatedAt = now.Add(-time.Hour)
 		c.Position = 3 - i
 		require.NoError(t, repo.Create(ctx, c))
-		cards[i] = c
 	}
 
-	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
-		Now:            now,
-		ReviewedBefore: now,
-		DueBefore:      domain.EndOfLearnDay(now),
-	}, 3)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 3)
 	require.NoError(t, err)
-	got := strongestThenNew(candidates)
-	require.Equal(t, []string{cards[0].ID, cards[1].ID, cards[2].ID}, repoCardIDs(got),
-		"same-created_at rows order by position DESC (3, 2, 1), not by id DESC")
+	require.Equal(t, []string{ids[2], ids[1], ids[0]}, repoCardIDs(candidates.NewCards))
+}
+
+func TestCardRepository_FindDueCards_NewWindowKeepsImportedRowOrderInsideBatch(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ownerID := insertAuthUser(t, ctx)
+	cg := insertCardgroup(t, ctx, ownerID)
+	repo := repository.NewCardRepository(testDB.GORM)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	ids := []string{uuid.NewString(), uuid.NewString(), uuid.NewString()}
+	sort.Strings(ids)
+	for i := len(ids) - 1; i >= 0; i-- {
+		c := newCard(cg.ID, fmt.Sprintf("imported-%d", i), "back")
+		c.ID = ids[i]
+		c.CreatedAt = now.Add(-time.Hour)
+		c.Position = 0
+		require.NoError(t, repo.Create(ctx, c))
+	}
+
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 3)
+	require.NoError(t, err)
+	require.Equal(t, ids, repoCardIDs(candidates.NewCards))
 }
 
 func TestCardRepository_FindPracticeCards_BoundaryComplementarity(t *testing.T) {
@@ -1506,7 +1520,16 @@ func TestCardRepository_FindDueCards_Property_MatchesTwoWindows(t *testing.T) {
 	for trial := range 12 {
 		owner := insertAuthUser(t, ctx)
 		limit := 1 + rng.IntN(6)
+		if trial == 0 {
+			limit = 3
+		}
 		group := insertCardgroup(t, ctx, owner)
+		for i, position := range []int{2, 1, 1} {
+			card := newCard(group.ID, fmt.Sprintf("tied-%d", i), "back")
+			card.CreatedAt = now
+			card.Position = position
+			require.NoError(t, repo.Create(ctx, card))
+		}
 		unseen := rng.IntN(5)
 		if trial%2 == 0 {
 			unseen += limit + 1
@@ -1514,7 +1537,7 @@ func TestCardRepository_FindDueCards_Property_MatchesTwoWindows(t *testing.T) {
 		count := unseen + 1 + rng.IntN(14)
 		for i := range count {
 			card := newCard(group.ID, fmt.Sprintf("front-%d", i), "back")
-			card.CreatedAt = now.Add(-time.Duration(rng.IntN(5)) * time.Hour)
+			card.CreatedAt = now.Add(-time.Duration(1+rng.IntN(5)) * time.Hour)
 			card.Position = rng.IntN(10)
 			require.NoError(t, repo.Create(ctx, card))
 			if i < unseen {
@@ -1553,7 +1576,7 @@ func TestCardRepository_FindDueCards_Property_MatchesTwoWindows(t *testing.T) {
 		require.NoError(t, db.Raw(`SELECT c.id FROM cards c
    LEFT JOIN user_card_fsrs f ON f.card_id = c.id AND f.user_id = ?
    WHERE c.cardgroup_id = ? AND f.due IS NULL
-   ORDER BY c.created_at DESC, c.position DESC, c.id DESC LIMIT ?`,
+   ORDER BY c.created_at DESC, c.position ASC, c.id ASC LIMIT ?`,
 			owner, group.ID, limit).Scan(&fresh).Error)
 
 		candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, w, limit)

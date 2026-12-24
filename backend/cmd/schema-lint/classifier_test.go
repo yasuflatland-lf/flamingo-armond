@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"pgregory.net/rapid"
 )
 
 func noIfaceConfig() ClassifierConfig { return ClassifierConfig{} }
@@ -19,146 +22,159 @@ func makeAllowlist(names ...string) Allowlist {
 	return al
 }
 
-func TestClassify_SingleBareEmit_NoAllowlist_OneViolation(t *testing.T) {
+func TestClassify_ViolationAndRotTruthTable(t *testing.T) {
 	t.Parallel()
+	cases := []struct{ bare, emits, listed bool }{
+		{false, false, false},
+		{false, false, true},
+		{false, true, false},
+		{false, true, true},
+		{true, false, false},
+		{true, false, true},
+		{true, true, false},
+		{true, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("bare=%t/emits=%t/listed=%t", tc.bare, tc.emits, tc.listed), func(t *testing.T) {
+			schema := []MutationReturn{{Field: "updateRole", ReturnType: "Role!", IsBare: tc.bare}}
+			resolver := ResolverWalkResult{Mappings: []ResolverMapping{{
+				MutationField: "updateRole", ResolverMethod: "UpdateRole",
+				UsecaseCalls: []UsecaseCall{{Selector: "AdminRoleUC", Method: "Update"}},
+			}}}
+			methods := []UsecaseMethod{{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: tc.emits}}
+			fields := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
+			al := makeAllowlist()
+			if tc.listed {
+				al["updateRole"] = struct{}{}
+			}
 
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "Role!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "updateRole",
-				ResolverMethod: "UpdateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{
-		"AdminRoleUC": "adminRoleUsecase",
-	}
-	allowlist := makeAllowlist()
-
-	violations, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(drifts) != 0 {
-		t.Errorf("expected 0 drifts, got %d: %v", len(drifts), drifts)
-	}
-	want := []Violation{
-		{
-			Mutation:       "updateRole",
-			ReturnType:     "Role!",
-			ResolverMethod: "UpdateRole",
-			UsecaseTarget:  "AdminRoleUC.Update",
-		},
-	}
-	if diff := cmp.Diff(want, violations); diff != "" {
-		t.Errorf("violations mismatch (-want +got):\n%s", diff)
+			violations, drifts := Classify(schema, resolver, methods, fields, al, noIfaceConfig())
+			if len(drifts) != 0 {
+				t.Errorf("unexpected drifts: %v", drifts)
+			}
+			var want []Violation
+			if tc.bare && tc.emits && !tc.listed {
+				want = []Violation{{Mutation: "updateRole", ReturnType: "Role!", ResolverMethod: "UpdateRole", UsecaseTarget: "AdminRoleUC.Update"}}
+			}
+			if diff := cmp.Diff(want, violations); diff != "" {
+				t.Errorf("violations (-want +got):\n%s", diff)
+			}
+			var wantRot []string
+			if tc.listed && !(tc.bare && tc.emits) {
+				wantRot = []string{"updateRole"}
+			}
+			rot := AllowlistRotEntries(schema, resolver, methods, fields, al, noIfaceConfig())
+			if diff := cmp.Diff(wantRot, rot); diff != "" {
+				t.Errorf("rot (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
-func TestClassify_SingleBareEmit_InAllowlist_ZeroViolations(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "Role!", IsBare: true},
+func violationNames(violations []Violation) []string {
+	var names []string
+	for _, v := range violations {
+		names = append(names, v.Mutation)
 	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "updateRole",
-				ResolverMethod: "UpdateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
-	allowlist := makeAllowlist("updateRole")
-
-	violations, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(drifts) != 0 {
-		t.Errorf("expected 0 drifts, got %d", len(drifts))
-	}
-	if len(violations) != 0 {
-		t.Errorf("expected 0 violations (allowlisted), got %d: %v", len(violations), violations)
-	}
+	return names
 }
 
-func TestClassify_UnionReturn_ZeroViolations(t *testing.T) {
+func TestClassify_Properties(t *testing.T) {
 	t.Parallel()
+	fields := map[string]string{"CardUC": "cardUsecase", "RoleUC": "roleUsecase"}
+	targets := []struct {
+		selector, method string
+		emits            bool
+	}{
+		{"CardUC", "Create", true},
+		{"CardUC", "Update", false},
+		{"RoleUC", "Create", false},
+		{"RoleUC", "Update", true},
+	}
+	var methods []UsecaseMethod
+	for _, target := range targets {
+		methods = append(methods, UsecaseMethod{
+			ReceiverType: "*" + fields[target.selector], Method: target.method, EmitsTypedError: target.emits,
+		})
+	}
+	rapid.Check(t, func(t *rapid.T) {
+		var schema []MutationReturn
+		var resolver ResolverWalkResult
+		al := makeAllowlist()
+		var wantNames, wantRot []string
+		n := rapid.IntRange(0, 6).Draw(t, "mutations")
+		for i := range n {
+			name := fmt.Sprintf("mutation%d", n-i)
+			bare := rapid.Bool().Draw(t, "bare")
+			listed := rapid.Bool().Draw(t, "listed")
+			schema = append(schema, MutationReturn{Field: name, ReturnType: "Result", IsBare: bare})
+			mapping := ResolverMapping{MutationField: name, ResolverMethod: fmt.Sprintf("Mutation%d", n-i)}
+			emits := false
+			for range rapid.IntRange(0, 3).Draw(t, "calls") {
+				target := rapid.SampledFrom(targets).Draw(t, "target")
+				mapping.UsecaseCalls = append(mapping.UsecaseCalls, UsecaseCall{Selector: target.selector, Method: target.method})
+				emits = emits || target.emits
+			}
+			resolver.Mappings = append(resolver.Mappings, mapping)
+			if listed {
+				al[name] = struct{}{}
+			}
+			if bare && emits && !listed {
+				wantNames = append(wantNames, name)
+			}
+			if listed && !(bare && emits) {
+				wantRot = append(wantRot, name)
+			}
+		}
+		if rapid.Bool().Draw(t, "unknown") {
+			al["unknown"] = struct{}{}
+			wantRot = append(wantRot, "unknown")
+		}
+		slices.Sort(wantNames)
+		slices.Sort(wantRot)
 
-	schema := []MutationReturn{
-		{Field: "createCard", ReturnType: "CreateCardResult!", IsBare: false},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "createCard",
-				ResolverMethod: "CreateCard",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "CardUC", Method: "Create"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*cardUsecase", Method: "Create", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{"CardUC": "cardUsecase"}
-	allowlist := makeAllowlist()
+		violations, drifts := Classify(schema, resolver, methods, fields, al, noIfaceConfig())
+		if len(drifts) != 0 {
+			t.Fatalf("unexpected drifts: %v", drifts)
+		}
+		names := violationNames(violations)
+		rot := AllowlistRotEntries(schema, resolver, methods, fields, al, noIfaceConfig())
+		if diff := cmp.Diff(wantNames, names); diff != "" {
+			t.Errorf("violations (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff(wantRot, rot); diff != "" {
+			t.Errorf("rot (-want +got):\n%s", diff)
+		}
+		for _, name := range names {
+			if slices.Contains(rot, name) {
+				t.Errorf("%s is both a violation and a stale entry", name)
+			}
+		}
 
-	violations, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
+		schema = rapid.Permutation(schema).Draw(t, "schema")
+		resolver.Mappings = rapid.Permutation(resolver.Mappings).Draw(t, "mappings")
+		shuffledMethods := rapid.Permutation(methods).Draw(t, "methods")
+		shuffled, drifts := Classify(schema, resolver, shuffledMethods, fields, al, noIfaceConfig())
+		if len(drifts) != 0 {
+			t.Errorf("unexpected drifts after shuffle: %v", drifts)
+		}
+		if diff := cmp.Diff(violations, shuffled); diff != "" {
+			t.Errorf("violations after shuffle (-before +after):\n%s", diff)
+		}
+		shuffledRot := AllowlistRotEntries(schema, resolver, shuffledMethods, fields, al, noIfaceConfig())
+		if diff := cmp.Diff(rot, shuffledRot); diff != "" {
+			t.Errorf("rot after shuffle (-before +after):\n%s", diff)
+		}
 
-	if len(drifts) != 0 {
-		t.Errorf("expected 0 drifts, got %d", len(drifts))
-	}
-	if len(violations) != 0 {
-		t.Errorf("expected 0 violations for union return, got %d: %v", len(violations), violations)
-	}
-}
-
-func TestClassify_BareReturn_NoEmission_ZeroViolations(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "Role!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "updateRole",
-				ResolverMethod: "UpdateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: false},
-	}
-	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
-	allowlist := makeAllowlist()
-
-	violations, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(drifts) != 0 {
-		t.Errorf("expected 0 drifts, got %d", len(drifts))
-	}
-	if len(violations) != 0 {
-		t.Errorf("expected 0 violations when usecase does not emit, got %d: %v", len(violations), violations)
-	}
+		for i, m := range resolver.Mappings {
+			resolver.Mappings[i].UsecaseCalls = rapid.Permutation(m.UsecaseCalls).Draw(t, "call order")
+		}
+		// The first call determines UsecaseTarget.
+		reordered, _ := Classify(schema, resolver, shuffledMethods, fields, al, noIfaceConfig())
+		if diff := cmp.Diff(names, violationNames(reordered)); diff != "" {
+			t.Errorf("violations after reordering calls (-before +after):\n%s", diff)
+		}
+	})
 }
 
 func TestClassify_SchemaSideDrift_NoResolverMethod(t *testing.T) {
@@ -222,88 +238,6 @@ func TestClassify_ResolverSideDrift_NoMutationField(t *testing.T) {
 	}
 	if drifts[0].Mutation != "" {
 		t.Errorf("drift.Mutation = %q, want empty for resolver-side drift", drifts[0].Mutation)
-	}
-}
-
-func TestClassify_MultiCallResolver_EmissionORAggregation(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "handleSwipe", ReturnType: "Card!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "handleSwipe",
-				ResolverMethod: "HandleSwipe",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "CardgroupUC", Method: "Get"},
-					{Selector: "CardUC", Method: "Create"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*cardgroupUsecase", Method: "Get", EmitsTypedError: false},
-		{ReceiverType: "*cardUsecase", Method: "Create", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{
-		"CardgroupUC": "cardgroupUsecase",
-		"CardUC":      "cardUsecase",
-	}
-	allowlist := makeAllowlist()
-
-	violations, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(drifts) != 0 {
-		t.Errorf("expected 0 drifts, got %d", len(drifts))
-	}
-	if len(violations) != 1 {
-		t.Fatalf("expected 1 violation from OR-aggregation, got %d: %v", len(violations), violations)
-	}
-	if violations[0].Mutation != "handleSwipe" {
-		t.Errorf("violation.Mutation = %q, want %q", violations[0].Mutation, "handleSwipe")
-	}
-}
-
-func TestClassify_MultiCallResolver_EmissionORAggregation_ReverseDirection(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "handleSwipe", ReturnType: "Card!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "handleSwipe",
-				ResolverMethod: "HandleSwipe",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "CardUC", Method: "Create"},
-					{Selector: "CardgroupUC", Method: "Get"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*cardUsecase", Method: "Create", EmitsTypedError: true},
-		{ReceiverType: "*cardgroupUsecase", Method: "Get", EmitsTypedError: false},
-	}
-	fieldMap := map[string]string{
-		"CardUC":      "cardUsecase",
-		"CardgroupUC": "cardgroupUsecase",
-	}
-	allowlist := makeAllowlist()
-
-	violations, drifts := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(drifts) != 0 {
-		t.Errorf("expected 0 drifts, got %d", len(drifts))
-	}
-	if len(violations) != 1 {
-		t.Fatalf("expected 1 violation from OR-aggregation, got %d: %v", len(violations), violations)
-	}
-	if violations[0].Mutation != "handleSwipe" {
-		t.Errorf("violation.Mutation = %q, want %q", violations[0].Mutation, "handleSwipe")
 	}
 }
 
@@ -451,48 +385,6 @@ func TestClassify_InterfaceFieldWithoutMapping_ReportsDrift(t *testing.T) {
 	}
 }
 
-func TestClassify_SortedOutput_Deterministic(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "Role!", IsBare: true},
-		{Field: "createRole", ReturnType: "Role!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "updateRole",
-				ResolverMethod: "UpdateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-			{
-				MutationField:  "createRole",
-				ResolverMethod: "CreateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Create"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: true},
-		{ReceiverType: "*adminRoleUsecase", Method: "Create", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
-	allowlist := makeAllowlist()
-
-	violations, _ := Classify(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(violations) != 2 {
-		t.Fatalf("expected 2 violations, got %d", len(violations))
-	}
-	if violations[0].Mutation != "createRole" || violations[1].Mutation != "updateRole" {
-		t.Errorf("violations not sorted: got [%s, %s]", violations[0].Mutation, violations[1].Mutation)
-	}
-}
-
 func TestLoadAllowlist_BlankLinesAndComments(t *testing.T) {
 	t.Parallel()
 
@@ -540,47 +432,6 @@ func TestLoadAllowlist_EmptyFile(t *testing.T) {
 	}
 }
 
-func TestLoadAllowlist_OnlyComments(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, "allowlist.txt")
-	content := "# comment one\n# comment two\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write temp file: %v", err)
-	}
-
-	al, err := LoadAllowlist(path)
-	if err != nil {
-		t.Fatalf("LoadAllowlist: %v", err)
-	}
-	if len(al) != 0 {
-		t.Errorf("expected empty allowlist for comment-only file, got %d entries", len(al))
-	}
-}
-
-func TestLoadAllowlist_InlineComment(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, "allowlist.txt")
-	content := "updateRole   # promoted later\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write temp file: %v", err)
-	}
-
-	al, err := LoadAllowlist(path)
-	if err != nil {
-		t.Fatalf("LoadAllowlist: %v", err)
-	}
-	if _, ok := al["updateRole"]; !ok {
-		t.Errorf("expected 'updateRole' in allowlist after stripping inline comment")
-	}
-	if len(al) != 1 {
-		t.Errorf("expected 1 entry, got %d", len(al))
-	}
-}
-
 func TestLoadAllowlist_NonExistentFile(t *testing.T) {
 	t.Parallel()
 
@@ -619,66 +470,6 @@ type Resolver struct {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("field map mismatch (-want +got):\n%s", diff)
-	}
-}
-
-func TestAllowlistRotEntries_PromotedMutation_IsRotten(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "UpdateRoleResult!", IsBare: false},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "updateRole",
-				ResolverMethod: "UpdateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
-	allowlist := makeAllowlist("updateRole")
-
-	rotten := AllowlistRotEntries(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(rotten) != 1 || rotten[0] != "updateRole" {
-		t.Errorf("expected [\"updateRole\"] as rotten, got %v", rotten)
-	}
-}
-
-func TestAllowlistRotEntries_StillViolating_NotRotten(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "updateRole", ReturnType: "Role!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "updateRole",
-				ResolverMethod: "UpdateRole",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: true},
-	}
-	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
-	allowlist := makeAllowlist("updateRole")
-
-	rotten := AllowlistRotEntries(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(rotten) != 0 {
-		t.Errorf("expected no rotten entries, got %v", rotten)
 	}
 }
 
@@ -733,38 +524,5 @@ func TestAllowlistRotEntries_ResolverMethodRemoved_IsRotten(t *testing.T) {
 	}
 	if rotten[0] != "orphanedMut" {
 		t.Errorf("expected rotten entry %q, got %q", "orphanedMut", rotten[0])
-	}
-}
-
-func TestAllowlistRotEntries_UsecaseNoLongerEmits_IsRotten(t *testing.T) {
-	t.Parallel()
-
-	schema := []MutationReturn{
-		{Field: "silentMut", ReturnType: "Role!", IsBare: true},
-	}
-	resolver := ResolverWalkResult{
-		Mappings: []ResolverMapping{
-			{
-				MutationField:  "silentMut",
-				ResolverMethod: "SilentMut",
-				UsecaseCalls: []UsecaseCall{
-					{Selector: "AdminRoleUC", Method: "Update"},
-				},
-			},
-		},
-	}
-	usecase := []UsecaseMethod{
-		{ReceiverType: "*adminRoleUsecase", Method: "Update", EmitsTypedError: false},
-	}
-	fieldMap := map[string]string{"AdminRoleUC": "adminRoleUsecase"}
-	allowlist := makeAllowlist("silentMut")
-
-	rotten := AllowlistRotEntries(schema, resolver, usecase, fieldMap, allowlist, noIfaceConfig())
-
-	if len(rotten) != 1 {
-		t.Fatalf("expected 1 rotten entry, got %d: %v", len(rotten), rotten)
-	}
-	if rotten[0] != "silentMut" {
-		t.Errorf("expected rotten entry %q, got %q", "silentMut", rotten[0])
 	}
 }

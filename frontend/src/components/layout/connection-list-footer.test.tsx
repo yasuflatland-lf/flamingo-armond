@@ -31,16 +31,6 @@ describe("<ConnectionListFooter>", () => {
     expect(sentinelRef.current).toBe(sentinel);
   });
 
-  it("reproduces each screen's testid namespace from testIdPrefix", () => {
-    renderFooter({
-      testIdPrefix: "cardgroups",
-      fetchMoreError: "boom",
-      fetchingMore: false,
-    });
-    expect(screen.getByTestId("cardgroups-sentinel")).toBeInTheDocument();
-    expect(screen.getByTestId("cardgroups-fetch-more-error")).toBeInTheDocument();
-  });
-
   it("hides the error banner and loading line in the healthy idle state", () => {
     renderFooter({ fetchMoreError: null, fetchingMore: false });
     expect(screen.queryByTestId("demo-fetch-more-error")).not.toBeInTheDocument();

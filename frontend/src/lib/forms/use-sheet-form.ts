@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import type { ValidationError, ValidationFailure } from "@/lib/apollo/mutation-outcome";
 
@@ -8,6 +9,7 @@ function isValidationOutcome(outcome: { status: string }): outcome is Validation
 }
 
 export function useSheetForm(onSuccess: () => void) {
+  const tValidation = useTranslations("Validation");
   const [validationError, setValidationError] = useState<ValidationError | null>(null);
   const clearValidationError = useCallback(() => setValidationError(null), []);
 
@@ -18,11 +20,11 @@ export function useSheetForm(onSuccess: () => void) {
       if (outcome.status === "success") {
         onSuccess();
       } else if (isValidationOutcome(outcome)) {
-        setValidationError({ field: outcome.field, message: outcome.message });
+        setValidationError({ field: outcome.field, message: tValidation("rejected") });
       }
       return outcome;
     },
-    [onSuccess],
+    [onSuccess, tValidation],
   );
 
   return { validationError, setValidationError, clearValidationError, run };

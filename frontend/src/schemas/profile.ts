@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ADMIN_ROLE_NAME, GENERAL_ROLE_NAME } from "@/lib/auth/roles";
+import { fieldIssue } from "./field-issue";
 import { hasVisibleText, isStorableText, reservedNameKey, trimLikeGo } from "./go-text";
 import { graphemeCount } from "./grapheme";
 import { BIO_MAX, DISPLAY_NAME_MAX } from "./limits";
@@ -9,6 +10,7 @@ import { BIO_MAX, DISPLAY_NAME_MAX } from "./limits";
 
 // The backend enforces reserved names. This copy avoids a round trip for inline feedback.
 // Role constants must already be in reservedNameKey form.
+/** @public */
 export const reservedDisplayNames: ReadonlySet<string> = new Set<string>([
   ADMIN_ROLE_NAME,
   "administrator",
@@ -27,21 +29,21 @@ export const reservedDisplayNames: ReadonlySet<string> = new Set<string>([
 const displayName = z
   .string()
   .overwrite(trimLikeGo)
-  .refine(hasVisibleText, { message: "Display name is required" })
-  .refine(isStorableText, { message: "Display name contains a character that cannot be saved" })
+  .refine(hasVisibleText, { message: fieldIssue("required") })
+  .refine(isStorableText, { message: fieldIssue("unsavable") })
   .refine((s) => graphemeCount(s) <= DISPLAY_NAME_MAX, {
-    message: `Display name must be ${DISPLAY_NAME_MAX} characters or fewer`,
+    message: fieldIssue("tooLong", { max: DISPLAY_NAME_MAX }),
   })
   .refine((s) => !reservedDisplayNames.has(reservedNameKey(s)), {
-    message: "Display name is reserved",
+    message: fieldIssue("reserved"),
   });
 
 const bio = z
   .string()
-  .refine(isStorableText, { message: "Bio contains a character that cannot be saved" })
+  .refine(isStorableText, { message: fieldIssue("unsavable") })
   .optional()
   .refine((s) => s === undefined || graphemeCount(trimLikeGo(s)) <= BIO_MAX, {
-    message: `Bio must be ${BIO_MAX} characters or fewer`,
+    message: fieldIssue("tooLong", { max: BIO_MAX }),
   });
 
 export const updateProfileSchema = z.object({

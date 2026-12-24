@@ -179,9 +179,18 @@ describe("useDeleteCardgroup", () => {
   });
 
   it.each([
-    [new GraphQLError("Forbidden", { extensions: { code: "FORBIDDEN" } }), "Forbidden"],
+    [
+      new GraphQLError("Forbidden", { extensions: { code: "FORBIDDEN" } }),
+      enMessages.Errors.forbidden,
+    ],
     [
       new GraphQLError("Invalid ID", { extensions: { code: "BAD_USER_INPUT", field: "id" } }),
+      enMessages.Errors.notFound,
+    ],
+    [
+      new GraphQLError("Invalid payload", {
+        extensions: { code: "BAD_USER_INPUT", field: "payload" },
+      }),
       enMessages.Cardgroups.deleteReloadError,
     ],
   ])(
@@ -200,6 +209,7 @@ describe("useDeleteCardgroup", () => {
 
       for (const { search, ids } of variants) expectVariant(cache, search, ids);
       expect(toast.error).toHaveBeenCalledWith(message);
+      expect(toast.error).not.toHaveBeenCalledWith(error.message);
     },
   );
 

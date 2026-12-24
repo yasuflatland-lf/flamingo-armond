@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"pgregory.net/rapid"
 )
 
-func callCustomAccessTokenHook(t *testing.T, ctx context.Context, sqlDB *sql.DB, userID string, claims map[string]any) map[string]any {
+func callCustomAccessTokenHook(t rapid.TB, ctx context.Context, sqlDB *sql.DB, userID string, claims map[string]any) map[string]any {
 	t.Helper()
 
 	eventJSON, err := json.Marshal(map[string]any{
@@ -31,7 +34,7 @@ func callCustomAccessTokenHook(t *testing.T, ctx context.Context, sqlDB *sql.DB,
 	return result
 }
 
-func claimsFromHookResult(t *testing.T, result map[string]any) map[string]any {
+func claimsFromHookResult(t rapid.TB, result map[string]any) map[string]any {
 	t.Helper()
 	rawClaims, ok := result["claims"]
 	if !ok {
@@ -44,7 +47,7 @@ func claimsFromHookResult(t *testing.T, result map[string]any) map[string]any {
 	return claims
 }
 
-func appMetadataFromClaims(t *testing.T, claims map[string]any) map[string]any {
+func appMetadataFromClaims(t rapid.TB, claims map[string]any) map[string]any {
 	t.Helper()
 	raw, ok := claims["app_metadata"]
 	if !ok {
@@ -57,121 +60,72 @@ func appMetadataFromClaims(t *testing.T, claims map[string]any) map[string]any {
 	return meta
 }
 
-func TestCustomAccessTokenHook_AdminUserGetsRoleClaim(t *testing.T) {
-	ctx := context.Background()
+func hookClaimsObject() *rapid.Generator[map[string]any] {
+	text := rapid.StringMatching(`[ -~]{0,16}`)
+	// Match the numeric type produced by json.Unmarshal into interface values.
+	number := rapid.Map(rapid.Int32(), func(n int32) float64 { return float64(n) })
+	scalar := rapid.OneOf(text.AsAny(), number.AsAny(), rapid.Bool().AsAny(), rapid.Just[any](nil))
+	value := scalar
+	for range 3 {
+		value = rapid.OneOf(scalar, rapid.SliceOfN(value, 0, 3).AsAny(), rapid.MapOfN(text, value, 0, 3).AsAny())
+	}
+	return rapid.MapOfN(text, value, 0, 4)
+}
+
+func TestCustomAccessTokenHook_OnlyRoleClaimChanges(t *testing.T) {
+	ctx := t.Context()
 	db := openMigratedDB(t)
-	t.Cleanup(func() { db.Close() })
-
-	userID := insertAuthUserForAdmin(t, ctx, db)
+	defer db.Close()
 	sqlDB := sqlDBForTest(t, db)
-
-	var adminRoleID string
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT id FROM public.roles WHERE name = 'admin'`).Scan(&adminRoleID); err != nil {
+	noRole := insertAuthUserForAdmin(t, ctx, db)
+	member := insertAuthUserForAdmin(t, ctx, db)
+	admin := insertAuthUserForAdmin(t, ctx, db)
+	memberRole := insertRLSRole(t, ctx, sqlDB, uniqueName("member"))
+	var adminRole string
+	if err := sqlDB.QueryRowContext(ctx, `SELECT id FROM public.roles WHERE name = 'admin'`).Scan(&adminRole); err != nil {
 		t.Fatalf("query admin role id: %v", err)
 	}
-	if _, err := sqlDB.ExecContext(ctx,
-		`INSERT INTO public.user_roles (user_id, role_id) VALUES ($1, $2)`, userID, adminRoleID); err != nil {
+	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO public.user_roles (user_id, role_id) VALUES ($1, $2), ($3, $4)`, member, memberRole, admin, adminRole); err != nil {
 		t.Fatalf("insert user_roles: %v", err)
 	}
 
-	result := callCustomAccessTokenHook(t, ctx, sqlDB, userID, map[string]any{
-		"app_metadata": map[string]any{},
-	})
-	claims := claimsFromHookResult(t, result)
-	meta := appMetadataFromClaims(t, claims)
+	object := hookClaimsObject()
+	rapid.Check(t, func(t *rapid.T) {
+		userID := rapid.SampledFrom([]string{noRole, member, admin}).Draw(t, "user")
+		claims := object.Draw(t, "claims")
+		delete(claims, "app_metadata")
+		if rapid.Bool().Draw(t, "metadata present") {
+			meta := object.Draw(t, "metadata")
+			delete(meta, "role")
+			if rapid.Bool().Draw(t, "stale role") {
+				meta["role"] = rapid.SampledFrom([]string{"admin", "member"}).Draw(t, "role")
+			}
+			claims["app_metadata"] = meta
+		}
+		result := callCustomAccessTokenHook(t, ctx, sqlDB, userID, claims)
+		got := claimsFromHookResult(t, result)
+		gotMeta := appMetadataFromClaims(t, got)
+		role, present := gotMeta["role"]
+		if userID == admin {
+			if role != "admin" {
+				t.Fatalf("admin role: got %v, want admin", role)
+			}
+		} else if present {
+			t.Fatalf("unexpected role for non-admin: %v", role)
+		}
 
-	role, ok := meta["role"].(string)
-	if !ok {
-		t.Fatalf("app_metadata.role missing or not a string: %v", meta)
-	}
-	if role != "admin" {
-		t.Fatalf("app_metadata.role: got %q, want %q", role, "admin")
-	}
+		wantMeta := appMetadataFromClaims(t, claims)
+		delete(wantMeta, "role")
+		delete(gotMeta, "role")
+		claims["app_metadata"] = wantMeta
+		got["app_metadata"] = gotMeta
+		if diff := cmp.Diff(claims, got); diff != "" {
+			t.Fatalf("claims excluding app_metadata.role (-want +got):\n%s", diff)
+		}
+	})
 }
 
-func TestCustomAccessTokenHook_NonAdminUserOmitsRoleClaim(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	t.Cleanup(func() { db.Close() })
-
-	userID := insertAuthUserForAdmin(t, ctx, db)
-	sqlDB := sqlDBForTest(t, db)
-
-	result := callCustomAccessTokenHook(t, ctx, sqlDB, userID, map[string]any{
-		"app_metadata": map[string]any{},
-	})
-	claims := claimsFromHookResult(t, result)
-	meta := appMetadataFromClaims(t, claims)
-
-	if _, present := meta["role"]; present {
-		t.Fatalf("app_metadata.role should be absent for non-admin user, got: %v", meta)
-	}
-}
-
-func TestCustomAccessTokenHook_PreservesOtherClaims(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	t.Cleanup(func() { db.Close() })
-
-	userID := insertAuthUserForAdmin(t, ctx, db)
-	sqlDB := sqlDBForTest(t, db)
-
-	result := callCustomAccessTokenHook(t, ctx, sqlDB, userID, map[string]any{
-		"sub": "abc",
-		"app_metadata": map[string]any{
-			"provider": "google",
-		},
-		"user_metadata": map[string]any{
-			"name": "x",
-		},
-	})
-	claims := claimsFromHookResult(t, result)
-
-	sub, ok := claims["sub"].(string)
-	if !ok || sub != "abc" {
-		t.Fatalf("claims.sub: got %v, want \"abc\"", claims["sub"])
-	}
-
-	meta := appMetadataFromClaims(t, claims)
-	provider, ok := meta["provider"].(string)
-	if !ok || provider != "google" {
-		t.Fatalf("claims.app_metadata.provider: got %v, want \"google\"", meta["provider"])
-	}
-
-	rawUserMeta, ok := claims["user_metadata"].(map[string]any)
-	if !ok {
-		t.Fatalf("claims.user_metadata is not an object: %T", claims["user_metadata"])
-	}
-	name, ok := rawUserMeta["name"].(string)
-	if !ok || name != "x" {
-		t.Fatalf("claims.user_metadata.name: got %v, want \"x\"", rawUserMeta["name"])
-	}
-}
-
-// Prevent a revoked admin from retaining the role claim in their token.
-func TestCustomAccessTokenHook_RemovesStaleRoleForNonAdmin(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	t.Cleanup(func() { db.Close() })
-
-	userID := insertAuthUserForAdmin(t, ctx, db)
-	sqlDB := sqlDBForTest(t, db)
-
-	result := callCustomAccessTokenHook(t, ctx, sqlDB, userID, map[string]any{
-		"app_metadata": map[string]any{
-			"role": "admin",
-		},
-	})
-	claims := claimsFromHookResult(t, result)
-	meta := appMetadataFromClaims(t, claims)
-
-	if _, present := meta["role"]; present {
-		t.Fatalf("app_metadata.role should be cleared for non-admin user, got: %v", meta)
-	}
-}
-
-func callCustomAccessTokenHookRaw(t *testing.T, ctx context.Context, sqlDB *sql.DB, eventJSON []byte) ([]byte, error) {
+func callCustomAccessTokenHookRaw(t rapid.TB, ctx context.Context, sqlDB *sql.DB, eventJSON []byte) ([]byte, error) {
 	t.Helper()
 	var resultJSON []byte
 	err := sqlDB.QueryRowContext(ctx,

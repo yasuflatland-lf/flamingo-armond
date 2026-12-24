@@ -18,6 +18,7 @@ import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
 } from "../../../../../../__tests__/utils/mock-apollo-paginated";
+import enMessages from "../../../../../../messages/en.json";
 import jaMessages from "../../../../../../messages/ja.json";
 
 let lastUndoAction: (() => void) | undefined;
@@ -472,7 +473,7 @@ describe("<CardsClient>", () => {
     await user.type(screen.getByLabelText(/back/i), "Hola");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("backend exploded");
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.internal);
     expect(screen.getByRole("heading", { name: /add card/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/front/i)).toHaveValue("Hello");
 
@@ -499,7 +500,7 @@ describe("<CardsClient>", () => {
     await user.type(screen.getByLabelText(/back/i), "Hola");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("backend exploded");
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.internal);
     await user.click(screen.getByRole("button", { name: /cancel/i }));
     await user.click(screen.getByRole("button", { name: /discard/i }));
 
@@ -634,11 +635,11 @@ describe("<CardsClient>", () => {
     const mock = {
       request: {
         query: UpdateCardDocument,
-        variables: { id: "c-1", input: { front: "", back: "Hola" } },
+        variables: { id: "c-1", input: { front: "Changed", back: "Hola" } },
       },
       result: {
         errors: [
-          new GraphQLError("front is required", {
+          new GraphQLError("front rejected by server", {
             extensions: { code: "BAD_USER_INPUT", field: "front" },
           }),
         ],
@@ -653,11 +654,14 @@ describe("<CardsClient>", () => {
 
     const editFrontInput = screen.getByLabelText(/front/i) as HTMLElement;
     await user.clear(editFrontInput);
+    expect(await screen.findByText(enMessages.Validation.required)).toBeInTheDocument();
+    await user.type(editFrontInput, "Changed");
 
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("front is required")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("front rejected by server")).not.toBeInTheDocument();
     });
 
     expect(screen.getByRole("heading", { name: /edit card/i })).toBeInTheDocument();
@@ -1019,7 +1023,7 @@ describe("<CardsClient>", () => {
     await waitFor(() => {
       expect(screen.getByTestId("cards-delete-error")).toBeInTheDocument();
     });
-    expect(screen.getByText("Your session expired. Please sign in again.")).toBeInTheDocument();
+    expect(screen.getByText(enMessages.Errors.unauthenticated)).toBeInTheDocument();
   });
 
   it("useQuery error renders banner with cards-query-error testid", async () => {
@@ -1036,7 +1040,7 @@ describe("<CardsClient>", () => {
     renderClient([queryErrorMock], null);
 
     const banner = await screen.findByTestId("cards-query-error");
-    expect(banner).toHaveTextContent("boom");
+    expect(banner).toHaveTextContent(enMessages.Errors.internal);
   });
 
   it("wraps each card row in SwipeableRow", () => {
@@ -1447,14 +1451,14 @@ describe("<CardsClient>", () => {
     const mock = {
       request: {
         query: UpdateCardDocument,
-        variables: { id: "c-1", input: { front: "", back: "Hola" } },
+        variables: { id: "c-1", input: { front: "Changed", back: "Hola" } },
       },
       result: {
         data: {
           updateCard: {
             __typename: "InputValidationError" as const,
             field: "front",
-            message: "front is required",
+            message: "front rejected by server",
           },
         },
       },
@@ -1467,11 +1471,14 @@ describe("<CardsClient>", () => {
 
     const editFrontInput = screen.getByLabelText(/front/i) as HTMLElement;
     await user.clear(editFrontInput);
+    expect(await screen.findByText(enMessages.Validation.required)).toBeInTheDocument();
+    await user.type(editFrontInput, "Changed");
 
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("front is required")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("front rejected by server")).not.toBeInTheDocument();
     });
 
     expect(screen.getByRole("heading", { name: /edit card/i })).toBeInTheDocument();

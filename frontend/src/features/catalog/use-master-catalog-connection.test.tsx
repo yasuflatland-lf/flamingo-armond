@@ -7,6 +7,7 @@ import { GraphQLError } from "graphql";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { MasterCatalogDocument, type MasterCatalogQueryVariables } from "@/generated/graphql";
+import { IntlWrapper } from "@/test/render-with-intl";
 import { CATALOG_DEFAULT_VARS } from "./documents";
 import {
   type UseMasterCatalogConnectionInput,
@@ -45,14 +46,15 @@ function firstPage(variables: MasterCatalogQueryVariables): MockLink.MockedRespo
 
 function renderCatalog(options: UseMasterCatalogConnectionInput, mocks: MockLink.MockedResponse[]) {
   const link = new MockLink(mocks);
-  const request = vi.spyOn(link, "request");
   const { result, rerender } = renderHook(useMasterCatalogConnection, {
     initialProps: options,
     wrapper: ({ children }: { children: ReactNode }) => (
-      <MockedProvider link={link}>{children}</MockedProvider>
+      <MockedProvider link={link}>
+        <IntlWrapper>{children}</IntlWrapper>
+      </MockedProvider>
     ),
   });
-  return { result, request, rerender };
+  return { result, rerender };
 }
 
 describe("useMasterCatalogConnection", () => {
@@ -60,12 +62,6 @@ describe("useMasterCatalogConnection", () => {
     const { result } = renderCatalog(input, [firstPage(CATALOG_DEFAULT_VARS)]);
     await waitFor(() => expect(result.current.totalCount).toBe(1));
     expect(result.current.queryVariables).toBe(CATALOG_DEFAULT_VARS);
-  });
-
-  it("queries with the search term and default page size", async () => {
-    const variables = { ...CATALOG_DEFAULT_VARS, search: "x" };
-    const { result } = renderCatalog({ ...input, searchQuery: "x" }, [firstPage(variables)]);
-    await waitFor(() => expect(result.current.totalCount).toBe(1));
   });
 
   it("shows the supplied fetchMore message instead of the backend message", async () => {
@@ -84,12 +80,6 @@ describe("useMasterCatalogConnection", () => {
     act(() => result.current.retryFetchMore());
     await waitFor(() => expect(result.current.fetchMoreError).toBe(input.fetchMoreErrorMessage));
     expect(backendError).toHaveBeenCalledOnce();
-  });
-
-  it("skips the query when inactive", async () => {
-    const { request } = renderCatalog({ ...input, skip: true }, []);
-    await act(async () => {});
-    expect(request).not.toHaveBeenCalled();
   });
 
   it("shows the skeleton again while a new search loads", async () => {

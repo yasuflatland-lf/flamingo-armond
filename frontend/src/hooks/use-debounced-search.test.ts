@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDebouncedSearch } from "./use-debounced-search";
 
@@ -8,172 +9,81 @@ describe("useDebouncedSearch", () => {
     vi.useRealTimers();
   });
 
+  it("input is the last value set and query follows the debounce model for any sequence of input, advance and clear (property)", () => {
+    type Op =
+      { kind: "input"; value: string } | { kind: "advance"; ms: number } | { kind: "clear" };
+    const opArb: fc.Arbitrary<Op> = fc.oneof(
+      fc.record({
+        kind: fc.constant("input" as const),
+        value: fc.constantFrom("", " ", "a", " a ", "ab"),
+      }),
+      fc.record({
+        kind: fc.constant("advance" as const),
+        ms: fc.constantFrom(0, 1, 199, 200, 299, 300, 301),
+      }),
+      fc.record({ kind: fc.constant("clear" as const) }),
+    );
+    const opsArb = fc.array(opArb, { maxLength: 12 });
+    const delayArb = fc.constantFrom(undefined, 500);
+    const input = (value: string) => ({ kind: "input" as const, value });
+    const advance = (ms: number) => ({ kind: "advance" as const, ms });
+    const examples: [Op[], number | undefined][] = [
+      [[input("a"), advance(299), advance(1)], undefined],
+      [[input(" a "), advance(300), advance(199), advance(1)], 500],
+    ];
+
+    vi.useFakeTimers();
+    fc.assert(
+      fc.property(opsArb, delayArb, (ops, delayMs) => {
+        const { result, unmount } = renderHook(() =>
+          useDebouncedSearch(delayMs === undefined ? undefined : { delayMs }),
+        );
+        const delay = delayMs ?? 300;
+        let now = 0;
+        let input = "";
+        let changedAt = 0;
+        let query: string | null = null;
+        try {
+          for (const op of ops) {
+            switch (op.kind) {
+              case "input":
+                act(() => result.current.setInput(op.value));
+                if (op.value !== input) {
+                  input = op.value;
+                  changedAt = now;
+                }
+                break;
+              case "advance":
+                act(() => {
+                  vi.advanceTimersByTime(op.ms);
+                });
+                now += op.ms;
+                if (now - changedAt >= delay) query = input.trim() === "" ? null : input.trim();
+                break;
+              case "clear":
+                act(() => result.current.clear());
+                if (input !== "") {
+                  input = "";
+                  changedAt = now;
+                }
+                query = null;
+                break;
+            }
+            expect(result.current.input).toBe(input);
+            expect(result.current.query).toBe(query);
+          }
+        } finally {
+          unmount();
+          expect(vi.getTimerCount()).toBe(0);
+        }
+      }),
+      { examples },
+    );
+  });
+
   describe("initial state", () => {
     it("returns empty input and null query", () => {
       const { result } = renderHook(() => useDebouncedSearch());
-
-      expect(result.current.input).toBe("");
-      expect(result.current.query).toBeNull();
-    });
-  });
-
-  describe("setInput + debounce", () => {
-    it("updates input synchronously but query stays null before delay fires", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("hello");
-      });
-
-      expect(result.current.input).toBe("hello");
-      expect(result.current.query).toBeNull();
-    });
-
-    it("sets query to the trimmed input after delayMs", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("hello");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.query).toBe("hello");
-    });
-
-    it("coalesces rapid calls — query is only the final value", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("a");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(100);
-      });
-
-      expect(result.current.query).toBeNull();
-
-      act(() => {
-        result.current.setInput("ab");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.query).toBe("ab");
-    });
-  });
-
-  describe("trim behaviour", () => {
-    it("sets query to null when input trims to empty", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("   ");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.query).toBeNull();
-    });
-
-    it("preserves non-empty content after trimming whitespace", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("  hi  ");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.query).toBe("hi");
-    });
-  });
-
-  describe("custom delayMs", () => {
-    it("does not fire query before custom delay elapses", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch({ delayMs: 500 }));
-
-      act(() => {
-        result.current.setInput("x");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.query).toBeNull();
-
-      act(() => {
-        vi.advanceTimersByTime(200);
-      });
-
-      expect(result.current.query).toBe("x");
-    });
-  });
-
-  describe("clear()", () => {
-    it("immediately resets both input and query, cancelling any pending debounce", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("hello");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(150);
-      });
-
-      expect(result.current.query).toBeNull();
-
-      act(() => {
-        result.current.clear();
-      });
-
-      expect(result.current.input).toBe("");
-      expect(result.current.query).toBeNull();
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.input).toBe("");
-      expect(result.current.query).toBeNull();
-    });
-
-    it("resets input to empty and query to null after the debounce has already committed", () => {
-      vi.useFakeTimers();
-      const { result } = renderHook(() => useDebouncedSearch());
-
-      act(() => {
-        result.current.setInput("hello");
-      });
-
-      act(() => {
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(result.current.input).toBe("hello");
-      expect(result.current.query).toBe("hello");
-
-      act(() => {
-        result.current.clear();
-      });
 
       expect(result.current.input).toBe("");
       expect(result.current.query).toBeNull();

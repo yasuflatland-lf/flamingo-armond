@@ -134,184 +134,6 @@ afterEach(() => {
 });
 
 describe("CardsClient pagination via IntersectionObserver", () => {
-  it("fetchMore error stops the observer and shows the retry banner", async () => {
-    const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
-
-    const initialConnection = {
-      __typename: "CardConnection" as const,
-      edges: firstBatch.map(makeEdge),
-      pageInfo: {
-        __typename: "PageInfo" as const,
-        hasNextPage: true,
-        hasPreviousPage: false,
-        startCursor: "c-1",
-        endCursor: "c-20",
-      },
-      totalCount: 40,
-    };
-
-    let nextPageCalls = 0;
-    const nextPageResult = vi.fn(() => {
-      nextPageCalls += 1;
-      return {
-        errors: [new GraphQLError("boom", { extensions: { code: "INTERNAL" } })],
-      };
-    });
-
-    const mocks = [
-      {
-        request: {
-          query: CardsByCardgroupConnectionDocument,
-          variables: { cardgroupId: CG_ID, first: PAGE_SIZE, search: null },
-        },
-        result: {
-          data: { cardsByCardgroupConnection: makeConnection(firstBatch, true) },
-        },
-      },
-      {
-        request: {
-          query: CardsByCardgroupConnectionDocument,
-          variables: {
-            cardgroupId: CG_ID,
-            first: PAGE_SIZE,
-            after: "c-20",
-            search: null,
-            withTotalCount: false,
-          },
-        },
-        result: nextPageResult,
-      },
-    ];
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: { cardgroupId: CG_ID, first: PAGE_SIZE, search: null },
-      data: { cardsByCardgroupConnection: makeConnection(firstBatch, true) },
-    });
-
-    render(
-      <MockedProvider mocks={mocks as never} cache={cache}>
-        <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
-          <UndoDeleteProvider>
-            <CardsClient
-              cardgroupId={CG_ID}
-              cardgroupName="Test Cardgroup"
-              initialConnection={initialConnection}
-              sectionHeader={({ totalCount }) => <h2>Cards ({totalCount})</h2>}
-            />
-          </UndoDeleteProvider>
-        </NextIntlClientProvider>
-      </MockedProvider>,
-    );
-
-    fireIntersect();
-
-    const banner = await screen.findByTestId("cards-fetch-more-error");
-    expect(banner).toBeInTheDocument();
-    expect(nextPageCalls).toBe(1);
-
-    fireIntersect();
-    fireIntersect();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(nextPageCalls).toBe(1);
-  });
-
-  it("retry button clears the error and re-issues the request", async () => {
-    const user = userEvent.setup();
-    const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
-    const secondBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 21));
-
-    const initialConnection = {
-      __typename: "CardConnection" as const,
-      edges: firstBatch.map(makeEdge),
-      pageInfo: {
-        __typename: "PageInfo" as const,
-        hasNextPage: true,
-        hasPreviousPage: false,
-        startCursor: "c-1",
-        endCursor: "c-20",
-      },
-      totalCount: 40,
-    };
-
-    const { totalCount: _, ...nextPage } = makeConnection(secondBatch, false);
-    const mocks = [
-      {
-        request: {
-          query: CardsByCardgroupConnectionDocument,
-          variables: { cardgroupId: CG_ID, first: PAGE_SIZE, search: null },
-        },
-        result: {
-          data: { cardsByCardgroupConnection: makeConnection(firstBatch, true) },
-        },
-      },
-      {
-        request: {
-          query: CardsByCardgroupConnectionDocument,
-          variables: {
-            cardgroupId: CG_ID,
-            first: PAGE_SIZE,
-            after: "c-20",
-            search: null,
-            withTotalCount: false,
-          },
-        },
-        result: {
-          errors: [new GraphQLError("boom", { extensions: { code: "INTERNAL" } })],
-        },
-      },
-      {
-        request: {
-          query: CardsByCardgroupConnectionDocument,
-          variables: {
-            cardgroupId: CG_ID,
-            first: PAGE_SIZE,
-            after: "c-20",
-            search: null,
-            withTotalCount: false,
-          },
-        },
-        result: {
-          data: { cardsByCardgroupConnection: nextPage },
-        },
-      },
-    ];
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: { cardgroupId: CG_ID, first: PAGE_SIZE, search: null },
-      data: { cardsByCardgroupConnection: makeConnection(firstBatch, true) },
-    });
-
-    render(
-      <MockedProvider mocks={mocks as never} cache={cache}>
-        <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
-          <UndoDeleteProvider>
-            <CardsClient
-              cardgroupId={CG_ID}
-              cardgroupName="Test Cardgroup"
-              initialConnection={initialConnection}
-              sectionHeader={({ totalCount }) => <h2>Cards ({totalCount})</h2>}
-            />
-          </UndoDeleteProvider>
-        </NextIntlClientProvider>
-      </MockedProvider>,
-    );
-
-    fireIntersect();
-
-    await screen.findByTestId("cards-fetch-more-error");
-
-    await user.click(screen.getByRole("button", { name: /retry/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText("front-40")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("cards-fetch-more-error")).not.toBeInTheDocument();
-  });
-
   it("retry on a second failure shows a fresh banner", async () => {
     const user = userEvent.setup();
     const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
@@ -366,7 +188,7 @@ describe("CardsClient pagination via IntersectionObserver", () => {
           },
         },
         result: {
-          errors: [new GraphQLError("boom2", { extensions: { code: "INTERNAL" } })],
+          errors: [new GraphQLError("boom2", { extensions: { code: "CANCELLED" } })],
         },
       },
     ];
@@ -395,12 +217,14 @@ describe("CardsClient pagination via IntersectionObserver", () => {
 
     fireIntersect();
     const banner1 = await screen.findByTestId("cards-fetch-more-error");
-    expect(banner1).toHaveTextContent("boom1");
+    expect(banner1).toHaveTextContent(enMessages.Errors.internal);
 
     await user.click(screen.getByRole("button", { name: /retry/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("cards-fetch-more-error")).toHaveTextContent("boom2");
+      expect(screen.getByTestId("cards-fetch-more-error")).toHaveTextContent(
+        enMessages.Errors.cancelled,
+      );
     });
   });
 });

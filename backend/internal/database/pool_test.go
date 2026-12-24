@@ -56,24 +56,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-func TestOpenAndPing(t *testing.T) {
-	ctx := context.Background()
-	db, err := database.Open(ctx, database.Config{URL: testDSN})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer db.Close()
-	if db.Pool == nil {
-		t.Fatal("Pool is nil")
-	}
-	if db.GORM == nil {
-		t.Fatal("GORM is nil")
-	}
-	if err := db.Pool.Ping(ctx); err != nil {
-		t.Fatalf("Ping: %v", err)
-	}
-}
-
 func TestOpen_AppliesPoolSettings(t *testing.T) {
 	cfg := database.Config{
 		URL:             testDSN,

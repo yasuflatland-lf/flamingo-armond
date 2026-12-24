@@ -110,7 +110,7 @@ type CardConnection {
 
 extend type Query {
   """
-  Next batch of cards for a learning session: never-seen cards, newest-added first,
+  Next batch of cards for a learning session: never-seen cards, newest batch first and in their original order inside a batch,
   interleaved with review cards at the caller's own `User.newCardRatio` setting
   (see `updateNewCardRatio`), which defaults to 1/5 — one new card per five
   slots — until the caller changes it. Slots are filled by largest-remainder

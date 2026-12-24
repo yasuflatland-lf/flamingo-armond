@@ -11,13 +11,10 @@ import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { useFragment } from "@/generated/fragment-masking";
-import {
-  classifyMutationAuthError,
-  getBackendErrorBanner,
-  type MutationAuthKind,
-} from "@/lib/apollo/errors";
+import { classifyBackendError, type MutationAuthKind } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { isSystemRoleName } from "@/lib/auth/roles";
 import { useUndoDelete } from "@/lib/undo-delete";
 import { useSheetEditTarget } from "@/lib/url/use-sheet-edit-target";
@@ -33,7 +30,7 @@ type CreateError =
 
 type EditError =
   | ({ kind: "validation" } & ValidationError)
-  | { kind: "systemRole"; message: string }
+  | { kind: "systemRole" }
   | { kind: "auth"; authError: MutationAuthKind }
   | { kind: "unexpected" };
 
@@ -181,14 +178,11 @@ function EditRoleSheetBody({
   );
 }
 
-// Raw backend messages are untranslated and may expose details deliberately omitted from logs.
-function toMessage(err: unknown, fallback: string): string {
-  return getBackendErrorBanner(err) ?? fallback;
-}
-
 export function AdminRolesClient({ initialRoles }: Props) {
   const t = useTranslations("Admin");
   const tCommon = useTranslations("Common");
+  const { bannerOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tNav = useTranslations("Nav");
   const [roles, setRoles] = useState<AdminRoleView[]>(initialRoles);
   const [createDirty, setCreateDirty] = useState(false);
@@ -244,7 +238,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
   }, [editId, resetEditSheetState, sheetMode]);
 
   const editRole = useFragment(AdminRoleFieldsFragment, editTarget.target);
-  const editQueryErrorBanner = getBackendErrorBanner(editTarget.error);
+  const editQueryErrorBanner = bannerOf(editTarget.error, tCommon("somethingWentWrong"));
 
   function handleDelete(id: string) {
     const index = roles.findIndex((r) => r.id === id);
@@ -263,10 +257,13 @@ export function AdminRolesClient({ initialRoles }: Props) {
       commitDelete: () => deleteRole(id),
       onCommitFailed: (err) => {
         const codes = liftGraphQLCodes(err);
-        // classifyAndLogAuthOutcome would discard the FORBIDDEN message, the only way to explain
-        // why a system role cannot be deleted. UNAUTHENTICATED offers no actionable detail.
-        if (classifyMutationAuthError(err) === "unauthenticated") {
-          setDeleteError(t("deleteAuthFailed"));
+        const kind = classifyBackendError(err);
+        setDeleteError(
+          kind === "forbidden"
+            ? t("deleteRoleForbidden")
+            : (bannerOf(err, tCommon("somethingWentWrong")) ?? tCommon("somethingWentWrong")),
+        );
+        if (kind === "unauthenticated") {
           console.warn("[admin/roles] deleteRole auth failure", { roleId: id, codes });
           return;
         }
@@ -275,7 +272,6 @@ export function AdminRolesClient({ initialRoles }: Props) {
           name: err instanceof Error ? err.name : "unknown",
           codes,
         });
-        setDeleteError(toMessage(err, tCommon("somethingWentWrong")));
       },
     });
   }
@@ -290,7 +286,11 @@ export function AdminRolesClient({ initialRoles }: Props) {
         close({ refresh: true });
         return;
       case "validation":
-        setCreateError({ kind: "validation", field: outcome.field, message: outcome.message });
+        setCreateError({
+          kind: "validation",
+          field: outcome.field,
+          message: tValidation("rejected"),
+        });
         return;
       case "auth":
         setCreateError({ kind: "auth", authError: outcome.kind });
@@ -316,10 +316,14 @@ export function AdminRolesClient({ initialRoles }: Props) {
         close({ refresh: true });
         return;
       case "validation":
-        setEditError({ kind: "validation", field: outcome.field, message: outcome.message });
+        setEditError({
+          kind: "validation",
+          field: outcome.field,
+          message: tValidation("rejected"),
+        });
         return;
       case "systemRole":
-        setEditError({ kind: "systemRole", message: outcome.message });
+        setEditError({ kind: "systemRole" });
         return;
       case "auth":
         setEditError({ kind: "auth", authError: outcome.kind });
@@ -437,7 +441,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
             submitting={updating}
             validationError={editError?.kind === "validation" ? editError : null}
             authError={editError?.kind === "auth" ? editError.authError : null}
-            systemRoleError={editError?.kind === "systemRole" ? editError.message : null}
+            systemRoleError={editError?.kind === "systemRole" ? t("systemRoleBanner") : null}
             unexpectedPayloadError={
               editError?.kind === "unexpected" ? tCommon("somethingWentWrong") : null
             }

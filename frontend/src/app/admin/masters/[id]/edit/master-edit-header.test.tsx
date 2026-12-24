@@ -211,7 +211,8 @@ describe("MasterEditHeader", () => {
     await user.click(screen.getByTestId("master-edit-deck-settings"));
     expect(await screen.findByTestId("master-field-name")).toBeInTheDocument();
     await user.click(screen.getByTestId("master-form-submit"));
-    await waitFor(() => expect(screen.getByText("Name is required")).toBeInTheDocument());
+    expect(await screen.findByText(enMessages.Validation.rejected)).toBeInTheDocument();
+    expect(screen.queryByText("Name is required")).not.toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();
   });
 

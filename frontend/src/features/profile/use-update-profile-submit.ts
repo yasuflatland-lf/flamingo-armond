@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import type { UpdateProfileInput } from "@/generated/graphql";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { useUpdateProfile } from "./use-update-profile";
 
 type UseUpdateProfileSubmitParams = {
@@ -20,6 +21,8 @@ export function useUpdateProfileSubmit({
   sessionExpiredMessage,
   rejectionLabel,
 }: UseUpdateProfileSubmitParams) {
+  const { textOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const { submit: submitProfile, loading, reset: resetMutation } = useUpdateProfile();
 
@@ -39,7 +42,7 @@ export function useUpdateProfileSubmit({
           onSuccess();
           return;
         case "validation":
-          setValidationError({ field: outcome.field, message: outcome.message });
+          setValidationError({ field: outcome.field, message: tValidation("rejected") });
           return;
         case "unauthenticated":
           setBannerMessage(sessionExpiredMessage);
@@ -48,12 +51,12 @@ export function useUpdateProfileSubmit({
           setBannerMessage(tCommon("somethingWentWrong"));
           return;
         case "rejected":
-          setBannerMessage(outcome.banner ?? tCommon("somethingWentWrong"));
+          setBannerMessage(textOf(outcome.kind, tCommon("somethingWentWrong")));
           // Throwing keeps TanStack Form from marking a rejected submission as successful.
           throw new Error(rejectionLabel);
       }
     },
-    [submitProfile, onSuccess, sessionExpiredMessage, rejectionLabel, tCommon],
+    [submitProfile, onSuccess, sessionExpiredMessage, rejectionLabel, tCommon, textOf, tValidation],
   );
 
   const reset = useCallback(() => {

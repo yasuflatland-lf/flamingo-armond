@@ -2,6 +2,8 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { IntlWrapper } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import type { CardMutationOutcome } from "./card-mutation-outcomes";
 import { useDuplicateOverwrite } from "./use-duplicate-overwrite";
 
@@ -26,8 +28,9 @@ const fallback = "Could not overwrite";
 function setup(outcome: CardMutationOutcome) {
   const overwriteBack = vi.fn(async () => outcome);
   const onOverwritten = vi.fn();
-  const hook = renderHook(() =>
-    useDuplicateOverwrite({ overwriteBack, onOverwritten, overwriteFailedMessage: fallback }),
+  const hook = renderHook(
+    () => useDuplicateOverwrite({ overwriteBack, onOverwritten, overwriteFailedMessage: fallback }),
+    { wrapper: IntlWrapper },
   );
   act(() => hook.result.current.offer(duplicate));
   return { ...hook, overwriteBack, onOverwritten };
@@ -51,18 +54,18 @@ describe("useDuplicateOverwrite", () => {
   it.each<{ outcome: CardMutationOutcome; message: string }>([
     {
       outcome: { status: "validation", field: "back", message: "Invalid back" },
-      message: "Invalid back",
+      message: fallback,
     },
     {
       outcome: {
         status: "rejected",
         error: new CombinedGraphQLErrors({ errors: [bannerError, backError] }),
       },
-      message: "Back is too long",
+      message: enMessages.Validation.rejected,
     },
     {
       outcome: { status: "rejected", error: new CombinedGraphQLErrors({ errors: [bannerError] }) },
-      message: "Server error",
+      message: enMessages.Errors.internal,
     },
     {
       outcome: { status: "rejected", error: new CombinedGraphQLErrors({ errors: [frontError] }) },
@@ -81,6 +84,8 @@ describe("useDuplicateOverwrite", () => {
         overwriteError: message,
         overwriting: false,
       });
+      expect(result.current.overwriteError).not.toBe("Invalid back");
+      expect(result.current.overwriteError).not.toBe(backError.message);
       expect(onOverwritten).not.toHaveBeenCalled();
     },
   );
@@ -103,12 +108,14 @@ describe("useDuplicateOverwrite", () => {
       resolve = finish;
     });
     const overwriteBack = vi.fn(() => promise);
-    const { result } = renderHook(() =>
-      useDuplicateOverwrite({
-        overwriteBack,
-        onOverwritten: vi.fn(),
-        overwriteFailedMessage: fallback,
-      }),
+    const { result } = renderHook(
+      () =>
+        useDuplicateOverwrite({
+          overwriteBack,
+          onOverwritten: vi.fn(),
+          overwriteFailedMessage: fallback,
+        }),
+      { wrapper: IntlWrapper },
     );
     act(() => result.current.offer(duplicate));
 

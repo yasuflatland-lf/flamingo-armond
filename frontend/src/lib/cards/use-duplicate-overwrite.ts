@@ -1,7 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useRef, useState } from "react";
-import { getBackendErrorBanner, getBackendFieldErrors } from "@/lib/apollo/errors";
+import { getBackendFieldErrors } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import type { CardMutationOutcome, DuplicateCardFront } from "./card-mutation-outcomes";
 
 type UseDuplicateOverwriteInput = {
@@ -15,6 +17,8 @@ export function useDuplicateOverwrite({
   onOverwritten,
   overwriteFailedMessage,
 }: UseDuplicateOverwriteInput) {
+  const tValidation = useTranslations("Validation");
+  const { bannerOf } = useBackendErrorText();
   const [duplicate, setDuplicate] = useState<DuplicateCardFront | null>(null);
   const [overwriteError, setOverwriteError] = useState<string | null>(null);
   const [overwriting, setOverwriting] = useState(false);
@@ -46,13 +50,13 @@ export function useDuplicateOverwrite({
           onOverwritten();
           break;
         case "validation":
-          setOverwriteError(outcome.message);
+          setOverwriteError(overwriteFailedMessage);
           break;
         case "rejected":
           setOverwriteError(
-            getBackendFieldErrors(outcome.error).back ??
-              getBackendErrorBanner(outcome.error) ??
-              overwriteFailedMessage,
+            getBackendFieldErrors(outcome.error).back
+              ? tValidation("rejected")
+              : (bannerOf(outcome.error, overwriteFailedMessage) ?? overwriteFailedMessage),
           );
           break;
         case "unexpected":
@@ -63,7 +67,7 @@ export function useDuplicateOverwrite({
       pending.current = false;
       setOverwriting(false);
     }
-  }, [duplicate, onOverwritten, overwriteBack, overwriteFailedMessage]);
+  }, [bannerOf, duplicate, onOverwritten, overwriteBack, overwriteFailedMessage, tValidation]);
 
   return { duplicate, offer, confirm, cancel, overwriting, overwriteError };
 }
