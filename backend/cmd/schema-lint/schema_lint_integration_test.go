@@ -40,7 +40,7 @@ func liveInputs(t *testing.T) (schemaPath, resolverPath, resolverStructPath, use
 	return
 }
 
-func runLivePipeline(t *testing.T, al Allowlist) ([]Violation, []Drift) {
+func walkLiveTree(t *testing.T) ([]MutationReturn, ResolverWalkResult, []UsecaseMethod, map[string]string) {
 	t.Helper()
 	schemaPath, resolverPath, resolverStructPath, usecaseDir, _ := liveInputs(t)
 
@@ -69,6 +69,12 @@ func runLivePipeline(t *testing.T, al Allowlist) ([]Violation, []Drift) {
 		t.Fatalf("LoadResolverFieldMap: %v", err)
 	}
 
+	return schemaMutations, resolverResult, usecaseMethods, fieldMap
+}
+
+func runLivePipeline(t *testing.T, al Allowlist) ([]Violation, []Drift) {
+	t.Helper()
+	schemaMutations, resolverResult, usecaseMethods, fieldMap := walkLiveTree(t)
 	cfg := ClassifierConfig{InterfaceToImpl: interfaceToImpl}
 	return Classify(schemaMutations, resolverResult, usecaseMethods, fieldMap, al, cfg)
 }
@@ -120,47 +126,6 @@ func TestIntegration_AllowlistReleaseValve(t *testing.T) {
 }
 
 func TestIntegration_LiveTree_NoAllowlistRot(t *testing.T) {
-	schemaPath, resolverPath, resolverStructPath, usecaseDir, allowlistPath := liveInputs(t)
-
-	al, err := LoadAllowlist(allowlistPath)
-	if err != nil {
-		t.Fatalf("LoadAllowlist: %v", err)
-	}
-
-	schemaPaths, err := expandPathList(schemaPath)
-	if err != nil {
-		t.Fatalf("expand schema paths: %v", err)
-	}
-	schemaMutations, err := SchemaWalk(schemaPaths)
-	if err != nil {
-		t.Fatalf("SchemaWalk: %v", err)
-	}
-	resolverPaths, err := expandPathList(resolverPath)
-	if err != nil {
-		t.Fatalf("expand resolver paths: %v", err)
-	}
-	resolverResult, err := ResolverWalkFiles(resolverPaths)
-	if err != nil {
-		t.Fatalf("ResolverWalkFiles: %v", err)
-	}
-	usecaseMethods, err := UsecaseWalk(usecaseDir)
-	if err != nil {
-		t.Fatalf("UsecaseWalk: %v", err)
-	}
-	fieldMap, err := LoadResolverFieldMap(resolverStructPath)
-	if err != nil {
-		t.Fatalf("LoadResolverFieldMap: %v", err)
-	}
-
-	cfg := ClassifierConfig{InterfaceToImpl: interfaceToImpl}
-	rotten := AllowlistRotEntries(schemaMutations, resolverResult, usecaseMethods, fieldMap, al, cfg)
-
-	if len(rotten) != 0 {
-		t.Errorf("allowlist rot detected; remove these stale entries from allowlist.txt: %v", rotten)
-	}
-}
-
-func TestIntegration_PromotedMutations_NotInAllowlist_NotViolation(t *testing.T) {
 	_, _, _, _, allowlistPath := liveInputs(t)
 
 	al, err := LoadAllowlist(allowlistPath)
@@ -168,20 +133,12 @@ func TestIntegration_PromotedMutations_NotInAllowlist_NotViolation(t *testing.T)
 		t.Fatalf("LoadAllowlist: %v", err)
 	}
 
-	violations, _ := runLivePipeline(t, al)
+	schemaMutations, resolverResult, usecaseMethods, fieldMap := walkLiveTree(t)
+	cfg := ClassifierConfig{InterfaceToImpl: interfaceToImpl}
+	rotten := AllowlistRotEntries(schemaMutations, resolverResult, usecaseMethods, fieldMap, al, cfg)
 
-	promoted := []string{"updateRole", "adminEditUser", "updateProfile", "updateCardgroup", "updateCard", "handleSwipe"}
-	for _, mutation := range promoted {
-		t.Run(mutation, func(t *testing.T) {
-			if _, present := al[mutation]; present {
-				t.Errorf("%s is in the allowlist but should have been promoted; remove it from allowlist.txt", mutation)
-			}
-			for _, v := range violations {
-				if v.Mutation == mutation {
-					t.Errorf("unexpected violation for %s: %+v (promotion should have eliminated the bare return type)", mutation, v)
-				}
-			}
-		})
+	if len(rotten) != 0 {
+		t.Errorf("allowlist rot detected; remove these stale entries from allowlist.txt: %v", rotten)
 	}
 }
 
