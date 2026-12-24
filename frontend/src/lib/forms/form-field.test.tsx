@@ -64,7 +64,7 @@ describe("FormField (text)", () => {
     const input = screen.getByLabelText("Name") as HTMLInputElement;
     expect(input.value).toBe("hi");
     await userEvent.type(input, "x");
-    expect(handleChange).toHaveBeenCalled();
+    expect(handleChange).toHaveBeenLastCalledWith("hix");
     input.blur();
     expect(handleBlur).toHaveBeenCalled();
   });
@@ -133,6 +133,15 @@ describe("FormField (textarea / number)", () => {
     render(<FormField field={stringField({ name: "bio" })} label="Bio" kind="textarea" />);
     const el = screen.getByLabelText("Bio");
     expect(el.tagName).toBe("TEXTAREA");
+  });
+
+  it("passes the typed text to handleChange for kind=textarea", async () => {
+    const handleChange = vi.fn();
+    render(
+      <FormField field={stringField({ name: "bio", handleChange })} label="Bio" kind="textarea" />,
+    );
+    await userEvent.type(screen.getByLabelText("Bio"), "x");
+    expect(handleChange).toHaveBeenLastCalledWith("x");
   });
 
   it("forwards rows to a textarea", () => {
@@ -217,7 +226,7 @@ describe("FormField (hint / trailing)", () => {
 });
 
 describe("FormField (checkbox)", () => {
-  it("renders a checkbox reflecting the boolean value, with the label after it and no FieldError row", () => {
+  it("renders a checkbox reflecting the boolean value", () => {
     render(
       <FormField field={booleanField({ value: true })} label="Default starter" kind="checkbox" />,
     );
