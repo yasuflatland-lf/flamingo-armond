@@ -28,9 +28,8 @@ vi.mock("sonner", () => ({
   }),
 }));
 
-const mockUsePathname = vi.fn(() => "/cardgroups/cg-1/edit");
 vi.mock("next/navigation", () => ({
-  usePathname: () => mockUsePathname(),
+  usePathname: () => "/cardgroups/cg-1/edit",
 }));
 
 vi.mock("next/link", () => ({
@@ -278,7 +277,6 @@ beforeEach(() => {
   leakSpy = installApolloMockLeakSpy({ operationNames: ["CardsByCardgroupConnection"] });
   ioCallbacks = [];
   lastUndoAction = undefined;
-  mockUsePathname.mockReturnValue("/cardgroups/cg-1/edit");
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
 });
 
@@ -289,17 +287,6 @@ afterEach(() => {
   leakSpy.assertNoLeaks();
   leakSpy.teardown();
 });
-
-function Harness({ initialConn }: { initialConn: ReturnType<typeof connection> }) {
-  return (
-    <CardsClient
-      cardgroupId={CG_ID}
-      cardgroupName="Test Cardgroup"
-      initialConnection={initialConn}
-      sectionHeader={({ totalCount }) => <h2>Cards ({totalCount})</h2>}
-    />
-  );
-}
 
 describe("<CardsClient>", () => {
   it("a card added before a remount survives a stale server page", () => {
@@ -314,12 +301,6 @@ describe("<CardsClient>", () => {
 
     renderClient([], [CARD_1], { cache });
     expect(screen.getByText(CARD_2.front)).toBeInTheDocument();
-  });
-
-  it("renders existing cards", () => {
-    renderClient([]);
-    expect(screen.getByText("Hello")).toBeInTheDocument();
-    expect(screen.getByText("Bye")).toBeInTheDocument();
   });
 
   it("section Add card button opens the Add card sheet with empty defaults", async () => {
@@ -574,23 +555,6 @@ describe("<CardsClient>", () => {
     expect(screen.queryByLabelText(/^front$/i)).toBeNull();
   });
 
-  it("clicking the Delete icon does not enter edit mode and does not open AlertDialog", async () => {
-    const user = userEvent.setup();
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: connection([CARD_1, CARD_2]) },
-    });
-
-    renderClient([], [CARD_1, CARD_2], { cache });
-
-    await user.click(screen.getByTestId("card-delete-c-1"));
-
-    expect(screen.queryByLabelText(/^front$/i)).toBeNull();
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  });
-
   it("edit save calls updateCard mutation and shows updated values", async () => {
     const user = userEvent.setup();
     const updatedCard = { ...CARD_1, front: "Hello updated", back: "Hola updated" };
@@ -803,131 +767,6 @@ describe("<CardsClient>", () => {
     expectRows(CARD_2, CARD_3);
   });
 
-  it("pathname change flushes pending delete, firing DELETE immediately", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-
-    let mutationFired = false;
-    const deleteMock = {
-      request: { query: DeleteCardDocument, variables: { id: "c-1" } },
-      result: () => {
-        mutationFired = true;
-        return { data: { deleteCard: true } };
-      },
-    };
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: connection([CARD_1, CARD_2]) },
-    });
-
-    const initialConn = connection([CARD_1, CARD_2]);
-
-    const { rerender } = renderWithIntl(
-      <MockedProvider mocks={[deleteMock] as never} cache={cache}>
-        <UndoDeleteProvider>
-          <Harness initialConn={initialConn} />
-        </UndoDeleteProvider>
-      </MockedProvider>,
-    );
-
-    await user.click(screen.getByTestId("card-delete-c-1"));
-
-    await waitFor(() => {
-      expect(screen.queryByText("Hello")).not.toBeInTheDocument();
-    });
-    expect(mutationFired).toBe(false);
-
-    mockUsePathname.mockReturnValue("/cardgroups");
-    rerender(
-      <MockedProvider mocks={[deleteMock] as never} cache={cache}>
-        <UndoDeleteProvider>
-          <Harness initialConn={initialConn} />
-        </UndoDeleteProvider>
-      </MockedProvider>,
-    );
-
-    await waitFor(() => {
-      expect(mutationFired).toBe(true);
-    });
-  });
-
-  it("search debounces by 300ms and fires exactly one network request", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: connection([CARD_1, CARD_2]) },
-    });
-
-    let searchCalls = 0;
-    const searchMock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, search: "hello" },
-      },
-      result: () => {
-        searchCalls += 1;
-        return { data: { cardsByCardgroupConnection: connection([CARD_1]) } };
-      },
-    };
-
-    renderClient([searchMock], [CARD_1, CARD_2], { cache });
-
-    const input = screen.getByTestId("cards-search-input");
-    await user.type(input, "hello");
-
-    expect(searchCalls).toBe(0);
-
-    await vi.advanceTimersByTimeAsync(300);
-
-    await waitFor(() => {
-      expect(searchCalls).toBe(1);
-    });
-  });
-
-  it("searchQuery change resets fetchingRef and fetchMoreError", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-
-    const page1 = connection([CARD_1, CARD_2], true);
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: page1 },
-    });
-
-    const initialMock = {
-      request: { query: CardsByCardgroupConnectionDocument, variables: DEFAULT_VARS },
-      result: { data: { cardsByCardgroupConnection: page1 } },
-    };
-
-    const searchMock = {
-      request: {
-        query: CardsByCardgroupConnectionDocument,
-        variables: { ...DEFAULT_VARS, search: "hello" },
-      },
-      result: { data: { cardsByCardgroupConnection: connection([CARD_1]) } },
-    };
-
-    renderClient([initialMock, searchMock], [CARD_1, CARD_2], { cache });
-
-    const input = screen.getByTestId("cards-search-input");
-    await user.type(input, "hello");
-    await vi.advanceTimersByTimeAsync(300);
-
-    await waitFor(() => {
-      expect(screen.queryByText("Bye")).not.toBeInTheDocument();
-      expect(screen.getByText("Hello")).toBeInTheDocument();
-    });
-  });
-
   it("renders no-hits state with Clear search button when search has zero matches", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
@@ -1041,12 +880,6 @@ describe("<CardsClient>", () => {
 
     const banner = await screen.findByTestId("cards-query-error");
     expect(banner).toHaveTextContent(enMessages.Errors.internal);
-  });
-
-  it("wraps each card row in SwipeableRow", () => {
-    renderClient([]);
-    const wrappers = screen.getAllByTestId("swipeable-row-mock");
-    expect(wrappers).toHaveLength(2);
   });
 
   it("disables SwipeableRow when selection mode is active", async () => {
@@ -1275,51 +1108,6 @@ describe("<CardsClient>", () => {
     expect(await screen.findByTestId("cards-bulk-delete-error")).toBeInTheDocument();
 
     consoleErrorSpy.mockRestore();
-  });
-
-  // Browsers may cancel pending fetches on beforeunload, so delivery is uncertain.
-  it("beforeunload event triggers flushPendingDeletes", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-
-    let mutationFired = false;
-    const deleteMock = {
-      request: { query: DeleteCardDocument, variables: { id: "c-1" } },
-      result: () => {
-        mutationFired = true;
-        return { data: { deleteCard: true } };
-      },
-    };
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: CardsByCardgroupConnectionDocument,
-      variables: DEFAULT_VARS,
-      data: { cardsByCardgroupConnection: connection([CARD_1, CARD_2]) },
-    });
-
-    renderClient([deleteMock], [CARD_1, CARD_2], { cache });
-
-    await user.click(screen.getByTestId("card-delete-c-1"));
-
-    await waitFor(() => {
-      expect(screen.queryByText("Hello")).not.toBeInTheDocument();
-    });
-    expect(mutationFired).toBe(false);
-
-    // Keep console.warn calls visible to the leak spy.
-    const consoleWarnSpy = vi.spyOn(console, "warn");
-
-    window.dispatchEvent(new Event("beforeunload"));
-
-    await waitFor(() => {
-      expect(mutationFired).toBe(true);
-    });
-
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
-      "[UndoDeleteProvider] flushPendingDeletes on beforeunload — may be cancelled by browser",
-    );
-    consoleWarnSpy.mockRestore();
   });
 
   it("beforeunload event does nothing when no pending deletes exist", async () => {

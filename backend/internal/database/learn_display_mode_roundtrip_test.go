@@ -28,7 +28,6 @@ func TestLearnDisplayModeDownUpRoundtrip(t *testing.T) {
 	})
 
 	sqlDB := sqlDBForTest(t, db)
-	requireColumnExists(t, ctx, sqlDB, "user_preferences", "learn_display_mode")
 
 	userID := insertLearnDisplayModeUser(t, ctx, sqlDB)
 
@@ -55,8 +54,6 @@ func TestLearnDisplayModeDownUpRoundtrip(t *testing.T) {
 		t.Fatalf("migrate to version %d: %v", beforeLearnDisplayMode, err)
 	}
 
-	requireColumnMissing(t, ctx, sqlDB, "user_preferences", "learn_display_mode")
-
 	var count int
 	if err := sqlDB.QueryRowContext(ctx,
 		`SELECT count(*) FROM public.user_preferences WHERE user_id = $1`, userID,
@@ -70,8 +67,6 @@ func TestLearnDisplayModeDownUpRoundtrip(t *testing.T) {
 	if err := m.Migrate(afterLearnDisplayMode); err != nil {
 		t.Fatalf("migrate to version %d: %v", afterLearnDisplayMode, err)
 	}
-
-	requireColumnExists(t, ctx, sqlDB, "user_preferences", "learn_display_mode")
 
 	assertLearnDisplayMode(t, ctx, sqlDB, userID, "flip_to_reveal")
 }

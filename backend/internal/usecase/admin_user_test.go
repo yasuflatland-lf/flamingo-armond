@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -369,8 +368,8 @@ func TestAdminUser_List_ForwardPage2(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	after := "u-1"
-	out, err := uc.List(adminCallerCtx("admin-1"), intPtr(2), &after, nil)
+	after := idCursor("u-1")
+	out, err := uc.List(adminCallerCtx("admin-1"), intPtr(2), after, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -402,11 +401,10 @@ func TestAdminUser_List_BadCursor_After(t *testing.T) {
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
 	stale := "00000000-0000-0000-0000-000000000000"
-	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), &stale, nil)
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor(stale), nil)
 	assertValidationError(t, err, "after", "cursor not found")
 }
 
-// Use a v1 envelope because bare IDs bypass decoding.
 func TestAdminUser_List_MalformedCursor_After(t *testing.T) {
 	t.Parallel()
 
@@ -414,15 +412,14 @@ func TestAdminUser_List_MalformedCursor_After(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	after := "v1:!!!not-valid-base64!!!"
-	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), &after, nil)
+	after := &PageCursor{Malformed: true}
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), after, nil)
 	assertValidationError(t, err, "after", "invalid cursor")
 	if users.listCalls != 0 {
 		t.Fatalf("malformed cursor must be rejected before ListPage, got %d calls", users.listCalls)
 	}
 }
 
-// Using the raw ID would bypass validation of the v2 ordering metadata.
 func TestAdminUser_List_V2Cursor_Rejected(t *testing.T) {
 	t.Parallel()
 
@@ -430,14 +427,9 @@ func TestAdminUser_List_V2Cursor_Rejected(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	cur := cursor.EncodeV2(cursor.Payload{
-		ID:        "00000000-0000-0000-0000-000000000000",
-		OrderBy:   "sort_order",
-		Direction: "ASC",
-		OrderKey:  "1",
-	})
+	cur := orderedCursor("00000000-0000-0000-0000-000000000000", PageOrdering{OrderBy: "sort_order", Direction: "ASC"}, "1")
 
-	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), &cur, nil)
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), cur, nil)
 	assertValidationError(t, err, "after", "cursor does not match the requested ordering")
 	if users.listCalls != 0 {
 		t.Fatalf("v2 cursor must be rejected before ListPage, got %d calls", users.listCalls)
@@ -510,8 +502,8 @@ func TestAdminUser_List_AfterWithoutFirst(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	after := "u-a"
-	_, err := uc.List(adminCallerCtx("admin-1"), nil, &after, nil)
+	after := idCursor("u-a")
+	_, err := uc.List(adminCallerCtx("admin-1"), nil, after, nil)
 	assertValidationError(t, err, "after", "after requires first")
 	if users.listCalls != 0 {
 		t.Fatalf("expected no repo call on after-without-first, got %d", users.listCalls)

@@ -52,8 +52,8 @@ func TestToCardConnectionModel_Cursors(t *testing.T) {
 		EndCur:     "c2",
 		HasNext:    true,
 		HasPrev:    false,
-		Ordering:   usecase.PageOrdering{OrderBy: "id", Direction: "ASC"},
-		OrderKeys:  map[string]string{},
+		Ordering:   usecase.PageOrdering{OrderBy: "created_at,position", Direction: "DESC,ASC,ASC"},
+		OrderKeys:  map[string]string{"c1": "2026-07-20T01:02:03.123456Z,4", "c2": "2026-07-20T01:02:03.123456Z,5"},
 	}
 
 	conn := toCardConnectionModel(context.Background(), out)
@@ -68,10 +68,10 @@ func TestToCardConnectionModel_Cursors(t *testing.T) {
 		assert.Equal(t, cursor.Payload{
 			ID:          edge.Node.ID,
 			HasOrdering: true,
-			OrderBy:     "id",
-			Direction:   "ASC",
-			OrderKey:    "",
-		}, decoded, "edges[%d].Cursor must be a v2 (id, ASC) cursor with an empty key", i)
+			OrderBy:     "created_at,position",
+			Direction:   "DESC,ASC,ASC",
+			OrderKey:    out.OrderKeys[edge.Node.ID],
+		}, decoded, "edges[%d].Cursor must carry the batch ordering key", i)
 	}
 	require.NotNil(t, conn.PageInfo.StartCursor)
 	require.NotNil(t, conn.PageInfo.EndCursor)
@@ -215,6 +215,20 @@ func TestRequireSelfOrAdmin_NilCallerUnauthenticated(t *testing.T) {
 	require.NotNil(t, got)
 	assert.True(t, gqlerrtest.IsCode(got, gqlerr.CodeUnauthenticated),
 		"want UNAUTHENTICATED wire code, got %v", got)
+}
+
+func TestRequireSelfOrAdmin_EmptySubUnauthenticated(t *testing.T) {
+	t.Parallel()
+
+	stub := &roleBatchStub{}
+	ctx := auth.ContextWithUser(context.Background(), &auth.AuthUser{Sub: ""})
+
+	got := requireSelfOrAdmin(ctx, loadersWithRoleBatch(stub), "u-target", "resolver: test: admin check")
+
+	require.NotNil(t, got)
+	assert.True(t, gqlerrtest.IsCode(got, gqlerr.CodeUnauthenticated),
+		"want UNAUTHENTICATED wire code, got %v", got)
+	assert.Zero(t, stub.calls, "empty subject must skip the admin role load")
 }
 
 func TestRequireSelfOrAdmin_RoleLoadFailureInternalWithLabel(t *testing.T) {

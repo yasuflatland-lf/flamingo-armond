@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/rotisserie/eris"
 	"gorm.io/gorm"
 
 	"backend/internal/domain"
@@ -17,7 +19,9 @@ const (
 )
 
 type CardCursor struct {
-	ID string
+	ID        string
+	CreatedAt time.Time
+	Position  int
 }
 
 func cardsInGroup(db *gorm.DB, cardgroupID string, search *string) *gorm.DB {
@@ -50,8 +54,8 @@ func (r *cardRepo) FindPageByCardgroup(
 	}
 	page := pageQuery[gormCard, *domain.Card]{
 		rows:    cardsInGroup(r.db.WithContext(ctx), cardgroupID, search),
-		order:   CardPageOrder,
-		spec:    cardCursorSpec(),
+		order:   CardBatchOrder,
+		spec:    cardCursorSpec("cards", after),
 		afterID: afterID,
 		toDomain: func(row gormCard) (*domain.Card, error) {
 			return cardToDomain(row), nil
@@ -64,8 +68,34 @@ func (r *cardRepo) FindPageByCardgroup(
 	return page.window(first)
 }
 
-func cardCursorSpec() cursorSpec {
-	return cursorSpec{alias: "cards", orderCol: "cards." + CardPageOrder.Key.column(), isIDOrder: CardPageOrder.Key == SortByID}
+func cardBatchOrderBy(alias string) string {
+	return buildOrderClause(cardCursorSpec(alias, nil), CardBatchOrder.Direction)
+}
+
+func cardCursorSpec(alias string, after *CardCursor) cursorSpec {
+	prefix := ""
+	if alias != "" {
+		prefix = alias + "."
+	}
+	return cursorSpec{
+		alias:    alias,
+		orderCol: prefix + CardBatchOrder.Key.column(),
+		tieCol:   prefix + CardBatchOrder.TieKey.column(),
+		tieDir:   CardBatchOrder.TieDirection,
+		idDir:    CardBatchOrder.IDDirection,
+		fieldValue: func() (any, error) {
+			if after == nil {
+				return nil, eris.New("repository: card: cursor missing created_at")
+			}
+			return after.CreatedAt, nil
+		},
+		tieValue: func() (any, error) {
+			if after == nil {
+				return nil, eris.New("repository: card: cursor missing position")
+			}
+			return after.Position, nil
+		},
+	}
 }
 
 func coalesceUserIDForJoin(userID string) string {

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { CardgroupForm } from "@/components/cardgroups/cardgroup-form";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { isTargetIdField } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
 import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { UpdateCardgroupMutation } from "../../../queries";
@@ -19,6 +20,7 @@ type Props = {
 export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: Props) {
   const router = useRouter();
   const { bannerOf } = useBackendErrorText();
+  const tErrors = useTranslations("Errors");
   const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
 
@@ -61,7 +63,13 @@ export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: 
     const payload = result.data?.updateCardgroup;
 
     if (payload?.__typename === "InputValidationError") {
-      setValidationError({ field: payload.field, message: tValidation("rejected") });
+      if (payload.field === "name") {
+        setValidationError({ field: payload.field, message: tValidation("rejected") });
+      } else {
+        setBannerMessage(
+          isTargetIdField(payload.field) ? tErrors("notFound") : tValidation("rejected"),
+        );
+      }
       return;
     }
 

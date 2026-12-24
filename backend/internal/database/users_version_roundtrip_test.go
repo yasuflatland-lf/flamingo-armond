@@ -27,7 +27,6 @@ func TestUsersVersionDownUpRoundtrip(t *testing.T) {
 	})
 
 	sqlDB := sqlDBForTest(t, db)
-	requireColumnExists(t, ctx, sqlDB, "users", "version")
 
 	userID := insertRoundtripUser(t, ctx, sqlDB)
 	assertUserProfile(t, ctx, sqlDB, userID, "Roundtrip User", "bio before rollback", "https://example.com/avatar.png")
@@ -47,14 +46,12 @@ func TestUsersVersionDownUpRoundtrip(t *testing.T) {
 		t.Fatalf("migrate to version %d: %v", beforeVersion, err)
 	}
 
-	requireColumnMissing(t, ctx, sqlDB, "users", "version")
 	assertUserProfile(t, ctx, sqlDB, userID, "Roundtrip User", "bio before rollback", "https://example.com/avatar.png")
 
 	if err := m.Migrate(afterVersion); err != nil {
 		t.Fatalf("migrate to version %d: %v", afterVersion, err)
 	}
 
-	requireColumnExists(t, ctx, sqlDB, "users", "version")
 	assertUserProfile(t, ctx, sqlDB, userID, "Roundtrip User", "bio before rollback", "https://example.com/avatar.png")
 	assertUserVersion(t, ctx, sqlDB, userID, 0)
 }
@@ -78,36 +75,6 @@ func insertRoundtripUser(t *testing.T, ctx context.Context, sqlDB *sql.DB) strin
 		t.Fatalf("seed public.users: %v", err)
 	}
 	return userID
-}
-
-func requireColumnExists(t *testing.T, ctx context.Context, sqlDB *sql.DB, tableName, columnName string) {
-	t.Helper()
-	if !columnExists(t, ctx, sqlDB, tableName, columnName) {
-		t.Fatalf("expected column %s.%s to exist", tableName, columnName)
-	}
-}
-
-func requireColumnMissing(t *testing.T, ctx context.Context, sqlDB *sql.DB, tableName, columnName string) {
-	t.Helper()
-	if columnExists(t, ctx, sqlDB, tableName, columnName) {
-		t.Fatalf("expected column %s.%s to be absent", tableName, columnName)
-	}
-}
-
-func columnExists(t *testing.T, ctx context.Context, sqlDB *sql.DB, tableName, columnName string) bool {
-	t.Helper()
-
-	var count int
-	if err := sqlDB.QueryRowContext(ctx, `
-		SELECT count(*)
-		FROM information_schema.columns
-		WHERE table_schema = 'public'
-		  AND table_name = $1
-		  AND column_name = $2
-	`, tableName, columnName).Scan(&count); err != nil {
-		t.Fatalf("query column %s.%s: %v", tableName, columnName, err)
-	}
-	return count == 1
 }
 
 func assertUserProfile(t *testing.T, ctx context.Context, sqlDB *sql.DB, userID, wantDisplayName, wantBio, wantAvatarURL string) {

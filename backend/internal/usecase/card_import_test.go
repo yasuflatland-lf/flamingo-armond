@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"os"
 	"strconv"
@@ -144,7 +143,7 @@ func uniqueBack(suffix int) string {
 }
 
 // The textdic grammar requires an ASCII front and a Japanese-script back.
-func buildPayload(t *testing.T, pairs [][2]string) string {
+func buildPayload(t *testing.T, pairs [][2]string) ImportText {
 	t.Helper()
 	var b strings.Builder
 	for _, p := range pairs {
@@ -153,7 +152,11 @@ func buildPayload(t *testing.T, pairs [][2]string) string {
 		b.WriteString(p[1])
 		b.WriteString("\n")
 	}
-	return base64.StdEncoding.EncodeToString([]byte(b.String()))
+	return ImportText{Text: b.String()}
+}
+
+func learnerPreview(payload ImportText) ValidateCardImportInput {
+	return ValidateCardImportInput{Payload: payload, Target: CardImportTargetCardgroup}
 }
 
 func TestCardImportUsecase_ValidateHappyPath(t *testing.T) {
@@ -201,7 +204,7 @@ func TestCardImportUsecase_ValidateRequiresNonEmptyCallerSub(t *testing.T) {
 		return nil, nil
 	}
 
-	_, err := uc.Validate(authedCtx(""), learnerPreview("not-valid-base64"))
+	_, err := uc.Validate(authedCtx(""), learnerPreview(ImportText{Malformed: true}))
 
 	assertUnauthenticated(t, err)
 }
@@ -212,26 +215,22 @@ func TestCardImportUsecase_ValidatePayloadErrors(t *testing.T) {
 	t.Run("empty payload", func(t *testing.T) {
 		t.Parallel()
 		uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-		_, err := uc.Validate(authedCtx("user-1"), learnerPreview(""))
+		_, err := uc.Validate(authedCtx("user-1"), learnerPreview(ImportText{}))
 		assertValidationError(t, err, "payload", "payload must not be empty")
 	})
 
 	t.Run("bad base64", func(t *testing.T) {
 		t.Parallel()
 		uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-		_, err := uc.Validate(authedCtx("user-1"), learnerPreview("!!!not-base64!!!"))
+		_, err := uc.Validate(authedCtx("user-1"), learnerPreview(ImportText{Malformed: true}))
 		assertValidationError(t, err, "payload", "payload must be standard base64-encoded text")
 	})
-}
-
-func learnerPreview(payload string) ValidateCardImportInput {
-	return ValidateCardImportInput{Payload: payload, Target: CardImportTargetCardgroup}
 }
 
 func TestCardImportUsecase_Validate_ValidWithSkippedRows(t *testing.T) {
 	t.Parallel()
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-	payload := b64("apple " + uniqueBack(1) + "\norphan\ncat " + uniqueBack(3))
+	payload := ImportText{Text: "apple " + uniqueBack(1) + "\norphan\ncat " + uniqueBack(3)}
 	out, err := uc.Validate(authedCtx("user-1"), learnerPreview(payload))
 	require.NoError(t, err)
 	require.True(t, out.Valid)
@@ -249,7 +248,7 @@ func TestCardImportUsecase_ValidateUnmappedSkipKind(t *testing.T) {
 	uc.processCardImport = func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return nil, []textdic.ValidationError{{Kind: textdic.SkipKind(99)}}
 	}
-	payload := base64.StdEncoding.EncodeToString([]byte("apple " + jpRunes(3)))
+	payload := ImportText{Text: "apple " + jpRunes(3)}
 
 	_, err := uc.Validate(authedCtx("user-1"), learnerPreview(payload))
 
@@ -428,7 +427,7 @@ func TestCardImportUsecase_EmptyCallerSubUnauthenticated(t *testing.T) {
 
 	_, err := uc.Import(authedCtx(""), ImportCardsInput{
 		CardgroupID: "cg-target",
-		Payload:     "not-valid-base64",
+		Payload:     ImportText{Malformed: true},
 	})
 
 	assertUnauthenticated(t, err)
@@ -486,7 +485,7 @@ func TestCardImportUsecase_BadRowsSurfaceAsErrors(t *testing.T) {
 	b.WriteString("cat ")
 	b.WriteString(uniqueBack(3))
 	b.WriteString("\n")
-	payload := base64.StdEncoding.EncodeToString([]byte(b.String()))
+	payload := ImportText{Text: b.String()}
 
 	repo := &mockDictCardRepo{inserted: 3}
 	tx, _ := dictTxRunner()
@@ -575,7 +574,7 @@ func TestCardImportUsecase_ValidSkipValidMixedPayload(t *testing.T) {
 	b.WriteString("dog ")
 	b.WriteString(uniqueBack(2))
 	b.WriteString("\n")
-	payload := base64.StdEncoding.EncodeToString([]byte(b.String()))
+	payload := ImportText{Text: b.String()}
 
 	repo := &mockDictCardRepo{inserted: 2}
 	tx, _ := dictTxRunner()
@@ -614,7 +613,7 @@ func TestCardImportUsecase_ValidSkipValidMixedPayload(t *testing.T) {
 func TestCardImportUsecase_SkippedLoneFrontDoesNotReachRepository(t *testing.T) {
 	t.Parallel()
 
-	payload := base64.StdEncoding.EncodeToString([]byte("existing-front\n"))
+	payload := ImportText{Text: "existing-front\n"}
 
 	repo := &mockDictCardRepo{}
 	tx, calls := dictTxRunner()
@@ -742,7 +741,7 @@ func TestCardImportUsecase_EmptyPayloadBadInput(t *testing.T) {
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
 		CardgroupID: "cg-target",
-		Payload:     "",
+		Payload:     ImportText{},
 	})
 	assertValidationError(t, err, "payload", "")
 	if repo.upsertCalls != 0 {
@@ -759,7 +758,7 @@ func TestCardImportUsecase_BadBase64BadInput(t *testing.T) {
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
 		CardgroupID: "cg-target",
-		Payload:     "not-valid-base64-!@#$",
+		Payload:     ImportText{Malformed: true},
 	})
 	assertValidationError(t, err, "payload", "")
 	if repo.upsertCalls != 0 {
@@ -774,7 +773,7 @@ func TestCardImportUsecase_DuplicateFrontDeduplicatedAndSurfaced(t *testing.T) {
 	rubbishBack := string([]rune{0x3052, 0x3053, 0x3054})
 
 	raw := "apple " + fruitBack + "\napple " + rubbishBack + "\n"
-	payload := base64.StdEncoding.EncodeToString([]byte(raw))
+	payload := ImportText{Text: raw}
 
 	repo := &mockDictCardRepo{inserted: 1, updated: 0}
 	tx, _ := dictTxRunner()
@@ -901,7 +900,7 @@ func TestCardImport_BuildLoopReusesValidatedVOs(t *testing.T) {
 	process := func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 		return []textdic.ParsedWord{{Front: " apple ", Back: " fruit ", Line: 1}}, nil
 	}
-	plan, rejection, err := planCardImport(b64("ignored"), process, identityKey)
+	plan, rejection, err := planCardImport(ImportText{Text: "ignored"}, process, identityKey)
 	require.NoError(t, err)
 	require.Nil(t, rejection)
 	require.Equal(t, []importRow{{line: 1, front: "apple", back: "fruit"}}, plan.rows)
@@ -939,7 +938,7 @@ func TestCardImportUsecase_Validate_CountsCardsAfterDedupe(t *testing.T) {
 func TestCardImportUsecase_Validate_AllRowsSkippedIsInvalid(t *testing.T) {
 	t.Parallel()
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-	out, err := uc.Validate(authedCtx("user-1"), learnerPreview(b64("orphan")))
+	out, err := uc.Validate(authedCtx("user-1"), learnerPreview(ImportText{Text: "orphan"}))
 	require.NoError(t, err)
 	require.False(t, out.Valid)
 	require.Empty(t, out.ParsedCards)
@@ -966,7 +965,7 @@ func TestCardImportUsecase_Validate_MasterTargetFoldsCase(t *testing.T) {
 func TestCardImportUsecase_Validate_RejectsUnknownTarget(t *testing.T) {
 	t.Parallel()
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
-	_, err := uc.Validate(authedCtx("user-1"), ValidateCardImportInput{Payload: b64("orphan"), Target: "OTHER"})
+	_, err := uc.Validate(authedCtx("user-1"), ValidateCardImportInput{Payload: ImportText{Text: "orphan"}, Target: "OTHER"})
 	assertValidationError(t, err, "target", "target is invalid")
 }
 
@@ -993,7 +992,7 @@ func TestCardImportUsecase_Import_WhitespaceOnlyPayloadIsValidationError(t *test
 	tx, calls := dictTxRunner()
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, tx)
 	ctx := authedCtx("user-1")
-	payload := b64(" \t\n ")
+	payload := ImportText{Text: " \t\n "}
 	preview, err := uc.Validate(ctx, learnerPreview(payload))
 	require.NoError(t, err)
 	require.False(t, preview.Valid)

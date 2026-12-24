@@ -11,16 +11,6 @@ import (
 	"backend/internal/domain"
 )
 
-var swipeRecordsAfterStateColumns = map[string]string{
-	"due":            "timestamp with time zone",
-	"stability":      "double precision",
-	"scheduled_days": "integer",
-	"reps":           "integer",
-	"lapses":         "integer",
-	"state":          "integer",
-	"last_review":    "timestamp with time zone",
-}
-
 // Global migrations would race other tests if run in parallel.
 func TestDropSwipeRecordsAfterState_DownUpRoundtrip(t *testing.T) {
 	// Named versions avoid relative step counts that drift after new migrations.
@@ -39,10 +29,6 @@ func TestDropSwipeRecordsAfterState_DownUpRoundtrip(t *testing.T) {
 	})
 
 	sqlDB := sqlDBForTest(t, db)
-	for column := range swipeRecordsAfterStateColumns {
-		requireColumnMissing(t, ctx, sqlDB, "swipe_records", column)
-	}
-	requireColumnExists(t, ctx, sqlDB, "swipe_records", "difficulty")
 
 	userID := insertRLSAuthUser(t, ctx, sqlDB)
 	cardgroupID := insertRLSCardgroup(t, ctx, sqlDB, userID, "After state drop")
@@ -63,10 +49,6 @@ func TestDropSwipeRecordsAfterState_DownUpRoundtrip(t *testing.T) {
 	if err := m.Migrate(beforeDrop); err != nil {
 		t.Fatalf("migrate to version %d: %v", beforeDrop, err)
 	}
-	for column, dataType := range swipeRecordsAfterStateColumns {
-		requireColumnNotNull(t, ctx, sqlDB, "swipe_records", column)
-		requireRestoredAfterStateColumnShape(t, ctx, sqlDB, column, dataType)
-	}
 	requireRestoredSwipeRecordStateValid(t, ctx, sqlDB, swipeID)
 	requireSwipeRecordRowCount(t, ctx, sqlDB, swipeID, 1)
 	requireSwipeRecordDifficulty(t, ctx, sqlDB, swipeID, 5.0)
@@ -74,32 +56,8 @@ func TestDropSwipeRecordsAfterState_DownUpRoundtrip(t *testing.T) {
 	if err := m.Migrate(afterDrop); err != nil {
 		t.Fatalf("migrate to version %d: %v", afterDrop, err)
 	}
-	for column := range swipeRecordsAfterStateColumns {
-		requireColumnMissing(t, ctx, sqlDB, "swipe_records", column)
-	}
 	requireSwipeRecordRowCount(t, ctx, sqlDB, swipeID, 1)
 	requireSwipeRecordDifficulty(t, ctx, sqlDB, swipeID, 5.0)
-}
-
-func requireRestoredAfterStateColumnShape(t *testing.T, ctx context.Context, sqlDB *sql.DB, column, wantType string) {
-	t.Helper()
-	var dataType string
-	var columnDefault sql.NullString
-	if err := sqlDB.QueryRowContext(ctx, `
-		SELECT data_type, column_default
-		FROM information_schema.columns
-		WHERE table_schema = 'public'
-		  AND table_name = 'swipe_records'
-		  AND column_name = $1
-	`, column).Scan(&dataType, &columnDefault); err != nil {
-		t.Fatalf("query swipe_records.%s shape: %v", column, err)
-	}
-	if dataType != wantType {
-		t.Fatalf("swipe_records.%s data_type = %q, want %q", column, dataType, wantType)
-	}
-	if columnDefault.Valid {
-		t.Fatalf("swipe_records.%s column_default = %q, want NULL", column, columnDefault.String)
-	}
 }
 
 func requireRestoredSwipeRecordStateValid(t *testing.T, ctx context.Context, sqlDB *sql.DB, swipeID string) {

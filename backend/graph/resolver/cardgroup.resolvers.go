@@ -88,7 +88,7 @@ func (r *queryResolver) Cardgroup(ctx context.Context, id string) (*model.Cardgr
 func (r *queryResolver) MyCardgroupsConnection(ctx context.Context, first *int, after *string, search *string) (*model.CardgroupConnection, error) {
 	out, err := r.CardgroupUC.ListCardgroupsByOwnerConnection(ctx, usecase.CardgroupConnectionInput{
 		First:  first,
-		After:  after,
+		After:  decodePageCursor(after),
 		Search: search,
 	})
 	if err != nil {

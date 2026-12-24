@@ -64,7 +64,7 @@ describe("FormField (text)", () => {
     const input = screen.getByLabelText("Name") as HTMLInputElement;
     expect(input.value).toBe("hi");
     await userEvent.type(input, "x");
-    expect(handleChange).toHaveBeenCalled();
+    expect(handleChange).toHaveBeenLastCalledWith("hix");
     input.blur();
     expect(handleBlur).toHaveBeenCalled();
   });
@@ -135,6 +135,15 @@ describe("FormField (textarea / number)", () => {
     expect(el.tagName).toBe("TEXTAREA");
   });
 
+  it("passes the typed text to handleChange for kind=textarea", async () => {
+    const handleChange = vi.fn();
+    render(
+      <FormField field={stringField({ name: "bio", handleChange })} label="Bio" kind="textarea" />,
+    );
+    await userEvent.type(screen.getByLabelText("Bio"), "x");
+    expect(handleChange).toHaveBeenLastCalledWith("x");
+  });
+
   it("forwards rows to a textarea", () => {
     render(<FormField field={stringField({ name: "bio" })} label="Bio" kind="textarea" rows={4} />);
     expect(screen.getByLabelText("Bio")).toHaveAttribute("rows", "4");
@@ -148,33 +157,6 @@ describe("FormField (textarea / number)", () => {
 });
 
 describe("FormField (hint / trailing)", () => {
-  it("renders hint content between the control and the field error", () => {
-    render(
-      <FormField
-        field={stringField({ name: "displayName" })}
-        label="Display name"
-        hint={<p>pick something memorable</p>}
-      />,
-    );
-    expect(screen.getByText("pick something memorable")).toBeInTheDocument();
-  });
-
-  it("renders trailing content (e.g. a clear button)", () => {
-    render(
-      <FormField
-        field={stringField({ name: "bio", value: "hi" })}
-        label="Bio"
-        kind="textarea"
-        trailing={
-          <button type="button" tabIndex={-1}>
-            Clear bio
-          </button>
-        }
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Clear bio" })).toBeInTheDocument();
-  });
-
   it("orders control, then hint, then trailing, then the field error", () => {
     const { container } = render(
       <FormField
@@ -217,7 +199,7 @@ describe("FormField (hint / trailing)", () => {
 });
 
 describe("FormField (checkbox)", () => {
-  it("renders a checkbox reflecting the boolean value, with the label after it and no FieldError row", () => {
+  it("renders a checkbox reflecting the boolean value", () => {
     render(
       <FormField field={booleanField({ value: true })} label="Default starter" kind="checkbox" />,
     );

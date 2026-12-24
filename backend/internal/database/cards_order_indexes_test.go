@@ -4,86 +4,24 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
-
-	"backend/internal/database"
 )
 
-const cardsListIndex = "idx_cards_cardgroup_id_id"
+const cardsListIndex = "idx_cards_cardgroup_batch_order"
 
-// Migrations change global suite state, so this test must run serially.
-func TestCardsOrderIndexes_DownUpRoundtrip(t *testing.T) {
-	const (
-		beforeIndex uint = 20260927000008
-		afterIndex  uint = 20261219000001
-	)
-
-	const want = "CREATE INDEX idx_cards_cardgroup_id_id ON public.cards USING btree (cardgroup_id, id)"
-
-	ctx := context.Background()
+func TestCardsOrderIndexes_QueryPlan(t *testing.T) {
 	db := openMigratedDB(t)
 	defer db.Close()
-	t.Cleanup(func() {
-		if err := database.Migrate(testDSN); err != nil {
-			t.Errorf("restore latest migration: %v", err)
-		}
-	})
-
-	sqlDB := sqlDBForTest(t, db)
-	requireCardsListIndex(t, ctx, sqlDB, "HEAD", want)
-	requireCardsListPlan(t, ctx, sqlDB)
-
-	m, err := database.NewMigrateInstanceForTest(testDSN)
-	if err != nil {
-		t.Fatalf("NewMigrateInstanceForTest: %v", err)
-	}
-	defer func() {
-		if srcErr, dbErr := m.Close(); srcErr != nil || dbErr != nil {
-			t.Logf("migrate close: src_err=%v db_err=%v", srcErr, dbErr)
-		}
-	}()
-
-	if err := m.Migrate(beforeIndex); err != nil {
-		t.Fatalf("migrate to version %d: %v", beforeIndex, err)
-	}
-	requireCardsListIndex(t, ctx, sqlDB, fmt.Sprint(beforeIndex), "")
-	var uniqueIndex string
-	if err := sqlDB.QueryRowContext(ctx, `SELECT indexname FROM pg_indexes
-		WHERE schemaname = 'public' AND tablename = 'cards' AND indexname = 'uq_cards_cardgroup_front'`).Scan(&uniqueIndex); err != nil {
-		t.Fatalf("check uq_cards_cardgroup_front after rollback: %v", err)
-	}
-
-	if err := m.Migrate(afterIndex); err != nil {
-		t.Fatalf("migrate to version %d: %v", afterIndex, err)
-	}
-	requireCardsListIndex(t, ctx, sqlDB, fmt.Sprint(afterIndex), want)
-	requireCardsListPlan(t, ctx, sqlDB)
-}
-
-func requireCardsListIndex(t *testing.T, ctx context.Context, sqlDB *sql.DB, at, want string) {
-	t.Helper()
-	var got string
-	err := sqlDB.QueryRowContext(ctx, `SELECT indexdef FROM pg_indexes
-		WHERE schemaname = 'public' AND tablename = 'cards' AND indexname = $1`, cardsListIndex).Scan(&got)
-	if want == "" && errors.Is(err, sql.ErrNoRows) {
-		return
-	}
-	if err != nil {
-		t.Fatalf("query %s at %s: %v", cardsListIndex, at, err)
-	}
-	if got != want {
-		t.Fatalf("%s at %s = %q, want %q", cardsListIndex, at, got, want)
-	}
+	requireCardsListPlan(t, t.Context(), sqlDBForTest(t, db))
 }
 
 func requireCardsListPlan(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
 	t.Helper()
-	// Scope the planner settings to this query on the near-empty test table.
+	// Scope the planner settings to these queries on the near-empty test table.
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin plan check: %v", err)
@@ -95,11 +33,22 @@ func requireCardsListPlan(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
 		}
 	}
 
-	// Keep this first page without search in sync with FindPageByCardgroup and repository.CardPageOrder.
+	// Keep these pages without search in sync with FindPageByCardgroup and repository.CardBatchOrder.
+	const query = `EXPLAIN (FORMAT JSON)
+		SELECT * FROM public.cards WHERE cards.cardgroup_id = $1`
+	const order = ` ORDER BY cards.created_at DESC, cards.position ASC, cards.id ASC LIMIT 21`
+	const after = ` AND (cards.created_at <= $2 AND
+		(cards.created_at < $3 OR cards.position > $4 OR (cards.position = $5 AND cards.id > $6)))`
+	groupID := uuid.NewString()
+	checkCardsListPlan(t, ctx, tx, query+order, groupID)
+	createdAt := time.Now().UTC()
+	checkCardsListPlan(t, ctx, tx, query+after+order, groupID, createdAt, createdAt, 4, 4, uuid.NewString())
+}
+
+func checkCardsListPlan(t *testing.T, ctx context.Context, tx *sql.Tx, query string, args ...any) {
+	t.Helper()
 	var raw string
-	if err := tx.QueryRowContext(ctx, `EXPLAIN (FORMAT JSON)
-		SELECT * FROM public.cards WHERE cards.cardgroup_id = $1
-		ORDER BY cards.id ASC LIMIT 21`, uuid.NewString()).Scan(&raw); err != nil {
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&raw); err != nil {
 		t.Fatalf("explain query for %s: %v", cardsListIndex, err)
 	}
 

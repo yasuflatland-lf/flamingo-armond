@@ -30,14 +30,14 @@ const (
 	CardImportTargetMasterCardgroup CardImportTarget = "MASTER_CARDGROUP"
 )
 
-type ValidateCardImportInput struct {
-	Payload string
-	Target  CardImportTarget
-}
-
 type ImportCardsInput struct {
 	CardgroupID string
-	Payload     string
+	Payload     ImportText
+}
+
+type ValidateCardImportInput struct {
+	Payload ImportText
+	Target  CardImportTarget
 }
 
 type CardImportErrorKind string

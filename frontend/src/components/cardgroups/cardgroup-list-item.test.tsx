@@ -48,11 +48,6 @@ function renderItem(
 describe("<CardgroupListItem>", () => {
   const fixedDate = "2024-06-15T10:00:00.000Z";
 
-  it("renders the cardgroup name", () => {
-    renderItem({ id: "cg-1", name: "My Flashcards", updatedAt: fixedDate });
-    expect(screen.getByText("My Flashcards")).toBeInTheDocument();
-  });
-
   it("renders a link to /cardgroups/[id]/edit (canonical management screen)", () => {
     renderItem({ id: "cg-1", name: "My Flashcards", updatedAt: fixedDate });
     const link = screen.getByRole("link", { name: /^My Flashcards/i });
