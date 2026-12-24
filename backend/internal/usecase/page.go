@@ -108,20 +108,33 @@ type PageOrdering struct {
 
 // Changing a token invalidates outstanding cursors for that ordering.
 func cursorOrderingOf(o repository.PageOrder) PageOrdering {
-	var token string
-	switch o.Key {
+	ord := PageOrdering{OrderBy: cursorSortToken(o.Key), Direction: string(o.Direction)}
+	if o.TieKey != 0 {
+		idDir := o.IDDirection
+		if idDir == "" {
+			idDir = o.Direction
+		}
+		ord.OrderBy += "," + cursorSortToken(o.TieKey)
+		ord.Direction += "," + string(o.TieDirection) + "," + string(idDir)
+	}
+	return ord
+}
+
+func cursorSortToken(key repository.PageSortKey) string {
+	switch key {
 	case repository.SortByID:
-		token = "id"
+		return "id"
 	case repository.SortByUpdatedAt:
-		token = "updated_at"
+		return "updated_at"
 	case repository.SortByPosition:
-		token = "position"
+		return "position"
 	case repository.SortBySortOrder:
-		token = "sort_order"
+		return "sort_order"
+	case repository.SortByCreatedAt:
+		return "created_at"
 	default:
 		panic("unknown page sort key")
 	}
-	return PageOrdering{OrderBy: token, Direction: string(o.Direction)}
 }
 
 // Comparing a saved key against a different column or sort direction silently selects the wrong page.
@@ -217,11 +230,11 @@ func decodeTimeOrderKey(s string) (time.Time, error) {
 }
 
 func decodeIntOrderKey(s string) (int, error) {
-	n, err := strconv.Atoi(s)
+	n, err := strconv.ParseInt(s, 10, 32)
 	if err != nil {
 		return 0, errCursorKeyMalformed
 	}
-	return n, nil
+	return int(n), nil
 }
 
 func firstLastCursor[T any](rows []T, id func(T) string) (start, end string) {

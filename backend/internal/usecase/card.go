@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
+	"strings"
 
 	"backend/internal/auth"
 	"backend/internal/domain"
@@ -83,7 +85,7 @@ type UpdateCardOutcome struct {
 	Validation *InputValidationInfo
 }
 
-var cardOrdering = cursorOrderingOf(repository.CardPageOrder)
+var cardOrdering = cursorOrderingOf(repository.CardBatchOrder)
 
 type CardConnectionInput struct {
 	CardgroupID string
@@ -220,6 +222,7 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 	return buildConnection(first, after != nil, connectionSpec[*domain.Card]{
 		ordering: ordering,
 		id:       func(c *domain.Card) string { return c.ID },
+		orderKey: func(c *domain.Card) (string, string, bool) { return c.ID, cardOrderKey(c), true },
 	}, func(want int) ([]*domain.Card, error) {
 		rows, e := u.cardRepo.FindPageByCardgroup(
 			ctx, in.CardgroupID, after, want, search,
@@ -237,7 +240,28 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 	})
 }
 
-// ID ordering needs no lookup because the page query scopes the cursor to the authorized cardgroup.
+func cardOrderKey(c *domain.Card) string {
+	return encodeTimeOrderKey(c.CreatedAt) + "," + strconv.Itoa(c.Position)
+}
+
+func applyCardOrderKey(c *repository.CardCursor, key string) error {
+	i := strings.LastIndexByte(key, ',')
+	if i < 0 {
+		return errCursorKeyMalformed
+	}
+	createdAt, err := decodeTimeOrderKey(key[:i])
+	if err != nil {
+		return err
+	}
+	position, err := decodeIntOrderKey(key[i+1:])
+	if err != nil {
+		return err
+	}
+	c.CreatedAt, c.Position = createdAt, position
+	return nil
+}
+
+// The cursor carries its own keys, so paging survives deletion of the boundary card; the page query scopes it to the authorized cardgroup.
 func (u *cardUsecase) resolveCardCursor(after *PageCursor, ordering PageOrdering, field string) (*repository.CardCursor, error) {
 	p, present, err := requirePageCursor(after, field)
 	if err != nil {
@@ -246,13 +270,17 @@ func (u *cardUsecase) resolveCardCursor(after *PageCursor, ordering PageOrdering
 	if !present {
 		return nil, nil
 	}
-	if err := requireCursorOrdering(p, ordering, field); err != nil {
-		return nil, err
+	if !p.HasOrdering || p.Ordering != ordering {
+		return nil, ucerr.NewValidationError(field, "cursor does not match the requested ordering")
 	}
 	if !isCanonicalUUID(p.ID) {
 		return nil, ucerr.NewValidationError(field, "invalid cursor")
 	}
-	return &repository.CardCursor{ID: p.ID}, nil
+	c := &repository.CardCursor{ID: p.ID}
+	if err := applyCardOrderKey(c, p.OrderKey); err != nil {
+		return nil, ucerr.NewValidationError(field, "invalid cursor")
+	}
+	return c, nil
 }
 
 // The SQL subquery is the only ownership check for bulk deletes.

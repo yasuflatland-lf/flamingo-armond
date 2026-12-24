@@ -746,7 +746,7 @@ func TestCardUsecase_ResolveCursor_MalformedV1_ReturnsBadUserInput(t *testing.T)
 	)
 	malformed := &PageCursor{Malformed: true}
 	_, err := uc.(*cardUsecase).resolveCardCursor(
-		malformed, cardIDOrdering(), "after",
+		malformed, cardOrdering, "after",
 	)
 	assertValidationError(t, err, "after", "")
 }
@@ -755,33 +755,22 @@ func TestCardUsecase_ResolveCursor_NonUUIDID_ReturnsBadUserInput(t *testing.T) {
 	t.Parallel()
 
 	for _, id := range []string{"abc", "urn:uuid:" + cardCursorID, "{" + cardCursorID + "}"} {
-		t.Run(id, func(t *testing.T) {
-			t.Parallel()
-			repo := &mockCardRepository{
-				countFn: func(context.Context, string, *string) (int64, error) {
-					t.Fatal("unexpected CountByCardgroup call")
-					return 0, nil
-				},
-			}
-			uc := NewCardUsecase(repo,
-				&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}},
-				newTestLogger(),
-			)
-			_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-				CardgroupID: "cg1", First: intPtr(2), After: idCursor(id),
-			})
-			assertValidationError(t, err, "after", "invalid cursor")
-			require.Zero(t, repo.findByIDCalls)
-			require.Empty(t, repo.capturedFindPage.cardgroupID)
-		})
+		assertRejectedCardCursor(t, orderedCursor(id, cardOrdering, "2026-07-20T01:02:03Z,4"), "invalid cursor")
 	}
 }
 
-func cardIDOrdering() PageOrdering {
-	return PageOrdering{
-		OrderBy:   "id",
-		Direction: string(repository.SortAsc),
+func assertRejectedCardCursor(t *testing.T, after *PageCursor, message string) {
+	t.Helper()
+	repo := &mockCardRepository{
+		countFn: func(context.Context, string, *string) (int64, error) {
+			t.Fatal("unexpected CountByCardgroup call")
+			return 0, nil
+		},
 	}
+	uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}, newTestLogger())
+	assertValidationError(t, listCardsWithCursor(uc, after), "after", message)
+	require.Zero(t, repo.findByIDCalls)
+	require.Empty(t, repo.capturedFindPage.cardgroupID)
 }
 
 // A mismatched cursor could compare a key against the wrong column.
@@ -795,29 +784,29 @@ func TestCardUsecase_ResolveCursor_V2OrderingMismatch_Rejected(t *testing.T) {
 	)
 	v2 := orderedCursor(cardCursorID, PageOrdering{OrderBy: "updated_at", Direction: "DESC"}, "2026-07-20T00:00:00Z")
 	_, err := uc.(*cardUsecase).resolveCardCursor(
-		v2, cardIDOrdering(), "after",
+		v2, cardOrdering, "after",
 	)
 	assertValidationError(t, err, "after", "cursor does not match the requested ordering")
 }
 
-func TestCardUsecase_ResolveCursor_IDOnly(t *testing.T) {
+func TestCardUsecase_ResolveCursor_UnorderedCursor_Rejected(t *testing.T) {
 	t.Parallel()
+	assertRejectedCardCursor(t, idCursor(cardCursorID), "cursor does not match the requested ordering")
+}
 
-	uc := NewCardUsecase(&mockCardRepository{},
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
-		newTestLogger(),
-	)
-	after := idCursor(cardCursorID)
-	c, err := uc.(*cardUsecase).resolveCardCursor(
-		after, cardIDOrdering(), "after",
-	)
-	if err != nil {
-		t.Fatalf("unexpected error for ID-only cursor: %v", err)
+func TestCardUsecase_ResolveCursor_PreviousIDOrdering_Rejected(t *testing.T) {
+	t.Parallel()
+	assertRejectedCardCursor(t, orderedCursor(cardCursorID, PageOrdering{OrderBy: "id", Direction: "ASC"}, ""), "cursor does not match the requested ordering")
+}
+
+func TestCardUsecase_ResolveCursor_MalformedKey_ReturnsBadUserInput(t *testing.T) {
+	t.Parallel()
+	const stamp = "2026-07-20T01:02:03.123456Z"
+	for _, key := range []string{"", stamp, "bad,4", stamp + ",bad", stamp + ",99999999999"} {
+		t.Run(key, func(t *testing.T) {
+			assertRejectedCardCursor(t, orderedCursor(cardCursorID, cardOrdering, key), "invalid cursor")
+		})
 	}
-	if c == nil {
-		t.Fatal("expected non-nil cursor, got nil")
-	}
-	require.Equal(t, cardCursorID, c.ID)
 }
 
 func decodeJSONRecords(t *testing.T, data []byte) []map[string]any {

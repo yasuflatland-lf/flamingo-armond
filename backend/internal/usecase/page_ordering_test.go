@@ -10,7 +10,7 @@ import (
 
 func TestCursorOrdering_TokensAreFrozen(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, PageOrdering{OrderBy: "id", Direction: "ASC"}, cardOrdering)
+	require.Equal(t, PageOrdering{OrderBy: "created_at,position", Direction: "DESC,ASC,ASC"}, cardOrdering)
 	require.Equal(t, PageOrdering{OrderBy: "updated_at", Direction: "DESC"}, cardgroupOrdering)
 	require.Equal(t, PageOrdering{OrderBy: "position", Direction: "ASC"}, masterCardOrdering)
 	require.Equal(t, PageOrdering{OrderBy: "sort_order", Direction: "ASC"}, masterCatalogOrdering)
