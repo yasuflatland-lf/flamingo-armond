@@ -5,6 +5,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { UseHeaderTakeoverSearchResult } from "@/hooks/use-header-takeover-search";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { PaginatedListScreen } from "./paginated-list-screen";
 
 function makeSearch(
@@ -135,7 +136,7 @@ describe("<PaginatedListScreen>", () => {
       },
     });
 
-    expect(screen.getByTestId("demo-query-error")).toHaveTextContent("boom");
+    expect(screen.getByTestId("demo-query-error")).toHaveTextContent(enMessages.Errors.unknown);
     expect(screen.queryByTestId("demo-empty")).toBeNull();
   });
 

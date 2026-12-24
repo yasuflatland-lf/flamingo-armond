@@ -171,7 +171,7 @@ describe("<OnboardingForm>", () => {
     await waitFor(() => {
       const banner = screen.getByRole("alert");
       expect(banner).toBeInTheDocument();
-      expect(banner.textContent ?? "").toMatch(/could not reach the server|network/i);
+      expect(banner).toHaveTextContent(enMessages.Errors.network);
     });
     expect(mockPush).not.toHaveBeenCalled();
   });

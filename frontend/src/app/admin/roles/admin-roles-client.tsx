@@ -11,13 +11,10 @@ import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { useFragment } from "@/generated/fragment-masking";
-import {
-  classifyMutationAuthError,
-  getBackendErrorBanner,
-  type MutationAuthKind,
-} from "@/lib/apollo/errors";
+import { classifyBackendError, type MutationAuthKind } from "@/lib/apollo/errors";
 import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { isSystemRoleName } from "@/lib/auth/roles";
 import { useUndoDelete } from "@/lib/undo-delete";
 import { useSheetEditTarget } from "@/lib/url/use-sheet-edit-target";
@@ -181,14 +178,10 @@ function EditRoleSheetBody({
   );
 }
 
-// Raw backend messages are untranslated and may expose details deliberately omitted from logs.
-function toMessage(err: unknown, fallback: string): string {
-  return getBackendErrorBanner(err) ?? fallback;
-}
-
 export function AdminRolesClient({ initialRoles }: Props) {
   const t = useTranslations("Admin");
   const tCommon = useTranslations("Common");
+  const { bannerOf } = useBackendErrorText();
   const tNav = useTranslations("Nav");
   const [roles, setRoles] = useState<AdminRoleView[]>(initialRoles);
   const [createDirty, setCreateDirty] = useState(false);
@@ -244,7 +237,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
   }, [editId, resetEditSheetState, sheetMode]);
 
   const editRole = useFragment(AdminRoleFieldsFragment, editTarget.target);
-  const editQueryErrorBanner = getBackendErrorBanner(editTarget.error);
+  const editQueryErrorBanner = bannerOf(editTarget.error, tCommon("somethingWentWrong"));
 
   function handleDelete(id: string) {
     const index = roles.findIndex((r) => r.id === id);
@@ -263,10 +256,13 @@ export function AdminRolesClient({ initialRoles }: Props) {
       commitDelete: () => deleteRole(id),
       onCommitFailed: (err) => {
         const codes = liftGraphQLCodes(err);
-        // classifyAndLogAuthOutcome would discard the FORBIDDEN message, the only way to explain
-        // why a system role cannot be deleted. UNAUTHENTICATED offers no actionable detail.
-        if (classifyMutationAuthError(err) === "unauthenticated") {
-          setDeleteError(t("deleteAuthFailed"));
+        const kind = classifyBackendError(err);
+        setDeleteError(
+          kind === "forbidden"
+            ? t("deleteRoleForbidden")
+            : (bannerOf(err, tCommon("somethingWentWrong")) ?? tCommon("somethingWentWrong")),
+        );
+        if (kind === "unauthenticated") {
           console.warn("[admin/roles] deleteRole auth failure", { roleId: id, codes });
           return;
         }
@@ -275,7 +271,6 @@ export function AdminRolesClient({ initialRoles }: Props) {
           name: err instanceof Error ? err.name : "unknown",
           codes,
         });
-        setDeleteError(toMessage(err, tCommon("somethingWentWrong")));
       },
     });
   }

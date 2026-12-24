@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, expect, it, vi } from "vitest";
 import { dispatchFlamingo, FLAMINGO_EVENT } from "@/lib/events/flamingo-events";
+import { IntlWrapper } from "@/test/render-with-intl";
 import { LEARN_PAGE_LIMIT } from "../queries";
 import { type LearnCard, useLearnQueue } from "./use-learn-queue";
 
@@ -70,7 +71,7 @@ function session(count: number) {
         initialCards,
         onRatingNotCounted,
       }),
-    { reactStrictMode: true },
+    { reactStrictMode: true, wrapper: IntlWrapper },
   );
   function swipe() {
     const card = result.current.queue[0];

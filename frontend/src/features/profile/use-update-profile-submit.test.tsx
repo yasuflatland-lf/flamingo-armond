@@ -167,7 +167,7 @@ describe("useUpdateProfileSubmit", () => {
         request: REQUEST,
         result: {
           errors: [
-            new GraphQLError("Something went wrong on the server", {
+            new GraphQLError("internal server error", {
               extensions: { code: "INTERNAL" },
             }),
           ],
@@ -180,7 +180,8 @@ describe("useUpdateProfileSubmit", () => {
 
     expect(threw).toBe(true);
     expect((error as Error).message).toBe(REJECTION_LABEL);
-    expect(result.current.bannerMessage).toBe("Something went wrong on the server");
+    expect(result.current.bannerMessage).toBe(enMessages.Errors.internal);
+    expect(result.current.bannerMessage).not.toContain("internal server error");
   });
 
   it("sets the connectivity banner on a transport error and keeps its message out of the log", async () => {
@@ -193,7 +194,7 @@ describe("useUpdateProfileSubmit", () => {
 
     expect(threw).toBe(true);
     expect((error as Error).message).toBe(REJECTION_LABEL);
-    expect(result.current.bannerMessage).toBe("Could not reach the server. Please try again.");
+    expect(result.current.bannerMessage).toBe(enMessages.Errors.network);
     expect(warnSpy).toHaveBeenCalled();
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("network down");
   });

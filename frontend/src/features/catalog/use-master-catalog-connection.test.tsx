@@ -7,6 +7,7 @@ import { GraphQLError } from "graphql";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { MasterCatalogDocument, type MasterCatalogQueryVariables } from "@/generated/graphql";
+import { IntlWrapper } from "@/test/render-with-intl";
 import { CATALOG_DEFAULT_VARS } from "./documents";
 import {
   type UseMasterCatalogConnectionInput,
@@ -49,7 +50,9 @@ function renderCatalog(options: UseMasterCatalogConnectionInput, mocks: MockLink
   const { result, rerender } = renderHook(useMasterCatalogConnection, {
     initialProps: options,
     wrapper: ({ children }: { children: ReactNode }) => (
-      <MockedProvider link={link}>{children}</MockedProvider>
+      <MockedProvider link={link}>
+        <IntlWrapper>{children}</IntlWrapper>
+      </MockedProvider>
     ),
   });
   return { result, request, rerender };

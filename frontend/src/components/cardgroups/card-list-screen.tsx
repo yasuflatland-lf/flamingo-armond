@@ -18,8 +18,8 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
 import type { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import type {
   CardFormValues,
   CardMutationOutcome,
@@ -191,14 +191,10 @@ export function CardListScreen({
     saveFailedMessage: t("saveFailed"),
   });
 
-  const queryBannerError = queryError
-    ? (getBackendErrorBanner(queryError) ?? t("loadError"))
-    : null;
-  const bulkDeleteBannerError = bulkDeleteError
-    ? (getBackendErrorBanner(bulkDeleteError) ?? t("bulkDeleteError"))
-    : null;
-  const deleteRowBannerError =
-    deleteRowError !== null ? (getBackendErrorBanner(deleteRowError) ?? t("deleteError")) : null;
+  const { bannerOf } = useBackendErrorText();
+  const queryBannerError = bannerOf(queryError, t("loadError"));
+  const bulkDeleteBannerError = bannerOf(bulkDeleteError, t("bulkDeleteError"));
+  const deleteRowBannerError = bannerOf(deleteRowError, t("deleteError"));
 
   const closeOtherRows = useCallback((exceptCardId: string) => {
     for (const [id, ref] of rowRefs.current.entries()) {

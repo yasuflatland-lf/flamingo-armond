@@ -14,6 +14,8 @@ import {
   type MasterCatalogQuery,
   type MasterCatalogQueryVariables,
 } from "@/generated/graphql";
+import { IntlWrapper } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { EMPTY_PAGE_INFO } from "./empty-page-info";
 import {
   type ListConnectionConfig,
@@ -63,7 +65,9 @@ function renderList(mocks: MockLink.MockedResponse[], options = input, listConfi
   const hook = renderHook((props) => useSearchableConnection(listConfig, props), {
     initialProps: options,
     wrapper: ({ children }: { children: ReactNode }) => (
-      <MockedProvider link={link}>{children}</MockedProvider>
+      <MockedProvider link={link}>
+        <IntlWrapper>{children}</IntlWrapper>
+      </MockedProvider>
     ),
   });
   return { ...hook, request };
@@ -124,7 +128,7 @@ describe("useSearchableConnection", () => {
       act(() => result.current.retryFetchMore());
       await waitFor(() =>
         expect(result.current.fetchMoreError).toBe(
-          surfaceBackendFetchMoreError ? backendMessage : input.fetchMoreErrorMessage,
+          surfaceBackendFetchMoreError ? enMessages.Errors.internal : input.fetchMoreErrorMessage,
         ),
       );
       expect(nextPage).toHaveBeenCalledOnce();
@@ -235,7 +239,7 @@ function renderCards({
     {
       wrapper: ({ children }) => (
         <MockedProvider cache={cache} link={link}>
-          {children}
+          <IntlWrapper>{children}</IntlWrapper>
         </MockedProvider>
       ),
     },

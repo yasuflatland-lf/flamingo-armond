@@ -366,7 +366,7 @@ describe("CardsClient pagination via IntersectionObserver", () => {
           },
         },
         result: {
-          errors: [new GraphQLError("boom2", { extensions: { code: "INTERNAL" } })],
+          errors: [new GraphQLError("boom2", { extensions: { code: "CANCELLED" } })],
         },
       },
     ];
@@ -395,12 +395,14 @@ describe("CardsClient pagination via IntersectionObserver", () => {
 
     fireIntersect();
     const banner1 = await screen.findByTestId("cards-fetch-more-error");
-    expect(banner1).toHaveTextContent("boom1");
+    expect(banner1).toHaveTextContent(enMessages.Errors.internal);
 
     await user.click(screen.getByRole("button", { name: /retry/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("cards-fetch-more-error")).toHaveTextContent("boom2");
+      expect(screen.getByTestId("cards-fetch-more-error")).toHaveTextContent(
+        enMessages.Errors.cancelled,
+      );
     });
   });
 });
