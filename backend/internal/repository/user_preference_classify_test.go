@@ -74,11 +74,13 @@ func TestToDomainUserPreference_Property_WarnsOncePerRejectedField(t *testing.T)
 			require.NotEmpty(rt, entry["error_chain"])
 			if _, ok := entry["learn_display_mode"]; ok {
 				modeWarnings++
+				require.Equal(rt, "repository: user preference: stored learn display mode rejected", entry["msg"])
 				require.Equal(rt, mode, entry["learn_display_mode"])
 				require.NotContains(rt, entry, "new_card_ratio_num")
 				require.NotContains(rt, entry, "new_card_ratio_den")
 			} else {
 				ratioWarnings++
+				require.Equal(rt, "repository: user preference: stored new card ratio rejected", entry["msg"])
 				require.Equal(rt, float64(pair.num), entry["new_card_ratio_num"])
 				require.Equal(rt, float64(pair.den), entry["new_card_ratio_den"])
 			}
