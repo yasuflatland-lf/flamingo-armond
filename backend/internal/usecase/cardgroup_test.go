@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -215,6 +216,18 @@ func TestCardgroupUsecase_Cardgroup_OwnerSeesOwn(t *testing.T) {
 	}
 }
 
+func TestCardgroupUsecase_Cardgroup_FindByIDRepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockCardgroupRepository{findErr: errors.New("db down")}
+	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
+
+	cardgroup, err := uc.Cardgroup(cgAuthedCtx("user-1"), "cg1")
+	require.Nil(t, cardgroup)
+	assertInternalChain(t, err, "usecase: cardgroup: find by id")
+	require.ErrorIs(t, err, repo.findErr)
+}
+
 func TestCardgroupUsecase_Cardgroup_FindByID_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
 
@@ -359,6 +372,24 @@ func TestCardgroupUsecase_Create_Success_AssignsOwnerToCaller(t *testing.T) {
 	if repo.capturedCreate.ID == "" {
 		t.Fatal("expected repo.CreateTx called with non-empty ID")
 	}
+}
+
+func TestCardgroupUsecase_Create_StampsClockInstant(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 5, 13, 8, 30, 0, 0, time.FixedZone("UTC+9", 9*60*60))
+	repo := &mockCardgroupRepository{}
+	uc := &cardgroupUsecase{
+		clock: fixedClock{now: now},
+		repo:  repo,
+		roles: &mockAdminRoleTxReader{isAdmin: true},
+	}
+
+	_, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "Mine"})
+	require.NoError(t, err)
+	require.NotNil(t, repo.capturedCreate)
+	require.Equal(t, now.UTC(), repo.capturedCreate.CreatedAt)
+	require.Equal(t, now.UTC(), repo.capturedCreate.UpdatedAt)
 }
 
 // A deleted account should trigger sign-out without paging an operator.
@@ -763,6 +794,20 @@ func TestCardgroupUsecase_Delete_Success(t *testing.T) {
 	if !repo.deleteCalled {
 		t.Fatal("expected repo.Delete to be called")
 	}
+}
+
+func TestCardgroupUsecase_Delete_RepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockCardgroupRepository{
+		findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "user-1", Name: "Mine"},
+		deleteErr:  errors.New("db down"),
+	}
+	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
+
+	err := uc.Delete(cgAuthedCtx("user-1"), "cg1")
+	assertInternalChain(t, err, "usecase: cardgroup: delete")
+	require.ErrorIs(t, err, repo.deleteErr)
 }
 
 func TestCardgroupUsecase_Delete_FindByIDCancelled_IdentityPreserved(t *testing.T) {
