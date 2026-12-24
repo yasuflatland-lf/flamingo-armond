@@ -166,8 +166,6 @@ func (r *mutationResolver) SeedDefaultStarterCardgroups(ctx context.Context) (*m
 // Returns a union: model.MergeMasterCardgroupSuccess on the happy path, or
 // model.MasterNotFoundError when the master id is unknown, not published, or
 // published with zero cards.
-// Destination cardgroup auth failures (unknown → BAD_USER_INPUT, foreign →
-// UNAUTHENTICATED) travel the error return via FromUsecaseError.
 func (r *mutationResolver) MergeMasterCardgroup(ctx context.Context, input model.MergeMasterCardgroupInput) (model.MergeMasterCardgroupResult, error) {
 	outcome, err := r.MasterCatalogImportUC.MergeMaster(ctx, input.MasterCardgroupID, domain.CardgroupID(input.CardgroupID))
 	if err != nil {
@@ -217,9 +215,6 @@ func (r *queryResolver) AdminMasters(ctx context.Context, first *int, after *str
 // Read-only dry run of mergeMasterCardgroup. Returns a union:
 // model.MergeMasterCardgroupPreview on the happy path, or model.MasterNotFoundError
 // when the master id is unknown, not published, or published with zero cards.
-// Destination cardgroup auth failures
-// (unknown → BAD_USER_INPUT, foreign → UNAUTHENTICATED) travel the error return via
-// FromUsecaseError.
 func (r *queryResolver) MergeMasterCardgroupPreview(ctx context.Context, input model.MergeMasterCardgroupInput) (model.MergeMasterCardgroupPreviewResult, error) {
 	outcome, err := r.MasterCatalogImportUC.PreviewMergeMaster(ctx, input.MasterCardgroupID, domain.CardgroupID(input.CardgroupID))
 	if err != nil {
