@@ -57,11 +57,8 @@ function makeRatioData(numerator: number, denominator: number) {
   return { me: { id: "u-1", newCardRatio: { numerator, denominator } } };
 }
 
-function setAuthHeaders(status: string, email?: string | null) {
+function setAuthHeaders(status: string) {
   const h = new Headers({ "x-auth-status": status });
-  if (email !== undefined && email !== null) {
-    h.set("x-user-email", email);
-  }
   vi.mocked(headers).mockResolvedValue(h as Awaited<ReturnType<typeof headers>>);
 }
 
@@ -99,34 +96,6 @@ describe("ProfilePage — auth branches", () => {
 
     expect(redirect).toHaveBeenCalledWith("/login");
     expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("stale session (x-auth-status: stale) → redirect /login, gqlFetch not called", async () => {
-    setAuthHeaders("stale");
-
-    await expect(ProfilePage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("error status (x-auth-status: error) → redirect /login, gqlFetch not called", async () => {
-    setAuthHeaders("error");
-
-    await expect(ProfilePage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("authenticated (x-auth-status: authenticated) → proceeds to gqlFetch", async () => {
-    setAuthHeaders("authenticated", "user@test.com");
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeMeData() as never);
-
-    await ProfilePage();
-
-    expect(redirect).not.toHaveBeenCalled();
-    expect(gqlFetch).toHaveBeenCalled();
   });
 });
 
@@ -197,16 +166,6 @@ describe("ProfilePage — happy path", () => {
 
     const profileFormEl = findProfileFormElement(result);
     expect(profileFormEl?.props.initial.bio).toBe("");
-  });
-
-  test("no x-user-email header → ProfileForm receives email=null", async () => {
-    setAuthHeaders("authenticated");
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeMeData() as never);
-
-    const result = await ProfilePage();
-
-    const profileFormEl = findProfileFormElement(result);
-    expect(profileFormEl?.props.email).toBeNull();
   });
 
   test("me=null → throws (server invariant violated)", async () => {

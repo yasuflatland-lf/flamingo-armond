@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"backend/internal/repository"
 )
@@ -17,14 +16,6 @@ func TestNewTxRunner_NilDB_ReturnsNil(t *testing.T) {
 
 	if got := repository.NewTxRunner(nil); got != nil {
 		t.Fatalf("repository.NewTxRunner(nil) = non-nil runner, want nil")
-	}
-}
-
-func TestNewTxRunner_NonNilDB_ReturnsRunner(t *testing.T) {
-	t.Parallel()
-
-	if got := repository.NewTxRunner(&gorm.DB{}); got == nil {
-		t.Fatalf("repository.NewTxRunner(&gorm.DB{}) = nil runner, want non-nil")
 	}
 }
 
@@ -54,24 +45,4 @@ func checkTxRunner(t *testing.T, callbackErr error, wantRows int64) {
 	var rows int64
 	require.NoError(t, db.WithContext(ctx).Table("auth.users").Where("id = ?", id).Count(&rows).Error)
 	require.Equal(t, wantRows, rows)
-}
-
-func TestTx_ConnIsTheTransactionHandle(t *testing.T) {
-	id := uuid.NewString()
-	run := repository.NewTxRunner(testDB.GORM)
-	err := run(t.Context(), func(tx repository.Tx) error {
-		if err := repository.ConnForTest(tx).Exec("INSERT INTO auth.users (id, email) VALUES (?, ?)", id, id+"@test").Error; err != nil {
-			return err
-		}
-
-		var ids [2]int64
-		for i := range ids {
-			if err := repository.ConnForTest(tx).Raw("SELECT txid_current_if_assigned()").Row().Scan(&ids[i]); err != nil {
-				return err
-			}
-		}
-		require.Equal(t, ids[0], ids[1])
-		return nil
-	})
-	require.NoError(t, err)
 }

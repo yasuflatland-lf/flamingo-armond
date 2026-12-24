@@ -5,7 +5,7 @@ import { computeFitFontSize, solveFitBySearch } from "./fit-text";
 describe("computeFitFontSize", () => {
   const BOUNDS = { maxPx: 48, minPx: 18 };
 
-  it("stays in [minPx, maxPx], never grows as the text widens, and fits unless clamped (property)", () => {
+  it("stays in [minPx, maxPx], never grows as the text widens, and is the largest whole size that fits unless clamped (property)", () => {
     fc.assert(
       fc.property(
         fc.double({ min: 1, max: 800, noNaN: true }),
@@ -19,22 +19,18 @@ describe("computeFitFontSize", () => {
           const [narrow, wide] = w1 <= w2 ? [w1, w2] : [w2, w1];
           const s = size(wide);
           const fits = s === minPx || (s * wide) / maxPx <= availableWidth + 1e-9;
-          return s >= minPx && s <= maxPx && size(narrow) >= s && fits;
+          expect(s).toBeGreaterThanOrEqual(minPx);
+          expect(s).toBeLessThanOrEqual(maxPx);
+          expect(size(narrow)).toBeGreaterThanOrEqual(s);
+          expect(fits).toBe(true);
+          expect(Number.isInteger(s)).toBe(true);
+          if (s < maxPx) {
+            expect(wide).toBeGreaterThan(availableWidth);
+            expect(((s + 1) * wide) / maxPx).toBeGreaterThan(availableWidth - 1e-9);
+          }
         },
       ),
     );
-  });
-
-  it("treats an exact fit as fitting (no shrink at the boundary)", () => {
-    expect(computeFitFontSize({ availableWidth: 200, intrinsicWidth: 200, ...BOUNDS })).toBe(48);
-  });
-
-  it("floors the shrunk size to a whole pixel", () => {
-    expect(computeFitFontSize({ availableWidth: 100, intrinsicWidth: 140, ...BOUNDS })).toBe(34);
-  });
-
-  it("clamps to the minimum size for a pathologically long word", () => {
-    expect(computeFitFontSize({ availableWidth: 10, intrinsicWidth: 400, ...BOUNDS })).toBe(18);
   });
 
   it("returns the max size when the container width is unmeasured (jsdom / pre-layout)", () => {

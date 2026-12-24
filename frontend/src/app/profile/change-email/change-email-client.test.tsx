@@ -158,7 +158,6 @@ describe("<ChangeEmailClient>", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /sending/i })).toBeDisabled();
     });
-    expect(screen.getByRole("button", { name: /sending/i })).toHaveTextContent(/sending/i);
   });
 
   it("S4 Cancel button links to /profile", () => {

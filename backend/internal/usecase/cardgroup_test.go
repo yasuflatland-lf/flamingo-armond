@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"backend/internal/auth"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -134,10 +134,6 @@ func (m *mockCardgroupRepository) CountByOwnerTx(_ context.Context, tx repositor
 	return m.countResult, m.countErr
 }
 
-func cgAuthedCtx(sub string) context.Context {
-	return auth.ContextWithUser(context.Background(), &auth.AuthUser{Sub: sub})
-}
-
 type mockAdminRoleTxReader struct {
 	isAdmin bool
 	err     error
@@ -189,7 +185,7 @@ func TestCardgroupUsecase_Cardgroup_NotFound_ReturnsNilNoError(t *testing.T) {
 	repo := &mockCardgroupRepository{findErr: repository.ErrNotFound}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	got, err := uc.Cardgroup(cgAuthedCtx("user-1"), "cg-missing")
+	got, err := uc.Cardgroup(authedCtx("user-1"), "cg-missing")
 
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
@@ -205,7 +201,7 @@ func TestCardgroupUsecase_Cardgroup_OwnerSeesOwn(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: cg}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	got, err := uc.Cardgroup(cgAuthedCtx("user-1"), "cg1")
+	got, err := uc.Cardgroup(authedCtx("user-1"), "cg1")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -215,13 +211,25 @@ func TestCardgroupUsecase_Cardgroup_OwnerSeesOwn(t *testing.T) {
 	}
 }
 
+func TestCardgroupUsecase_Cardgroup_FindByIDRepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockCardgroupRepository{findErr: errors.New("db down")}
+	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
+
+	cardgroup, err := uc.Cardgroup(authedCtx("user-1"), "cg1")
+	require.Nil(t, cardgroup)
+	assertInternalChain(t, err, "usecase: cardgroup: find by id")
+	require.ErrorIs(t, err, repo.findErr)
+}
+
 func TestCardgroupUsecase_Cardgroup_FindByID_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
 
 	repo := &mockCardgroupRepository{findErr: context.Canceled}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	cardgroup, err := uc.Cardgroup(cgAuthedCtx("user-1"), "cg1")
+	cardgroup, err := uc.Cardgroup(authedCtx("user-1"), "cg1")
 
 	if cardgroup != nil {
 		t.Fatalf("expected nil cardgroup, got %+v", cardgroup)
@@ -239,7 +247,7 @@ func TestCardgroupUsecase_Cardgroup_NonOwner_ReturnsNilNoError(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: cg}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	got, err := uc.Cardgroup(cgAuthedCtx("user-2"), "cg1")
+	got, err := uc.Cardgroup(authedCtx("user-2"), "cg1")
 
 	if err != nil {
 		t.Fatalf("expected no error (non-disclosure), got: %v", err)
@@ -267,7 +275,7 @@ func TestCardgroupUsecase_Create_EmptyName_ValidationVariant(t *testing.T) {
 	repo := &mockCardgroupRepository{}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: ""})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: ""})
 
 	if err != nil {
 		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
@@ -291,7 +299,7 @@ func TestCardgroupUsecase_Create_TooLong_ValidationVariant(t *testing.T) {
 	repo := &mockCardgroupRepository{}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: strings.Repeat("a", 101)})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: strings.Repeat("a", 101)})
 
 	if err != nil {
 		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
@@ -315,7 +323,7 @@ func TestCardgroupUsecase_Create_Trims(t *testing.T) {
 	repo := &mockCardgroupRepository{}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "  Hello  "})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "  Hello  "})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -336,7 +344,7 @@ func TestCardgroupUsecase_Create_Success_AssignsOwnerToCaller(t *testing.T) {
 	repo := &mockCardgroupRepository{}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -361,13 +369,31 @@ func TestCardgroupUsecase_Create_Success_AssignsOwnerToCaller(t *testing.T) {
 	}
 }
 
+func TestCardgroupUsecase_Create_StampsClockInstant(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 5, 13, 8, 30, 0, 0, time.FixedZone("UTC+9", 9*60*60))
+	repo := &mockCardgroupRepository{}
+	uc := &cardgroupUsecase{
+		clock: fixedClock{now: now},
+		repo:  repo,
+		roles: &mockAdminRoleTxReader{isAdmin: true},
+	}
+
+	_, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "Mine"})
+	require.NoError(t, err)
+	require.NotNil(t, repo.capturedCreate)
+	require.Equal(t, now.UTC(), repo.capturedCreate.CreatedAt)
+	require.Equal(t, now.UTC(), repo.capturedCreate.UpdatedAt)
+}
+
 // A deleted account should trigger sign-out without paging an operator.
 func TestCardgroupUsecase_Create_DeletedOwner_ReturnsUnauthenticated(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{createErr: repository.ErrCardgroupOwnerNotFound}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	_, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
+	_, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
 
 	assertUnauthenticated(t, err)
 }
@@ -377,7 +403,7 @@ func TestCardgroupUsecase_Create_RepoError_Wrapped(t *testing.T) {
 	repo := &mockCardgroupRepository{createErr: errors.New("db died")}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	_, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
+	_, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
 
 	assertInternalChain(t, err, "usecase: cardgroup: create")
 }
@@ -390,7 +416,7 @@ func TestCardgroupUsecase_Create_Property_AdmitsBelowQuota(t *testing.T) {
 		repo := &mockCardgroupRepository{countResult: int64(count)}
 		uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: isAdmin})
 
-		outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
+		outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
 
 		require.NoError(t, err)
 		require.Nil(t, outcome.Validation)
@@ -435,7 +461,7 @@ func TestCardgroupUsecase_Create_AdmissionFailures(t *testing.T) {
 			repo := &mockCardgroupRepository{countErr: tt.countErr}
 			uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{err: tt.roleErr})
 
-			outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
+			outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
 
 			if tt.step != "" {
 				assertInternalChain(t, err, tt.step)
@@ -466,7 +492,7 @@ func TestCardgroupUsecase_Create_ReadsAdminRoleAfterOwnerLockOnSameTx(t *testing
 	}}
 	uc := NewCardgroupUsecase(sentinelTxRunner(sentinel), repo, roles)
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "Fifth"})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "Fifth"})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -490,7 +516,7 @@ func TestCardgroupUsecase_Create_LockError_Wrapped(t *testing.T) {
 	repo := &mockCardgroupRepository{lockErr: errors.New("db: lock failed")}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{})
 
-	_, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
+	_, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "Group"})
 
 	assertInternalChain(t, err, "usecase: cardgroup: create")
 	if !slices.Equal(repo.events, []string{"lock"}) {
@@ -504,7 +530,7 @@ func TestCardgroupUsecase_Create_LimitAndInvalidName_NameValidationFirst(t *test
 	roles := &mockAdminRoleTxReader{}
 	uc := NewCardgroupUsecase(nil, repo, roles)
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: ""})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: ""})
 
 	if err != nil {
 		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
@@ -551,7 +577,7 @@ func TestCardgroupUsecase_Update_NonOwner_NotFound(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: cg}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	out, err := uc.Update(cgAuthedCtx("user-2"), "cg1", UpdateCardgroupInput{Name: ptr("Hacked")})
+	out, err := uc.Update(authedCtx("user-2"), "cg1", UpdateCardgroupInput{Name: ptr("Hacked")})
 
 	require.NoError(t, err)
 	require.Equal(t, NewInputValidationInfo("id", "cardgroup not found"), out.Validation)
@@ -563,7 +589,7 @@ func TestCardgroupUsecase_Update_NotFound(t *testing.T) {
 	repo := &mockCardgroupRepository{findErr: repository.ErrNotFound}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	out, err := uc.Update(cgAuthedCtx("user-1"), "cg-missing", UpdateCardgroupInput{Name: ptr("Anything")})
+	out, err := uc.Update(authedCtx("user-1"), "cg-missing", UpdateCardgroupInput{Name: ptr("Anything")})
 
 	require.NoError(t, err)
 	require.Equal(t, NewInputValidationInfo("id", "cardgroup not found"), out.Validation)
@@ -577,7 +603,7 @@ func TestCardgroupUsecase_Update_NameChange_Success(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: existing, updateResult: updated}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New")})
+	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New")})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -612,7 +638,7 @@ func TestCardgroupUsecase_Update_EmptyPatch_NoWrite(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: existing}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: nil})
+	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: nil})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -634,7 +660,7 @@ func TestCardgroupUsecase_Update_EmptyName_ValidationVariant(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: existing}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("")})
+	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("")})
 
 	if err != nil {
 		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
@@ -659,7 +685,7 @@ func TestCardgroupUsecase_Update_TooLongName_ValidationVariant(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: existing}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr(strings.Repeat("a", 101))})
+	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr(strings.Repeat("a", 101))})
 
 	if err != nil {
 		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
@@ -687,7 +713,7 @@ func TestCardgroupUsecase_Update_RepoError_InfraChannel(t *testing.T) {
 	}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	_, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New")})
+	_, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New")})
 
 	if err == nil {
 		t.Fatal("expected error from repo, got nil")
@@ -701,7 +727,7 @@ func TestCardgroupUsecase_Update_FindByIDCancelled_IdentityPreserved(t *testing.
 	repo := &mockCardgroupRepository{findErr: context.Canceled}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	_, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New")})
+	_, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New")})
 
 	assertCancelled(t, err)
 	if err != context.Canceled {
@@ -731,7 +757,7 @@ func TestCardgroupUsecase_Delete_NonOwner_NotFound(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: cg}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	err := uc.Delete(cgAuthedCtx("user-2"), "cg1")
+	err := uc.Delete(authedCtx("user-2"), "cg1")
 
 	assertValidationError(t, err, "id", "cardgroup not found")
 	if repo.deleteCalled {
@@ -744,7 +770,7 @@ func TestCardgroupUsecase_Delete_NotFound(t *testing.T) {
 	repo := &mockCardgroupRepository{findErr: repository.ErrNotFound}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	err := uc.Delete(cgAuthedCtx("user-1"), "cg-missing")
+	err := uc.Delete(authedCtx("user-1"), "cg-missing")
 
 	assertValidationError(t, err, "id", "cardgroup not found")
 }
@@ -755,7 +781,7 @@ func TestCardgroupUsecase_Delete_Success(t *testing.T) {
 	repo := &mockCardgroupRepository{findResult: cg}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	err := uc.Delete(cgAuthedCtx("user-1"), "cg1")
+	err := uc.Delete(authedCtx("user-1"), "cg1")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -765,12 +791,26 @@ func TestCardgroupUsecase_Delete_Success(t *testing.T) {
 	}
 }
 
+func TestCardgroupUsecase_Delete_RepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockCardgroupRepository{
+		findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "user-1", Name: "Mine"},
+		deleteErr:  errors.New("db down"),
+	}
+	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
+
+	err := uc.Delete(authedCtx("user-1"), "cg1")
+	assertInternalChain(t, err, "usecase: cardgroup: delete")
+	require.ErrorIs(t, err, repo.deleteErr)
+}
+
 func TestCardgroupUsecase_Delete_FindByIDCancelled_IdentityPreserved(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{findErr: context.Canceled}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	err := uc.Delete(cgAuthedCtx("user-1"), "cg1")
+	err := uc.Delete(authedCtx("user-1"), "cg1")
 
 	assertCancelled(t, err)
 	if err != context.Canceled {
@@ -787,7 +827,7 @@ func TestCardgroupUC_ConnectionGuards_AfterAlone(t *testing.T) {
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	after := idCursor("cursor-a")
-	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("user-1"), CardgroupConnectionInput{
+	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("user-1"), CardgroupConnectionInput{
 		After: after,
 	})
 
@@ -812,7 +852,7 @@ func TestCardgroupUC_Connection_FirstPage(t *testing.T) {
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	first := 2
-	out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("user-1"), CardgroupConnectionInput{
+	out, err := uc.ListCardgroupsByOwnerConnection(authedCtx("user-1"), CardgroupConnectionInput{
 		First: &first,
 	})
 
@@ -854,7 +894,7 @@ func TestCardgroupUC_Connection_CountError(t *testing.T) {
 				return 0, cause
 			}
 			uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{})
-			out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("user-1"), CardgroupConnectionInput{Search: strPtr("apple")})
+			out, err := uc.ListCardgroupsByOwnerConnection(authedCtx("user-1"), CardgroupConnectionInput{Search: strPtr("apple")})
 			require.NoError(t, err)
 			require.Len(t, repo.findPageCalls, 1)
 			require.Equal(t, "user-1", repo.findPageCalls[0].OwnerID)
@@ -887,7 +927,7 @@ func TestCardgroupUC_Connection_Search(t *testing.T) {
 
 	first := 10
 	search := "app"
-	out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("user-1"), CardgroupConnectionInput{
+	out, err := uc.ListCardgroupsByOwnerConnection(authedCtx("user-1"), CardgroupConnectionInput{
 		First:  &first,
 		Search: &search,
 	})
@@ -932,7 +972,7 @@ func TestCardgroupUC_Connection_PageSize_Clamp(t *testing.T) {
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	first := 200
-	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
+	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
 	})
 	if err != nil {
@@ -952,7 +992,7 @@ func TestCardgroupUC_Connection_CursorHydration_RepoError_Internal(t *testing.T)
 
 	first := 5
 	after := idCursor("cg-cursor")
-	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
+	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
 		After: after,
 	})
@@ -968,15 +1008,8 @@ func TestCardgroupUC_Connection_FindPageRepoError_Internal(t *testing.T) {
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	first := 5
-	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
+	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
 	})
 	assertInternalChain(t, err, "usecase: cardgroup: find page by owner")
-}
-
-func TestTranslateCardgroupNameErr_DefaultArm(t *testing.T) {
-	t.Parallel()
-
-	err := translateCardgroupNameErr(errors.New("surprise"))
-	assertInternalChain(t, err, "usecase: translate cardgroup name error")
 }

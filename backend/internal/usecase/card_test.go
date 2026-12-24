@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
+	"backend/internal/usecase/ucerr"
 )
 
 type mockCardRepository struct {
@@ -170,14 +172,6 @@ func TestCardUsecase_Create(t *testing.T) {
 			wantErrField: "cardgroupId",
 		},
 		{
-			name:         "empty cardgroup id",
-			ctx:          authedCtx("u1"),
-			cardgroupErr: repository.ErrNotFound,
-			input:        CreateCardInput{CardgroupID: "", Front: "front", Back: "back"},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "cardgroupId",
-		},
-		{
 			name:         "non owner",
 			ctx:          authedCtx("u2"),
 			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
@@ -202,7 +196,7 @@ func TestCardUsecase_Create(t *testing.T) {
 			wantErrField: "front",
 		},
 		{
-			name:          "success trims and initializes fsrs",
+			name:          "success trims",
 			ctx:           authedCtx("u1"),
 			cardgroup:     &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
 			input:         CreateCardInput{CardgroupID: "cg1", Front: " front ", Back: " back "},
@@ -247,6 +241,24 @@ func TestCardUsecase_Create(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCardUsecase_Create_StampsClockInstant(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 5, 13, 8, 30, 0, 0, time.FixedZone("UTC+9", 9*60*60))
+	cardRepo := &mockCardRepository{}
+	uc := &cardUsecase{
+		clock:         fixedClock{now: now},
+		cardRepo:      cardRepo,
+		cardgroupRepo: &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}},
+		logger:        newTestLogger(),
+	}
+
+	_, err := uc.Create(authedCtx("u1"), CreateCardInput{CardgroupID: "cg1", Front: "front", Back: "back"})
+	require.NoError(t, err)
+	require.NotNil(t, cardRepo.capturedCreate)
+	require.Equal(t, now.UTC(), cardRepo.capturedCreate.CreatedAt)
 }
 
 func TestCardUsecase_Create_FrontTooLong(t *testing.T) {
@@ -563,6 +575,18 @@ func TestCardUsecase_Update_DuplicateFront_ValidationError(t *testing.T) {
 	}
 }
 
+func TestCardUsecase_Update_FindRepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	cardRepo := &mockCardRepository{findErr: errors.New("db down")}
+	uc := NewCardUsecase(cardRepo, &mockCardgroupRepoForCard{}, newTestLogger())
+
+	_, err := uc.Update(authedCtx("u1"), "c1", UpdateCardInput{})
+	require.NotErrorIs(t, err, ucerr.ErrUnauthenticated)
+	assertInternalChain(t, err, "usecase: card: update: find by id")
+	require.ErrorIs(t, err, cardRepo.findErr)
+}
+
 func TestCardUsecase_Update_NotFoundMasksExistence(t *testing.T) {
 	t.Parallel()
 
@@ -700,6 +724,18 @@ func TestCardUsecase_ListCardsByCardgroupConnection_AfterWithoutFirst(t *testing
 	if cardRepo.capturedFindPage.first != 0 || cardRepo.capturedFindPage.after != nil {
 		t.Fatalf("page query must not run, got %+v", cardRepo.capturedFindPage)
 	}
+}
+
+func TestCardUsecase_ListCardsByCardgroupConnection_FindPageError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	cardRepo := &mockCardRepository{findPageErr: errors.New("db down")}
+	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}}
+	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
+
+	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{CardgroupID: "cg1"})
+	assertInternalChain(t, err, "usecase: card: list by cardgroup: find page")
+	require.ErrorIs(t, err, cardRepo.findPageErr)
 }
 
 func TestCardUsecase_ListCardsByCardgroupConnection_DefaultsAndPaging(t *testing.T) {

@@ -4,10 +4,31 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"backend/internal/repository"
 )
+
+func TestUserRoleRepository_HasRoleTx_SeesOwnTransaction(t *testing.T) {
+	ctx := t.Context()
+	repo := repository.NewUserRoleRepository(testDB.GORM)
+	userID := insertAuthUser(t, ctx)
+	roleID := roleIDByName(t, ctx, "admin")
+
+	tx := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx.Error)
+	defer tx.Rollback()
+	require.NoError(t, tx.Exec("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userID, roleID).Error)
+
+	inTx, err := repo.HasRoleTx(ctx, repository.NewTxForTest(tx), userID, "admin")
+	require.NoError(t, err)
+	require.True(t, inTx)
+
+	outsideTx, err := repo.HasRole(ctx, userID, "admin")
+	require.NoError(t, err)
+	require.False(t, outsideTx)
+}
 
 // Only a real Postgres call can validate the raw advisory lock SQL.
 func TestUserRoleRepository_AdminLockAndCountTx(t *testing.T) {
@@ -27,9 +48,6 @@ func TestUserRoleRepository_AdminLockAndCountTx(t *testing.T) {
 		return cerr
 	}); terr != nil {
 		t.Fatalf("lock + count (before assign): %v", terr)
-	}
-	if before < 0 {
-		t.Errorf("CountAdminsTx: want >= 0, got %d", before)
 	}
 
 	userID := insertAuthUser(t, ctx)

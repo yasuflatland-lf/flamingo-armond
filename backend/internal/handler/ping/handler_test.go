@@ -63,48 +63,23 @@ func TestHandler_Touch_Updated(t *testing.T) {
 	require.JSONEq(t, `{"action":"updated","count":1}`, rec.Body.String())
 }
 
-func TestHandler_Unauthorized_NoHeader(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{}, testToken)
-	c, rec := newTestContext(e, "")
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
-	}
-	if !strings.Contains(rec.Body.String(), `"error":"unauthorized"`) {
-		t.Errorf("body %q missing error:unauthorized", rec.Body.String())
-	}
-}
-
-func TestHandler_Unauthorized_WrongToken(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{}, testToken)
-	c, rec := newTestContext(e, "wrong")
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
-	}
-}
-
-func TestHandler_Unauthorized_MalformedHeader(t *testing.T) {
-	e := echo.New()
-	h := New(&fakePingRepo{}, testToken)
-	req := httptest.NewRequest(http.MethodPost, "/internal/ping", nil)
-	req.Header.Set("Authorization", "foo bar baz")
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle returned error: %v", err)
-	}
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
+func TestHandler_Unauthorized(t *testing.T) {
+	for _, tc := range []struct{ name, auth string }{
+		{"no header", ""},
+		{"wrong token", "Bearer wrong"},
+		{"malformed header", "foo bar baz"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakePingRepo{}
+			c, rec := newTestContext(echo.New(), "")
+			if tc.auth != "" {
+				c.Request().Header.Set("Authorization", tc.auth)
+			}
+			require.NoError(t, New(repo, testToken).Handle(c))
+			require.Equal(t, http.StatusUnauthorized, rec.Code)
+			require.JSONEq(t, `{"error":"unauthorized"}`, rec.Body.String())
+			require.Zero(t, repo.calls)
+		})
 	}
 }
 
