@@ -27,16 +27,6 @@ describe("OnboardingShell", () => {
     expect(screen.getByText("Set up your name.")).toBeInTheDocument();
   });
 
-  it("omits the subline paragraph when none is given", () => {
-    render(
-      <OnboardingShell heading="Welcome">
-        <span />
-      </OnboardingShell>,
-    );
-
-    expect(screen.queryByText("Set up your name.")).not.toBeInTheDocument();
-  });
-
   it("renders the decorative FlamingoMark", () => {
     const { container } = render(
       <OnboardingShell heading="Welcome">

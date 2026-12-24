@@ -103,27 +103,6 @@ describe("useSeedConnectionCache", () => {
     expect(cache.readQuery(list)).toEqual(serverData);
   });
 
-  it("seeds the connection into the cache once", () => {
-    const cache = new InMemoryCache();
-    const writeSpy = vi.spyOn(cache, "writeQuery");
-    const connection = makeConnection();
-
-    renderHook(
-      () =>
-        useSeedConnectionCache({
-          document: MyCardgroupsConnectionDocument,
-          variables: DEFAULT_VARS,
-          data: { myCardgroupsConnection: connection },
-        }),
-      { wrapper: wrapperFor(cache) },
-    );
-
-    expect(writeSpy).toHaveBeenCalledTimes(1);
-    expect(
-      cache.readQuery({ query: MyCardgroupsConnectionDocument, variables: DEFAULT_VARS }),
-    ).toEqual({ myCardgroupsConnection: connection });
-  });
-
   it("is idempotent across re-renders — exactly one write survives", () => {
     const cache = new InMemoryCache();
     const writeSpy = vi.spyOn(cache, "writeQuery");

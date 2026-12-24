@@ -7,7 +7,6 @@ import (
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -98,8 +97,8 @@ func TestListPublicMasterCards_Success(t *testing.T) {
 	if out.EndCur != "b" {
 		t.Fatalf("EndCur: want raw id %q, got %q", "b", out.EndCur)
 	}
-	if out.StartCur == cursor.Encode("a") || out.EndCur == cursor.Encode("b") {
-		t.Fatalf("cursors must not be cursor.Encode(...)-encoded; got StartCur=%q EndCur=%q", out.StartCur, out.EndCur)
+	if out.StartCur != out.Items[0].ID || out.EndCur != out.Items[1].ID {
+		t.Fatalf("cursors must not be encoded; got StartCur=%q EndCur=%q", out.StartCur, out.EndCur)
 	}
 }
 
@@ -110,10 +109,10 @@ func TestListPublicMasterCards_AfterWithoutFirst(t *testing.T) {
 		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return publishedMasterDeck("id-1"), nil },
 	}
 	uc := newMasterCardUC(t, mc, mcg, false)
-	after := cursor.Encode("mc-1")
+	after := idCursor("mc-1")
 	_, err := uc.ListPublicMasterCards(authedCtx("u1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
-		After:             &after,
+		After:             after,
 	})
 	assertValidationError(t, err, "after", "after requires first")
 	if len(mc.findPageCalls) != 0 || len(mc.findByIDCalls) != 0 {
@@ -180,11 +179,11 @@ func TestListPublicMasterCards_CursorHydration_PropagatesCancelled(t *testing.T)
 		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return publishedMasterDeck("id-1"), nil },
 	}
 	uc := newMasterCardUC(t, mc, mcg, true)
-	after := cursor.Encode("cur-1")
+	after := idCursor("cur-1")
 	_, err := uc.ListPublicMasterCards(authedCtx("u1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
-		After:             &after,
+		After:             after,
 	})
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)

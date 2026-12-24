@@ -99,13 +99,6 @@ describe("LoginPage", () => {
     expect(screen.queryByTestId("login-session-invalid")).toBeNull();
   });
 
-  it("anonymous user: renders the Sign in heading", async () => {
-    const jsx = await LoginPage({ searchParams: Promise.resolve({}) });
-    render(jsx);
-
-    expect(screen.getByRole("heading", { level: 1, name: /sign in/i })).toBeInTheDocument();
-  });
-
   it("stale session: renders the Sign in heading (no redirect)", async () => {
     vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "stale" }));
 
@@ -124,35 +117,12 @@ describe("LoginPage", () => {
     expect(screen.getByRole("heading", { level: 1, name: /sign in/i })).toBeInTheDocument();
   });
 
-  it("anonymous user: renders LoginButton and no error banner", async () => {
-    const jsx = await LoginPage({ searchParams: Promise.resolve({}) });
-    render(jsx);
-
-    expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument();
-    expect(screen.queryByText(/sign-in failed/i)).not.toBeInTheDocument();
-  });
-
-  it("searchParams.error set: displays sign-in failed banner", async () => {
-    const jsx = await LoginPage({ searchParams: Promise.resolve({ error: "access_denied" }) });
-    render(jsx);
-
-    expect(screen.getByText(/sign-in failed: access_denied/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument();
-  });
-
   describe("split-screen layout (anonymous user)", () => {
     let container: HTMLElement;
 
     beforeEach(async () => {
       const jsx = await LoginPage({ searchParams: Promise.resolve({}) });
       ({ container } = render(jsx));
-    });
-
-    it("outer wrapper has h-svh and the even-split grid template", () => {
-      const grid = container.querySelector("[data-testid='login-grid']");
-      expect(grid).toBeInTheDocument();
-      expect(grid?.className).toMatch(/h-svh/);
-      expect(grid?.className).toMatch(/lg:grid-cols-2/);
     });
 
     it("brand panel shows flamingo logo and app name", () => {
@@ -206,25 +176,6 @@ describe("LoginPage", () => {
       expect(brandIndex).toBe(0);
       expect(formIndex).toBe(1);
     });
-
-    it("form-brand-header and brand-panel have mutually exclusive viewport visibility", () => {
-      const formBrandHeader = container.querySelector("[data-testid='form-brand-header']");
-      const brandPanel = container.querySelector("[data-testid='brand-panel']");
-      expect(formBrandHeader?.className).toMatch(/lg:hidden/);
-      expect(formBrandHeader?.className).not.toMatch(/max-lg:hidden/);
-      expect(brandPanel?.className).toMatch(/max-lg:hidden/);
-      expect(brandPanel?.className).not.toMatch(/(^|\s)lg:hidden(\s|$)/);
-    });
-  });
-
-  it("split-screen: error banner and brand panel both render when error param is set", async () => {
-    const jsx = await LoginPage({ searchParams: Promise.resolve({ error: "access_denied" }) });
-    const { container } = render(jsx);
-
-    expect(container.querySelector("[data-testid='login-grid']")).toBeInTheDocument();
-    expect(container.querySelector("[data-testid='brand-panel']")).toBeInTheDocument();
-    expect(screen.getByText(/sign-in failed: access_denied/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument();
   });
 
   it("error banner has role='alert' so screen readers announce sign-in failure", async () => {

@@ -34,7 +34,7 @@ type AdminUserUsecase interface {
 	List(
 		ctx context.Context,
 		first *int,
-		after, search *string,
+		after *PageCursor, search *string,
 	) (*Connection[*domain.User], error)
 	Get(ctx context.Context, id string) (*domain.User, error)
 	EditUser(ctx context.Context, id string, input AdminEditUserInput) (AdminEditUserOutcome, error)
@@ -92,7 +92,7 @@ func NewAdminUser(
 func (u *adminUserUsecase) List(
 	ctx context.Context,
 	first *int,
-	after, search *string,
+	after *PageCursor, search *string,
 ) (*Connection[*domain.User], error) {
 	if _, err := u.adminGate.Require(ctx, "usecase: admin user: check admin"); err != nil {
 		return nil, err
@@ -103,7 +103,7 @@ func (u *adminUserUsecase) List(
 		return nil, err
 	}
 
-	afterCur, afterPresent, err := decodeCursorOrBadInput(after, "after")
+	afterCur, afterPresent, err := requirePageCursor(after, "after")
 	if err != nil {
 		return nil, err
 	}

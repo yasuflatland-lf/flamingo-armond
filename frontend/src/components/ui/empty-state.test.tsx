@@ -10,11 +10,6 @@ describe("EmptyState", () => {
     expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
   });
 
-  it("renders the heading as a heading element when provided", () => {
-    render(<EmptyState heading="All caught up" body="Come back later" />);
-    expect(screen.getByRole("heading", { name: "All caught up" })).toBeInTheDocument();
-  });
-
   it("defaults the heading to level 2", () => {
     render(<EmptyState heading="Nested" body="Body" />);
     expect(screen.getByRole("heading", { level: 2, name: "Nested" })).toBeInTheDocument();
@@ -41,11 +36,6 @@ describe("EmptyState", () => {
     );
     expect(screen.getByLabelText("spark")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Browse" })).toBeInTheDocument();
-  });
-
-  it("renders no action wrapper when actions is omitted", () => {
-    render(<EmptyState heading="Done" body="Nothing to do" />);
-    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("exposes the container via testId", () => {

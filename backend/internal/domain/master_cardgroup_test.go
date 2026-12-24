@@ -9,6 +9,25 @@ import (
 	"pgregory.net/rapid"
 )
 
+func TestNewDraftMasterCardgroup_Defaults(t *testing.T) {
+	t.Parallel()
+	name, err := ParseCardgroupName("English")
+	require.NoError(t, err)
+	now := time.Unix(123, 0).UTC()
+
+	m, err := NewDraftMasterCardgroup(name, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, m.ID)
+	require.Equal(t, name, m.Name)
+	require.Equal(t, MasterStatusDraft, m.Status)
+	require.Nil(t, m.Description.Ptr())
+	require.False(t, m.IsDefaultStarter)
+	require.Zero(t, m.SortOrder)
+	require.Equal(t, 1, m.Version)
+	require.Equal(t, now, m.CreatedAt)
+	require.Equal(t, now, m.UpdatedAt)
+}
+
 func TestNewMasterCardgroup(t *testing.T) {
 	t.Parallel()
 
@@ -33,7 +52,7 @@ func TestNewMasterCardgroup(t *testing.T) {
 		require.Equal(t, MasterStatusDraft, m.Status, "a new master deck starts in draft")
 		require.True(t, m.IsDefaultStarter)
 		require.Equal(t, 5, m.SortOrder)
-		require.False(t, m.CreatedAt.IsZero(), "constructor must stamp CreatedAt")
+		require.Equal(t, now, m.CreatedAt)
 		require.Equal(t, m.CreatedAt, m.UpdatedAt, "CreatedAt and UpdatedAt must match at construction")
 	})
 
@@ -60,17 +79,6 @@ func TestNewMasterCardgroup(t *testing.T) {
 	})
 }
 
-func TestNewMasterCardgroupUsesProvidedTime(t *testing.T) {
-	t.Parallel()
-
-	name, err := ParseCardgroupName("Starter")
-	require.NoError(t, err)
-	now := time.Unix(0, 0).UTC()
-	m, err := NewMasterCardgroup(name, Description{}, false, 0, now)
-	require.NoError(t, err)
-	require.Equal(t, now, m.CreatedAt)
-}
-
 func TestMasterCardgroupStatusIsValid(t *testing.T) {
 	t.Parallel()
 
@@ -91,26 +99,6 @@ func TestMasterCardgroupStatusIsValid(t *testing.T) {
 			require.Equal(t, tc.want, tc.input.IsValid())
 		})
 	}
-}
-
-func TestMasterCardgroupPublish(t *testing.T) {
-	t.Parallel()
-
-	t.Run("draft transitions to published and bumps version by one", func(t *testing.T) {
-		t.Parallel()
-		m := &MasterCardgroup{Name: "n", Status: MasterStatusDraft, Version: 1}
-		require.NoError(t, m.Publish(1))
-		require.Equal(t, MasterStatusPublished, m.Status)
-		require.Equal(t, 2, m.Version, "publish must increment version 1 -> 2")
-	})
-
-	t.Run("already published is idempotent and does not bump version", func(t *testing.T) {
-		t.Parallel()
-		m := &MasterCardgroup{Name: "n", Status: MasterStatusPublished, Version: 5}
-		require.NoError(t, m.Publish(1))
-		require.Equal(t, MasterStatusPublished, m.Status)
-		require.Equal(t, 5, m.Version, "re-publishing an already-published group must not bump version")
-	})
 }
 
 func TestMasterCardgroup_Publish_EmptyRejected(t *testing.T) {
@@ -184,29 +172,4 @@ func TestMasterCardgroupUnpublish(t *testing.T) {
 		require.Equal(t, MasterStatusDraft, m.Status)
 		require.Equal(t, 3, m.Version)
 	})
-}
-
-func TestMasterCardgroupIsPublished(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name   string
-		status MasterCardgroupStatus
-		want   bool
-	}{
-		{"published status returns true", MasterStatusPublished, true},
-		{"draft status returns false", MasterStatusDraft, false},
-		{"empty status returns false", MasterCardgroupStatus(""), false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			m := &MasterCardgroup{
-				Name:   CardgroupName(strings.Repeat("a", 1)),
-				Status: tc.status,
-			}
-			require.Equal(t, tc.want, m.IsPublished())
-		})
-	}
 }

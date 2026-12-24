@@ -99,7 +99,7 @@ func TestRunCardImport_Property_UpsertsOnlySurvivors(t *testing.T) {
 				words := genImportWords().Draw(t, "words")
 				kept, droppedLines := expectedImportWords(words, key)
 				var upserted []row
-				res, err := runCardImport(context.Background(), b64("ignored"), cardImportPipeline[row]{
+				res, err := runCardImport(context.Background(), ImportText{Text: "ignored"}, cardImportPipeline[row]{
 					process: func(string) ([]textdic.ParsedWord, []textdic.ValidationError) {
 						return words, nil
 					},
@@ -133,7 +133,7 @@ func TestCardImport_Property_PreviewMatchesImport(t *testing.T) {
 					"banana " + uniqueBack(4), "orphan", uniqueBack(5), "apple " + jpRunes(501),
 				})
 				lines := rapid.SliceOfN(line, 1, 20).Draw(rt, "lines")
-				payload := b64(strings.Join(lines, "\n"))
+				payload := ImportText{Text: strings.Join(lines, "\n")}
 				ctx := authedCtx("user-1")
 				tx, _ := dictTxRunner()
 				repo := &mockDictCardRepo{}
