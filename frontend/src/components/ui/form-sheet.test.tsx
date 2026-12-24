@@ -83,6 +83,7 @@ describe("<FormSheet>", () => {
     );
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-vaul-drawer");
     expect(screen.getByRole("heading", { name: "Add card" })).toBeInTheDocument();
     expect(screen.getByText("Mobile body")).toBeInTheDocument();
   });
