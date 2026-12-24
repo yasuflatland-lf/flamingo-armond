@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"backend/internal/cursor"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
@@ -51,7 +50,7 @@ func TrimAndDetect[T any](items []T, want int) (out []T, hasMore bool) {
 // Coupling validation to page sizing prevents callers from skipping it and gives argument errors precedence over cursor errors.
 func resolveRelayPage(
 	first *int,
-	after *string,
+	after *PageCursor,
 	clamp func(first *int) (int, error),
 ) (int, error) {
 	if err := validateRelayArgs(first, after); err != nil {
@@ -81,15 +80,24 @@ func assemblePage[T any](
 	return items, hasNext, hasPrev, nil
 }
 
-func decodeCursorOrBadInput(cursorStr *string, field string) (p cursor.Payload, present bool, err error) {
-	if cursorStr == nil || *cursorStr == "" {
-		return cursor.Payload{}, false, nil
+// PageCursor is a decoded page bookmark. The zero value means "supplied but empty".
+type PageCursor struct {
+	ID          string
+	HasOrdering bool
+	Ordering    PageOrdering
+	OrderKey    string
+	// Malformed marks a cursor the transport could not decode.
+	Malformed bool
+}
+
+func requirePageCursor(c *PageCursor, field string) (cur PageCursor, present bool, err error) {
+	if c == nil || *c == (PageCursor{}) {
+		return PageCursor{}, false, nil
 	}
-	p, err = cursor.Decode(*cursorStr)
-	if err != nil {
-		return cursor.Payload{}, false, ucerr.NewValidationError(field, "invalid cursor")
+	if c.Malformed {
+		return PageCursor{}, false, ucerr.NewValidationError(field, "invalid cursor")
 	}
-	return p, true, nil
+	return *c, true, nil
 }
 
 // Cursor ordering tokens must remain stable across database column renames.
@@ -117,11 +125,11 @@ func cursorOrderingOf(o repository.PageOrder) PageOrdering {
 }
 
 // Comparing a saved key against a different column or sort direction silently selects the wrong page.
-func requireCursorOrdering(p cursor.Payload, ord PageOrdering, field string) error {
-	if !p.HasOrdering {
+func requireCursorOrdering(c PageCursor, ord PageOrdering, field string) error {
+	if !c.HasOrdering {
 		return nil
 	}
-	if p.OrderBy != ord.OrderBy || p.Direction != ord.Direction {
+	if c.Ordering != ord {
 		return ucerr.NewValidationError(field, "cursor does not match the requested ordering")
 	}
 	return nil
@@ -139,11 +147,11 @@ type cursorHydration[T any, C any] struct {
 
 func resolveHydratedCursor[T any, C any](
 	ctx context.Context,
-	cursorStr *string,
+	after *PageCursor,
 	field string,
 	h cursorHydration[T, C],
 ) (*C, error) {
-	p, present, err := decodeCursorOrBadInput(cursorStr, field)
+	p, present, err := requirePageCursor(after, field)
 	if err != nil {
 		return nil, err
 	}
@@ -185,9 +193,9 @@ func orderKeysOf[T any](rows []T, keyed func(T) (id, key string, ok bool)) map[s
 	return keys
 }
 
-// The shared decoder accepts v2 cursors even where paging by ID would silently ignore their ordering.
-func rejectOrderedCursor(p cursor.Payload, field string) error {
-	if p.HasOrdering {
+// Paging by ID would silently ignore the supplied ordering.
+func rejectOrderedCursor(c PageCursor, field string) error {
+	if c.HasOrdering {
 		return ucerr.NewValidationError(field, "cursor does not match the requested ordering")
 	}
 	return nil

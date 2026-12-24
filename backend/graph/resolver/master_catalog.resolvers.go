@@ -190,7 +190,7 @@ func (r *mutationResolver) MergeMasterCardgroup(ctx context.Context, input model
 func (r *queryResolver) MasterCatalog(ctx context.Context, first *int, after *string, search *string) (*model.MasterCatalogConnection, error) {
 	out, err := r.MasterCatalogUC.ListPublishedConnection(ctx, usecase.MasterCatalogConnectionInput{
 		First:  first,
-		After:  after,
+		After:  decodePageCursor(after),
 		Search: search,
 	})
 	if err != nil {
@@ -203,7 +203,7 @@ func (r *queryResolver) MasterCatalog(ctx context.Context, first *int, after *st
 func (r *queryResolver) AdminMasters(ctx context.Context, first *int, after *string, search *string) (*model.MasterCatalogConnection, error) {
 	out, err := r.MasterCatalogAdminUC.ListAdminConnection(ctx, usecase.MasterCatalogConnectionInput{
 		First:  first,
-		After:  after,
+		After:  decodePageCursor(after),
 		Search: search,
 	})
 	if err != nil {

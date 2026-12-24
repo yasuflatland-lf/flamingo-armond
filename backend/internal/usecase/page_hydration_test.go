@@ -7,7 +7,6 @@ import (
 	"maps"
 	"testing"
 
-	"backend/internal/cursor"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 
@@ -64,9 +63,9 @@ func requireHydrationValidation(t *testing.T, got *hydrationTestCursor, err erro
 
 func TestResolveHydratedCursor_AbsentReturnsNil(t *testing.T) {
 	t.Parallel()
-	empty := ""
-	for _, raw := range []*string{nil, &empty} {
-		got, err := resolveHydratedCursor(t.Context(), raw, hydrationTestField, cursorHydration[hydrationTestRow, hydrationTestCursor]{})
+	empty := PageCursor{}
+	for _, after := range []*PageCursor{nil, &empty} {
+		got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, cursorHydration[hydrationTestRow, hydrationTestCursor]{})
 		if got != nil || err != nil {
 			t.Fatalf("want nil cursor and nil error, got %+v, %v", got, err)
 		}
@@ -75,30 +74,30 @@ func TestResolveHydratedCursor_AbsentReturnsNil(t *testing.T) {
 
 func TestResolveHydratedCursor_MalformedIsInvalidCursor(t *testing.T) {
 	t.Parallel()
-	raw := "v2:!!!"
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, cursorHydration[hydrationTestRow, hydrationTestCursor]{})
+	after := &PageCursor{Malformed: true}
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, cursorHydration[hydrationTestRow, hydrationTestCursor]{})
 	requireHydrationValidation(t, got, err, "invalid cursor")
 }
 
 func TestResolveHydratedCursor_OrderingMismatchRejected(t *testing.T) {
 	t.Parallel()
-	raw := cursor.EncodeV2(cursor.Payload{ID: hydrationTestID, OrderBy: "position", Direction: "DESC", OrderKey: "7"})
+	after := orderedCursor(hydrationTestID, PageOrdering{OrderBy: "position", Direction: "DESC"}, "7")
 	h := cursorHydration[hydrationTestRow, hydrationTestCursor]{
 		ordering: PageOrdering{OrderBy: "position", Direction: "ASC"},
 	}
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	requireHydrationValidation(t, got, err, "cursor does not match the requested ordering")
 }
 
 func TestResolveHydratedCursor_NotFoundIsCursorNotFound(t *testing.T) {
 	t.Parallel()
-	raw := cursor.Encode(hydrationTestID)
+	after := idCursor(hydrationTestID)
 	h := cursorHydration[hydrationTestRow, hydrationTestCursor]{
 		find: func(context.Context, string) (hydrationTestRow, error) {
 			return hydrationTestRow{}, eris.Wrap(repository.ErrNotFound, "lookup failed")
 		},
 	}
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	requireHydrationValidation(t, got, err, "cursor not found")
 }
 
@@ -110,8 +109,8 @@ func TestResolveHydratedCursor_OutOfScopeRejectedOnV2(t *testing.T) {
 		t.Fatal("applyKey called before rejecting an out-of-scope cursor")
 		return nil
 	}
-	raw := cursor.EncodeV2(cursor.Payload{ID: hydrationTestID, OrderBy: "position", Direction: "ASC", OrderKey: "7"})
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	after := orderedCursor(hydrationTestID, PageOrdering{OrderBy: "position", Direction: "ASC"}, "7")
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	requireHydrationValidation(t, got, err, "cursor not found")
 }
 
@@ -119,8 +118,8 @@ func TestResolveHydratedCursor_OutOfScopeRejectedOnV1(t *testing.T) {
 	t.Parallel()
 	h := newTestCursorHydration(t)
 	h.inScope = func(row hydrationTestRow) bool { return row.position == 0 }
-	raw := cursor.Encode(hydrationTestID)
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	after := idCursor(hydrationTestID)
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	requireHydrationValidation(t, got, err, "cursor not found")
 }
 
@@ -130,8 +129,8 @@ func TestResolveHydratedCursor_V2UsesEmbeddedKeyNotRow(t *testing.T) {
 	h.fromRow = func(*hydrationTestCursor, hydrationTestRow) {
 		t.Fatal("fromRow called for a v2 cursor")
 	}
-	raw := cursor.EncodeV2(cursor.Payload{ID: hydrationTestID, OrderBy: "position", Direction: "ASC", OrderKey: "7"})
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	after := orderedCursor(hydrationTestID, PageOrdering{OrderBy: "position", Direction: "ASC"}, "7")
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	want := hydrationTestCursor{id: hydrationTestID, position: 7}
 	if err != nil || got == nil || *got != want {
 		t.Fatalf("want cursor %+v and nil error, got %+v, %v", want, got, err)
@@ -145,8 +144,8 @@ func TestResolveHydratedCursor_V1FallsBackToRow(t *testing.T) {
 		t.Fatal("applyKey called for a v1 cursor")
 		return nil
 	}
-	raw := cursor.Encode(hydrationTestID)
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	after := idCursor(hydrationTestID)
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	want := hydrationTestCursor{id: hydrationTestID, position: 12}
 	if err != nil || got == nil || *got != want {
 		t.Fatalf("want cursor %+v and nil error, got %+v, %v", want, got, err)
@@ -156,14 +155,14 @@ func TestResolveHydratedCursor_V1FallsBackToRow(t *testing.T) {
 func TestResolveHydratedCursor_MalformedV2KeyIsInvalidCursor(t *testing.T) {
 	t.Parallel()
 	h := newTestCursorHydration(t)
-	raw := cursor.EncodeV2(cursor.Payload{ID: hydrationTestID, OrderBy: "position", Direction: "ASC", OrderKey: "bad-key"})
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	after := orderedCursor(hydrationTestID, PageOrdering{OrderBy: "position", Direction: "ASC"}, "bad-key")
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	requireHydrationValidation(t, got, err, "invalid cursor")
 }
 
 func TestResolveHydratedCursor_InfraErrorWrappedWithLabel(t *testing.T) {
 	t.Parallel()
-	raw := cursor.Encode(hydrationTestID)
+	after := idCursor(hydrationTestID)
 	cause := errors.New("database unavailable")
 	h := cursorHydration[hydrationTestRow, hydrationTestCursor]{
 		find: func(context.Context, string) (hydrationTestRow, error) {
@@ -171,7 +170,7 @@ func TestResolveHydratedCursor_InfraErrorWrappedWithLabel(t *testing.T) {
 		},
 		infraWrap: hydrationTestWrap,
 	}
-	got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+	got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 	wantMessage := hydrationTestWrap + ": " + cause.Error()
 	if got != nil || !errors.Is(err, cause) || err.Error() != wantMessage {
 		t.Fatalf("want nil cursor and wrapped error %q, got %+v, %v", wantMessage, got, err)
@@ -180,7 +179,7 @@ func TestResolveHydratedCursor_InfraErrorWrappedWithLabel(t *testing.T) {
 
 func TestResolveHydratedCursor_ContextErrorPassesThroughUnwrapped(t *testing.T) {
 	t.Parallel()
-	raw := cursor.Encode(hydrationTestID)
+	after := idCursor(hydrationTestID)
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
 		h := cursorHydration[hydrationTestRow, hydrationTestCursor]{
 			find: func(context.Context, string) (hydrationTestRow, error) {
@@ -188,7 +187,7 @@ func TestResolveHydratedCursor_ContextErrorPassesThroughUnwrapped(t *testing.T) 
 			},
 			infraWrap: hydrationTestWrap,
 		}
-		got, err := resolveHydratedCursor(t.Context(), &raw, hydrationTestField, h)
+		got, err := resolveHydratedCursor(t.Context(), after, hydrationTestField, h)
 		if got != nil || err != cause {
 			t.Fatalf("want nil cursor and exact error %v, got %+v, %v", cause, got, err)
 		}

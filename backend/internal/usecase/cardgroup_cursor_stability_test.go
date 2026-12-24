@@ -9,7 +9,6 @@ import (
 
 	"github.com/rotisserie/eris"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -127,7 +126,7 @@ func walkIDs(out *Connection[*domain.Cardgroup]) []string {
 	return ids
 }
 
-func fetchWalkPage(t *testing.T, uc CardgroupUsecase, after *string) *Connection[*domain.Cardgroup] {
+func fetchWalkPage(t *testing.T, uc CardgroupUsecase, after *PageCursor) *Connection[*domain.Cardgroup] {
 	t.Helper()
 	first := 2
 	out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
@@ -174,16 +173,11 @@ func TestResolveCardgroupCursor_V2ForeignOwner_ReturnsCursorNotFound(t *testing.
 	repo := newCursorWalkFixture()
 	uc := newWalkUsecase(repo)
 
-	cur := cursor.EncodeV2(cursor.Payload{
-		ID:        "cg-foreign",
-		OrderBy:   "updated_at",
-		Direction: string(repository.SortDesc),
-		OrderKey:  walkBase.Add(-3 * time.Minute).Format(time.RFC3339Nano),
-	})
+	cur := orderedCursor("cg-foreign", PageOrdering{OrderBy: "updated_at", Direction: string(repository.SortDesc)}, walkBase.Add(-3*time.Minute).Format(time.RFC3339Nano))
 	first := 2
 	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
-		After: &cur,
+		After: cur,
 	})
 	assertValidationError(t, err, "after", "cursor not found")
 }
