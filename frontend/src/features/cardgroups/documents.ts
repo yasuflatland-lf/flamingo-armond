@@ -30,8 +30,6 @@ export const MyCardgroupsConnectionQuery = graphql(`
       }
       pageInfo {
         hasNextPage
-        hasPreviousPage
-        startCursor
         endCursor
       }
       totalCount @include(if: $withTotalCount)

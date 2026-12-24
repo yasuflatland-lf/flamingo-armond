@@ -9,12 +9,6 @@ import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events"
 import { renderWithIntl } from "@/test/render-with-intl";
 import { LearnAddCardSheet } from "./learn-add-card-sheet";
 
-const userCardState = (due: string, state: number) => ({
-  __typename: "UserCardState" as const,
-  due,
-  state,
-});
-
 function dispatchAddCard(cardgroupId: string) {
   const event = new CustomEvent("flamingo:add-card", {
     cancelable: true,
@@ -74,7 +68,6 @@ describe("<LearnAddCardSheet>", () => {
               id: "card-new",
               front: "Hello",
               back: "World",
-              userCardState: userCardState("2026-05-23T00:00:00Z", 0),
               cardgroupId: "cg-1",
             },
           },
@@ -150,7 +143,6 @@ async function submitDuplicate(delay?: number) {
               id: "card-existing",
               front: "Hello",
               back: "New answer",
-              userCardState: userCardState("2026-05-23T00:00:00Z", 0),
               cardgroupId: "cg-1",
             },
           },

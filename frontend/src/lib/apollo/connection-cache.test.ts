@@ -34,7 +34,6 @@ function makeNode(id: string): CardNode {
     front: `front-${id}`,
     back: `back-${id}`,
     cardgroupId: CARDGROUP_ID,
-    userCardState: { __typename: "UserCardState", due: "2026-01-01T00:00:00Z", state: 0 },
   };
 }
 
@@ -52,8 +51,6 @@ function makeConnection(
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage: false,
-      hasPreviousPage: false,
-      startCursor: ids[0] ?? null,
       endCursor: ids.at(-1) ?? null,
     },
     totalCount,

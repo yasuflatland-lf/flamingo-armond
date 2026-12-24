@@ -27,25 +27,18 @@ vi.mock("next/link", () => ({
 
 import { NextIntlClientProvider } from "next-intl";
 import { CardsClient } from "@/app/cardgroups/[id]/edit/cards/cards-client";
-import { CardsByCardgroupConnectionDocument } from "@/generated/graphql";
+import {
+  CardsByCardgroupConnectionDocument,
+  type CardsByCardgroupConnectionQuery,
+} from "@/generated/graphql";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import enMessages from "../messages/en.json";
 
 const CG_ID = "cg-1";
 const PAGE_SIZE = 20;
 
-type Card = {
-  __typename: "Card";
-  id: string;
-  front: string;
-  back: string;
-  userCardState: {
-    __typename: "UserCardState";
-    due: string;
-    state: number;
-  };
-  cardgroupId: string;
-};
+type CardConnection = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"];
+type Card = CardConnection["edges"][number]["node"];
 
 function makeCard(i: number): Card {
   return {
@@ -53,11 +46,6 @@ function makeCard(i: number): Card {
     id: `c-${i}`,
     front: `front-${i}`,
     back: `back-${i}`,
-    userCardState: {
-      __typename: "UserCardState",
-      due: "2024-06-15",
-      state: 0,
-    },
     cardgroupId: CG_ID,
   };
 }
@@ -70,29 +58,13 @@ function makeEdge(card: Card) {
   };
 }
 
-function makeConnection(
-  cards: Card[],
-  hasNextPage: boolean,
-): {
-  __typename: "CardConnection";
-  edges: ReturnType<typeof makeEdge>[];
-  pageInfo: {
-    __typename: "PageInfo";
-    hasNextPage: boolean;
-    hasPreviousPage: boolean;
-    startCursor: string | null;
-    endCursor: string | null;
-  };
-  totalCount: number;
-} {
+function makeConnection(cards: Card[], hasNextPage: boolean): CardConnection {
   return {
     __typename: "CardConnection",
     edges: cards.map(makeEdge),
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: cards[0]?.id ?? null,
       endCursor: cards[cards.length - 1]?.id ?? null,
     },
     totalCount: cards.length,
@@ -138,14 +110,12 @@ describe("CardsClient pagination via IntersectionObserver", () => {
     const user = userEvent.setup();
     const firstBatch = Array.from({ length: 20 }, (_, i) => makeCard(i + 1));
 
-    const initialConnection = {
+    const initialConnection: CardConnection = {
       __typename: "CardConnection" as const,
       edges: firstBatch.map(makeEdge),
       pageInfo: {
         __typename: "PageInfo" as const,
         hasNextPage: true,
-        hasPreviousPage: false,
-        startCursor: "c-1",
         endCursor: "c-20",
       },
       totalCount: 40,

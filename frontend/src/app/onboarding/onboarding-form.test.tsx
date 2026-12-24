@@ -34,7 +34,6 @@ function makeUpdateProfileMock(
               id: "user-1",
               displayName: variables.input.displayName,
               bio: variables.input.bio ?? null,
-              avatarUrl: null,
             },
           },
         },

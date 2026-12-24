@@ -17,7 +17,6 @@ const UpdateProfileMutation = graphql(`
           id
           displayName
           bio
-          avatarUrl
         }
       }
       ... on InputValidationError {

@@ -14,8 +14,6 @@ interface CacheConnectionShape<TEdge> {
   pageInfo: {
     __typename: "PageInfo";
     hasNextPage: boolean;
-    hasPreviousPage: boolean;
-    startCursor: string | null;
     endCursor: string | null;
   };
   totalCount: number;

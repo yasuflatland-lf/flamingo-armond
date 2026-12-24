@@ -49,8 +49,6 @@ function seedVariants(cache: InMemoryCache) {
           pageInfo: {
             __typename: "PageInfo",
             hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: null,
             endCursor: null,
           },
           edges: ids.map((id) => ({

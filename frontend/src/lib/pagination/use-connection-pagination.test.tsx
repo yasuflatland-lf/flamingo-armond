@@ -52,8 +52,6 @@ type CgPageInfo = CgConnection["pageInfo"];
 const EMPTY_PAGE_INFO: CgPageInfo = {
   __typename: "PageInfo",
   hasNextPage: false,
-  hasPreviousPage: false,
-  startCursor: null,
   endCursor: null,
 };
 
@@ -68,8 +66,6 @@ function connection(items: ReadonlyArray<CgLike>, hasNext = false): CgConnection
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage: hasNext,
-      hasPreviousPage: false,
-      startCursor: items[0]?.id ?? null,
       endCursor: items[items.length - 1]?.id ?? null,
     },
     totalCount: items.length,

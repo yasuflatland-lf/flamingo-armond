@@ -7,9 +7,7 @@ import type {
 import { LIST_PAGE_SIZE } from "@/lib/pagination/page-size";
 import type { AdminRoleView } from "../roles/queries";
 
-export type AdminUserRowView = Omit<AdminUserFieldsData, "__typename"> & {
-  roles: AdminRoleView[];
-};
+export type AdminUserRowView = Omit<AdminUserFieldsData, "__typename">;
 
 export type AdminUserProfileView = Omit<AdminUserProfileFieldsData, "__typename"> & {
   roles: AdminRoleView[];
@@ -36,7 +34,6 @@ export const AdminUserProfileFieldsFragment = graphql(`
     version
     displayName
     bio
-    avatarUrl
   }
 `);
 
@@ -59,15 +56,10 @@ export const AdminUsersQuery = graphql(`
         cursor
         node {
           ...AdminUserFields
-          roles {
-            ...AdminRoleFields
-          }
         }
       }
       pageInfo {
         hasNextPage
-        hasPreviousPage
-        startCursor
         endCursor
       }
       totalCount @include(if: $withTotalCount)

@@ -66,7 +66,6 @@ function node(id: string, over: Record<string, unknown> = {}) {
     id,
     name: `Deck ${id}`,
     description: null,
-    version: 1,
     status: "DRAFT" as const,
     isDefaultStarter: false,
     sortOrder: 0,
@@ -80,7 +79,6 @@ function connection(
   hasNextPage = false,
   overrides: Record<string, Record<string, unknown>> = {},
 ) {
-  const first = ids[0];
   const last = ids[ids.length - 1];
   return {
     __typename: "MasterCatalogConnection" as const,
@@ -92,8 +90,6 @@ function connection(
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: first ? encodeCursor(first) : null,
       endCursor: last ? encodeCursor(last) : null,
     },
     totalCount: ids.length,
@@ -187,7 +183,6 @@ describe("AdminMastersClient", () => {
               id: "m-created-1",
               name: "Brand New",
               description: null,
-              version: 1,
               status: "DRAFT" as const,
               isDefaultStarter: false,
               sortOrder: 0,

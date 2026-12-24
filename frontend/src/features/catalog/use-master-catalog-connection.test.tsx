@@ -33,8 +33,6 @@ function firstPage(variables: MasterCatalogQueryVariables): MockLink.MockedRespo
           pageInfo: {
             __typename: "PageInfo",
             hasNextPage: true,
-            hasPreviousPage: false,
-            startCursor: null,
             endCursor: "cursor-1",
           },
           totalCount: 1,

@@ -59,8 +59,6 @@ function makeConnection(cards: Card[], hasNextPage = false, totalCount?: number)
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: cards[0]?.id ?? null,
       endCursor: cards[cards.length - 1]?.id ?? null,
     },
     totalCount: totalCount ?? cards.length,

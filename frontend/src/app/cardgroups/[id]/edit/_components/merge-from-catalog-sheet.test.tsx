@@ -42,8 +42,6 @@ const BASE_CATALOG = {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: "cursor-master-1",
           endCursor: "cursor-master-1",
         },
       },
@@ -77,8 +75,6 @@ const SEARCH_CATALOG = {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: "cursor-master-2",
           endCursor: "cursor-master-2",
         },
       },

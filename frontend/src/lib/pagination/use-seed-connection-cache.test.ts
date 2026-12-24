@@ -34,8 +34,6 @@ function makeConnection(): CgConnection {
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage: false,
-      hasPreviousPage: false,
-      startCursor: "cg-1",
       endCursor: "cg-1",
     },
     totalCount: 1,

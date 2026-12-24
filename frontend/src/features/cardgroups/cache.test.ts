@@ -37,8 +37,6 @@ function makeConnection(
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage: false,
-      hasPreviousPage: false,
-      startCursor: ids[0] ? `v1:${ids[0]}` : null,
       endCursor: ids.at(-1) ? `v1:${ids.at(-1)}` : null,
     },
     totalCount,
@@ -76,6 +74,22 @@ it("the seeded mark belongs to one cache only", () => {
 });
 
 describe("prependMyCardgroupEdge", () => {
+  it("the cold connection selects exactly the fields of MyCardgroupsConnection", () => {
+    const cache = new InMemoryCache();
+    const node = makeNode("new");
+
+    prependMyCardgroupEdge(cache, node);
+
+    expect(read(cache)).toEqual({
+      myCardgroupsConnection: {
+        __typename: "CardgroupConnection",
+        edges: [{ __typename: "CardgroupEdge", cursor: node.id, node }],
+        pageInfo: { __typename: "PageInfo", hasNextPage: false, endCursor: node.id },
+        totalCount: 1,
+      },
+    });
+  });
+
   it("prepends a new edge and bumps totalCount on a warm cache", () => {
     const cache = new InMemoryCache();
     seed(cache, makeConnection(["a", "b"], 5));

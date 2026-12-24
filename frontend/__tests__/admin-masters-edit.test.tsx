@@ -50,13 +50,10 @@ const DECK = {
   id: ID,
   name: "Integration Deck",
   description: null,
-  version: 1,
   status: "DRAFT",
   isDefaultStarter: false,
   sortOrder: 0,
   cardCount: 4,
-  createdAt: "2026-01-01T00:00:00Z",
-  updatedAt: "2026-01-01T00:00:00Z",
 };
 
 const connMock = {
@@ -72,8 +69,6 @@ const connMock = {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: null,
           endCursor: null,
         },
         totalCount: 4,
@@ -105,8 +100,6 @@ describe("EditMasterPage — broad integration", () => {
           edges: [],
           pageInfo: {
             hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: null,
             endCursor: null,
           },
           totalCount: 4,

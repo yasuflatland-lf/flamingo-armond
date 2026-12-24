@@ -9,10 +9,6 @@ export const LearnNextDueCardsQuery = graphql(`
       front
       back
       cefrLevel
-      userCardState {
-        due
-        state
-      }
       cardgroupId
     }
     me {
@@ -28,10 +24,6 @@ export const PracticeTodaysCardsQuery = graphql(`
       front
       back
       cefrLevel
-      userCardState {
-        due
-        state
-      }
       cardgroupId
     }
   }
@@ -46,7 +38,6 @@ export const HandleSwipeMutation = graphql(`
       }
       ... on InputValidationError {
         field
-        message
       }
     }
   }

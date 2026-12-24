@@ -98,8 +98,6 @@ function makeConnection(items: (typeof CG_1)[], hasNextPage = false, totalCount?
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: items[0]?.id ?? null,
       endCursor: items[items.length - 1]?.id ?? null,
     },
     totalCount: totalCount ?? items.length,

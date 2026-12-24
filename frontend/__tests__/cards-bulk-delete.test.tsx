@@ -27,25 +27,19 @@ vi.mock("next/link", () => ({
 
 import { NextIntlClientProvider } from "next-intl";
 import { CardsClient } from "@/app/cardgroups/[id]/edit/cards/cards-client";
-import { CardsByCardgroupConnectionDocument, DeleteCardsDocument } from "@/generated/graphql";
+import {
+  CardsByCardgroupConnectionDocument,
+  type CardsByCardgroupConnectionQuery,
+  DeleteCardsDocument,
+} from "@/generated/graphql";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import enMessages from "../messages/en.json";
 
 const CG_ID = "cg-bulk-1";
 const PAGE_SIZE = 20;
 
-type Card = {
-  __typename: "Card";
-  id: string;
-  front: string;
-  back: string;
-  userCardState: {
-    __typename: "UserCardState";
-    due: string;
-    state: number;
-  };
-  cardgroupId: string;
-};
+type CardConnection = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"];
+type Card = CardConnection["edges"][number]["node"];
 
 function makeCard(i: number): Card {
   return {
@@ -53,11 +47,6 @@ function makeCard(i: number): Card {
     id: `c-${i}`,
     front: `front-${i}`,
     back: `back-${i}`,
-    userCardState: {
-      __typename: "UserCardState",
-      due: "2024-06-15",
-      state: 0,
-    },
     cardgroupId: CG_ID,
   };
 }
@@ -70,15 +59,13 @@ function makeEdge(card: Card) {
   };
 }
 
-function makeConnection(cards: Card[], hasNextPage = false) {
+function makeConnection(cards: Card[], hasNextPage = false): CardConnection {
   return {
     __typename: "CardConnection" as const,
     edges: cards.map(makeEdge),
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: cards[0]?.id ?? null,
       endCursor: cards[cards.length - 1]?.id ?? null,
     },
     totalCount: cards.length,

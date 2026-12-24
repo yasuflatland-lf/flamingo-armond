@@ -306,7 +306,6 @@ async function submitDuplicate(delay = 0) {
             cardgroupId: ownerId,
             front: "Hello",
             back: "New answer",
-            userCardState: { __typename: "UserCardState", due: "2026-05-23T00:00:00Z", state: 0 },
           },
         },
       },

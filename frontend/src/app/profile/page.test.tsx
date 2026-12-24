@@ -48,7 +48,6 @@ function makeMeData(opts: { displayName?: string; bio?: string } = {}) {
       id: "u-1",
       displayName: opts.displayName ?? "Test User",
       bio: opts.bio ?? "My bio",
-      avatarUrl: null,
       learnDisplayMode: "FLIP_TO_REVEAL",
     },
   };
@@ -180,7 +179,7 @@ describe("ProfilePage — happy path", () => {
 
   test("me.displayName null → initial.displayName defaults to empty string", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: null, bio: "some bio", avatarUrl: null },
+      me: { id: "u-1", displayName: null, bio: "some bio" },
     } as never);
 
     const result = await ProfilePage();
@@ -191,7 +190,7 @@ describe("ProfilePage — happy path", () => {
 
   test("me.bio null → initial.bio defaults to empty string", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: "Bob", bio: null, avatarUrl: null },
+      me: { id: "u-1", displayName: "Bob", bio: null },
     } as never);
 
     const result = await ProfilePage();

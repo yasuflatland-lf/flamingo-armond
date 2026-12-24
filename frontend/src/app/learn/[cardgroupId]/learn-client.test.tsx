@@ -118,19 +118,12 @@ afterEach(() => {
 
 const CG_ID = "cg-1";
 
-const userCardState = (due: string, state: number) => ({
-  __typename: "UserCardState" as const,
-  due,
-  state,
-});
-
 const CARD_1 = {
   __typename: "Card" as const,
   id: "c-1",
   front: "Hello",
   back: "Hola",
   cefrLevel: null,
-  userCardState: userCardState("2026-04-30T00:00:00Z", 0),
   cardgroupId: CG_ID,
 };
 
@@ -140,7 +133,6 @@ const CARD_2 = {
   front: "Bye",
   back: "Adios",
   cefrLevel: null,
-  userCardState: userCardState("2026-04-30T00:00:00Z", 0),
   cardgroupId: CG_ID,
 };
 
@@ -715,7 +707,6 @@ describe("<LearnClient>", () => {
             handleSwipe: {
               __typename: "InputValidationError" as const,
               field: "cardId",
-              message: "card not found",
             },
           },
         },
@@ -809,7 +800,6 @@ describe("<LearnClient>", () => {
               front: "Hello",
               back: "Hola",
               cefrLevel: "B1",
-              userCardState: userCardState("2026-04-30T00:00:00Z", 0),
               cardgroupId: CG_ID,
             },
           ]}
@@ -944,7 +934,6 @@ function makeQueue(n: number, idPrefix = "q") {
     front: `Front ${i + 1}`,
     back: `Back ${i + 1}`,
     cefrLevel: null,
-    userCardState: userCardState("2026-04-30T00:00:00Z", 0),
     cardgroupId: CG_ID,
   }));
 }
@@ -1050,7 +1039,6 @@ describe("<LearnClient> queue prefetch", () => {
       front: "Prefetched New",
       back: "Prefetched Back",
       cefrLevel: null,
-      userCardState: userCardState("2026-04-30T00:00:00Z", 0),
       cardgroupId: CG_ID,
     };
     const prefetch = makePrefetchMock([duplicate, freshCard]);
@@ -1170,7 +1158,6 @@ describe("<LearnClient> queue prefetch", () => {
       front: "Prefetched New",
       back: "Prefetched Back",
       cefrLevel: null,
-      userCardState: userCardState("2026-04-30T00:00:00Z", 0),
       cardgroupId: CG_ID,
     };
     const prefetch = makePrefetchMock([swipedCard, freshCard]);
@@ -1255,7 +1242,6 @@ describe("<LearnClient> queue prefetch", () => {
       front: "Recovered Due Card",
       back: "Recovered Back",
       cefrLevel: null,
-      userCardState: userCardState("2026-04-30T00:00:00Z", 0),
       cardgroupId: CG_ID,
     };
     const recovery = makePrefetchMock([recoveryCard]);
@@ -1313,7 +1299,6 @@ describe("<LearnClient> queue prefetch", () => {
       front: "Late Prefetched",
       back: "Late Back",
       cefrLevel: null,
-      userCardState: userCardState("2026-04-30T00:00:00Z", 0),
       cardgroupId: CG_ID,
     };
     const prefetch = makePrefetchMock([swipedCard, freshCard], { delay: 300 });
@@ -1426,7 +1411,6 @@ describe("<LearnClient> queue prefetch", () => {
       front: `Fresh ${id}`,
       back: `Fresh back ${id}`,
       cefrLevel: null,
-      userCardState: userCardState("2026-04-30T00:00:00Z", 0),
       cardgroupId: CG_ID,
     });
     const firstPrefetch = makePrefetchMock([makeFresh("p-1")]);
@@ -1551,7 +1535,6 @@ describe("<LearnClient> queue prefetch", () => {
       front: "New Day Card",
       back: "New Day Back",
       cefrLevel: null,
-      userCardState: userCardState("2026-04-30T00:00:00Z", 0),
       cardgroupId: CG_ID,
     };
     const rolloverPrefetch = makePrefetchMock([swipedCard, freshCard]);

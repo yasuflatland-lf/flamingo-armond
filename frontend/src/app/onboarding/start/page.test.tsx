@@ -55,8 +55,6 @@ function makeData(
       pageInfo: {
         __typename: "PageInfo",
         hasNextPage: false,
-        hasPreviousPage: false,
-        startCursor: nodes[0]?.id ?? null,
         endCursor: nodes[nodes.length - 1]?.id ?? null,
       },
     },

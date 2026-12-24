@@ -24,10 +24,6 @@ export type SwipeCardData = {
   front: string;
   back: string;
   cefrLevel: CefrLevel | null;
-  userCardState: {
-    due: string;
-    state: number;
-  };
   cardgroupId: string;
 };
 

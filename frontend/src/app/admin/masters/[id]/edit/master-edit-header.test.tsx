@@ -37,13 +37,10 @@ const DECK: AdminMasterDeck = {
   id: "m-1",
   name: "Spanish A1",
   description: null,
-  version: 1,
   status: "DRAFT",
   isDefaultStarter: false,
   sortOrder: 0,
   cardCount: 5,
-  createdAt: "2026-01-01T00:00:00Z",
-  updatedAt: "2026-01-01T00:00:00Z",
 };
 
 function renderHeader(

@@ -96,8 +96,6 @@ describe("useMarkLastViewedCardgroup", () => {
             data: {
               setLastViewedCardgroup: {
                 __typename: "InputValidationError",
-                field: "cardgroupId",
-                message: "cardgroup not found or not owned",
               },
             },
           },

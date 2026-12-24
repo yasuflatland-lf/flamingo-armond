@@ -25,7 +25,6 @@ function userEdge(id: string) {
       bio: null,
       avatarUrl: null,
       lastSignInAt: null,
-      roles: [],
     },
   };
 }
@@ -41,8 +40,6 @@ function seedUsers(cache: InMemoryCache, ids: string[]) {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: ids[0] ?? null,
           endCursor: ids[ids.length - 1] ?? null,
         },
         totalCount: ids.length,

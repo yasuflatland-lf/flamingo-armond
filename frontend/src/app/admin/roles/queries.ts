@@ -43,8 +43,6 @@ export const AdminUpdateRoleMutation = graphql(`
       }
       ... on CannotModifySystemRoleError {
         message
-        roleId
-        roleName
       }
     }
   }

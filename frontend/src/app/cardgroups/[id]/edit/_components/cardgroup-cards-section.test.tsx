@@ -40,8 +40,6 @@ const BASE_CATALOG: MockedResponse = {
         pageInfo: {
           __typename: "PageInfo",
           hasNextPage: false,
-          hasPreviousPage: false,
-          startCursor: "cursor-master-1",
           endCursor: "cursor-master-1",
         },
       },
@@ -68,8 +66,6 @@ vi.mock("@/app/cardgroups/[id]/edit/cards/cards-client", () => ({
 const PAGE_INFO = {
   __typename: "PageInfo" as const,
   hasNextPage: false,
-  hasPreviousPage: false,
-  startCursor: null,
   endCursor: null,
 };
 

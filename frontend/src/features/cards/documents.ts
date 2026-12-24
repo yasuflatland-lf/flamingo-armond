@@ -29,17 +29,11 @@ export const CardsByCardgroupConnectionQuery = graphql(`
           id
           front
           back
-          userCardState {
-            due
-            state
-          }
           cardgroupId
         }
       }
       pageInfo {
         hasNextPage
-        hasPreviousPage
-        startCursor
         endCursor
       }
       totalCount @include(if: $withTotalCount)
@@ -65,10 +59,6 @@ export const CreateCardMutation = graphql(`
           id
           front
           back
-          userCardState {
-            due
-            state
-          }
           cardgroupId
         }
       }
@@ -90,10 +80,6 @@ export const UpdateCardMutation = graphql(`
           id
           front
           back
-          userCardState {
-            due
-            state
-          }
           cardgroupId
         }
       }

@@ -7,13 +7,10 @@ export const AdminMasterQueryDocument = graphql(`
       id
       name
       description
-      version
       status
       isDefaultStarter
       sortOrder
       cardCount
-      createdAt
-      updatedAt
     }
   }
 `);

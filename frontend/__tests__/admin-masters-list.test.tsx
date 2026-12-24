@@ -5,7 +5,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { AdminMastersClient } from "@/app/admin/masters/admin-masters-client";
-import { AdminMastersDocument } from "@/generated/graphql";
+import { AdminMastersDocument, type AdminMastersQuery } from "@/generated/graphql";
 import { LIST_PAGE_SIZE } from "@/lib/pagination/page-size";
 import { renderWithIntl } from "@/test/render-with-intl";
 import {
@@ -59,36 +59,9 @@ vi.mock("next/image", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-type MasterNode = {
-  __typename: "MasterCardgroup";
-  id: string;
-  name: string;
-  description: string | null;
-  version: number;
-  status: "DRAFT" | "PUBLISHED";
-  isDefaultStarter: boolean;
-  sortOrder: number;
-  cardCount: number;
-};
-
-type MasterEdge = {
-  __typename: "MasterCatalogEdge";
-  cursor: string;
-  node: MasterNode;
-};
-
-type MasterConnection = {
-  __typename: "MasterCatalogConnection";
-  edges: MasterEdge[];
-  pageInfo: {
-    __typename: "PageInfo";
-    hasNextPage: boolean;
-    hasPreviousPage: boolean;
-    startCursor: string | null;
-    endCursor: string | null;
-  };
-  totalCount: number;
-};
+type MasterConnection = AdminMastersQuery["adminMasters"];
+type MasterEdge = MasterConnection["edges"][number];
+type MasterNode = MasterEdge["node"];
 
 function makeMaster(i: number): MasterNode {
   return {
@@ -96,7 +69,6 @@ function makeMaster(i: number): MasterNode {
     id: `m-${i}`,
     name: `Deck m-${i}`,
     description: null,
-    version: 1,
     status: "DRAFT",
     isDefaultStarter: false,
     sortOrder: i,
@@ -119,8 +91,6 @@ function makeConnection(masters: MasterNode[], hasNextPage: boolean): MasterConn
     pageInfo: {
       __typename: "PageInfo",
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: masters[0]?.id ?? null,
       endCursor: masters[masters.length - 1]?.id ?? null,
     },
     totalCount: masters.length,

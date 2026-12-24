@@ -79,7 +79,6 @@ const USER_1 = {
   version: 41,
   displayName: "Alice",
   bio: null,
-  avatarUrl: null,
   roles: [],
 };
 
@@ -89,22 +88,20 @@ const USER_2 = {
   version: 7,
   displayName: "Bob",
   bio: null,
-  avatarUrl: null,
   roles: [],
 };
 
 // Opaque cursors prevent raw user IDs from matching by accident. See .claude/rules/pagination.md.
 function userEdge(user: typeof USER_1) {
-  const { version: _version, ...rowUser } = user;
+  const { version: _version, roles: _roles, ...rowUser } = user;
   return {
     __typename: "UserEdge" as const,
     cursor: `v1:${btoa(user.id)}`,
-    node: { ...rowUser, lastSignInAt: null },
+    node: { ...rowUser, avatarUrl: null, lastSignInAt: null },
   };
 }
 
 function makeConnection(items: (typeof USER_1)[], hasNextPage = false, totalCount?: number) {
-  const first = items[0];
   const last = items[items.length - 1];
   return {
     __typename: "UserConnection" as const,
@@ -112,8 +109,6 @@ function makeConnection(items: (typeof USER_1)[], hasNextPage = false, totalCoun
     pageInfo: {
       __typename: "PageInfo" as const,
       hasNextPage,
-      hasPreviousPage: false,
-      startCursor: first ? `v1:${btoa(first.id)}` : null,
       endCursor: last ? `v1:${btoa(last.id)}` : null,
     },
     totalCount: totalCount ?? items.length,

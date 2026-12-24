@@ -60,13 +60,10 @@ const DECK = {
   id: ID,
   name: "Broad Test Deck",
   description: null,
-  version: 1,
   status: "DRAFT" as const,
   isDefaultStarter: false,
   sortOrder: 0,
   cardCount: 1,
-  createdAt: "2026-01-01T00:00:00Z",
-  updatedAt: "2026-01-01T00:00:00Z",
 };
 
 const INITIAL_EDGE = {
@@ -75,20 +72,14 @@ const INITIAL_EDGE = {
   node: {
     __typename: "MasterCard" as const,
     id: C1,
-    masterCardgroupId: ID,
     front: "apple",
     back: "apple-back",
-    position: 0,
-    createdAt: "2026-01-01T00:00:00Z",
-    updatedAt: "2026-01-01T00:00:00Z",
   },
 };
 
 const INITIAL_PAGE_INFO = {
   __typename: "PageInfo" as const,
   hasNextPage: false,
-  hasPreviousPage: false,
-  startCursor: C1,
   endCursor: C1,
 };
 
@@ -180,12 +171,8 @@ describe("MasterManagementClient — broad page integration", () => {
             masterCard: {
               __typename: "MasterCard",
               id: C2,
-              masterCardgroupId: ID,
               front: "banana",
               back: "banana-back",
-              position: 1,
-              createdAt: "2026-01-02T00:00:00Z",
-              updatedAt: "2026-01-02T00:00:00Z",
             },
           },
         },

@@ -10,7 +10,6 @@ type MasterStatus = "DRAFT" | "PUBLISHED";
 
 export type AdminMasterListItem = {
   id: string;
-  version: number;
   name: string;
   description: string | null;
   isDefaultStarter: boolean;

@@ -49,8 +49,7 @@ const ADMIN_USERS_CONNECTION_CONFIG = defineListConnectionConfig({
 
 function UserRowFromEdge({ edge, onEdit }: { edge: Edge; onEdit: (id: string) => void }) {
   const user = useFragment(AdminUserFieldsFragment, edge.node);
-  const roles = useFragment(AdminRoleFieldsFragment, edge.node.roles);
-  return <AdminUserRow user={{ ...user, roles }} onEdit={onEdit} />;
+  return <AdminUserRow user={user} onEdit={onEdit} />;
 }
 
 function formatEditUserBannerError(
