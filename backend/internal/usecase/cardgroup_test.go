@@ -794,9 +794,9 @@ func TestCardgroupUC_ConnectionGuards_AfterAlone(t *testing.T) {
 	repo := &mockCardgroupRepository{}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	after := "cursor-a"
+	after := idCursor("cursor-a")
 	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("user-1"), CardgroupConnectionInput{
-		After: &after,
+		After: after,
 	})
 
 	assertValidationError(t, err, "after", "after requires first")
@@ -959,10 +959,10 @@ func TestCardgroupUC_Connection_CursorHydration_RepoError_Internal(t *testing.T)
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	first := 5
-	after := "cg-cursor"
+	after := idCursor("cg-cursor")
 	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
-		After: &after,
+		After: after,
 	})
 	assertInternalChain(t, err, "usecase: cardgroup: hydrate cursor")
 }

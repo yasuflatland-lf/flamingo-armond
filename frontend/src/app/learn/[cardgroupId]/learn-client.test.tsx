@@ -26,7 +26,9 @@ import enMessages from "../../../../messages/en.json";
 import jaMessages from "../../../../messages/ja.json";
 import { LEARN_PAGE_LIMIT } from "../queries";
 import { LearnClient } from "./learn-client";
-import { PREFETCH_THRESHOLD } from "./use-learn-queue";
+
+// Pinned on purpose: changing a threshold must fail these tests.
+const PREFETCH_THRESHOLD = 5;
 
 // React 19 passes refs as ordinary props.
 type SwipeCardStackOnCardSwiped = Parameters<

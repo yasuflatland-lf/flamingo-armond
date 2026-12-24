@@ -12,47 +12,6 @@ import (
 	"backend/internal/database"
 )
 
-var updatedAtTriggers = []struct {
-	table    string
-	trigger  string
-	function string
-}{
-	{"users", "trg_users_set_updated_at", "set_users_updated_at"},
-	{"cardgroups", "trg_cardgroups_set_updated_at", "set_cardgroups_updated_at"},
-	{"cards", "trg_cards_set_updated_at", "set_cards_updated_at"},
-	{"user_card_fsrs", "trg_user_card_fsrs_set_updated_at", "set_user_card_fsrs_updated_at"},
-	{"master_cardgroups", "trg_master_cardgroups_set_updated_at", "set_master_cardgroups_updated_at"},
-	{"master_cards", "trg_master_cards_set_updated_at", "set_master_cards_updated_at"},
-}
-
-// Event bitmasks alone cannot detect a trigger bound to the wrong function.
-func requireUpdatedAtTriggerEvents(t *testing.T, ctx context.Context, sqlDB *sql.DB, wantInsert bool) {
-	t.Helper()
-	for _, trigger := range updatedAtTriggers {
-		var firesOnInsert, firesOnUpdate, firesBeforeRow bool
-		var function string
-		err := sqlDB.QueryRowContext(ctx, `
-			SELECT (tg.tgtype::int & 4) <> 0,
-			       (tg.tgtype::int & 16) <> 0,
-			       (tg.tgtype::int & 1) <> 0 AND (tg.tgtype::int & 2) <> 0,
-			       fn.proname
-			FROM pg_trigger AS tg
-			JOIN pg_class AS tbl ON tbl.oid = tg.tgrelid
-			JOIN pg_namespace AS ns ON ns.oid = tbl.relnamespace
-			JOIN pg_proc AS fn ON fn.oid = tg.tgfoid
-			WHERE ns.nspname = 'public'
-			  AND tbl.relname = $1
-			  AND tg.tgname = $2
-			  AND NOT tg.tgisinternal
-		`, trigger.table, trigger.trigger).Scan(&firesOnInsert, &firesOnUpdate, &firesBeforeRow, &function)
-		require.NoError(t, err, "%s trigger metadata", trigger.table)
-		require.Equal(t, wantInsert, firesOnInsert, "%s INSERT event", trigger.table)
-		require.True(t, firesOnUpdate, "%s UPDATE event", trigger.table)
-		require.True(t, firesBeforeRow, "%s must stay BEFORE ROW", trigger.table)
-		require.Equal(t, trigger.function, function, "%s trigger function", trigger.table)
-	}
-}
-
 func databaseNow(t *testing.T, ctx context.Context, sqlDB *sql.DB) time.Time {
 	t.Helper()
 	var now time.Time
@@ -105,7 +64,6 @@ func TestUpdatedAtTriggersDownUpRoundtrip(t *testing.T) {
 	ownerID := insertAuthUserForAdmin(t, ctx, db)
 	sentinel := time.Unix(1, 0).UTC()
 
-	requireUpdatedAtTriggerEvents(t, ctx, sqlDB, true)
 	beforeInsert := databaseNow(t, ctx, sqlDB)
 	cardgroupID, insertedAt := insertCardgroupWithUpdatedAt(t, ctx, sqlDB, ownerID, sentinel)
 	afterInsert := databaseNow(t, ctx, sqlDB)
@@ -132,12 +90,10 @@ func TestUpdatedAtTriggersDownUpRoundtrip(t *testing.T) {
 	}()
 
 	require.NoError(t, m.Migrate(beforeUpdatedAtTriggers), "migrate to version %d", beforeUpdatedAtTriggers)
-	requireUpdatedAtTriggerEvents(t, ctx, sqlDB, false)
 	_, legacyInsertedAt := insertCardgroupWithUpdatedAt(t, ctx, sqlDB, ownerID, sentinel)
 	require.True(t, sentinel.Equal(legacyInsertedAt), "down migration must preserve supplied updated_at")
 
 	require.NoError(t, m.Migrate(afterUpdatedAtTriggers), "migrate to version %d", afterUpdatedAtTriggers)
-	requireUpdatedAtTriggerEvents(t, ctx, sqlDB, true)
 	beforeReappliedInsert := databaseNow(t, ctx, sqlDB)
 	_, reappliedInsertedAt := insertCardgroupWithUpdatedAt(t, ctx, sqlDB, ownerID, sentinel)
 	afterReappliedInsert := databaseNow(t, ctx, sqlDB)

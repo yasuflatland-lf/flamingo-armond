@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,37 +31,24 @@ func TestParseNewCardRatio_RegressionPins(t *testing.T) {
 func TestParseNewCardRatio_AcceptsEveryFrontendSelectableShare(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		percent          int
-		wantNum, wantDen int
-	}{
-		{5, 1, 20},
-		{10, 1, 10},
-		{15, 3, 20},
-		{20, 1, 5},
-		{25, 1, 4},
-		{30, 3, 10},
-		{35, 7, 20},
-		{40, 2, 5},
-		{45, 9, 20},
-		{50, 1, 2},
-		{55, 11, 20},
-		{60, 3, 5},
-		{65, 13, 20},
-		{70, 7, 10},
-		{75, 3, 4},
-		{80, 4, 5},
+	gcd := func(a, b int) int {
+		for b != 0 {
+			a, b = b, a%b
+		}
+		return a
 	}
-	require.Len(t, cases, 16, "the 5%-step control over [5, 80] has exactly 16 positions")
-	for _, tc := range cases {
-		t.Run(fmt.Sprintf("%d%%", tc.percent), func(t *testing.T) {
-			t.Parallel()
-			r, err := ParseNewCardRatio(tc.percent, 100)
-			require.NoError(t, err)
-			require.Equal(t, tc.wantNum, r.Numerator())
-			require.Equal(t, tc.wantDen, r.Denominator())
-		})
+
+	count := 0
+	for p := 5; p <= 80; p += 5 {
+		count++
+		r, err := ParseNewCardRatio(p, 100)
+		require.NoError(t, err, "percent=%d", p)
+		n, d := r.Numerator(), r.Denominator()
+		require.Equal(t, p*d, n*100, "percent=%d", p)
+		require.Equal(t, 1, gcd(n, d), "percent=%d", p)
+		require.Zero(t, 20%d, "percent=%d", p)
 	}
+	require.Equal(t, 16, count)
 }
 
 func TestParseNewCardRatio_Property_AcceptedPercentsAreTheFivePointGrid(t *testing.T) {

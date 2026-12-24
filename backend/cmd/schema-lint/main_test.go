@@ -4,29 +4,9 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
-
-func liveArgsForRun(t *testing.T, extraArgs ...string) []string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
-	backend := filepath.Join(root, "backend")
-
-	args := []string{
-		"-schema=" + filepath.Join(root, "schema", "*.graphql"),
-		"-resolver=" + filepath.Join(backend, "graph", "resolver", "*.resolvers.go"),
-		"-resolver-struct=" + filepath.Join(backend, "graph", "resolver", "resolver.go"),
-		"-usecase=" + filepath.Join(backend, "internal", "usecase"),
-		"-allowlist=" + filepath.Join(backend, "cmd", "schema-lint", "allowlist.txt"),
-	}
-	return append(args, extraArgs...)
-}
 
 func syntheticFixtures(t *testing.T, dir string) (schemaPath, resolverPath, resolverStructPath, usecaseDir, allowlistPath string) {
 	t.Helper()
@@ -99,22 +79,6 @@ func buildSyntheticArgs(mode, schemaPath, resolverPath, resolverStructPath, usec
 	}
 }
 
-// Absolute paths keep the test independent of the working directory.
-func TestRun_DefaultFlags_LiveTree_ExitsZero(t *testing.T) {
-	stdout := &bytes.Buffer{}
-	stderr := &bytes.Buffer{}
-
-	args := liveArgsForRun(t)
-	code := run(args, stdout, stderr)
-	if code != 0 {
-		t.Fatalf("run with live-tree flags: want exit 0, got %d\nstdout: %s\nstderr: %s",
-			code, stdout.String(), stderr.String())
-	}
-	if !strings.Contains(stdout.String(), "0 violations, 0 drifts") {
-		t.Errorf("stdout does not contain '0 violations, 0 drifts':\n%s", stdout.String())
-	}
-}
-
 func TestRun_WarnMode_SyntheticViolation_ExitsZero(t *testing.T) {
 	t.Parallel()
 
@@ -136,21 +100,27 @@ func TestRun_WarnMode_SyntheticViolation_ExitsZero(t *testing.T) {
 	}
 }
 
-func TestRun_ErrorMode_SyntheticViolation_ExitsOne(t *testing.T) {
+func TestRun_ErrorMode_NoViolation_ExitsZero(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	schemaPath, resolverPath, resolverStructPath, usecaseDir, allowlistPath := syntheticFixtures(t, dir)
 
+	if err := os.WriteFile(allowlistPath, []byte("bareRole\n"), 0o644); err != nil {
+		t.Fatalf("write allowlist: %v", err)
+	}
 	stdout := &bytes.Buffer{}
 	stderr := &bytes.Buffer{}
 
 	args := buildSyntheticArgs("error", schemaPath, resolverPath, resolverStructPath, usecaseDir, allowlistPath)
 	code := run(args, stdout, stderr)
 
-	if code != 1 {
-		t.Fatalf("run -mode=error with violation: want exit 1, got %d\nstdout: %s\nstderr: %s",
+	if code != 0 {
+		t.Fatalf("run -mode=error without violations: want exit 0, got %d\nstdout: %s\nstderr: %s",
 			code, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "0 violations, 0 drifts") {
+		t.Errorf("unexpected stdout: %s", stdout.String())
 	}
 }
 

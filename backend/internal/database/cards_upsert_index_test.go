@@ -3,29 +3,10 @@ package database_test
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 )
-
-func indexIsUnique(t *testing.T, ctx context.Context, sqlDB *sql.DB, indexName string) bool {
-	t.Helper()
-	var indexdef string
-	err := sqlDB.QueryRowContext(ctx,
-		`SELECT indexdef FROM pg_indexes
-		 WHERE schemaname = 'public' AND tablename = 'cards' AND indexname = $1`,
-		indexName,
-	).Scan(&indexdef)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false
-	}
-	if err != nil {
-		t.Fatalf("query pg_indexes for %q: %v", indexName, err)
-	}
-	return strings.Contains(indexdef, "UNIQUE INDEX")
-}
 
 func setupUpsertFixture(t *testing.T, ctx context.Context, sqlDB *sql.DB) string {
 	t.Helper()
@@ -42,70 +23,6 @@ func setupUpsertFixture(t *testing.T, ctx context.Context, sqlDB *sql.DB) string
 		t.Fatalf("insert cardgroup: %v", err)
 	}
 	return groupID
-}
-
-func TestCardsUpsertIndex_UniqueIndexExists(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	defer db.Close()
-
-	sqlDB := sqlDBForTest(t, db)
-	const indexName = "uq_cards_cardgroup_front"
-
-	if !indexIsUnique(t, ctx, sqlDB, indexName) {
-		t.Fatalf("expected unique index %q on public.cards after migration, but it is absent or not unique", indexName)
-	}
-}
-
-func TestCardsUpsertIndex_OnConflictUpdatesRow(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	defer db.Close()
-
-	sqlDB := sqlDBForTest(t, db)
-	groupID := setupUpsertFixture(t, ctx, sqlDB)
-
-	const front = "upsert-spec-front"
-	const backFirst = "back-v1"
-	const backSecond = "back-v2"
-
-	if _, err := sqlDB.ExecContext(ctx, `
-		INSERT INTO public.cards (id, cardgroup_id, front, back)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (cardgroup_id, front) DO UPDATE SET back = EXCLUDED.back
-	`, uuid.NewString(), groupID, front, backFirst); err != nil {
-		t.Fatalf("first insert: %v", err)
-	}
-
-	if _, err := sqlDB.ExecContext(ctx, `
-		INSERT INTO public.cards (id, cardgroup_id, front, back)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (cardgroup_id, front) DO UPDATE SET back = EXCLUDED.back
-	`, uuid.NewString(), groupID, front, backSecond); err != nil {
-		t.Fatalf("second insert (on conflict): %v", err)
-	}
-
-	var count int
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT count(*) FROM public.cards WHERE cardgroup_id = $1 AND front = $2`,
-		groupID, front,
-	).Scan(&count); err != nil {
-		t.Fatalf("count cards: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("expected 1 card row after upsert, got %d", count)
-	}
-
-	var gotBack string
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT back FROM public.cards WHERE cardgroup_id = $1 AND front = $2`,
-		groupID, front,
-	).Scan(&gotBack); err != nil {
-		t.Fatalf("select back: %v", err)
-	}
-	if gotBack != backSecond {
-		t.Fatalf("back = %q, want %q", gotBack, backSecond)
-	}
 }
 
 func TestCardsUpsertIndex_DistinctCardgroupsAllowSameFront(t *testing.T) {

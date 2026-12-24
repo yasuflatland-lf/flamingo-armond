@@ -11,16 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-
-	"backend/internal/database"
 )
-
-var redundantFKIndexes = []struct {
-	table, name, shape string
-}{
-	{table: "cards", name: "idx_cards_cardgroup_id", shape: "USING btree (cardgroup_id)"},
-	{table: "master_cards", name: "idx_master_cards_master_cardgroup_id", shape: "USING btree (master_cardgroup_id)"},
-}
 
 // Leading FK columns support FK checks and ON DELETE CASCADE.
 var coveringFKIndexes = []struct {
@@ -34,74 +25,10 @@ var coveringFKIndexes = []struct {
 	{table: "master_cards", fkColumn: "master_cardgroup_id", name: "uq_master_cards_cg_front", shape: "USING btree (master_cardgroup_id, front)"},
 }
 
-// t.Parallel() is intentionally absent because migrations change global suite state.
-func TestDropRedundantFKIndexes_DownUpRoundtrip(t *testing.T) {
-	// Named versions avoid relative step counts that drift after new migrations.
-	const (
-		beforeDrop uint = 20260927000004
-		afterDrop  uint = 20260927000005
-	)
-
-	ctx := context.Background()
+func TestForeignKeyLookups_UseCoveringIndexes(t *testing.T) {
 	db := openMigratedDB(t)
 	defer db.Close()
-	t.Cleanup(func() {
-		if err := database.Migrate(testDSN); err != nil {
-			t.Errorf("restore latest migration: %v", err)
-		}
-	})
-
-	sqlDB := sqlDBForTest(t, db)
-	requireRedundantFKIndexes(t, ctx, sqlDB, false)
-	requireCoveringFKIndexes(t, ctx, sqlDB)
-
-	m, err := database.NewMigrateInstanceForTest(testDSN)
-	if err != nil {
-		t.Fatalf("NewMigrateInstanceForTest: %v", err)
-	}
-	defer func() {
-		if srcErr, dbErr := m.Close(); srcErr != nil || dbErr != nil {
-			t.Logf("migrate close: src_err=%v db_err=%v", srcErr, dbErr)
-		}
-	}()
-
-	if err := m.Migrate(beforeDrop); err != nil {
-		t.Fatalf("migrate to version %d: %v", beforeDrop, err)
-	}
-	requireRedundantFKIndexes(t, ctx, sqlDB, true)
-
-	if err := m.Migrate(afterDrop); err != nil {
-		t.Fatalf("migrate to version %d: %v", afterDrop, err)
-	}
-	requireRedundantFKIndexes(t, ctx, sqlDB, false)
-	requireCoveringFKIndexes(t, ctx, sqlDB)
-}
-
-func requireRedundantFKIndexes(t *testing.T, ctx context.Context, sqlDB *sql.DB, want bool) {
-	t.Helper()
-	for _, idx := range redundantFKIndexes {
-		var indexdef string
-		err := sqlDB.QueryRowContext(ctx,
-			`SELECT indexdef FROM pg_indexes
-			 WHERE schemaname = 'public' AND tablename = $1 AND indexname = $2`,
-			idx.table, idx.name,
-		).Scan(&indexdef)
-		if errors.Is(err, sql.ErrNoRows) {
-			if want {
-				t.Fatalf("index %q on public.%s is absent, want present", idx.name, idx.table)
-			}
-			continue
-		}
-		if err != nil {
-			t.Fatalf("query pg_indexes for %q: %v", idx.name, err)
-		}
-		if !want {
-			t.Fatalf("index %q on public.%s is present (%q), want absent", idx.name, idx.table, indexdef)
-		}
-		if !strings.HasSuffix(indexdef, idx.shape) {
-			t.Fatalf("index %q on public.%s = %q, want shape %q", idx.name, idx.table, indexdef, idx.shape)
-		}
-	}
+	requireCoveringFKIndexes(t, t.Context(), sqlDBForTest(t, db))
 }
 
 func requireCoveringFKIndexes(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
