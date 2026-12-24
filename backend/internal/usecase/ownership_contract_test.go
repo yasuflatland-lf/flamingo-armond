@@ -38,7 +38,7 @@ func (f *ownershipFixture) learn() LearnUsecase {
 }
 
 func (f *ownershipFixture) catalog() MasterCatalogImportUsecase {
-	masters := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{"master": {}}}
+	masters := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterTestDeckID: {ID: masterTestDeckID}}}
 	decks := NewMasterDeckUsecase(masters, &fakeMasterCardRepo{}, &f.merged, &f.destinations,
 		&mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
 	return NewMasterCatalogImportUsecase(masters, decks)
@@ -84,10 +84,10 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 			return f.learn().PracticeTodaysCards(f.ctx, f.id, nil)
 		}},
 		{"mergeMasterCardgroup", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
-			return f.catalog().MergeMaster(f.ctx, "master", domain.CardgroupID(f.id))
+			return f.catalog().MergeMaster(f.ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: f.id})
 		}},
 		{"mergeMasterCardgroupPreview", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
-			return f.catalog().PreviewMergeMaster(f.ctx, "master", domain.CardgroupID(f.id))
+			return f.catalog().PreviewMergeMaster(f.ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: f.id})
 		}},
 		{"handleSwipe", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
 			// The owner-scoped lock cannot see a card in a foreign deck.
@@ -114,7 +114,11 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 				ids := rapid.StringMatching(`[a-z0-9]{1,16}`)
 				caller := ids.Draw(t, "caller")
 				owner := ids.Filter(func(id string) bool { return id != caller }).Draw(t, "owner")
-				id := ids.Draw(t, "deck")
+				deckIDs := ids
+				if tc.name == "mergeMasterCardgroup" || tc.name == "mergeMasterCardgroupPreview" {
+					deckIDs = rapid.StringMatching(`[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}`)
+				}
+				id := deckIDs.Draw(t, "deck")
 				ctx := authedCtx(caller)
 				type response struct {
 					value          any

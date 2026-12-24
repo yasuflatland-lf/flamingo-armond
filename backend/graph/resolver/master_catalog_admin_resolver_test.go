@@ -16,7 +16,7 @@ func TestAdminCreateMasterCardgroup_SuccessVariant(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCatalogUC{createOut: usecase.CreateMasterOutcome{
 		Master: &domain.MasterCardgroup{
-			ID:      "m1",
+			ID:      resolverMasterDeckID,
 			Name:    domain.CardgroupName("Deck"),
 			Status:  domain.MasterStatusDraft,
 			Version: 1,
@@ -29,7 +29,7 @@ func TestAdminCreateMasterCardgroup_SuccessVariant(t *testing.T) {
 	success, ok := got.(model.CreateMasterCardgroupSuccess)
 	require.True(t, ok, "want CreateMasterCardgroupSuccess, got %T", got)
 	require.NotNil(t, success.Master)
-	assert.Equal(t, "m1", success.Master.ID)
+	assert.Equal(t, resolverMasterDeckID, success.Master.ID)
 	assert.Equal(t, 0, success.Master.CardCount)
 	assert.Equal(t, model.MasterCardgroupStatusDraft, success.Master.Status)
 }
@@ -53,7 +53,7 @@ func TestAdminUpdateMasterCardgroup_SuccessVariant(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCatalogUC{updateOut: usecase.UpdateMasterOutcome{
 		Master: &domain.MasterCardgroup{
-			ID:      "m1",
+			ID:      resolverMasterDeckID,
 			Name:    domain.CardgroupName("Deck"),
 			Status:  domain.MasterStatusDraft,
 			Version: 2,
@@ -63,12 +63,12 @@ func TestAdminUpdateMasterCardgroup_SuccessVariant(t *testing.T) {
 	mr := &mutationResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
 	name := "Deck"
-	got, err := mr.AdminUpdateMasterCardgroup(context.Background(), "m1", model.UpdateMasterCardgroupInput{Name: &name})
+	got, err := mr.AdminUpdateMasterCardgroup(context.Background(), resolverMasterDeckID, model.UpdateMasterCardgroupInput{Name: &name})
 	require.NoError(t, err)
 	success, ok := got.(model.UpdateMasterCardgroupSuccess)
 	require.True(t, ok, "want UpdateMasterCardgroupSuccess, got %T", got)
 	require.NotNil(t, success.Master)
-	assert.Equal(t, "m1", success.Master.ID)
+	assert.Equal(t, resolverMasterDeckID, success.Master.ID)
 	assert.Equal(t, 7, success.Master.CardCount)
 }
 
@@ -79,7 +79,7 @@ func TestAdminUpdateMasterCardgroup_ValidationVariant(t *testing.T) {
 	}}
 	mr := &mutationResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
-	got, err := mr.AdminUpdateMasterCardgroup(context.Background(), "m1", model.UpdateMasterCardgroupInput{})
+	got, err := mr.AdminUpdateMasterCardgroup(context.Background(), resolverMasterDeckID, model.UpdateMasterCardgroupInput{})
 	require.NoError(t, err)
 	ve, ok := got.(model.InputValidationError)
 	require.True(t, ok, "want InputValidationError, got %T", got)
@@ -92,7 +92,7 @@ func TestAdminPublishMasterCardgroup_EmptyVariant(t *testing.T) {
 	stub := &stubMasterCatalogUC{publishOut: usecase.PublishMasterOutcome{EmptyMaster: true}}
 	mr := &mutationResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
-	got, err := mr.AdminPublishMasterCardgroup(context.Background(), "m1")
+	got, err := mr.AdminPublishMasterCardgroup(context.Background(), resolverMasterDeckID)
 	require.NoError(t, err)
 	_, ok := got.(model.MasterCardgroupEmptyError)
 	require.True(t, ok, "want MasterCardgroupEmptyError, got %T", got)
@@ -102,7 +102,7 @@ func TestAdminPublishMasterCardgroup_SuccessVariant(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCatalogUC{publishOut: usecase.PublishMasterOutcome{
 		Master: &domain.MasterCardgroup{
-			ID:      "m1",
+			ID:      resolverMasterDeckID,
 			Name:    domain.CardgroupName("Deck"),
 			Status:  domain.MasterStatusPublished,
 			Version: 2,
@@ -111,7 +111,7 @@ func TestAdminPublishMasterCardgroup_SuccessVariant(t *testing.T) {
 	}}
 	mr := &mutationResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
-	got, err := mr.AdminPublishMasterCardgroup(context.Background(), "m1")
+	got, err := mr.AdminPublishMasterCardgroup(context.Background(), resolverMasterDeckID)
 	require.NoError(t, err)
 	success, ok := got.(model.PublishMasterCardgroupSuccess)
 	require.True(t, ok, "want PublishMasterCardgroupSuccess, got %T", got)
@@ -124,7 +124,7 @@ func TestAdminUnpublishMasterCardgroup_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCatalogUC{unpublishRes: &usecase.MasterWithCount{
 		Master: &domain.MasterCardgroup{
-			ID:      "m1",
+			ID:      resolverMasterDeckID,
 			Name:    domain.CardgroupName("Deck"),
 			Status:  domain.MasterStatusDraft,
 			Version: 2,
@@ -133,10 +133,10 @@ func TestAdminUnpublishMasterCardgroup_Success(t *testing.T) {
 	}}
 	mr := &mutationResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
-	got, err := mr.AdminUnpublishMasterCardgroup(context.Background(), "m1")
+	got, err := mr.AdminUnpublishMasterCardgroup(context.Background(), resolverMasterDeckID)
 	require.NoError(t, err)
 	require.NotNil(t, got)
-	assert.Equal(t, "m1", got.ID)
+	assert.Equal(t, resolverMasterDeckID, got.ID)
 	assert.Equal(t, model.MasterCardgroupStatusDraft, got.Status)
 	assert.Equal(t, 4, got.CardCount)
 }
@@ -145,7 +145,7 @@ func TestAdminDeleteMasterCardgroup_Success(t *testing.T) {
 	t.Parallel()
 	mr := &mutationResolver{&Resolver{MasterCatalogAdminUC: &stubMasterCatalogUC{}}}
 
-	ok, err := mr.AdminDeleteMasterCardgroup(context.Background(), "m1")
+	ok, err := mr.AdminDeleteMasterCardgroup(context.Background(), resolverMasterDeckID)
 	require.NoError(t, err)
 	assert.True(t, ok)
 }
@@ -154,17 +154,17 @@ func TestAdminMasters_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCatalogUC{adminOut: &usecase.Connection[*usecase.MasterCatalogItem]{
 		Items: []*usecase.MasterCatalogItem{
-			{Cardgroup: &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Draft"), Status: domain.MasterStatusDraft}, CardCount: 0},
+			{Cardgroup: &domain.MasterCardgroup{ID: resolverMasterDeckID, Name: domain.CardgroupName("Draft"), Status: domain.MasterStatusDraft}, CardCount: 0},
 		},
 		CountTotal: fixedTotal(1),
-		StartCur:   "m1",
-		EndCur:     "m1",
+		StartCur:   resolverMasterDeckID,
+		EndCur:     resolverMasterDeckID,
 	}}
 	qr := &queryResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
 	conn, err := qr.AdminMasters(context.Background(), nil, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, conn.Edges, 1)
-	assert.Equal(t, "m1", conn.Edges[0].Node.ID)
+	assert.Equal(t, resolverMasterDeckID, conn.Edges[0].Node.ID)
 	assert.Equal(t, 1, mustResolveTotal(t, conn.CountTotal))
 }

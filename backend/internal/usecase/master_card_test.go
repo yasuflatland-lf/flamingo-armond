@@ -188,14 +188,14 @@ func TestNewMasterCardUsecase_NilDepsPanic(t *testing.T) {
 func TestMasterCard_ListMasterCards_NonAdminForbidden(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardUC(t, &mockMasterCardReadRepo{}, &mockMasterCardgroupReadRepo{}, false)
-	_, err := uc.ListMasterCards(authedCtx("u1"), MasterCardConnectionInput{MasterCardgroupID: "id-1"})
+	_, err := uc.ListMasterCards(authedCtx("u1"), MasterCardConnectionInput{MasterCardgroupID: masterTestDeckID})
 	assertForbidden(t, err, "admin only")
 }
 
 func TestMasterCard_ListMasterCards_Unauthenticated(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardUC(t, &mockMasterCardReadRepo{}, &mockMasterCardgroupReadRepo{}, true)
-	_, err := uc.ListMasterCards(anonCtx(), MasterCardConnectionInput{MasterCardgroupID: "id-1"})
+	_, err := uc.ListMasterCards(anonCtx(), MasterCardConnectionInput{MasterCardgroupID: masterTestDeckID})
 	assertUnauthenticated(t, err)
 }
 
@@ -203,7 +203,7 @@ func TestMasterCard_ListMasterCards_DefaultPageSize(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{findPageTotal: 3, findPageRows: nil}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{MasterCardgroupID: "id-1"})
+	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{MasterCardgroupID: masterTestDeckID})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestMasterCard_ListMasterCards_PageSizeClampedToMax(t *testing.T) {
 	mc := &mockMasterCardReadRepo{}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(1000),
 	})
 	if err != nil {
@@ -237,7 +237,7 @@ func TestMasterCard_ListMasterCards_AfterWithoutFirst(t *testing.T) {
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDA)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		After:             after,
 	})
 	assertValidationError(t, err, "after", "after requires first")
@@ -251,7 +251,7 @@ func TestMasterCard_ListMasterCards_TotalCountOnly(t *testing.T) {
 	mc := &mockMasterCardReadRepo{findPageTotal: 17}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	out, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(0),
 	})
 	if err != nil {
@@ -274,13 +274,13 @@ func TestMasterCard_ListMasterCards_TotalCountOnly(t *testing.T) {
 func TestMasterCard_ListMasterCards_ReturnsEdgesAndCursors(t *testing.T) {
 	t.Parallel()
 	rows := []*domain.MasterCard{
-		masterCardFixture(cursorIDA, "id-1", 1),
-		masterCardFixture(cursorIDB, "id-1", 2),
+		masterCardFixture(cursorIDA, masterTestDeckID, 1),
+		masterCardFixture(cursorIDB, masterTestDeckID, 2),
 	}
 	mc := &mockMasterCardReadRepo{findPageRows: rows, findPageTotal: 2}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	out, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(10),
 	})
 	if err != nil {
@@ -310,7 +310,7 @@ func TestMasterCard_ListMasterCards_SearchNormalizedToNil(t *testing.T) {
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	blank := "   "
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		Search:            &blank,
 	})
@@ -328,7 +328,7 @@ func TestMasterCard_ListMasterCards_SearchTrimmed(t *testing.T) {
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	raw := "  hello  "
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		Search:            &raw,
 	})
@@ -347,7 +347,7 @@ func TestMasterCard_ListMasterCards_RepoErrorWrapped(t *testing.T) {
 	mc := &mockMasterCardReadRepo{findPageErr: sentinel}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 	})
 	assertInternalChain(t, err, "usecase: master card: list")
@@ -356,14 +356,14 @@ func TestMasterCard_ListMasterCards_RepoErrorWrapped(t *testing.T) {
 func TestMasterCard_ListMasterCards_SearchAwareTotalCount(t *testing.T) {
 	t.Parallel()
 	rows := []*domain.MasterCard{
-		masterCardFixture(cursorIDA, "id-1", 0),
-		masterCardFixture(cursorIDB, "id-1", 1),
+		masterCardFixture(cursorIDA, masterTestDeckID, 0),
+		masterCardFixture(cursorIDB, masterTestDeckID, 1),
 	}
 	mc := &mockMasterCardReadRepo{findPageRows: rows, findPageTotal: 2}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	search := "apple"
 	out, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(10),
 		Search:            &search,
 	})
@@ -373,7 +373,7 @@ func TestMasterCard_ListMasterCards_SearchAwareTotalCount(t *testing.T) {
 	if total := mustCountTotal(t, out.CountTotal); total != 2 {
 		t.Fatalf("expected search-filtered TotalCount 2, got %d", total)
 	}
-	if mc.countGroup != "id-1" || mc.countSearch == nil || *mc.countSearch != "apple" {
+	if mc.countGroup != masterTestDeckID || mc.countSearch == nil || *mc.countSearch != "apple" {
 		t.Fatal("count must use the same deck and search as the page")
 	}
 	got := mc.findPageCalls[0].Search
@@ -384,14 +384,14 @@ func TestMasterCard_ListMasterCards_SearchAwareTotalCount(t *testing.T) {
 
 func TestMasterCard_ListMasterCards_CursorHydratesPosition(t *testing.T) {
 	t.Parallel()
-	cursorCard := masterCardFixture(cursorIDA, "id-1", 7)
+	cursorCard := masterCardFixture(cursorIDA, masterTestDeckID, 7)
 	mc := &mockMasterCardReadRepo{
 		findByIDFn: func(domain.MasterCardID) (*domain.MasterCard, error) { return cursorCard, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDA)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		After:             after,
 	})
@@ -419,7 +419,7 @@ func TestMasterCard_ListMasterCards_CursorCrossGroupRejected(t *testing.T) {
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorForeignID)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		After:             after,
 	})
@@ -432,7 +432,7 @@ func TestMasterCard_ListMasterCards_CursorCorruptRejected(t *testing.T) {
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := &PageCursor{Malformed: true}
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		After:             after,
 	})
@@ -451,7 +451,7 @@ func TestMasterCard_ListMasterCards_CursorHydrationInfraErrorWrapped(t *testing.
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDB)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		After:             after,
 	})
@@ -463,7 +463,7 @@ func TestMasterCard_ListMasterCards_FindPage_PropagatesCancelled(t *testing.T) {
 	mc := &mockMasterCardReadRepo{findPageErr: context.Canceled}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 	})
 
@@ -479,11 +479,39 @@ func TestMasterCard_ListMasterCards_CursorHydration_PropagatesCancelled(t *testi
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDA)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
-		MasterCardgroupID: "id-1",
+		MasterCardgroupID: masterTestDeckID,
 		First:             intPtr(5),
 		After:             after,
 	})
 
 	assertCancelled(t, err)
 	require.Equal(t, context.Canceled, err, "expected unwrapped context.Canceled, got %v", err)
+}
+
+func TestListMasterCards_MalformedDeckID_ValidationError(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		out, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{MasterCardgroupID: id})
+		assertValidationError(t, err, "masterCardgroupId", "master deck not found")
+		require.Zero(t, out)
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
+}
+
+func TestListPublicMasterCards_MalformedDeckID_DeckNotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		run, calls := dictTxRunner()
+		finder := &fakePublishedMasterFinder{}
+		uc := NewMasterCardUsecase(run, panicMasterCardRepo{}, finder, newTestAdminGate(true), newTestLogger())
+		out, err := uc.ListPublicMasterCards(authedCtx("admin1"), MasterCardConnectionInput{MasterCardgroupID: id})
+		assertValidationError(t, err, "masterCardgroupId", "master deck not found")
+		require.Zero(t, out)
+		require.False(t, finder.called)
+		require.Zero(t, *calls)
+	}
 }

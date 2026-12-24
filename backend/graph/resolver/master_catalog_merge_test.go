@@ -25,6 +25,9 @@ func TestMergeMasterCardgroup_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	if stub.mergeInput != (usecase.MergeMasterInput{MasterCardgroupID: "master-id", CardgroupID: "cg-id"}) {
+		t.Fatalf("unexpected merge input: %+v", stub.mergeInput)
+	}
 	succ, ok := got.(model.MergeMasterCardgroupSuccess)
 	if !ok {
 		t.Fatalf("expected MergeMasterCardgroupSuccess, got %T", got)
@@ -76,6 +79,9 @@ func TestMergeMasterCardgroupPreview_Success(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if stub.mergeInput != (usecase.MergeMasterInput{MasterCardgroupID: "master-id", CardgroupID: "cg-id"}) {
+		t.Fatalf("unexpected merge input: %+v", stub.mergeInput)
 	}
 	pv, ok := got.(model.MergeMasterCardgroupPreview)
 	if !ok {

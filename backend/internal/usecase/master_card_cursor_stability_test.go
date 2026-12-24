@@ -5,16 +5,18 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rotisserie/eris"
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
-const mcWalkDeckID = "deck-1"
+const mcWalkDeckID = masterTestDeckID
 
 const mcWalkForeignDeckID = "deck-2"
 
@@ -203,4 +205,23 @@ func TestApplyMasterCardOrderKey_Position(t *testing.T) {
 	if c.Position != nil {
 		t.Fatalf("a rejected key must leave Position unhydrated, got %+v", c)
 	}
+}
+
+func TestListPublicMasterCards_UpperCaseDeckID_SecondPageResolvesCursor(t *testing.T) {
+	t.Parallel()
+	uc := newMasterCardWalkUsecase(newMasterCardWalkFixture())
+	secondPage := func(deckID string) []string {
+		ctx := authedCtx("u1")
+		in := MasterCardConnectionInput{MasterCardgroupID: deckID, First: new(2)}
+		first, err := uc.ListPublicMasterCards(ctx, in)
+		require.NoError(t, err)
+		require.NotEmpty(t, first.EndCur)
+		in.After = orderedCursor(first.EndCur, first.Ordering, first.OrderKeys[first.EndCur])
+		second, err := uc.ListPublicMasterCards(ctx, in)
+		require.NoError(t, err)
+		return mcWalkIDs(second)
+	}
+	want := secondPage(mcWalkDeckID)
+	require.Equal(t, []string{cursorIDC, cursorIDD}, want)
+	require.Equal(t, want, secondPage(strings.ToUpper(mcWalkDeckID)))
 }

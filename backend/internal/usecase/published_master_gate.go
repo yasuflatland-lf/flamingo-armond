@@ -26,8 +26,12 @@ func newPublishedMasterGate(f publishedMasterFinder) publishedMasterGate {
 	return publishedMasterGate{finder: f}
 }
 
-func (g publishedMasterGate) verify(ctx context.Context, id, opPrefix string) (*domain.MasterCardgroup, bool, error) {
-	deck, err := g.finder.FindPublishedByID(ctx, domain.MasterCardgroupID(id))
+func (g publishedMasterGate) verify(ctx context.Context, rawID, opPrefix string) (*domain.MasterCardgroup, bool, error) {
+	id, ok := domain.ParseID[domain.MasterCardgroupID](rawID)
+	if !ok {
+		return nil, true, nil
+	}
+	deck, err := g.finder.FindPublishedByID(ctx, id)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, true, nil
 	}
@@ -39,22 +43,22 @@ func (g publishedMasterGate) verify(ctx context.Context, id, opPrefix string) (*
 
 // A deck can be unpublished or emptied between the visibility check and the write.
 func withPublishedMaster[O any](
-	ctx context.Context, gate publishedMasterGate, masterID, op, delegate string, notFound O,
-	run func(context.Context, domain.UserID) (O, error),
+	ctx context.Context, gate publishedMasterGate, rawMasterID, op, delegate string, notFound O,
+	run func(context.Context, domain.MasterCardgroupID, domain.UserID) (O, error),
 ) (O, error) {
 	var zero O
 	caller := auth.UserFrom(ctx)
 	if err := requireCallerSub(caller); err != nil {
 		return zero, err
 	}
-	_, missing, err := gate.verify(ctx, masterID, op+": verify published")
+	deck, missing, err := gate.verify(ctx, rawMasterID, op+": verify published")
 	if err != nil {
 		return zero, err
 	}
 	if missing {
 		return notFound, nil
 	}
-	out, err := run(ctx, domain.UserID(caller.Sub))
+	out, err := run(ctx, deck.ID, domain.UserID(caller.Sub))
 	switch {
 	case err == nil:
 		return out, nil
