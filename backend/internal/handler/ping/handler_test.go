@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
@@ -127,33 +128,27 @@ func TestHandler_Touch_RepoError(t *testing.T) {
 	}
 }
 
-func TestHandler_RateLimiter_429(t *testing.T) {
-	e := echo.New()
-	repo := &fakePingRepo{}
-	h := New(repo, testToken)
+func TestHandler_RateLimiter_AllowsBurstOfFiveThenRejects(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := echo.New()
+		repo := &fakePingRepo{}
+		h := New(repo, testToken)
 
-	e.POST("/internal/ping", h.Handle, h.RateLimiter())
+		e.POST("/internal/ping", h.Handle, h.RateLimiter())
 
-	got200 := false
-	got429 := false
-	for i := 0; i < 10; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/internal/ping", nil)
-		req.Header.Set("Authorization", "Bearer "+testToken)
-		req.Header.Set("X-Real-IP", "192.0.2.1")
-		rec := httptest.NewRecorder()
-		e.ServeHTTP(rec, req)
-		if rec.Code == http.StatusOK {
-			got200 = true
+		for i := 1; i <= 6; i++ {
+			req := httptest.NewRequest(http.MethodPost, "/internal/ping", nil)
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			req.Header.Set("X-Real-IP", "192.0.2.1")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if i <= 5 {
+				require.Equal(t, http.StatusOK, rec.Code, "request %d", i)
+				continue
+			}
+			require.Equal(t, http.StatusTooManyRequests, rec.Code)
+			require.JSONEq(t, `{"error":"rate limit exceeded"}`, rec.Body.String())
 		}
-		if rec.Code == http.StatusTooManyRequests {
-			got429 = true
-			break
-		}
-	}
-	if !got200 {
-		t.Error("expected at least one 200 from initial requests, got none")
-	}
-	if !got429 {
-		t.Error("expected at least one 429 after 10 rapid requests, got none")
-	}
+		require.Equal(t, 5, repo.calls)
+	})
 }

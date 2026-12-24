@@ -18,6 +18,6 @@ union HandleSwipeResult =
   | InputValidationError
 
 extend type Mutation {
-  """Apply one swipe rating, persist the SwipeRecord event, and return the swiped card id. A rating the learn queue would not serve now is accepted and ignored: a repeat of a card already reviewed in the current JST learn day or on the current UTC date, or a rating for a card whose due is at or after the next JST midnight. The card's schedule is left untouched and no SwipeRecord is written, but the mutation still returns the normal success payload, so a replayed or stale request needs no special client handling."""
+  """Apply one swipe rating, persist the SwipeRecord event, and return the swiped card id. A rating the learn queue would not serve now is accepted and ignored: a repeat of a card already reviewed in the current learning day (the UTC calendar day), or a rating for a card whose due is at or after the next UTC midnight. The card's schedule is left untouched and no SwipeRecord is written, but the mutation still returns the normal success payload, so a replayed or stale request needs no special client handling."""
   handleSwipe(input: HandleSwipeInput!): HandleSwipeResult!
 }

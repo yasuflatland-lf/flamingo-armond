@@ -109,7 +109,9 @@ export function MergeFromCatalogSheet({
     CatalogDeckFieldsFragment,
     edges.map((edge) => edge.node),
   );
-  const queryBannerError = getBackendErrorBanner(queryError);
+  const queryBannerError = queryError
+    ? (getBackendErrorBanner(queryError) ?? tCatalog("loadError"))
+    : null;
 
   const handleSelect = useCallback(
     async (id: string, name: string) => {

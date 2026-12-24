@@ -137,3 +137,17 @@ func TestLogWarn_NilErrorIsNoop(t *testing.T) {
 		t.Errorf("expected empty buffer for nil error, got %s", buf.String())
 	}
 }
+
+func TestLogError_NilLoggerUsesDefault(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(newJSONLogger(&buf))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	logging.LogError(context.Background(), nil, "msg", errors.New("boom"))
+
+	rec := decodeRecord(t, &buf)
+	if rec["msg"] != "msg" || rec["error_chain"] == nil {
+		t.Errorf("expected msg and error_chain, got %v", rec)
+	}
+}

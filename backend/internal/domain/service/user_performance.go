@@ -76,7 +76,6 @@ type PerformanceMetrics struct {
 	AvgDifficulty    float64
 	RetentionRate    float64
 	StudyStreak      int
-	LapseRate        float64
 	ReviewCount      int
 	KnownReviewCount int
 }
@@ -118,8 +117,8 @@ func ComputeWindowedMetrics(tallies []domain.ReviewTally, now time.Time) Windowe
 }
 
 type reviewTotals struct {
-	reviews, successes, known, retained, lapses int
-	difficultySum                               float64
+	reviews, successes, known, retained int
+	difficultySum                       float64
 }
 
 func (r *reviewTotals) add(t domain.ReviewTally) {
@@ -130,27 +129,23 @@ func (r *reviewTotals) add(t domain.ReviewTally) {
 	}
 	if t.Known {
 		r.known += t.Count
-		if t.Rating == domain.RatingAgain {
-			r.lapses += t.Count
-		}
 	}
 	if countsAsRetained(t) {
 		r.retained += t.Count
 	}
 }
 
-func countsAsRetained(t domain.ReviewTally) bool { return t.OnTime && t.Rating != domain.RatingAgain }
+func countsAsRetained(t domain.ReviewTally) bool { return t.Known && t.Rating != domain.RatingAgain }
 
 func (r reviewTotals) metrics(streak int) PerformanceMetrics {
 	if r.reviews == 0 {
-		return PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5, LapseRate: 0.5, StudyStreak: streak}
+		return PerformanceMetrics{SuccessRate: 0.5, AvgDifficulty: 0.5, RetentionRate: 0.5, StudyStreak: streak}
 	}
 	return PerformanceMetrics{
 		SuccessRate:      ratio(r.successes, r.reviews),
 		AvgDifficulty:    r.difficultySum / float64(r.reviews),
 		RetentionRate:    ratio(r.retained, r.known),
 		StudyStreak:      streak,
-		LapseRate:        ratio(r.lapses, r.known),
 		ReviewCount:      r.reviews,
 		KnownReviewCount: r.known,
 	}

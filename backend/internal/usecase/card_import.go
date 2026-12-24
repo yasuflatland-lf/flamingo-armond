@@ -51,10 +51,6 @@ const (
 	CardImportErrKindDuplicate    CardImportErrorKind = "DUPLICATE"
 )
 
-func (k CardImportErrorKind) IsSoftSkip() bool {
-	return k == CardImportErrKindFrontOnly || k == CardImportErrKindBackOnly
-}
-
 // A separate error type keeps the resolver layer independent of textdic.
 // Messages are for display, so callers must classify errors by Kind.
 type CardImportError struct {
@@ -94,7 +90,7 @@ type cardImportUsecase struct {
 	cardgroupRepo     CardgroupOwnershipFinder
 	cardRepo          CardImportCardRepository
 	tx                repository.TxRunner
-	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError, error)
+	processCardImport func(string) ([]textdic.ParsedWord, []textdic.ValidationError)
 }
 
 // Database-free tests pass nil for cardRepo and tx.
@@ -120,7 +116,7 @@ func (u *cardImportUsecase) Validate(ctx context.Context, in ValidateCardImportI
 	default:
 		return ValidateCardImportOutcome{}, ucerr.NewValidationError("target", "target is invalid")
 	}
-	plan, rejection, err := planCardImport(in.Payload, u.processCardImport, key, "usecase: card import validate")
+	plan, rejection, err := planCardImport(in.Payload, u.processCardImport, key)
 	if err != nil {
 		return ValidateCardImportOutcome{}, err
 	}
@@ -178,7 +174,7 @@ func cardImportErrorKindFromSkipKind(k textdic.SkipKind) (CardImportErrorKind, e
 	case textdic.SkipKindUnrecognized:
 		return CardImportErrKindUnrecognized, nil
 	default:
-		return "", eris.Errorf("usecase: card import: unmapped textdic skip kind %d (%s)", k, k)
+		return "", eris.Errorf("usecase: card import: unmapped textdic skip kind %d", k)
 	}
 }
 

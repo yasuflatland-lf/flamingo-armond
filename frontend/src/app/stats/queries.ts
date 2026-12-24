@@ -15,7 +15,6 @@ export const MyLearningStatsQuery = graphql(`
         days365 {
           retentionRate
           successRate
-          lapseRate
           studyStreak
           reviewCount
           knownReviewCount
@@ -24,7 +23,6 @@ export const MyLearningStatsQuery = graphql(`
         days30 {
           retentionRate
           successRate
-          lapseRate
           studyStreak
           reviewCount
           knownReviewCount
@@ -33,7 +31,6 @@ export const MyLearningStatsQuery = graphql(`
         days7 {
           retentionRate
           successRate
-          lapseRate
           studyStreak
           reviewCount
           knownReviewCount

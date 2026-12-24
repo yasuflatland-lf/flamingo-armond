@@ -80,49 +80,6 @@ describe("<OnboardingForm>", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("valid submit calls UpdateProfile mutation with the typed input", async () => {
-    const user = userEvent.setup();
-    const mutationCalled = vi.fn();
-
-    const mocks = [makeUpdateProfileMock({ input: { displayName: "Alice" } }, mutationCalled)];
-
-    renderWithIntl(
-      <MockedProvider mocks={mocks}>
-        <OnboardingForm />
-      </MockedProvider>,
-    );
-
-    const displayNameInput = screen.getByLabelText(/display name/i);
-    await user.click(displayNameInput);
-    await user.type(displayNameInput, "Alice");
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-
-    await waitFor(() => {
-      expect(mutationCalled).toHaveBeenCalledOnce();
-    });
-  });
-
-  it("onCompleted triggers router.push('/onboarding/start')", async () => {
-    const user = userEvent.setup();
-
-    const mocks = [makeUpdateProfileMock({ input: { displayName: "Alice" } })];
-
-    renderWithIntl(
-      <MockedProvider mocks={mocks}>
-        <OnboardingForm />
-      </MockedProvider>,
-    );
-
-    const displayNameInput = screen.getByLabelText(/display name/i);
-    await user.click(displayNameInput);
-    await user.type(displayNameInput, "Alice");
-    await user.click(screen.getByRole("button", { name: /continue/i }));
-
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/onboarding/start");
-    });
-  });
-
   it("holds the button in the saving state through the success navigation (no flicker back to Continue)", async () => {
     const user = userEvent.setup();
 

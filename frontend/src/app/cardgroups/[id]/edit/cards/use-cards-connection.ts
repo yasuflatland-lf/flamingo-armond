@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   type CardConnectionPageInfo,
   type CardEdge,
@@ -9,18 +10,16 @@ import {
   type CardsByCardgroupConnectionQueryVariables,
 } from "@/generated/graphql";
 import type { UseConnectionPaginationResult } from "@/lib/pagination/use-connection-pagination";
-import {
-  defineEntityCardsConnectionConfig,
-  type UseEntityCardsConnectionInput,
-  useEntityCardsConnection,
-} from "@/lib/pagination/use-entity-cards-connection";
+import { useSearchableConnection } from "@/lib/pagination/use-searchable-connection";
 
 type CardsConnection = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"];
 
-export type UseCardsConnectionInput = Omit<
-  UseEntityCardsConnectionInput<CardsConnection>,
-  "ownerId"
-> & { cardgroupId: string };
+export type UseCardsConnectionInput = {
+  cardgroupId: string;
+  searchQuery: string | null;
+  initialConnection: CardsConnection | null;
+  fetchMoreErrorMessage: string;
+};
 
 export type UseCardsConnectionResult = UseConnectionPaginationResult<
   CardsByCardgroupConnectionQuery,
@@ -29,15 +28,23 @@ export type UseCardsConnectionResult = UseConnectionPaginationResult<
   CardsByCardgroupConnectionQueryVariables
 >;
 
-const CARDS_CONNECTION_CONFIG = defineEntityCardsConnectionConfig({
-  seedMode: "fill",
+const BASE = {
   document: CardsByCardgroupConnectionDocument,
   connectionField: "cardsByCardgroupConnection",
-  defaultVars: cardsDefaultVars,
   logScope: "[cards-client]",
-});
+  surfaceBackendFetchMoreError: true,
+  skeletonOnFirstLoadOnly: false,
+} as const;
 
 export function useCardsConnection(input: UseCardsConnectionInput): UseCardsConnectionResult {
-  const { cardgroupId, ...rest } = input;
-  return useEntityCardsConnection(CARDS_CONNECTION_CONFIG, { ownerId: cardgroupId, ...rest });
+  const { cardgroupId, searchQuery, initialConnection, fetchMoreErrorMessage } = input;
+  const config = useMemo(
+    () => ({ ...BASE, defaultVars: cardsDefaultVars(cardgroupId) }),
+    [cardgroupId],
+  );
+  return useSearchableConnection(config, {
+    searchQuery,
+    fetchMoreErrorMessage,
+    seed: { connection: initialConnection, mode: "fill" },
+  });
 }

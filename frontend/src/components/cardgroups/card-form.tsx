@@ -5,7 +5,11 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { getBackendErrorBanner, getBackendFieldErrors } from "@/lib/apollo/errors";
+import {
+  getBackendErrorBanner,
+  getBackendFieldErrors,
+  isHandledFieldError,
+} from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
 import { DirtyStateBridge } from "@/lib/forms/dirty-state-bridge";
 import { FormField } from "@/lib/forms/form-field";
@@ -13,6 +17,7 @@ import { submitFormHandler, wrapSubmit } from "@/lib/forms/submit-handler";
 import { cardSchema } from "@/schemas/card";
 
 type Mode = "create" | "edit";
+const CARD_FORM_FIELDS = ["front", "back"] as const;
 
 export type CardFormProps = {
   mode: Mode;
@@ -47,7 +52,10 @@ export function CardForm({
   const backSchema = schema.shape.back;
 
   const fieldErrors = useMemo(() => getBackendFieldErrors(error), [error]);
-  const bannerError = useMemo(() => getBackendErrorBanner(error), [error]);
+  const bannerError =
+    !error || isHandledFieldError(error, CARD_FORM_FIELDS)
+      ? undefined
+      : (getBackendErrorBanner(error) ?? t(mode === "create" ? "addFailed" : "saveFailed"));
 
   const form = useForm({
     defaultValues: { front: defaultValues.front, back: defaultValues.back },

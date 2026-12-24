@@ -9,9 +9,10 @@ const (
 	RoleChangeNeedsLastAdminGuard
 )
 
+// requested is the number of distinct role ids the caller asked for.
 func EvaluateRoleChange(self bool, requested int, resolved RoleSet) RoleChangeVerdict {
 	switch {
-	case self && len(resolved) < requested:
+	case len(resolved) < requested:
 		return RoleChangeUnknownRole
 	case resolved.ContainsAdmin():
 		return RoleChangeAllowed

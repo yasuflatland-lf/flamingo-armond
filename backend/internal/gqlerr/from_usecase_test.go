@@ -65,6 +65,12 @@ func TestFromUsecaseError(t *testing.T) {
 			wantMessage: "unauthenticated",
 		},
 		{
+			name:        "display name missing",
+			err:         ucerr.ErrDisplayNameMissing,
+			wantCode:    gqlerr.CodeDisplayNameRequired,
+			wantMessage: "display name required",
+		},
+		{
 			name:        "eris-wrapped ErrUnauthenticated returns UNAUTHENTICATED",
 			err:         eris.Wrap(ucerr.ErrUnauthenticated, "outer: cardgroup"),
 			wantCode:    gqlerr.CodeUnauthenticated,

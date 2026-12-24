@@ -14,6 +14,7 @@ vi.mock("@apollo/client/react", () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -84,6 +85,20 @@ function announceCard(cardgroupId = "group") {
     dispatchFlamingo(FLAMINGO_EVENT.cardAdded, { detail: { cardgroupId } });
   });
 }
+
+it("drops a prefetch sent before the learning day changed", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-20T23:59:00Z"));
+  const { result, swipe, saves, reads } = session(3);
+  swipe();
+  await act(async () => saves.shift()?.());
+  expect(reads).toHaveLength(1);
+
+  vi.setSystemTime(new Date("2026-07-21T00:00:01Z"));
+  swipe();
+  await act(async () => reads.shift()?.());
+  expect(result.current.queue.map((card) => card.id)).toEqual(["3"]);
+});
 
 it("re-checks and serves a card added while the queue is complete", async () => {
   const { result, addCard, reads } = session(0);

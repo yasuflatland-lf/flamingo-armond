@@ -22,7 +22,7 @@ func TestLexer_UnrecognizedCharEmitsNewlineForRecovery(t *testing.T) {
 		require.Equal(t, want.line, l.tokenLine)
 	}
 	require.Zero(t, l.Lex(&value))
-	require.Equal(t, []error{parseError{
+	require.Equal(t, []parseError{{
 		Line: 1, Message: "unrecognized character '@'", Kind: SkipKindUnrecognized, Snippet: "@broken",
 	}}, l.errors)
 }

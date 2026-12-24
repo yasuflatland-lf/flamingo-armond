@@ -31,7 +31,7 @@ export function DiagnosticsPanel({
   const [selectedWindow, setSelectedWindow] = useState<WindowKey>("days365");
   const performance = performanceWindows[selectedWindow];
   const selectedDays = WINDOW_OPTIONS.find(({ key }) => key === selectedWindow)?.days ?? 365;
-  // The backend reports zero retention and lapse rates when no known cards were reviewed.
+  // The backend reports zero retention when no known cards were reviewed.
   // A stale query or mock can omit the non-null count, making 0% misleading.
   const noKnownReviews = !(performance.knownReviewCount > 0) && performance.reviewCount > 0;
 
@@ -51,13 +51,6 @@ export function DiagnosticsPanel({
       value: format.number(performance.successRate, PERCENT_FORMAT),
       caption: t("diagnosticsSuccessCaption"),
       hint: t("diagnosticsSuccessHint"),
-    },
-    {
-      key: "lapse",
-      label: t("diagnosticsLapse"),
-      value: noKnownReviews ? NO_RATE_VALUE : format.number(performance.lapseRate, PERCENT_FORMAT),
-      caption: noKnownReviews ? t("diagnosticsNoKnownReviews") : t("diagnosticsLapseCaption"),
-      hint: t("diagnosticsLapseHint"),
     },
     {
       key: "streak",
@@ -120,7 +113,7 @@ export function DiagnosticsPanel({
           body={t("diagnosticsNoActivityInWindow", { days: selectedDays })}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {tiles.map((tile) => (
             <StatTile
               key={tile.key}

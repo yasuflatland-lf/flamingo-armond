@@ -65,7 +65,7 @@ deps:
   notion:             { anyVendorDeps: true }           # leaf: vendor-only deps (notionapi, eris)
   repository:         { mayDependOn: [domain, logging] }
   telemetry:          { anyVendorDeps: true }           # leaf: vendor-only deps (otel, eris)
-  textdic:            { anyVendorDeps: true }           # leaf: vendor-only deps (eris)
+  textdic:            { anyVendorDeps: true }           # leaf: go-arch-lint requires at least one allow setting; textdic imports stdlib only
   ucerr:              { anyVendorDeps: true }           # leaf: go-arch-lint requires at least one allow setting; ucerr imports stdlib only
   usecase:
     mayDependOn:

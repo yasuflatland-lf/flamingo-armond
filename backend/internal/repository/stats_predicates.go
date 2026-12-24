@@ -18,5 +18,5 @@ func learnedCardReviewExpr() clause.Expr {
 }
 
 func strugglingExpr() clause.Expr {
-	return gorm.Expr("lapses >= ?", domain.StrugglingMinLapses)
+	return gorm.Expr("(lapses >= ? AND NOT ?)", domain.StrugglingMinLapses, learnedExpr("stability"))
 }

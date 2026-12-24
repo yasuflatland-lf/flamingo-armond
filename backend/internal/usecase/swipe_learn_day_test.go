@@ -108,7 +108,7 @@ func TestSwipeUsecase_HandleSwipe_StaleTabNextMorning_NotDueIgnored(t *testing.T
 	existing := repo0.schedule
 	require.NotNil(t, existing)
 	require.True(t, existing.State.Due.Equal(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)),
-		"a first Hard at 21:00 JST must schedule the card two days out, got %s", existing.State.Due)
+		"a first Hard must schedule the card two days out, got %s", existing.State.Due)
 	before := existing.State
 
 	day1 := time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC)
@@ -127,6 +127,6 @@ func TestSwipeUsecase_HandleSwipe_StaleTabNextMorning_NotDueIgnored(t *testing.T
 	require.Contains(t, buf.String(), `"msg":"swipe: not-due review ignored"`)
 	require.Contains(t, buf.String(), `"card_id":"card-1"`)
 	require.Contains(t, buf.String(), `"due":"2026-09-30T12:00:00Z"`)
-	require.Contains(t, buf.String(), `"learn_day_end":"2026-09-30T00:00:00+09:00"`)
+	require.Contains(t, buf.String(), `"learn_day_end":"2026-09-30T00:00:00Z"`)
 	require.NotContains(t, buf.String(), `"msg":"swipe: repeat review ignored"`)
 }

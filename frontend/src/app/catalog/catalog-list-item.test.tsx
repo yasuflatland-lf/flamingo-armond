@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { screen } from "@testing-library/react";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { makeFragmentData } from "@/generated/fragment-masking";
@@ -37,37 +38,43 @@ function renderItem(node: typeof FULL_NODE) {
 }
 
 describe("<CatalogListItem>", () => {
-  it("renders name and the grouped card-count stat with its unit", () => {
-    renderItem(FULL_NODE);
-    expect(screen.getByText("Business English")).toBeInTheDocument();
-    expect(screen.getByText("1,245")).toBeInTheDocument();
-    expect(screen.getByText("cards")).toBeInTheDocument();
+  it("renders the grouped card count and the singular unit only for one card (property)", () => {
+    const cardCounts = fc.oneof(fc.constantFrom(0, 1, 2, 999, 1000), fc.nat({ max: 10_000_000 }));
+
+    fc.assert(
+      fc.property(cardCounts, (cardCount) => {
+        const node = makeFragmentData(
+          {
+            __typename: "MasterCardgroup" as const,
+            id: "m-p",
+            name: "Property Deck",
+            description: null,
+            cardCount,
+          },
+          CatalogDeckFieldsFragment,
+        );
+        const view = renderWithIntl(
+          <ul>
+            <CatalogListItem node={node} />
+          </ul>,
+        );
+        try {
+          expect(
+            screen.getByText(new Intl.NumberFormat("en").format(cardCount)),
+          ).toBeInTheDocument();
+          expect(screen.getByText(cardCount === 1 ? "card" : "cards")).toBeInTheDocument();
+        } finally {
+          view.unmount();
+        }
+      }),
+      { examples: [[0], [1], [999], [1000], [1245]] },
+    );
   });
 
   it("renders the name and stat when the deck has no description", () => {
     renderItem(BARE_NODE);
     expect(screen.getByText("JLPT N3 Kanji")).toBeInTheDocument();
     expect(screen.getByText("100")).toBeInTheDocument();
-  });
-
-  it("renders the singular card unit when the deck has exactly one card", () => {
-    const oneCardNode = makeFragmentData(
-      {
-        __typename: "MasterCardgroup" as const,
-        id: "m-3",
-        name: "Single Card Deck",
-        description: null,
-        cardCount: 1,
-      },
-      CatalogDeckFieldsFragment,
-    );
-    renderWithIntl(
-      <ul>
-        <CatalogListItem node={oneCardNode} />
-      </ul>,
-    );
-    expect(screen.getByText("1")).toBeInTheDocument();
-    expect(screen.getByText("card")).toBeInTheDocument();
   });
 
   it("renders the whole row as a single link to the deck-detail page", () => {

@@ -51,7 +51,7 @@ func insertMasterCards(t *testing.T, ctx context.Context, masterCardgroupID stri
 			},
 			Position: i,
 		}
-		require.NoError(t, cardRepo.Create(ctx, c))
+		createMasterCardForTest(t, ctx, cardRepo, c)
 	}
 }
 
