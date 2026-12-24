@@ -1,12 +1,15 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 	"testing"
+	"time"
 
-	"backend/internal/cursor"
+	"github.com/stretchr/testify/require"
+
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -17,22 +20,29 @@ type cardWalkRepo struct {
 }
 
 func (r *cardWalkRepo) FindByID(context.Context, string) (*domain.Card, error) {
-	panic("ID cursor must not hydrate a card")
+	panic("Card cursor must not hydrate a card")
 }
 
 func (r *cardWalkRepo) FindPageByCardgroup(
 	_ context.Context, cardgroupID string, after *repository.CardCursor, first int, _ *string,
 ) ([]*domain.Card, error) {
+	compare := func(a, b *domain.Card) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID))
+	}
+	var boundary *domain.Card
+	if after != nil {
+		boundary = &domain.Card{CreatedAt: after.CreatedAt, Position: after.Position, ID: after.ID}
+	}
 	var rows []*domain.Card
 	for _, c := range r.cards {
 		if !c.BelongsToCardgroup(domain.CardgroupID(cardgroupID)) {
 			continue
 		}
-		if after == nil || c.ID > after.ID {
+		if boundary == nil || compare(c, boundary) > 0 {
 			rows = append(rows, c)
 		}
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	slices.SortFunc(rows, compare)
 	if len(rows) > first {
 		rows = rows[:first]
 	}
@@ -49,14 +59,24 @@ func (r *cardWalkRepo) CountByCardgroup(ctx context.Context, cardgroupID string,
 	return total, nil
 }
 
+const (
+	cardWalkA = "00000000-0000-4000-8000-00000000000a"
+	cardWalkB = "00000000-0000-4000-8000-00000000000b"
+	cardWalkC = "00000000-0000-4000-8000-00000000000c"
+	cardWalkD = "00000000-0000-4000-8000-00000000000d"
+	cardWalkE = "00000000-0000-4000-8000-00000000000e"
+)
+
 func newCardWalkFixture() *cardWalkRepo {
+	now := time.Date(2026, 7, 20, 1, 2, 3, 123456000, time.UTC)
+	old := now.Add(-time.Hour)
 	return &cardWalkRepo{cards: []*domain.Card{
-		{ID: "c-e", CardgroupID: "cg1"},
-		{ID: "c-c", CardgroupID: "cg1"},
-		{ID: "c-a", CardgroupID: "cg1"},
-		{ID: "c-d", CardgroupID: "cg1"},
-		{ID: "c-b", CardgroupID: "cg1"},
-		{ID: "c-foreign", CardgroupID: "cg2"},
+		{ID: cardWalkE, CardgroupID: "cg1", CreatedAt: now, Position: 1},
+		{ID: cardWalkC, CardgroupID: "cg1", CreatedAt: now, Position: 2},
+		{ID: cardWalkA, CardgroupID: "cg1", CreatedAt: old, Position: 0},
+		{ID: cardWalkD, CardgroupID: "cg1", CreatedAt: now, Position: 2},
+		{ID: cardWalkB, CardgroupID: "cg1", CreatedAt: old, Position: 0},
+		{ID: "00000000-0000-4000-8000-00000000000f", CardgroupID: "cg2"},
 	}}
 }
 
@@ -75,13 +95,7 @@ func cardWalkIDs(out *Connection[*domain.Card]) []string {
 	return ids
 }
 
-func encodeCardWalkCursor(out *Connection[*domain.Card], id string) string {
-	return cursor.EncodeV2(cursor.Payload{
-		ID: id, OrderBy: out.Ordering.OrderBy, Direction: out.Ordering.Direction, OrderKey: out.OrderKeys[id],
-	})
-}
-
-func fetchCardWalkPage(t *testing.T, uc CardUsecase, after *string) *Connection[*domain.Card] {
+func fetchCardWalkPage(t *testing.T, uc CardUsecase, after *PageCursor) *Connection[*domain.Card] {
 	t.Helper()
 	out, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
 		CardgroupID: "cg1", First: intPtr(2), After: after,
@@ -92,7 +106,7 @@ func fetchCardWalkPage(t *testing.T, uc CardUsecase, after *string) *Connection[
 	return out
 }
 
-func TestCardCursorWalk_IDOrderingEmitsEmptyOrderKeys(t *testing.T) {
+func TestCardCursorWalk_EmitsBatchOrderKeys(t *testing.T) {
 	t.Parallel()
 	uc := newCardWalkUsecase(newCardWalkFixture())
 	out := fetchCardWalkPage(t, uc, nil)
@@ -101,42 +115,42 @@ func TestCardCursorWalk_IDOrderingEmitsEmptyOrderKeys(t *testing.T) {
 		if page >= 3 {
 			t.Fatal("walk did not terminate after three pages")
 		}
-		if out.Ordering != (PageOrdering{OrderBy: "id", Direction: "ASC"}) {
-			t.Fatalf("Ordering = %+v, want (id, ASC)", out.Ordering)
-		}
-		if out.OrderKeys == nil || len(out.OrderKeys) != 0 {
-			t.Fatalf("OrderKeys = %v, want an empty map", out.OrderKeys)
+		require.Equal(t, cardOrdering, out.Ordering)
+		require.Len(t, out.OrderKeys, len(out.Items))
+		for _, c := range out.Items {
+			require.Equal(t, fmt.Sprintf("%s,%d", c.CreatedAt.Format(time.RFC3339Nano), c.Position), out.OrderKeys[c.ID])
 		}
 		seen = append(seen, cardWalkIDs(out)...)
 		if !out.HasNext {
 			break
 		}
-		next := encodeCardWalkCursor(out, out.EndCur)
-		out = fetchCardWalkPage(t, uc, &next)
+		next := orderedCursor(out.EndCur, out.Ordering, out.OrderKeys[out.EndCur])
+		out = fetchCardWalkPage(t, uc, next)
 	}
-	if want := "[c-a c-b c-c c-d c-e]"; fmt.Sprint(seen) != want {
-		t.Fatalf("walk = %v, want %s", seen, want)
+	if want := []string{cardWalkE, cardWalkC, cardWalkD, cardWalkA, cardWalkB}; !slices.Equal(seen, want) {
+		t.Fatalf("walk = %v, want %v", seen, want)
 	}
 }
 
-func listCardsWithCursor(uc CardUsecase, cur string) error {
+func listCardsWithCursor(uc CardUsecase, cur *PageCursor) error {
 	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-		CardgroupID: "cg1", First: intPtr(2), After: &cur,
+		CardgroupID: "cg1", First: intPtr(2), After: cur,
 	})
 	return err
 }
 
 func TestResolveCardCursor_V2OrderingMismatch_ReturnsBadUserInput(t *testing.T) {
 	t.Parallel()
-	cases := map[string]cursor.Payload{
-		"different column":    {ID: "c-a", OrderBy: "due", Direction: "ASC", OrderKey: "2026-07-20T12:01:00Z"},
-		"different direction": {ID: "c-a", OrderBy: "id", Direction: "DESC"},
+	cases := map[string]*PageCursor{
+		"different column":           orderedCursor(cardWalkA, PageOrdering{OrderBy: "due", Direction: "ASC"}, "2026-07-20T12:01:00Z"),
+		"different direction":        orderedCursor(cardWalkA, PageOrdering{OrderBy: "created_at,position", Direction: "DESC,DESC,ASC"}, ""),
+		"mismatch before invalid ID": orderedCursor("abc", PageOrdering{OrderBy: "id", Direction: "DESC"}, ""),
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			uc := newCardWalkUsecase(newCardWalkFixture())
-			assertValidationError(t, listCardsWithCursor(uc, cursor.EncodeV2(p)), "after", "cursor does not match the requested ordering")
+			assertValidationError(t, listCardsWithCursor(uc, p), "after", "cursor does not match the requested ordering")
 		})
 	}
 }

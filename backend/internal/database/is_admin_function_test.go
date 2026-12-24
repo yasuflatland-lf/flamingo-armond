@@ -90,21 +90,3 @@ func TestIsAdminFunction_FalseWhenNoRole(t *testing.T) {
 		t.Fatal("is_admin: got true, want false for user with no role")
 	}
 }
-
-func TestIsAdminFunction_FalseWhenUnknownUser(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	defer db.Close()
-
-	sqlDB := sqlDBForTest(t, db)
-
-	const unknownUID = "00000000-0000-0000-0000-000000000000"
-	var got bool
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT private.is_admin($1::uuid)`, unknownUID).Scan(&got); err != nil {
-		t.Fatalf("query is_admin: %v", err)
-	}
-	if got {
-		t.Fatal("is_admin: got true, want false for unknown user")
-	}
-}

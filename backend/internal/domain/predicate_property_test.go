@@ -11,7 +11,7 @@ import (
 func TestIsLastAdmin_Property_Threshold(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
-		c := rapid.Int64Range(-10, 1000).Draw(t, "count")
+		c := rapid.OneOf(rapid.SampledFrom([]int64{0, 1, 2}), rapid.Int64Range(-10, 1000)).Draw(t, "count")
 		a := rapid.Int64Range(-10, 1000).Draw(t, "a")
 		b := rapid.Int64Range(-10, 1000).Draw(t, "b")
 		require.Equal(t, c <= 1, IsLastAdmin(c))
@@ -24,7 +24,8 @@ func TestIsLastAdmin_Property_Threshold(t *testing.T) {
 func TestCardgroupQuota_Property_Threshold(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
-		c := rapid.Int64Range(-10, 1000).Draw(t, "count")
+		limit := int64(GeneralUserCardgroupLimit)
+		c := rapid.OneOf(rapid.SampledFrom([]int64{limit - 1, limit, limit + 1}), rapid.Int64Range(-10, 1000)).Draw(t, "count")
 		a := rapid.Int64Range(-10, 1000).Draw(t, "a")
 		b := rapid.Int64Range(-10, 1000).Draw(t, "b")
 		q := NewCardgroupQuota(c, false)

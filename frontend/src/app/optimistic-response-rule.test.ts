@@ -14,7 +14,7 @@ const productionSources = globSync("**/*.{ts,tsx}", {
 describe("optimistic response rule", () => {
   it("no production source passes the optimisticResponse option", () => {
     const violations = productionSources.filter((file) =>
-      /\boptimisticResponse\s*:/.test(readFileSync(join(sourceRoot, file), "utf8")),
+      /\boptimisticResponse\b/.test(readFileSync(join(sourceRoot, file), "utf8")),
     );
     expect(violations).toEqual([]);
   });

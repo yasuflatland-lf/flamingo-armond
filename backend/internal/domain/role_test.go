@@ -31,26 +31,6 @@ func TestRoleIsSystem(t *testing.T) {
 	}
 }
 
-func TestIsLastAdmin(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name       string
-		adminCount int64
-		want       bool
-	}{
-		{name: "single admin", adminCount: 1, want: true},
-		{name: "two admins", adminCount: 2, want: false},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			require.Equal(t, tc.want, IsLastAdmin(tc.adminCount))
-		})
-	}
-}
-
 func TestNewRole(t *testing.T) {
 	t.Parallel()
 	first, err := NewRole("editor")

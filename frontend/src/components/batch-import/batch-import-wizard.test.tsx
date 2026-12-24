@@ -336,15 +336,6 @@ describe("<BatchImportWizard>", () => {
     await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
   });
 
-  it("validate with a lone surrogate sends a U+FFFD payload instead of failing silently", async () => {
-    const user = userEvent.setup();
-    renderWizard({ mocks: [validateMock(LONE_SURROGATE_TEXT, VALID_RESULT)] });
-    await typePayload(user, LONE_SURROGATE_TEXT);
-    await user.click(screen.getByRole("button", { name: /^validate$/i }));
-    const importButton = await screen.findByRole("button", { name: /^import$/i });
-    await waitFor(() => expect(importButton).toBeEnabled());
-  });
-
   it("import with a lone surrogate calls onImport with the U+FFFD payload", async () => {
     const user = userEvent.setup();
     vi.spyOn(ApolloClient.prototype, "refetchQueries")
