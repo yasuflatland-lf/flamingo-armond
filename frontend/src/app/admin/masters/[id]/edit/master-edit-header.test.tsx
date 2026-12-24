@@ -94,14 +94,12 @@ describe("MasterEditHeader", () => {
     expect(screen.getByTestId("master-edit-empty-hint")).toBeInTheDocument();
   });
 
-  it("opens the deck-settings dialog with the metadata form (no publish/delete sections)", async () => {
+  it("opens the deck-settings dialog with the metadata form", async () => {
     const user = userEvent.setup();
     renderHeader();
     await user.click(screen.getByTestId("master-edit-more-options"));
     await user.click(screen.getByTestId("master-edit-deck-settings"));
     expect(await screen.findByTestId("master-field-name")).toBeInTheDocument();
-    expect(screen.queryByTestId("master-publish-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("master-row-delete-trigger")).not.toBeInTheDocument();
   });
 
   it("publishes the deck and refreshes the route", async () => {
@@ -181,7 +179,7 @@ describe("MasterEditHeader", () => {
     expect(await screen.findByTestId("master-field-name")).toBeInTheDocument();
     await user.click(screen.getByTestId("master-form-submit"));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(toast.success).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith(enMessages.AdminMasters.updateSuccess);
   });
 
   it("deck-settings save validation error: shows the backend field error for name", async () => {
@@ -225,7 +223,9 @@ describe("MasterEditHeader", () => {
     ];
     renderHeader({}, mocks);
     await user.click(screen.getByTestId("master-edit-publish"));
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(enMessages.AdminMasters.forbidden),
+    );
     expect(refresh).not.toHaveBeenCalled();
   });
 

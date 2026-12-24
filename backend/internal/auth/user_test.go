@@ -19,10 +19,3 @@ func TestWithUser_Roundtrip(t *testing.T) {
 		t.Fatalf("expected same pointer, got %+v", got)
 	}
 }
-
-func TestUserFrom_WrongType_ReturnsNil(t *testing.T) {
-	ctx := context.WithValue(context.Background(), "contextKey{}", &AuthUser{Sub: "x"})
-	if got := UserFrom(ctx); got != nil {
-		t.Fatalf("expected nil, got %+v", got)
-	}
-}

@@ -83,12 +83,22 @@ describe("evaluateSwipeGesture — laws (property)", () => {
     );
   });
 
-  it("keeps progress in [0, 1] and never commits while active or without a direction", () => {
+  it("keeps progress in [0, 1], never commits while active or without a direction, never goes sideways when the vertical travel is larger, and reaches sideways progress 1 exactly at HORIZONTAL_COMMIT_PX", () => {
     fc.assert(
       fc.property(gesture, (g) => {
         const r = evaluateSwipeGesture(g);
         const noCommit = g.active || r.direction === null;
-        return r.progress >= 0 && r.progress <= 1 && !(noCommit && r.shouldSwipe);
+        const x = Math.abs(g.mx);
+        const y = Math.abs(g.my);
+        const sideways = r.direction === "left" || r.direction === "right";
+        const reachedThreshold = x >= HORIZONTAL_COMMIT_PX;
+        return (
+          r.progress >= 0 &&
+          r.progress <= 1 &&
+          !(noCommit && r.shouldSwipe) &&
+          !(y > x && sideways) &&
+          (!sideways || (r.progress === 1) === reachedThreshold)
+        );
       }),
     );
   });

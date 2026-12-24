@@ -9,6 +9,7 @@ describe("resolveLocale without a cookie", () => {
 
   it("returns en when English outranks Japanese", () => {
     expect(resolveLocale(null, "en-US,en;q=0.9,ja;q=0.5")).toBe("en");
+    expect(resolveLocale(null, "ja;q=0.5,en;q=0.9")).toBe("en");
   });
 
   it("demotes tags with malformed q-weights (NaN coerced to 0, then dropped)", () => {

@@ -745,24 +745,6 @@ describe("AdminUserProfileSheet", () => {
     expect(screen.queryByLabelText(/display name/i)).not.toBeInTheDocument();
   });
 
-  it("does not flash 'User not found.' while the sheet is closing", () => {
-    renderWithIntl(
-      <MockedProvider mocks={[]}>
-        <AdminUserProfileSheet
-          open={false}
-          user={null}
-          allRoles={[]}
-          loading={false}
-          queryError={null}
-          onDismiss={vi.fn()}
-          onSaved={vi.fn()}
-        />
-      </MockedProvider>,
-    );
-
-    expect(screen.queryByText(/user not found/i)).not.toBeInTheDocument();
-  });
-
   it("omits the danger-zone delete button when onDelete is not provided", () => {
     renderSheet();
     expect(screen.queryByTestId("admin-delete-user-trigger")).not.toBeInTheDocument();

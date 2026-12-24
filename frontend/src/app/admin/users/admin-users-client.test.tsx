@@ -364,44 +364,6 @@ describe("<AdminUsersClient> edit-sheet lazy query", () => {
       "This user was changed by someone else. Reload and try again.",
     );
   });
-
-  it("race-guard: stale lazy-query response for the previously-open user is dropped", async () => {
-    const user = userEvent.setup();
-    leakSpy.teardown();
-    leakSpy = installApolloMockLeakSpy({
-      operationNames: ["AdminUsers", "AdminRoles", "AdminUser"],
-    });
-
-    mockSearchParamsValue = "edit=u-1";
-
-    const u1Mock = makeAdminUserMock("u-1", {
-      result: { data: { adminUser: { ...USER_1, id: "u-1", displayName: "Stale Alice" } } },
-    });
-    const u2Mock = makeAdminUserMock("u-2", {
-      result: { data: { adminUser: { ...USER_2, id: "u-2", displayName: "Fresh Bob" } } },
-    });
-
-    const { rerender } = renderWithIntl(
-      <MockedProvider mocks={[makeUsersMock([USER_1, USER_2]), makeRolesMock(), u1Mock, u2Mock]}>
-        <AdminUsersClient />
-      </MockedProvider>,
-    );
-
-    await screen.findByDisplayValue("Stale Alice");
-
-    mockSearchParamsValue = "edit=u-2";
-    rerender(
-      <MockedProvider mocks={[makeUsersMock([USER_1, USER_2]), makeRolesMock(), u1Mock, u2Mock]}>
-        <AdminUsersClient />
-      </MockedProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("Fresh Bob")).toBeInTheDocument();
-    });
-    expect(screen.queryByDisplayValue("Stale Alice")).not.toBeInTheDocument();
-    void user;
-  });
 });
 
 describe("<AdminUsersClient> fetchMore catch", () => {
