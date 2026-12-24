@@ -26,115 +26,82 @@ func decodeRecord(t *testing.T, buf *bytes.Buffer) map[string]any {
 	return rec
 }
 
-func TestLogError_AttachesErisChain(t *testing.T) {
-	buf := &bytes.Buffer{}
-	logger := newJSONLogger(buf)
+var logCases = []struct {
+	log   func(context.Context, *slog.Logger, string, error, ...slog.Attr)
+	level string
+}{
+	{logging.LogError, "ERROR"},
+	{logging.LogWarn, "WARN"},
+}
 
-	root := eris.New("inner failure")
-	wrapped := eris.Wrap(root, "outer context")
+func TestLogErrorAndLogWarn_AttachesErisChain(t *testing.T) {
+	for _, tc := range logCases {
+		t.Run(tc.level, func(t *testing.T) {
+			buf := &bytes.Buffer{}
+			logger := newJSONLogger(buf)
 
-	logging.LogError(context.Background(), logger, "test event", wrapped)
+			root := eris.New("inner failure")
+			wrapped := eris.Wrap(root, "outer context")
 
-	rec := decodeRecord(t, buf)
-	if rec["level"] != "ERROR" {
-		t.Errorf("expected level=ERROR, got %v", rec["level"])
-	}
-	if rec["msg"] != "test event" {
-		t.Errorf("expected msg='test event', got %v", rec["msg"])
-	}
-	chain, ok := rec["error_chain"]
-	if !ok {
-		t.Fatalf("error_chain attribute missing: %v", rec)
-	}
-	chainMap, ok := chain.(map[string]any)
-	if !ok {
-		t.Fatalf("expected error_chain to be a JSON object, got %T", chain)
-	}
-	if _, hasRoot := chainMap["root"]; !hasRoot {
-		t.Errorf("expected error_chain.root, got %v", chainMap)
+			tc.log(context.Background(), logger, "test event", wrapped)
+
+			rec := decodeRecord(t, buf)
+			if rec["level"] != tc.level {
+				t.Errorf("expected level=%s, got %v", tc.level, rec["level"])
+			}
+			if rec["msg"] != "test event" {
+				t.Errorf("expected msg='test event', got %v", rec["msg"])
+			}
+			chain, ok := rec["error_chain"]
+			if !ok {
+				t.Fatalf("error_chain attribute missing: %v", rec)
+			}
+			chainMap, ok := chain.(map[string]any)
+			if !ok {
+				t.Fatalf("expected error_chain to be a JSON object, got %T", chain)
+			}
+			if _, hasRoot := chainMap["root"]; !hasRoot {
+				t.Errorf("expected error_chain.root, got %v", chainMap)
+			}
+		})
 	}
 }
 
-func TestLogError_PlainErrorStillLogged(t *testing.T) {
-	buf := &bytes.Buffer{}
-	logger := newJSONLogger(buf)
+func TestLogErrorAndLogWarn_PlainErrorStillLogged(t *testing.T) {
+	for _, tc := range logCases {
+		t.Run(tc.level, func(t *testing.T) {
+			buf := &bytes.Buffer{}
+			logger := newJSONLogger(buf)
 
-	logging.LogError(context.Background(), logger, "plain", errors.New("oops"))
-	if got := bytes.Count(buf.Bytes(), []byte("\n")); got != 1 {
-		t.Fatalf("log lines = %d, want 1", got)
-	}
-	if !bytes.Contains(buf.Bytes(), []byte("oops")) {
-		t.Errorf("missing error text in %s", buf.String())
-	}
-	rec := decodeRecord(t, buf)
-	if rec["msg"] != "plain" {
-		t.Errorf("msg mismatch: %v", rec)
+			tc.log(context.Background(), logger, "plain", errors.New("oops"))
+			if got := bytes.Count(buf.Bytes(), []byte("\n")); got != 1 {
+				t.Fatalf("log lines = %d, want 1", got)
+			}
+			if !bytes.Contains(buf.Bytes(), []byte("oops")) {
+				t.Errorf("missing error text in %s", buf.String())
+			}
+			rec := decodeRecord(t, buf)
+			if rec["level"] != tc.level {
+				t.Errorf("expected level=%s, got %v", tc.level, rec["level"])
+			}
+			if rec["msg"] != "plain" {
+				t.Errorf("msg mismatch: %v", rec)
+			}
+		})
 	}
 }
 
-func TestLogError_NilErrorIsNoop(t *testing.T) {
-	buf := &bytes.Buffer{}
-	logger := newJSONLogger(buf)
+func TestLogErrorAndLogWarn_NilErrorIsNoop(t *testing.T) {
+	for _, tc := range logCases {
+		t.Run(tc.level, func(t *testing.T) {
+			buf := &bytes.Buffer{}
+			logger := newJSONLogger(buf)
 
-	logging.LogError(context.Background(), logger, "should not log", nil)
-	if buf.Len() != 0 {
-		t.Errorf("expected empty buffer for nil error, got %s", buf.String())
-	}
-}
-
-func TestLogWarn_AttachesErisChain(t *testing.T) {
-	buf := &bytes.Buffer{}
-	logger := newJSONLogger(buf)
-
-	root := eris.New("inner failure")
-	wrapped := eris.Wrap(root, "outer context")
-
-	logging.LogWarn(context.Background(), logger, "warn event", wrapped)
-
-	rec := decodeRecord(t, buf)
-	if rec["level"] != "WARN" {
-		t.Errorf("expected level=WARN, got %v", rec["level"])
-	}
-	if rec["msg"] != "warn event" {
-		t.Errorf("expected msg='warn event', got %v", rec["msg"])
-	}
-	chain, ok := rec["error_chain"]
-	if !ok {
-		t.Fatalf("error_chain attribute missing: %v", rec)
-	}
-	chainMap, ok := chain.(map[string]any)
-	if !ok {
-		t.Fatalf("expected error_chain to be a JSON object, got %T", chain)
-	}
-	if _, hasRoot := chainMap["root"]; !hasRoot {
-		t.Errorf("expected error_chain.root, got %v", chainMap)
-	}
-}
-
-func TestLogWarn_PlainErrorStillLogged(t *testing.T) {
-	buf := &bytes.Buffer{}
-	logger := newJSONLogger(buf)
-
-	logging.LogWarn(context.Background(), logger, "plain warn", errors.New("oops"))
-	if got := bytes.Count(buf.Bytes(), []byte("\n")); got != 1 {
-		t.Fatalf("log lines = %d, want 1", got)
-	}
-	if !bytes.Contains(buf.Bytes(), []byte("oops")) {
-		t.Errorf("missing error text in %s", buf.String())
-	}
-	rec := decodeRecord(t, buf)
-	if rec["msg"] != "plain warn" {
-		t.Errorf("msg mismatch: %v", rec)
-	}
-}
-
-func TestLogWarn_NilErrorIsNoop(t *testing.T) {
-	buf := &bytes.Buffer{}
-	logger := newJSONLogger(buf)
-
-	logging.LogWarn(context.Background(), logger, "should not log", nil)
-	if buf.Len() != 0 {
-		t.Errorf("expected empty buffer for nil error, got %s", buf.String())
+			tc.log(context.Background(), logger, "should not log", nil)
+			if buf.Len() != 0 {
+				t.Errorf("expected empty buffer for nil error, got %s", buf.String())
+			}
+		})
 	}
 }
 

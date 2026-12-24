@@ -1,4 +1,5 @@
 // @vitest-environment node
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { encodeUtf8Base64 } from "./encode-utf8-base64";
 
@@ -11,27 +12,18 @@ function decodeBase64Utf8(encoded: string): string {
 }
 
 describe("encodeUtf8Base64", () => {
-  it("matches the legacy btoa(unescape(encodeURIComponent)) output for well-formed text", () => {
-    const inputs = [
-      "",
-      "abc",
-      "hola\tadios\n",
-      "\u65e5\u672c\u8a9e\t\u306b\u307b\u3093\u3054",
-      "\u{1f600}\tx",
-      "a".repeat(200_000),
-    ];
-    for (const s of inputs) {
-      expect(encodeUtf8Base64(s), JSON.stringify(s.slice(0, 40))).toBe(legacyEncode(s));
-    }
-  });
-
-  it("matches the legacy output when a multi-byte character straddles a chunk boundary", () => {
-    for (const ch of ["\u00e9", "\u3042", "\u{1f600}", "\ufeff"]) {
-      for (const pad of [0x7ffd, 0x7ffe, 0x7fff, 0x8000, 0xfffe, 0xffff]) {
-        const s = `${"a".repeat(pad)}${ch}b`;
-        expect(encodeUtf8Base64(s), `${pad} ${JSON.stringify(ch)}`).toBe(legacyEncode(s));
-      }
-    }
+  it("matches the legacy btoa(unescape(encodeURIComponent)) output for well-formed text around the chunk boundary (property)", () => {
+    const padding = fc.constantFrom(0, 0x7ffd, 0x7ffe, 0x7fff, 0x8000, 0xfffe, 0xffff, 200_000);
+    const suffix = fc.string({
+      unit: fc.constantFrom("a", "\t", "\u00e9", "\u3042", "\u{1f600}", "\ufeff"),
+      maxLength: 4,
+    });
+    fc.assert(
+      fc.property(padding, suffix, (pad, tail) => {
+        const s = "a".repeat(pad) + tail;
+        expect(encodeUtf8Base64(s)).toBe(legacyEncode(s));
+      }),
+    );
   });
 
   it("replaces a lone surrogate with U+FFFD instead of throwing", () => {
@@ -40,22 +32,16 @@ describe("encodeUtf8Base64", () => {
     expect(encodeUtf8Base64("a\tb\ude00")).toBe("YQli77+9");
   });
 
-  it("round-trips to the TextEncoder/TextDecoder normalisation for arbitrary DOM strings", () => {
-    const units = ["a", "\t", "\n", "\u3042", "\u{1f600}", "\ud83d", "\ude00", "\u00e9"];
-    let seed = 0x5eed;
-    function next(): number {
-      // A plain `*` loses low bits past 2^53.
-      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-      return seed >>> 16;
-    }
-    for (let n = 0; n < 500; n++) {
-      const length = next() % 13;
-      let s = "";
-      for (let i = 0; i < length; i++) {
-        s += units[next() % units.length];
-      }
-      const expected = new TextDecoder().decode(new TextEncoder().encode(s));
-      expect(decodeBase64Utf8(encodeUtf8Base64(s)), JSON.stringify(s)).toBe(expected);
-    }
+  it("decodes to the TextEncoder/TextDecoder normalisation of any DOM string (property)", () => {
+    const domString = fc.string({
+      unit: fc.constantFrom("a", "\t", "\n", "\u3042", "\u{1f600}", "\ud83d", "\ude00", "\u00e9"),
+      maxLength: 12,
+    });
+    fc.assert(
+      fc.property(domString, (s) => {
+        const expected = new TextDecoder().decode(new TextEncoder().encode(s));
+        expect(decodeBase64Utf8(encodeUtf8Base64(s))).toBe(expected);
+      }),
+    );
   });
 });

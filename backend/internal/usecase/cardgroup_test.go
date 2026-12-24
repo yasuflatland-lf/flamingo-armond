@@ -545,31 +545,29 @@ func TestCardgroupUsecase_Update_Anonymous(t *testing.T) {
 	assertUnauthenticated(t, err)
 }
 
-func TestCardgroupUsecase_Update_NonOwner_Unauthenticated(t *testing.T) {
+func TestCardgroupUsecase_Update_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
 	cg := &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "user-1", Name: "Original"}
 	repo := &mockCardgroupRepository{findResult: cg}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	_, err := uc.Update(cgAuthedCtx("user-2"), "cg1", UpdateCardgroupInput{Name: ptr("Hacked")})
+	out, err := uc.Update(cgAuthedCtx("user-2"), "cg1", UpdateCardgroupInput{Name: ptr("Hacked")})
 
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	assertUnauthenticated(t, err)
+	require.NoError(t, err)
+	require.Equal(t, NewInputValidationInfo("id", "cardgroup not found"), out.Validation)
+	require.False(t, repo.updateCalled)
 }
 
-func TestCardgroupUsecase_Update_NotFound_Unauthenticated(t *testing.T) {
+func TestCardgroupUsecase_Update_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{findErr: repository.ErrNotFound}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	_, err := uc.Update(cgAuthedCtx("user-1"), "cg-missing", UpdateCardgroupInput{Name: ptr("Anything")})
+	out, err := uc.Update(cgAuthedCtx("user-1"), "cg-missing", UpdateCardgroupInput{Name: ptr("Anything")})
 
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	assertUnauthenticated(t, err)
+	require.NoError(t, err)
+	require.Equal(t, NewInputValidationInfo("id", "cardgroup not found"), out.Validation)
+	require.False(t, repo.updateCalled)
 }
 
 func TestCardgroupUsecase_Update_NameChange_Success(t *testing.T) {
@@ -727,7 +725,7 @@ func TestCardgroupUsecase_Delete_Anonymous(t *testing.T) {
 	assertUnauthenticated(t, err)
 }
 
-func TestCardgroupUsecase_Delete_NonOwner_Unauthenticated(t *testing.T) {
+func TestCardgroupUsecase_Delete_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
 	cg := &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "user-1", Name: "Mine"}
 	repo := &mockCardgroupRepository{findResult: cg}
@@ -735,26 +733,20 @@ func TestCardgroupUsecase_Delete_NonOwner_Unauthenticated(t *testing.T) {
 
 	err := uc.Delete(cgAuthedCtx("user-2"), "cg1")
 
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	assertUnauthenticated(t, err)
+	assertValidationError(t, err, "id", "cardgroup not found")
 	if repo.deleteCalled {
 		t.Fatal("expected repo.Delete NOT to be called for non-owner")
 	}
 }
 
-func TestCardgroupUsecase_Delete_NotFound_Unauthenticated(t *testing.T) {
+func TestCardgroupUsecase_Delete_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{findErr: repository.ErrNotFound}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	err := uc.Delete(cgAuthedCtx("user-1"), "cg-missing")
 
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	assertUnauthenticated(t, err)
+	assertValidationError(t, err, "id", "cardgroup not found")
 }
 
 func TestCardgroupUsecase_Delete_Success(t *testing.T) {

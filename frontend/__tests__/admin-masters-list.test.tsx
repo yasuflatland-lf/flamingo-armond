@@ -381,37 +381,6 @@ describe("AdminMastersClient (broad page test)", () => {
     expect(fetchMoreCallCount).toBe(2);
   });
 
-  test("renders empty-state copy when the connection has no edges", async () => {
-    const connection = makeConnection([], false);
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: AdminMastersDocument,
-      variables: { ...BASE_VARS, search: null },
-      data: { adminMasters: connection },
-    });
-
-    const mocks = [
-      {
-        request: {
-          query: AdminMastersDocument,
-          variables: { ...BASE_VARS, search: null },
-        },
-        result: { data: { adminMasters: connection } },
-      },
-    ];
-
-    renderWithIntl(
-      <MockedProvider mocks={mocks as never} cache={cache}>
-        <AdminMastersClient />
-      </MockedProvider>,
-    );
-
-    const empty = await screen.findByTestId("admin-masters-empty");
-    expect(empty).toHaveTextContent("No masters found.");
-    expect(screen.queryByTestId("admin-masters-list")).not.toBeInTheDocument();
-  });
-
   test("renders empty-state copy when the initial network load returns no edges", async () => {
     const connection = makeConnection([], false);
 
