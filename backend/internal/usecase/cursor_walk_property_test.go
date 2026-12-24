@@ -117,7 +117,7 @@ func TestCursorWalk_Property_CardgroupsVisitUneditedRowsOnce(t *testing.T) {
 		}
 		uc := newWalkUsecase(repo)
 		got := walkAll(t, w, func(after *PageCursor) (*Connection[*domain.Cardgroup], []string) {
-			out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{First: &w.first, After: after})
+			out, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{First: &w.first, After: after})
 			if err != nil {
 				t.Fatal(err)
 			}

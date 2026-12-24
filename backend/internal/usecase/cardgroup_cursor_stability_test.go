@@ -129,7 +129,7 @@ func walkIDs(out *Connection[*domain.Cardgroup]) []string {
 func fetchWalkPage(t *testing.T, uc CardgroupUsecase, after *PageCursor) *Connection[*domain.Cardgroup] {
 	t.Helper()
 	first := 2
-	out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
+	out, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
 		After: after,
 	})
@@ -175,7 +175,7 @@ func TestResolveCardgroupCursor_V2ForeignOwner_ReturnsCursorNotFound(t *testing.
 
 	cur := orderedCursor("cg-foreign", PageOrdering{OrderBy: "updated_at", Direction: string(repository.SortDesc)}, walkBase.Add(-3*time.Minute).Format(time.RFC3339Nano))
 	first := 2
-	_, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{
+	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
 		After: cur,
 	})

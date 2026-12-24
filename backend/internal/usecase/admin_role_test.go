@@ -19,7 +19,6 @@ type mockAdminRoleRepoForCRUD struct {
 	findResult *domain.Role
 	findErr    error
 	findCalls  int
-	lastFindID string
 
 	createErr      error
 	createCalls    int
@@ -40,9 +39,8 @@ type mockAdminRoleRepoForCRUD struct {
 	listCalls  int
 }
 
-func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, id string) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, _ string) (*domain.Role, error) {
 	m.findCalls++
-	m.lastFindID = id
 	if m.findErr != nil {
 		return nil, m.findErr
 	}

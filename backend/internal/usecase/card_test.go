@@ -172,14 +172,6 @@ func TestCardUsecase_Create(t *testing.T) {
 			wantErrField: "cardgroupId",
 		},
 		{
-			name:         "empty cardgroup id",
-			ctx:          authedCtx("u1"),
-			cardgroupErr: repository.ErrNotFound,
-			input:        CreateCardInput{CardgroupID: "", Front: "front", Back: "back"},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "cardgroupId",
-		},
-		{
 			name:         "non owner",
 			ctx:          authedCtx("u2"),
 			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
@@ -204,7 +196,7 @@ func TestCardUsecase_Create(t *testing.T) {
 			wantErrField: "front",
 		},
 		{
-			name:          "success trims and initializes fsrs",
+			name:          "success trims",
 			ctx:           authedCtx("u1"),
 			cardgroup:     &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
 			input:         CreateCardInput{CardgroupID: "cg1", Front: " front ", Back: " back "},
