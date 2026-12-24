@@ -92,7 +92,7 @@ func (r *mutationResolver) AdminDeleteMasterCards(ctx context.Context, ids []str
 func (r *mutationResolver) AdminImportMasterCards(ctx context.Context, input model.ImportMasterCardsInput) (*model.ImportCardsPayload, error) {
 	out, err := r.MasterCardUC.ImportMasterCards(ctx, usecase.ImportMasterCardsInput{
 		MasterCardgroupID: input.MasterCardgroupID,
-		Payload:           input.Payload,
+		Payload:           decodeImportPayload(input.Payload),
 	})
 	if err != nil {
 		return nil, gqlerr.FromUsecaseError(ctx, err)

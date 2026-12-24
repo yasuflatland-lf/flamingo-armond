@@ -3,9 +3,28 @@ package resolver
 import (
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"backend/graph/model"
 	"backend/internal/usecase"
 )
+
+func TestDecodeImportPayload_Empty(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, usecase.ImportText{}, decodeImportPayload(""))
+}
+
+func TestDecodeImportPayload_Valid(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, usecase.ImportText{Text: "apple fruit\n\n"}, decodeImportPayload("YXBwbGUgZnJ1aXQKCg=="))
+}
+
+func TestDecodeImportPayload_Malformed(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"not base64!", "YQ", "YQ-=", "YQ_="} {
+		require.Equal(t, usecase.ImportText{Malformed: true}, decodeImportPayload(raw), "payload: %q", raw)
+	}
+}
 
 func TestToCardImportErrorKindModel_IsBijection(t *testing.T) {
 	t.Parallel()
