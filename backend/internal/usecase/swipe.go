@@ -156,7 +156,7 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	})
 	if targetMissing {
 		// Card existence must stay private until ownership is verified.
-		if err := authorizeCardgroupOrBadInput(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub)); err != nil {
+		if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, in.CardgroupID, domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
 			info, err := liftValidationErr(err)
 			return HandleSwipeOutcome{Validation: info}, err
 		}

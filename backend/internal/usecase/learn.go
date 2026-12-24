@@ -91,7 +91,7 @@ func (u *learnUsecase) authorizeCardgroupForLearn(ctx context.Context, cardgroup
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	if err := authorizeCardgroupOrBadInput(ctx, u.cardgroupRepo, domain.CardgroupID(cardgroupID), domain.UserID(user.Sub)); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(cardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
 		return nil, err
 	}
 	return user, nil
