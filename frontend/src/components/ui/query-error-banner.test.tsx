@@ -72,6 +72,20 @@ describe("<QueryErrorBanner>", () => {
     },
   );
 
+  it("renders the not-found copy for a notFound banner kind", () => {
+    renderWithIntl(
+      <QueryErrorBanner
+        kind={{ kind: "banner", error: "notFound" }}
+        onRetry={vi.fn()}
+        copy={COPY}
+        testId="query-error"
+      />,
+    );
+
+    expect(screen.getByTestId("query-error")).toHaveTextContent(enMessages.Errors.notFound);
+    expect(screen.getByRole("button", { name: COPY.retry })).toBeInTheDocument();
+  });
+
   it("invokes onRetry with no arguments when the Retry button is clicked", async () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
