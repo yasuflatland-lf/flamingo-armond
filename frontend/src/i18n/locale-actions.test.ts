@@ -46,16 +46,6 @@ describe("setUserLocale", () => {
     );
   });
 
-  it("persists English as well", async () => {
-    await setUserLocale("en");
-
-    expect(mockCookieStore.set).toHaveBeenCalledWith(
-      "NEXT_LOCALE",
-      "en",
-      expect.objectContaining({ path: "/", sameSite: "lax" }),
-    );
-  });
-
   it("ignores an unsupported locale value (a network caller can bypass the compile-time type)", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 

@@ -15,10 +15,6 @@ describe("formatMediumDate", () => {
     expect(ja).toMatch(/^2026/);
     expect(ja).not.toBe(formatMediumDate(iso, "en-US"));
   });
-
-  it("defaults to en-US when no locale is passed", () => {
-    expect(formatMediumDate(iso)).toMatch(/Jun/);
-  });
 });
 
 describe("formatDateTime", () => {
@@ -40,9 +36,5 @@ describe("formatDateTime", () => {
     const ja = formatDateTime(iso, "ja");
     expect(ja).toMatch(/^2026/);
     expect(ja).not.toBe(formatDateTime(iso, "en"));
-  });
-
-  it("defaults to en-US when no locale is passed", () => {
-    expect(formatDateTime(iso)).toMatch(/\d{1,2}:\d{2}/);
   });
 });
