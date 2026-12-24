@@ -28,7 +28,7 @@ func seedMasterDeck(t *testing.T, ctx context.Context, name string, cards []*dom
 	createMasterCardgroupForTest(t, ctx, mcgRepo, mcg)
 	for _, c := range cards {
 		c.MasterCardgroupID = mcg.ID
-		require.NoError(t, mcRepo.Create(ctx, c))
+		createMasterCardForTest(t, ctx, mcRepo, c)
 	}
 	return mcg.ID
 }

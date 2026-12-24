@@ -62,8 +62,8 @@ type MasterCardRepository interface {
 	ListByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]*domain.MasterCard, error)
 	FindByID(ctx context.Context, id string) (*domain.MasterCard, error)
 	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error)
-	Update(ctx context.Context, id string, patch MasterCardUpdate) (*domain.MasterCard, error)
-	DeleteMany(ctx context.Context, ids []string) (int64, error)
+	UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardUpdate) (*domain.MasterCard, error)
+	DeleteManyTx(ctx context.Context, tx Tx, ids []string) (int64, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
 		masterCardgroupID string,
@@ -72,12 +72,12 @@ type MasterCardRepository interface {
 		search *string,
 	) ([]*domain.MasterCard, error)
 	CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error)
-	Create(ctx context.Context, c *domain.MasterCard) error
+	CreateTx(ctx context.Context, tx Tx, c *domain.MasterCard) error
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error)
 	ListFrontsByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]string, error)
 	DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx Tx, masterCardgroupID string, fronts []string) (int64, error)
-	Delete(ctx context.Context, id string) error
+	DeleteTx(ctx context.Context, tx Tx, id string) error
 }
 
 type masterCardRepo struct{ db *gorm.DB }
@@ -112,8 +112,12 @@ func listByMasterCardgroup(db *gorm.DB, masterCardgroupID string) ([]*domain.Mas
 }
 
 func (r *masterCardRepo) FindByID(ctx context.Context, id string) (*domain.MasterCard, error) {
+	return findMasterCardByID(r.db.WithContext(ctx), id)
+}
+
+func findMasterCardByID(db *gorm.DB, id string) (*domain.MasterCard, error) {
 	var row gormMasterCard
-	err := r.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
+	err := db.Where("id = ?", id).Take(&row).Error
 	if err != nil {
 		// SQLSTATE 22P02 identifies an invalid ID only if no other client-controlled parameter can cause it.
 		if errors.Is(err, gorm.ErrRecordNotFound) || pgInvalidTextRepresentation(err) {
@@ -184,7 +188,7 @@ func masterCardCursorFieldValue(c *MasterCardCursor) (any, error) {
 	return nil, eris.New("repository: master card: cursor missing position column")
 }
 
-func (r *masterCardRepo) Create(ctx context.Context, c *domain.MasterCard) error {
+func (r *masterCardRepo) CreateTx(ctx context.Context, tx Tx, c *domain.MasterCard) error {
 	if c.ID == "" {
 		id, err := domain.NewID()
 		if err != nil {
@@ -193,7 +197,7 @@ func (r *masterCardRepo) Create(ctx context.Context, c *domain.MasterCard) error
 		c.ID = id
 	}
 	row := masterCardToRow(c)
-	if err := r.db.WithContext(ctx).
+	if err := tx.conn().WithContext(ctx).
 		Clauses(clause.Returning{Columns: []clause.Column{{Name: "updated_at"}}}).
 		Create(row).Error; err != nil {
 		if classified := classifyCardWriteErr(err, masterCardsFrontIndex, classifyMasterCardDuplicateFront, classifyMasterCardFKError); classified != nil {
@@ -220,7 +224,8 @@ func (r *masterCardRepo) FindByMasterCardgroupAndFront(ctx context.Context, mast
 	return masterCardToDomain(row), nil
 }
 
-func (r *masterCardRepo) Update(ctx context.Context, id string, patch MasterCardUpdate) (*domain.MasterCard, error) {
+func (r *masterCardRepo) UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardUpdate) (*domain.MasterCard, error) {
+	db := tx.conn().WithContext(ctx)
 	updates := map[string]any{}
 	if patch.Front != nil {
 		updates["front"] = *patch.Front
@@ -229,10 +234,10 @@ func (r *masterCardRepo) Update(ctx context.Context, id string, patch MasterCard
 		updates["back"] = *patch.Back
 	}
 	if len(updates) == 0 {
-		return r.FindByID(ctx, id)
+		return findMasterCardByID(db, id)
 	}
 
-	res := r.db.WithContext(ctx).Model(&gormMasterCard{}).Where("id = ?", id).Updates(updates)
+	res := db.Model(&gormMasterCard{}).Where("id = ?", id).Updates(updates)
 	if res.Error != nil {
 		if classified := classifyCardWriteErr(res.Error, masterCardsFrontIndex, classifyMasterCardDuplicateFront); classified != nil {
 			return nil, classified
@@ -240,16 +245,16 @@ func (r *masterCardRepo) Update(ctx context.Context, id string, patch MasterCard
 		return nil, eris.Wrap(res.Error, "repository: master card: update")
 	}
 	return refetchAfterUpdate(res.RowsAffected, ErrNotFound,
-		func() (*domain.MasterCard, error) { return r.FindByID(ctx, id) }, "")
+		func() (*domain.MasterCard, error) { return findMasterCardByID(db, id) }, "")
 }
 
 // GORM can omit an empty IN clause, risking a mass delete.
 // Master decks are global and admin-owned, so deletion needs no owner filter.
-func (r *masterCardRepo) DeleteMany(ctx context.Context, ids []string) (int64, error) {
+func (r *masterCardRepo) DeleteManyTx(ctx context.Context, tx Tx, ids []string) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	res := r.db.WithContext(ctx).Where("id IN ?", ids).Delete(&gormMasterCard{})
+	res := tx.conn().WithContext(ctx).Where("id IN ?", ids).Delete(&gormMasterCard{})
 	if res.Error != nil {
 		return 0, eris.Wrap(res.Error, "repository: master card: delete many")
 	}
@@ -302,8 +307,8 @@ func (r *masterCardRepo) DeleteByMasterCardgroupAndFrontsTx(ctx context.Context,
 	return affected, nil
 }
 
-func (r *masterCardRepo) Delete(ctx context.Context, id string) error {
-	res := r.db.WithContext(ctx).Where("id = ?", id).Delete(&gormMasterCard{})
+func (r *masterCardRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
+	res := tx.conn().WithContext(ctx).Where("id = ?", id).Delete(&gormMasterCard{})
 	if res.Error != nil {
 		return eris.Wrap(res.Error, "repository: master card: delete")
 	}

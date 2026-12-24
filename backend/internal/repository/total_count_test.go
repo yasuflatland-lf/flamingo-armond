@@ -69,7 +69,7 @@ func TestConnectionCounts_Property_MatchFullWalk(t *testing.T) {
 			front, back = back, front
 		}
 		require.NoError(t, cards.Create(ctx, newCard(deck.ID, front, back)))
-		require.NoError(t, masters.Create(ctx, newMasterCard(master.ID, front, back, i+1)))
+		createMasterCardForTest(t, ctx, masters, newMasterCard(master.ID, front, back, i+1))
 		switch {
 		case i == 4 || i == 5:
 			insertDraftMCG(t, ctx, name)
@@ -84,7 +84,7 @@ func TestConnectionCounts_Property_MatchFullWalk(t *testing.T) {
 	other := insertNamedCardgroups(t, ctx, insertAuthUser(t, ctx), names[:1])[0]
 	require.NoError(t, cards.Create(ctx, newCard(other.ID, names[0], "other")))
 	otherMaster := insertDraftMCG(t, ctx, "other-"+uuidShort())
-	require.NoError(t, masters.Create(ctx, newMasterCard(otherMaster.ID, names[0], "other", 1)))
+	createMasterCardForTest(t, ctx, masters, newMasterCard(otherMaster.ID, names[0], "other", 1))
 
 	terms := []string{tag, tag + "%", tag + "_", tag + "%b", tag + "_a"}
 	for range 5 {

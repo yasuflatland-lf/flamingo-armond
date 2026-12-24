@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"reflect"
 	"strings"
 	"time"
 
@@ -119,7 +118,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncFetch, err), "fetch pages")
 	}
 
-	rows, parseErrs, unreadable, err := parseNotionPages(ctx, u.logger, pages)
+	rows, parseErrs, unreadable, err := parseNotionPages(pages)
 	if err != nil {
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncParse, err), "parse pages")
 	}
@@ -233,27 +232,18 @@ func normalizePageIDs(ids []string) []string {
 	return out
 }
 
-func parseNotionPages(ctx context.Context, logger *slog.Logger, pages []notion.Page) (
+func parseNotionPages(pages []notion.Page) (
 	rows []ParsedRow, errs []CardImportError, unreadable []NotionKeptPage, err error,
 ) {
 	rows = make([]ParsedRow, 0, len(pages))
 	errs = make([]CardImportError, 0, len(pages))
-	for i, page := range pages {
+	for _, page := range pages {
 		if v := validateImportPayloadSize(len(page.Text)); v != nil {
 			errs = append(errs, CardImportError{Line: v.Line, Message: v.Message, Kind: CardImportErrKindHard})
 			unreadable = append(unreadable, NotionKeptPage{PageID: page.ID, Reason: NotionKeptPageOversize})
 			continue
 		}
-		words, parseErrs, err := textdic.Process(page.Text)
-		if err != nil {
-			logger.ErrorContext(ctx, "notion sync: page parse failed",
-				"page_index", i,
-				"page_id", page.ID,
-				"error_name", reflect.TypeOf(err).String(),
-				"error", err.Error(),
-			)
-			return nil, nil, nil, err
-		}
+		words, parseErrs := textdic.Process(page.Text)
 		if len(words) == 0 {
 			unreadable = append(unreadable, NotionKeptPage{PageID: page.ID, Reason: NotionKeptPageNoCards})
 		}

@@ -14,8 +14,8 @@ import (
 )
 
 type mockLearnCardRepo struct {
-	rows []domain.DueCard
-	err  error
+	candidates domain.LearnQueueCandidates
+	err        error
 
 	cardgroupID domain.CardgroupID
 	userID      domain.UserID
@@ -33,13 +33,13 @@ type mockLearnCardRepo struct {
 	practiceCalls         int
 }
 
-func (m *mockLearnCardRepo) FindDueCardsForUser(_ context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) ([]domain.DueCard, error) {
+func (m *mockLearnCardRepo) FindDueCardsForUser(_ context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
 	m.calls++
 	m.userID = userID
 	m.cardgroupID = cardgroupID
 	m.window = window
 	m.limit = limit
-	return m.rows, m.err
+	return m.candidates, m.err
 }
 
 func (m *mockLearnCardRepo) FindPracticeCardsForUser(_ context.Context, userID domain.UserID, cardgroupID domain.CardgroupID, reviewedAfter time.Time, limit int) ([]domain.DueCard, error) {
@@ -85,7 +85,10 @@ func TestLearnUsecaseNextDueCards(t *testing.T) {
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 	first := learnDueCard("repo-first", now.Add(-2*time.Hour), domain.FSRSPhaseReview)
 	second := learnDueCard("repo-second", now.Add(-time.Hour), domain.FSRSPhaseReview)
-	cardRepo := &mockLearnCardRepo{rows: []domain.DueCard{first, second}}
+	cardRepo := &mockLearnCardRepo{candidates: domain.LearnQueueCandidates{
+		StrongestReviews: []domain.DueCard{first, second},
+		WeakestReviews:   []domain.DueCard{second},
+	}}
 	uc := NewLearnUsecase(
 		cardRepo,
 		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
@@ -106,7 +109,7 @@ func TestLearnUsecaseNextDueCards(t *testing.T) {
 	require.Equal(t, 5, cardRepo.limit)
 	require.Equal(t, time.Date(2026, 5, 13, 0, 0, 0, 0, time.UTC), cardRepo.window.ReviewedBefore)
 	require.Equal(t, time.Date(2026, 5, 14, 0, 0, 0, 0, time.UTC), cardRepo.window.DueBefore)
-	require.Equal(t, []string{"repo-first", "repo-second"}, learnCardIDs(got))
+	require.Equal(t, []string{"repo-second", "repo-first"}, learnCardIDs(got))
 }
 
 func TestLearnUsecaseNextDueCardsAuthAndCardgroupErrors(t *testing.T) {
@@ -180,7 +183,7 @@ func TestLearnUsecaseNextDueCardsLimitClampAndEmpty(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cardRepo := &mockLearnCardRepo{rows: []domain.DueCard{}}
+			cardRepo := &mockLearnCardRepo{}
 			uc := NewLearnUsecase(
 				cardRepo,
 				&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
@@ -274,15 +277,7 @@ func TestLearnUsecaseNextDueCards_TruncatesToDueLimit(t *testing.T) {
 
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 
-	rows := []domain.DueCard{
-		learnDueCard("new-1", now.Add(-3*time.Hour), domain.FSRSPhaseNew),
-		learnDueCard("new-2", now.Add(-2*time.Hour), domain.FSRSPhaseNew),
-		learnDueCard("new-3", now.Add(-time.Hour), domain.FSRSPhaseNew),
-		learnDueCard("rev-1", now.Add(-6*time.Hour), domain.FSRSPhaseReview),
-		learnDueCard("rev-2", now.Add(-5*time.Hour), domain.FSRSPhaseReview),
-		learnDueCard("rev-3", now.Add(-4*time.Hour), domain.FSRSPhaseReview),
-	}
-	cardRepo := &mockLearnCardRepo{rows: rows}
+	cardRepo := &mockLearnCardRepo{candidates: ratioCandidates(now)}
 	uc := NewLearnUsecase(
 		cardRepo,
 		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
@@ -297,21 +292,21 @@ func TestLearnUsecaseNextDueCards_TruncatesToDueLimit(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, got, 3, "result must be truncated to the requested limit")
-	require.Equal(t, []string{"rev-1", "rev-2", "new-1"}, learnCardIDs(got))
+	require.Equal(t, []string{"rev-3", "rev-1", "new-1"}, learnCardIDs(got))
 }
 
 func TestLearnUsecaseNextDueCards_HappyPathReviewOnly(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
-	rows := []domain.DueCard{
-		learnDueCard("rev-1", now.Add(-5*time.Hour), domain.FSRSPhaseReview),
-		learnDueCard("rev-2", now.Add(-4*time.Hour), domain.FSRSPhaseReview),
-		learnDueCard("rev-3", now.Add(-3*time.Hour), domain.FSRSPhaseReview),
-		learnDueCard("rev-4", now.Add(-2*time.Hour), domain.FSRSPhaseReview),
-		learnDueCard("rev-5", now.Add(-time.Hour), domain.FSRSPhaseReview),
-	}
-	cardRepo := &mockLearnCardRepo{rows: rows}
+	cardRepo := &mockLearnCardRepo{candidates: domain.LearnQueueCandidates{
+		StrongestReviews: []domain.DueCard{
+			learnDueCard("rev-1", now.Add(-5*time.Hour), domain.FSRSPhaseReview),
+			learnDueCard("rev-2", now.Add(-4*time.Hour), domain.FSRSPhaseReview),
+			learnDueCard("rev-3", now.Add(-3*time.Hour), domain.FSRSPhaseReview),
+		},
+		WeakestReviews: []domain.DueCard{learnDueCard("rev-5", now.Add(-time.Hour), domain.FSRSPhaseReview)},
+	}}
 	uc := NewLearnUsecase(
 		cardRepo,
 		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
@@ -326,11 +321,11 @@ func TestLearnUsecaseNextDueCards_HappyPathReviewOnly(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, got, 3, "result must contain exactly the requested limit")
-	require.Equal(t, []string{"rev-1", "rev-2", "rev-3"}, learnCardIDs(got))
+	require.Equal(t, []string{"rev-5", "rev-1", "rev-2"}, learnCardIDs(got))
 }
 
-func ratioRows(now time.Time) []domain.DueCard {
-	return []domain.DueCard{
+func ratioCandidates(now time.Time) domain.LearnQueueCandidates {
+	rows := []domain.DueCard{
 		learnDueCard("new-1", now.Add(-3*time.Hour), domain.FSRSPhaseNew),
 		learnDueCard("new-2", now.Add(-2*time.Hour), domain.FSRSPhaseNew),
 		learnDueCard("new-3", now.Add(-time.Hour), domain.FSRSPhaseNew),
@@ -338,6 +333,7 @@ func ratioRows(now time.Time) []domain.DueCard {
 		learnDueCard("rev-2", now.Add(-5*time.Hour), domain.FSRSPhaseReview),
 		learnDueCard("rev-3", now.Add(-4*time.Hour), domain.FSRSPhaseReview),
 	}
+	return domain.LearnQueueCandidates{NewCards: rows[:3], StrongestReviews: rows[3:], WeakestReviews: rows[5:]}
 }
 
 func TestLearnUsecaseNextDueCards_UsesStoredRatio(t *testing.T) {
@@ -350,7 +346,7 @@ func TestLearnUsecaseNextDueCards_UsesStoredRatio(t *testing.T) {
 		UserID:       domain.UserID("u-1"),
 		NewCardRatio: ratio,
 	}}
-	cardRepo := &mockLearnCardRepo{rows: ratioRows(now)}
+	cardRepo := &mockLearnCardRepo{candidates: ratioCandidates(now)}
 	uc := NewLearnUsecase(
 		cardRepo,
 		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
@@ -366,14 +362,14 @@ func TestLearnUsecaseNextDueCards_UsesStoredRatio(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, prefs.calls, "the stored preference must be read once")
 	require.Len(t, got, 6)
-	require.Equal(t, []string{"rev-1", "new-1", "new-2", "rev-2", "new-3", "rev-3"}, learnCardIDs(got))
+	require.Equal(t, []string{"rev-3", "new-1", "new-2", "rev-1", "new-3", "rev-2"}, learnCardIDs(got))
 }
 
 func TestLearnUsecaseNextDueCards_NoPreferenceUsesDefaultRatio(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
-	cardRepo := &mockLearnCardRepo{rows: ratioRows(now)}
+	cardRepo := &mockLearnCardRepo{candidates: ratioCandidates(now)}
 	uc := NewLearnUsecase(
 		cardRepo,
 		&mockLearnCardgroupRepo{cardgroup: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"}},
@@ -388,7 +384,7 @@ func TestLearnUsecaseNextDueCards_NoPreferenceUsesDefaultRatio(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, got, 6)
-	require.Equal(t, []string{"rev-1", "rev-2", "new-1", "rev-3", "new-2", "new-3"}, learnCardIDs(got))
+	require.Equal(t, []string{"rev-3", "rev-1", "new-1", "rev-2", "new-2", "new-3"}, learnCardIDs(got))
 }
 
 func newPracticeUsecase(cardRepo *mockLearnCardRepo, cgRepo *mockLearnCardgroupRepo, now time.Time) LearnUsecase {

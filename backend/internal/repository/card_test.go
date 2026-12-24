@@ -137,12 +137,13 @@ func TestCardRepository_FindDueCards_UsesPerUserFSRSRows(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, state)
 	}))
 
-	due, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	due := strongestThenNew(candidates)
 	require.Equal(t, []string{dueCard.ID}, repoCardIDs(due))
 }
 
@@ -165,12 +166,13 @@ func TestCardRepository_FindDueCards_IgnoresOtherUsersFSRSRows(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, state)
 	}))
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{card.ID}, repoCardIDs(got),
 		"otherUser's future-due row must not hide the card from the calling user's new-card window")
 }
@@ -276,13 +278,15 @@ func TestCardRepository_FindDueCards_ScopedAndLimited(t *testing.T) {
 	}
 
 	// Equal last_review and stability isolate the due-time tiebreaker.
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg1.ID, window, 2)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg1.ID, window, 2)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{earlierDue.ID, laterDue.ID}, repoCardIDs(got),
 		"limit=2 must take the two earliest-due review cards")
 
-	got, err = repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg1.ID, window, 10)
+	candidates, err = repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg1.ID, window, 10)
 	require.NoError(t, err)
+	got = strongestThenNew(candidates)
 	require.ElementsMatch(t, []string{earlierDue.ID, laterDue.ID, dueNow.ID}, repoCardIDs(got))
 	require.NotContains(t, repoCardIDs(got), otherGroup.ID, "FindDueCards must not leak cards from another cardgroup")
 
@@ -302,12 +306,13 @@ func TestCardRepository_FindDueCards_NoFSRSRow(t *testing.T) {
 	card := newCard(cg.ID, "no-fsrs", "back")
 	require.NoError(t, repo.Create(ctx, card))
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Len(t, got, 1)
 	require.Equal(t, card.ID, got[0].Card.ID)
 	require.Nil(t, got[0].Schedule)
@@ -333,8 +338,9 @@ func TestCardRepository_FindDueCards_ScheduleMatchesFSRSRepository(t *testing.T)
 	want, err := repository.NewUserCardFSRSRepository(testDB.GORM).FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
 	require.NoError(t, err)
 	require.NotNil(t, want[card.ID])
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 10)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Len(t, got, 1)
 	require.Equal(t, want[card.ID], got[0].Schedule)
 }
@@ -376,12 +382,13 @@ func TestCardRepository_FindDueCards_FSRSStateMapping(t *testing.T) {
 		return nil
 	}))
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now.Add(time.Second),
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Len(t, got, len(cases))
 
 	byID := make(map[string]domain.DueCard, len(got))
@@ -465,6 +472,10 @@ func TestCardRepo_Update_DuplicateFront(t *testing.T) {
 		"Update onto an existing (cardgroup_id, front) must return ErrCardDuplicateFront")
 	require.False(t, errors.Is(err, repository.ErrNotFound),
 		"ErrCardDuplicateFront must not match ErrNotFound, got %v", err)
+}
+
+func strongestThenNew(c domain.LearnQueueCandidates) []domain.DueCard {
+	return append(c.StrongestReviews, c.NewCards...)
 }
 
 func repoCardIDs(cards []domain.DueCard) []string {
@@ -778,12 +789,13 @@ func TestCardRepository_FindDueCards_ReviewRowsPrecedeNewRows(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, state)
 	}))
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now.Add(time.Second),
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t,
 		[]string{reviewEarly.ID, newLowPos.ID},
 		repoCardIDs(got),
@@ -851,12 +863,13 @@ func TestCardRepository_FindDueCards_ReviewsNotStarvedByNewBacklog(t *testing.T)
 		return nil
 	}))
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now.Add(time.Second),
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 2)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	ids := repoCardIDs(got)
 
 	require.Contains(t, ids, reviewEarlier.ID,
@@ -906,12 +919,13 @@ func TestCardRepository_FindDueCards_ExcludesCardsReviewedToday(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, boundary)
 	}))
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: startOfToday,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{reviewedYesterday.ID}, repoCardIDs(got),
 		"only cards reviewed strictly before the boundary enter the review window")
 }
@@ -938,12 +952,13 @@ func TestCardRepository_FindDueCards_ReviewWindowUsesLearnDayEnd(t *testing.T) {
 	upsertDueCardState(t, ctx, ownerID, atBoundary, now, end, lastReview, 20)
 	upsertDueCardState(t, ctx, ownerID, afterBoundary, now, end.Add(time.Second), lastReview, 20)
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: start,
 		DueBefore:      end,
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{dueLaterToday.ID}, repoCardIDs(got),
 		"reviews due later today are included; reviews due exactly at day end are excluded")
 }
@@ -974,12 +989,13 @@ func TestCardRepository_FindDueCards_ReviewWindowExcludesSameLearnDayReviews(t *
 		oneSecondBeforeLastReview, 20)
 	upsertDueCardState(t, ctx, ownerID, fullDayElapsed, now, due, now.Add(-25*time.Hour), 20)
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: start,
 		DueBefore:      end,
 	}, 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.ElementsMatch(t,
 		[]string{oneSecondBefore.ID, fullDayElapsed.ID}, repoCardIDs(got),
 		"a review card is served early exactly when its last review fell on an earlier UTC calendar date")
@@ -1014,12 +1030,13 @@ func TestCardRepository_FindDueCards_NewWindowServesNewestAddedFirst(t *testing.
 		cards[i] = c
 	}
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 3)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{cards[4].ID, cards[3].ID, cards[2].ID}, repoCardIDs(got))
 }
 
@@ -1044,12 +1061,13 @@ func TestCardRepository_FindDueCards_NewWindowBreaksTiesByPositionDesc(t *testin
 		cards[i] = c
 	}
 
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: now,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 3)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{cards[0].ID, cards[1].ID, cards[2].ID}, repoCardIDs(got),
 		"same-created_at rows order by position DESC (3, 2, 1), not by id DESC")
 }
@@ -1094,12 +1112,13 @@ func TestCardRepository_FindPracticeCards_BoundaryComplementarity(t *testing.T) 
 		return upsertUserCardFSRSTx(ctx, tx, today)
 	}))
 
-	learn, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.LearnWindow{
 		Now:            now,
 		ReviewedBefore: boundary,
 		DueBefore:      domain.EndOfLearnDay(now),
 	}, 10)
 	require.NoError(t, err)
+	learn := strongestThenNew(candidates)
 	require.ElementsMatch(t, []string{reviewedYesterday.ID, neverReviewed.ID}, repoCardIDs(learn),
 		"learn window holds cards reviewed before the boundary plus never-reviewed new cards")
 
@@ -1132,8 +1151,9 @@ func TestCardRepository_FindPracticeCards_ComplementsReviewWindowAtLearnDayStart
 	upsertDueCardState(t, ctx, ownerID, beforeDayStart, now, due,
 		time.Date(2026, 7, 17, 23, 0, 0, 0, time.UTC), 20)
 
-	learn, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, w, 10)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, w, 10)
 	require.NoError(t, err)
+	learn := strongestThenNew(candidates)
 	require.Equal(t, []string{beforeDayStart.ID}, repoCardIDs(learn),
 		"only the card reviewed before the UTC date start is review-eligible")
 
@@ -1330,8 +1350,9 @@ func TestCardRepository_FindDueCards_ReviewRowsOrderedByRetrievabilityDesc(t *te
 			now.Add(-time.Duration(fixture.elapsed)*24*time.Hour), fixture.stability)
 		ids = append(ids, card.ID)
 	}
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 20)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 20)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{ids[2], ids[0], ids[1], ids[3]}, repoCardIDs(got))
 }
 
@@ -1350,8 +1371,9 @@ func TestCardRepository_FindDueCards_ReviewKeyFloorsElapsedDays(t *testing.T) {
 	b := newCard(cg.ID, "B", "back")
 	require.NoError(t, repo.Create(ctx, b))
 	upsertDueCardState(t, ctx, ownerID, b, now, due, now.Add(-25*time.Hour), 1.2)
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 10)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 10)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Equal(t, []string{a.ID, b.ID}, repoCardIDs(got))
 }
 
@@ -1370,10 +1392,104 @@ func TestCardRepository_FindDueCards_HighStabilityReviewIsServed(t *testing.T) {
 		require.NoError(t, repo.Create(ctx, low))
 		upsertDueCardState(t, ctx, ownerID, low, now, now.Add(-24*time.Hour), now.Add(-10*24*time.Hour), 2)
 	}
-	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 20)
+	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 20)
 	require.NoError(t, err)
+	got := strongestThenNew(candidates)
 	require.Len(t, got, 20)
 	require.Equal(t, card.ID, got[0].Card.ID)
+}
+
+func TestCardRepository_FindDueCards_WeakestReviewsLowestRetrievabilityFirst(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	owner := insertAuthUser(t, ctx)
+	group := insertCardgroup(t, ctx, owner)
+	repo := repository.NewCardRepository(testDB.GORM)
+	now := time.Date(2026, 9, 13, 3, 0, 0, 0, time.UTC)
+	for i := range 6 {
+		card := newCard(group.ID, fmt.Sprintf("review-%d", i), "back")
+		require.NoError(t, repo.Create(ctx, card))
+		upsertDueCardState(t, ctx, owner, card, now, now, now.Add(-time.Duration(i+1)*24*time.Hour), 2)
+	}
+	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, domain.NewLearnWindow(now), 20)
+	require.NoError(t, err)
+	ids := repoCardIDs(got.StrongestReviews)
+	require.Len(t, ids, 6)
+	require.Equal(t, []string{ids[5], ids[4], ids[3], ids[2]}, repoCardIDs(got.WeakestReviews))
+}
+
+func TestCardRepository_FindDueCards_WeakestReviewsLimitedToForgottenShare(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	owner := insertAuthUser(t, ctx)
+	group := insertCardgroup(t, ctx, owner)
+	repo := repository.NewCardRepository(testDB.GORM)
+	now := time.Date(2026, 9, 13, 3, 0, 0, 0, time.UTC)
+	for i := range 12 {
+		card := newCard(group.ID, fmt.Sprintf("review-%d", i), "back")
+		require.NoError(t, repo.Create(ctx, card))
+		upsertDueCardState(t, ctx, owner, card, now, now, now.Add(-time.Duration(i+1)*24*time.Hour), 2)
+	}
+	for limit, want := range map[int]int{4: 1, 5: 1, 10: 2} {
+		got, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, domain.NewLearnWindow(now), limit)
+		require.NoError(t, err)
+		require.Len(t, got.WeakestReviews, want, "limit %d", limit)
+	}
+}
+
+func TestCardRepository_FindDueCards_WeakestReviewsTieBreakByDueThenID(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	owner := insertAuthUser(t, ctx)
+	group := insertCardgroup(t, ctx, owner)
+	repo := repository.NewCardRepository(testDB.GORM)
+	now := time.Date(2026, 9, 13, 3, 0, 0, 0, time.UTC)
+	var ids []string
+	for i := range 3 {
+		card := newCard(group.ID, fmt.Sprintf("tie-%d", i), "back")
+		require.NoError(t, repo.Create(ctx, card))
+		ids = append(ids, card.ID)
+		due := now
+		if i > 0 {
+			due = now.Add(-time.Hour)
+		}
+		upsertDueCardState(t, ctx, owner, card, now, due, now.Add(-48*time.Hour), 2)
+	}
+	sort.Strings(ids[1:])
+	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, domain.NewLearnWindow(now), 20)
+	require.NoError(t, err)
+	require.Equal(t, []string{ids[1], ids[2], ids[0]}, repoCardIDs(got.WeakestReviews))
+}
+
+func TestCardRepository_FindDueCards_WeakestReviewsUseTheReviewWindow(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	owner := insertAuthUser(t, ctx)
+	group := insertCardgroup(t, ctx, owner)
+	repo := repository.NewCardRepository(testDB.GORM)
+	now := time.Date(2026, 9, 13, 3, 0, 0, 0, time.UTC)
+	fresh := newCard(group.ID, "new", "back")
+	require.NoError(t, repo.Create(ctx, fresh))
+	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, domain.NewLearnWindow(now), 20)
+	require.NoError(t, err)
+	require.Empty(t, got.WeakestReviews)
+	require.Equal(t, []string{fresh.ID}, repoCardIDs(got.NewCards))
+
+	today := newCard(group.ID, "today", "back")
+	tomorrow := newCard(group.ID, "tomorrow", "back")
+	due := newCard(group.ID, "due", "back")
+	for _, card := range []*domain.Card{today, tomorrow, due} {
+		require.NoError(t, repo.Create(ctx, card))
+	}
+	w := domain.NewLearnWindow(now)
+	yesterday := now.Add(-24 * time.Hour)
+	upsertDueCardState(t, ctx, owner, today, now, now, w.ReviewedBefore, 2)
+	upsertDueCardState(t, ctx, owner, tomorrow, now, w.DueBefore, yesterday, 2)
+	upsertDueCardState(t, ctx, owner, due, now, now, yesterday, 2)
+	got, err = repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, w, 20)
+	require.NoError(t, err)
+	require.Equal(t, []string{due.ID}, repoCardIDs(got.StrongestReviews))
+	require.Equal(t, []string{due.ID}, repoCardIDs(got.WeakestReviews))
 }
 
 func TestCardRepository_FindDueCards_Property_MatchesTwoWindows(t *testing.T) {
@@ -1427,14 +1543,23 @@ func TestCardRepository_FindDueCards_Property_MatchesTwoWindows(t *testing.T) {
    ORDER BY floor(extract(epoch FROM (?::timestamptz - f.last_review)) / 86400)
             / greatest(f.stability, 0.001), f.due, c.id LIMIT ?`,
 			owner, group.ID, w.DueBefore, w.ReviewedBefore, now, limit).Scan(&reviews).Error)
+		weakest := []string{}
+		require.NoError(t, db.Raw(`SELECT c.id FROM cards c
+   JOIN user_card_fsrs f ON f.card_id = c.id AND f.user_id = ?
+   WHERE c.cardgroup_id = ? AND f.due < ? AND f.last_review < ?
+   ORDER BY floor(extract(epoch FROM (?::timestamptz - f.last_review)) / 86400)
+            / greatest(f.stability, 0.001) DESC, f.due, c.id LIMIT ?`,
+			owner, group.ID, w.DueBefore, w.ReviewedBefore, now, domain.ForgottenReviewSlots(limit)).Scan(&weakest).Error)
 		require.NoError(t, db.Raw(`SELECT c.id FROM cards c
    LEFT JOIN user_card_fsrs f ON f.card_id = c.id AND f.user_id = ?
    WHERE c.cardgroup_id = ? AND f.due IS NULL
    ORDER BY c.created_at DESC, c.position DESC, c.id DESC LIMIT ?`,
 			owner, group.ID, limit).Scan(&fresh).Error)
 
-		got, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, w, limit)
+		candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, w, limit)
 		require.NoError(t, err)
+		got := strongestThenNew(candidates)
+		require.Equal(t, weakest, repoCardIDs(candidates.WeakestReviews), "trial %d, limit %d", trial, limit)
 		require.Equal(t, append(reviews, fresh...), repoCardIDs(got), "trial %d, limit %d", trial, limit)
 	}
 }
@@ -1449,7 +1574,8 @@ func TestCardRepository_FindDueCards_RunsOneStatement(t *testing.T) {
 	t.Cleanup(db.Close)
 	selects := 0
 	count := func(tx *gorm.DB) {
-		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(tx.Statement.SQL.String())), "SELECT") {
+		sql := strings.ToUpper(strings.TrimSpace(tx.Statement.SQL.String()))
+		if strings.HasPrefix(sql, "SELECT") || strings.HasPrefix(sql, "WITH") {
 			selects++
 		}
 	}
