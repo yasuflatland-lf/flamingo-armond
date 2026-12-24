@@ -15,7 +15,6 @@ import (
 	"backend/graph/generated"
 	"backend/graph/resolver"
 	"backend/internal/domain"
-	"backend/internal/domain/service"
 	"backend/internal/loader"
 	"backend/internal/repository"
 	"backend/internal/usecase"
@@ -113,15 +112,7 @@ func newCardSrv(
 }
 
 func newLearnSrv(cardRepo *cardMockRepo, cgRepo *cardMockCGRepo) *handler.Server {
-	learnUC := usecase.NewLearnUsecase(
-		cardRepo,
-		cgRepo,
-		learnUserPrefsStub{},
-		service.NewOrderingPolicy(),
-		20,
-		100,
-		nil,
-	)
+	learnUC := usecase.NewLearnUsecase(cardRepo, cgRepo, learnUserPrefsStub{})
 	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, learnUC, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})

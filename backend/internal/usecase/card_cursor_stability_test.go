@@ -35,7 +35,7 @@ func (r *cardWalkRepo) FindPageByCardgroup(
 	}
 	var rows []*domain.Card
 	for _, c := range r.cards {
-		if !c.BelongsToCardgroup(domain.CardgroupID(cardgroupID)) {
+		if c.CardgroupID != domain.CardgroupID(cardgroupID) {
 			continue
 		}
 		if boundary == nil || compare(c, boundary) > 0 {
@@ -52,7 +52,7 @@ func (r *cardWalkRepo) FindPageByCardgroup(
 func (r *cardWalkRepo) CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error) {
 	var total int64
 	for _, c := range r.cards {
-		if c.BelongsToCardgroup(domain.CardgroupID(cardgroupID)) {
+		if c.CardgroupID == domain.CardgroupID(cardgroupID) {
 			total++
 		}
 	}

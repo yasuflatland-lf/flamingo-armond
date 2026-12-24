@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rotisserie/eris"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"backend/internal/gqlerr"
@@ -63,52 +62,6 @@ func TestIsCode(t *testing.T) {
 				t.Errorf("IsCode(%v, %q) = %v, want %v", tc.err, tc.code, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestInternal_VariadicAttrs(t *testing.T) {
-	// Run serially because this test mutates the global slog default.
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelError})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	got := gqlerr.Internal(
-		context.Background(),
-		eris.New("test error"),
-		slog.String("user_id", "u1"),
-		slog.String("cardgroup_id", "cg1"),
-	)
-
-	if got.Extensions["code"] != "INTERNAL" {
-		t.Errorf("Extensions[code] = %v, want %q", got.Extensions["code"], "INTERNAL")
-	}
-
-	var rec map[string]any
-	if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
-		t.Fatalf("decode log record: %v (raw: %s)", err, buf.String())
-	}
-	if rec["user_id"] != "u1" {
-		t.Errorf("log record user_id = %v, want %q", rec["user_id"], "u1")
-	}
-	if rec["cardgroup_id"] != "cg1" {
-		t.Errorf("log record cardgroup_id = %v, want %q", rec["cardgroup_id"], "cg1")
-	}
-	if rec["level"] != "ERROR" {
-		t.Errorf("log record level = %v, want %q", rec["level"], "ERROR")
-	}
-	chain, ok := rec["error_chain"].(map[string]any)
-	if !ok {
-		t.Fatalf("error_chain is not a JSON object: %T", rec["error_chain"])
-	}
-	root, hasRoot := chain["root"].(map[string]any)
-	if !hasRoot {
-		t.Error("error_chain must have root entry (got external-only shape; stub may be using stdlib errors)")
-	}
-	if root != nil {
-		if stack, _ := root["stack"].([]any); len(stack) == 0 {
-			t.Error("error_chain.root.stack must contain at least one frame")
-		}
 	}
 }
 

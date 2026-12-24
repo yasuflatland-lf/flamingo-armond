@@ -36,11 +36,8 @@ type statsUsecase struct {
 	clock     Clock
 }
 
-func NewStats(fsrsRepo statsFSRSRepo, swipeRepo statsSwipeRepo, clock Clock) StatsUsecase {
-	if clock == nil {
-		clock = systemClock{}
-	}
-	return &statsUsecase{fsrsRepo: fsrsRepo, swipeRepo: swipeRepo, clock: clock}
+func NewStats(fsrsRepo statsFSRSRepo, swipeRepo statsSwipeRepo) StatsUsecase {
+	return &statsUsecase{fsrsRepo: fsrsRepo, swipeRepo: swipeRepo, clock: systemClock{}}
 }
 
 type LearningStatsResult struct {
