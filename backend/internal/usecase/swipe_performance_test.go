@@ -76,6 +76,7 @@ func TestSwipeUsecase_HandleSwipeCreatesUserFSRSStateForFirstSwipe(t *testing.T)
 	if outcome.Swipe.CardID != "card-1" {
 		t.Fatalf("Swipe.CardID=%q, want card-1", outcome.Swipe.CardID)
 	}
+	require.True(t, outcome.Swipe.Counted)
 	require.Zero(t, cardgroupRepo.findByIDCalls)
 	if swipeRepo.schedule == nil {
 		t.Fatal("expected per-user FSRS row to be upserted")
