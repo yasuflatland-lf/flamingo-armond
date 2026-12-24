@@ -16,6 +16,7 @@ import (
 )
 
 type mockMasterCatalogRepository struct {
+	deckReadCalls  int
 	findPageResult []*repository.MasterCatalogItem
 	findPageTotal  int64
 	countSearch    *string
@@ -71,6 +72,7 @@ func (m *mockMasterCatalogRepository) CountPublished(ctx context.Context, search
 }
 
 func (m *mockMasterCatalogRepository) FindPublishedByID(_ context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+	m.deckReadCalls++
 	if m.findPublishedByIDFn != nil {
 		return m.findPublishedByIDFn(id)
 	}
@@ -78,6 +80,7 @@ func (m *mockMasterCatalogRepository) FindPublishedByID(_ context.Context, id do
 }
 
 func (m *mockMasterCatalogRepository) FindByID(_ context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+	m.deckReadCalls++
 	if m.findByIDFn != nil {
 		return m.findByIDFn(id)
 	}
@@ -106,6 +109,7 @@ func (m *mockMasterCatalogRepository) CountAnyStatus(ctx context.Context, search
 }
 
 func (m *mockMasterCatalogRepository) CountCards(_ context.Context, _ domain.MasterCardgroupID) (int64, error) {
+	m.deckReadCalls++
 	return m.countCardsRes, m.countCardsErr
 }
 
@@ -434,16 +438,18 @@ func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 }
 
 type mockCopyMasterToUserUC struct {
-	fn          func(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error)
-	seedResult  []*domain.Cardgroup
-	seedErr     error
-	mergeResult *MergeMasterResult
-	mergeErr    error
-	previewOut  PreviewMergeResult
-	previewErr  error
+	delegateCalls int
+	fn            func(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error)
+	seedResult    []*domain.Cardgroup
+	seedErr       error
+	mergeResult   *MergeMasterResult
+	mergeErr      error
+	previewOut    PreviewMergeResult
+	previewErr    error
 }
 
 func (m *mockCopyMasterToUserUC) CopyMasterToUser(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error) {
+	m.delegateCalls++
 	// A missing mock function would otherwise cause a nil-function panic with no attribution.
 	if m.fn == nil {
 		return CopyMasterToUserResult{}, eris.New("mockCopyMasterToUserUC: fn not set")
@@ -456,6 +462,7 @@ func (m *mockCopyMasterToUserUC) SeedForNewUser(_ context.Context, _ domain.User
 }
 
 func (m *mockCopyMasterToUserUC) MergeMasterIntoCardgroup(_ context.Context, _ domain.MasterCardgroupID, _ domain.CardgroupID, _ domain.UserID) (*MergeMasterResult, error) {
+	m.delegateCalls++
 	if m.mergeErr != nil {
 		return nil, m.mergeErr
 	}
@@ -463,6 +470,7 @@ func (m *mockCopyMasterToUserUC) MergeMasterIntoCardgroup(_ context.Context, _ d
 }
 
 func (m *mockCopyMasterToUserUC) PreviewMergeMasterIntoCardgroup(_ context.Context, _ domain.MasterCardgroupID, _ domain.CardgroupID, _ domain.UserID) (PreviewMergeResult, error) {
+	m.delegateCalls++
 	if m.previewErr != nil {
 		return PreviewMergeResult{}, m.previewErr
 	}
@@ -477,7 +485,7 @@ func TestImportMaster_UnknownOrDraft_ReturnsNotFoundOutcome(t *testing.T) {
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(true))
 
-	out, err := uc.ImportMaster(authedCtx("u1"), "missing")
+	out, err := uc.ImportMaster(authedCtx("u1"), masterTestDeckID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -504,7 +512,7 @@ func TestImportMaster_Published_CopiesAndReturnsCardgroup(t *testing.T) {
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(true))
 
-	out, err := uc.ImportMaster(authedCtx("u1"), "m1")
+	out, err := uc.ImportMaster(authedCtx("u1"), masterTestDeckID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -514,8 +522,8 @@ func TestImportMaster_Published_CopiesAndReturnsCardgroup(t *testing.T) {
 	if out.Cardgroup != want {
 		t.Fatalf("expected the copied cardgroup, got %v", out.Cardgroup)
 	}
-	if gotMaster != "m1" || gotOwner != "u1" {
-		t.Fatalf("copy called with (%q,%q), want (m1,u1)", gotMaster, gotOwner)
+	if gotMaster != masterTestDeckID || gotOwner != "u1" {
+		t.Fatalf("copy called with (%q,%q), want (%q,u1)", gotMaster, gotOwner, masterTestDeckID)
 	}
 }
 
@@ -531,7 +539,7 @@ func TestImportMaster_CopyLimitReached_ReturnsLimitOutcome(t *testing.T) {
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(false))
 
-	out, err := uc.ImportMaster(authedCtx("u1"), "m1")
+	out, err := uc.ImportMaster(authedCtx("u1"), masterTestDeckID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -554,7 +562,7 @@ func TestImportMaster_CopyError_Wrapped(t *testing.T) {
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(true))
 
-	_, err := uc.ImportMaster(authedCtx("u1"), "m1")
+	_, err := uc.ImportMaster(authedCtx("u1"), masterTestDeckID)
 	assertInternalChain(t, err, "usecase: master catalog: import: copy master to user")
 }
 
@@ -581,14 +589,14 @@ func TestImportMaster_VerifyPublishedError_Wrapped(t *testing.T) {
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(true))
 
-	_, err := uc.ImportMaster(authedCtx("u1"), "m1")
+	_, err := uc.ImportMaster(authedCtx("u1"), masterTestDeckID)
 	assertInternalChain(t, err, "usecase: master catalog: import: verify published")
 }
 
 func TestFindPublishedMaster_Unauthenticated(t *testing.T) {
 	uc := newMasterCatalogUsecasesForTest(nil, &mockMasterCatalogRepository{}, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	_, err := uc.FindPublishedMaster(context.Background(), "m1")
+	_, err := uc.FindPublishedMaster(context.Background(), masterTestDeckID)
 	if !errors.Is(err, ucerr.ErrUnauthenticated) {
 		t.Fatalf("expected ErrUnauthenticated, got %v", err)
 	}
@@ -601,7 +609,7 @@ func TestFindPublishedMaster_DraftOrUnknown_ReturnsNil(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	got, err := uc.FindPublishedMaster(authedCtx("u1"), "missing")
+	got, err := uc.FindPublishedMaster(authedCtx("u1"), masterTestDeckID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -611,11 +619,11 @@ func TestFindPublishedMaster_DraftOrUnknown_ReturnsNil(t *testing.T) {
 }
 
 func TestFindPublishedMaster_Success(t *testing.T) {
-	want := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
+	want := &domain.MasterCardgroup{ID: masterTestDeckID, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
 	repo := &mockMasterCatalogRepository{
 		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
-			if id != "m1" {
-				t.Fatalf("FindPublishedByID called with %q, want m1", id)
+			if id != masterTestDeckID {
+				t.Fatalf("FindPublishedByID called with %q, want %q", id, masterTestDeckID)
 			}
 			return want, nil
 		},
@@ -623,7 +631,7 @@ func TestFindPublishedMaster_Success(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	got, err := uc.FindPublishedMaster(authedCtx("u1"), "m1")
+	got, err := uc.FindPublishedMaster(authedCtx("u1"), masterTestDeckID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -641,7 +649,7 @@ func TestFindPublishedMaster_InfraError_Wrapped(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	_, err := uc.FindPublishedMaster(authedCtx("u1"), "m1")
+	_, err := uc.FindPublishedMaster(authedCtx("u1"), masterTestDeckID)
 	assertInternalChain(t, err, "usecase: master catalog: find published master")
 }
 
@@ -651,7 +659,7 @@ func TestFindPublishedMaster_ContextCancelled_PassesThrough(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	_, err := uc.FindPublishedMaster(authedCtx("u1"), "m1")
+	_, err := uc.FindPublishedMaster(authedCtx("u1"), masterTestDeckID)
 	assertCancelled(t, err)
 	if err != context.Canceled {
 		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
@@ -659,26 +667,26 @@ func TestFindPublishedMaster_ContextCancelled_PassesThrough(t *testing.T) {
 }
 
 func TestFindPublishedMaster_CountCardsInfraError_Wrapped(t *testing.T) {
-	deck := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
+	deck := &domain.MasterCardgroup{ID: masterTestDeckID, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
 	repo := &mockMasterCatalogRepository{
 		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return deck, nil },
 		countCardsErr:       eris.New("count down"),
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	_, err := uc.FindPublishedMaster(authedCtx("u1"), "m1")
+	_, err := uc.FindPublishedMaster(authedCtx("u1"), masterTestDeckID)
 	assertInternalChain(t, err, "usecase: master catalog: find published master: count cards")
 }
 
 func TestFindPublishedMaster_CountCards_PropagatesCancelled(t *testing.T) {
-	deck := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
+	deck := &domain.MasterCardgroup{ID: masterTestDeckID, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
 	repo := &mockMasterCatalogRepository{
 		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return deck, nil },
 		countCardsErr:       context.Canceled,
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	_, err := uc.FindPublishedMaster(authedCtx("u1"), "m1")
+	_, err := uc.FindPublishedMaster(authedCtx("u1"), masterTestDeckID)
 	assertCancelled(t, err)
 	if err != context.Canceled {
 		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
@@ -740,7 +748,7 @@ func TestSeedDefaultStarters_ContextCancelled_PassesThrough(t *testing.T) {
 func TestMasterCatalogImportUsecase_MergeMaster_Success_PassesCounts(t *testing.T) {
 	t.Parallel()
 	cg := &domain.Cardgroup{
-		ID:      domain.CardgroupID("cg-id"),
+		ID:      domain.CardgroupID(masterTestDestID),
 		OwnerID: domain.UserID("owner"),
 		Name:    domain.CardgroupName("My Deck"),
 	}
@@ -754,7 +762,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_Success_PassesCounts(t *testing.
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	out, err := uc.MergeMaster(authedCtx("u1"), "master-id", "cg-id")
+	out, err := uc.MergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: masterTestDestID})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -770,8 +778,8 @@ func TestMasterCatalogImportUsecase_MergeMaster_Success_PassesCounts(t *testing.
 	if out.Cardgroup == nil {
 		t.Fatal("expected non-nil Cardgroup")
 	}
-	if string(out.Cardgroup.ID) != "cg-id" {
-		t.Fatalf("want Cardgroup.ID=cg-id, got %q", out.Cardgroup.ID)
+	if string(out.Cardgroup.ID) != masterTestDestID {
+		t.Fatalf("want Cardgroup.ID=%q, got %q", masterTestDestID, out.Cardgroup.ID)
 	}
 }
 
@@ -787,7 +795,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_WrappedValidationError_StillClas
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	_, err := uc.MergeMaster(authedCtx("u1"), "master-id", "cg-id")
+	_, err := uc.MergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: masterTestDestID})
 	if err == nil {
 		t.Fatal("expected error from merge delegate")
 	}
@@ -810,7 +818,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_DelegateError_Wrapped(t *testing
 	deck := &mockCopyMasterToUserUC{mergeErr: errors.New("db down")}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	_, err := uc.MergeMaster(authedCtx("u1"), "master-id", "cg-id")
+	_, err := uc.MergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: masterTestDestID})
 	assertInternalChain(t, err, "usecase: master catalog: merge: merge master into cardgroup")
 }
 
@@ -818,7 +826,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_UnpublishCommitsAfterGate_NoCard
 	t.Parallel()
 	const ownerID = "u1"
 	const destID = "22222222-2222-7222-8222-222222222222"
-	const masterID = "master-id"
+	const masterID = masterTestDeckID
 
 	deckCG := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Master")}}
 	userCard := &fakeUserCardRepo{}
@@ -842,7 +850,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_UnpublishCommitsAfterGate_NoCard
 	)
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	out, err := uc.MergeMaster(authedCtx(ownerID), masterID, destID)
+	out, err := uc.MergeMaster(authedCtx(ownerID), MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: destID})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -868,7 +876,7 @@ func TestMasterCatalogImportUsecase_PreviewMergeMaster_UnpublishCommitsAfterGate
 	t.Parallel()
 	const ownerID = "u1"
 	const destID = "22222222-2222-7222-8222-222222222222"
-	const masterID = "master-id"
+	const masterID = masterTestDeckID
 
 	deckCG := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Master")}}
 	userCard := &fakeUserCardRepo{}
@@ -891,7 +899,7 @@ func TestMasterCatalogImportUsecase_PreviewMergeMaster_UnpublishCommitsAfterGate
 	)
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	out, err := uc.PreviewMergeMaster(authedCtx(ownerID), masterID, destID)
+	out, err := uc.PreviewMergeMaster(authedCtx(ownerID), MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: destID})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -911,7 +919,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_DestVanishedAfterCommit_NotNotFo
 	t.Parallel()
 	const ownerID = "u1"
 	const destID = "22222222-2222-7222-8222-222222222222"
-	const masterID = "master-id"
+	const masterID = masterTestDeckID
 
 	repo := &mockMasterCatalogRepository{
 		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
@@ -935,7 +943,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_DestVanishedAfterCommit_NotNotFo
 	)
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	out, err := uc.MergeMaster(authedCtx(ownerID), masterID, destID)
+	out, err := uc.MergeMaster(authedCtx(ownerID), MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: destID})
 	if out.NotFound {
 		t.Fatal("a vanished destination must not be reported as a missing master")
 	}
@@ -950,19 +958,19 @@ func TestMasterCatalog_EmptySubCaller_RejectedAsUnauthenticated(t *testing.T) {
 
 	t.Run("ImportMaster", func(t *testing.T) {
 		t.Parallel()
-		if _, err := uc.ImportMaster(ctx, "m1"); !errors.Is(err, ucerr.ErrUnauthenticated) {
+		if _, err := uc.ImportMaster(ctx, masterTestDeckID); !errors.Is(err, ucerr.ErrUnauthenticated) {
 			t.Fatalf("expected ErrUnauthenticated, got %v", err)
 		}
 	})
 	t.Run("MergeMaster", func(t *testing.T) {
 		t.Parallel()
-		if _, err := uc.MergeMaster(ctx, "m1", "cg-1"); !errors.Is(err, ucerr.ErrUnauthenticated) {
+		if _, err := uc.MergeMaster(ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: masterTestDestID}); !errors.Is(err, ucerr.ErrUnauthenticated) {
 			t.Fatalf("expected ErrUnauthenticated, got %v", err)
 		}
 	})
 	t.Run("PreviewMergeMaster", func(t *testing.T) {
 		t.Parallel()
-		if _, err := uc.PreviewMergeMaster(ctx, "m1", "cg-1"); !errors.Is(err, ucerr.ErrUnauthenticated) {
+		if _, err := uc.PreviewMergeMaster(ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: masterTestDestID}); !errors.Is(err, ucerr.ErrUnauthenticated) {
 			t.Fatalf("expected ErrUnauthenticated, got %v", err)
 		}
 	})
@@ -980,7 +988,7 @@ func TestPreviewMergeMaster_HappyPathDelegatesToDeckUC(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, deck, newTestAdminGate(true))
 
-	out, err := uc.PreviewMergeMaster(authedCtx("u1"), "master-id", "cg-id")
+	out, err := uc.PreviewMergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: masterTestDestID})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1135,5 +1143,73 @@ func TestMasterCatalogOrderKeyCodec(t *testing.T) {
 	err = applyMasterCatalogOrderKey(&repository.MasterCatalogCursor{}, "not-an-int")
 	if !errors.Is(err, errCursorKeyMalformed) {
 		t.Fatalf("want errCursorKeyMalformed, got %v", err)
+	}
+}
+
+func TestFindPublishedMaster_MalformedID_ReturnsNil(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		repo := &mockMasterCatalogRepository{}
+		uc := NewMasterCatalogUsecase(repo)
+		out, err := uc.FindPublishedMaster(authedCtx("u1"), id)
+		require.NoError(t, err)
+		require.Nil(t, out)
+		require.Zero(t, repo.deckReadCalls)
+	}
+}
+
+func TestImportMaster_MalformedID_NotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		repo := &fakePublishedMasterFinder{}
+		deck := &mockCopyMasterToUserUC{}
+		uc := NewMasterCatalogImportUsecase(repo, deck)
+		out, err := uc.ImportMaster(authedCtx("u1"), id)
+		require.NoError(t, err)
+		require.Equal(t, ImportMasterOutcome{NotFound: true}, out)
+		require.False(t, repo.called)
+		require.Zero(t, deck.delegateCalls)
+	}
+}
+
+func TestMergeMaster_MalformedMasterID_NotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		repo := &fakePublishedMasterFinder{}
+		deck := &mockCopyMasterToUserUC{}
+		uc := NewMasterCatalogImportUsecase(repo, deck)
+		out, err := uc.MergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: id, CardgroupID: masterTestDestID})
+		require.NoError(t, err)
+		require.Equal(t, MergeMasterOutcome{NotFound: true}, out)
+		require.False(t, repo.called)
+		require.Zero(t, deck.delegateCalls)
+	}
+}
+
+func TestMergeMaster_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		finder := &fakePublishedMasterFinder{}
+		deck := &mockCopyMasterToUserUC{}
+		uc := NewMasterCatalogImportUsecase(finder, deck)
+		out, err := uc.MergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: id})
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Zero(t, out)
+		require.True(t, finder.called)
+		require.Zero(t, deck.delegateCalls)
+	}
+}
+
+func TestPreviewMergeMaster_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	for _, id := range malformedMasterIDs() {
+		finder := &fakePublishedMasterFinder{}
+		deck := &mockCopyMasterToUserUC{}
+		uc := NewMasterCatalogImportUsecase(finder, deck)
+		out, err := uc.PreviewMergeMaster(authedCtx("u1"), MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: id})
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Zero(t, out)
+		require.True(t, finder.called)
+		require.Zero(t, deck.delegateCalls)
 	}
 }

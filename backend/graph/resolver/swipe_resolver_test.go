@@ -108,13 +108,13 @@ func handleSwipeMutation(cardID, cardgroupID string, rating int) string {
 func TestResolver_HandleSwipe_HappyPath(t *testing.T) {
 	t.Parallel()
 
-	card := repository.SwipeTarget{CardID: "c-1", CardgroupID: "cg-1"}
+	card := repository.SwipeTarget{CardID: testCardID, CardgroupID: testCardgroupID}
 
 	cardRepo := &swipeCardRepo{
 		lockSwipeTargetTxResult: card,
 	}
 	cgRepo := &swipeCGRepo{
-		findByIDResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "u-1"},
+		findByIDResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u-1"},
 	}
 	swipeRepo := &swipeRecordRepo{}
 	fsrsRepo := &userCardFSRSRepo{
@@ -123,7 +123,7 @@ func TestResolver_HandleSwipe_HappyPath(t *testing.T) {
 
 	srv := newSwipeSrv(cardRepo, cgRepo, swipeRepo, fsrsRepo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation("c-1", "cg-1", 1))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation(testCardID, testCardgroupID, 1))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors: %v", resp["errors"])
@@ -136,8 +136,8 @@ func TestResolver_HandleSwipe_HappyPath(t *testing.T) {
 	if payload["__typename"] != "HandleSwipeSuccess" {
 		t.Fatalf("expected __typename=HandleSwipeSuccess, got %v; response: %v", payload["__typename"], resp)
 	}
-	if payload["cardId"] != "c-1" {
-		t.Fatalf("expected cardId=c-1, got %v; response: %v", payload["cardId"], resp)
+	if payload["cardId"] != testCardID {
+		t.Fatalf("expected cardId=%s, got %v; response: %v", testCardID, payload["cardId"], resp)
 	}
 	if payload["counted"] != true {
 		t.Fatalf("expected counted=true, got %v; response: %v", payload["counted"], resp)
@@ -148,13 +148,13 @@ func TestResolver_HandleSwipe_NotCounted(t *testing.T) {
 	t.Parallel()
 
 	swipeUC := fixedSwipeUsecase{outcome: usecase.HandleSwipeOutcome{
-		Swipe: &usecase.SwipeOutput{CardID: "c-1", Counted: false},
+		Swipe: &usecase.SwipeOutput{CardID: testCardID, Counted: false},
 	}}
 	r := resolver.NewResolver(nil, nil, nil, swipeUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation("c-1", "cg-1", 1))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation(testCardID, testCardgroupID, 1))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors: %v", resp["errors"])
@@ -167,8 +167,8 @@ func TestResolver_HandleSwipe_NotCounted(t *testing.T) {
 	if payload["__typename"] != "HandleSwipeSuccess" {
 		t.Fatalf("expected __typename=HandleSwipeSuccess, got %v; response: %v", payload["__typename"], resp)
 	}
-	if payload["cardId"] != "c-1" {
-		t.Fatalf("expected cardId=c-1, got %v; response: %v", payload["cardId"], resp)
+	if payload["cardId"] != testCardID {
+		t.Fatalf("expected cardId=%s, got %v; response: %v", testCardID, payload["cardId"], resp)
 	}
 	if payload["counted"] != false {
 		t.Fatalf("expected counted=false, got %v; response: %v", payload["counted"], resp)
@@ -180,14 +180,14 @@ func TestResolver_HandleSwipe_InputValidation(t *testing.T) {
 
 	cardRepo := &swipeCardRepo{}
 	cgRepo := &swipeCGRepo{
-		findByIDResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "u-1"},
+		findByIDResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u-1"},
 	}
 	swipeRepo := &swipeRecordRepo{}
 	fsrsRepo := &userCardFSRSRepo{}
 
 	srv := newSwipeSrv(cardRepo, cgRepo, swipeRepo, fsrsRepo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation("c-1", "cg-1", 999))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation(testCardID, testCardgroupID, 999))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors (validation should come as data): %v", resp["errors"])
@@ -215,14 +215,14 @@ func TestResolver_HandleSwipe_CardNotFound_InputValidation(t *testing.T) {
 		lockSwipeTargetTxErr: repository.ErrNotFound,
 	}
 	cgRepo := &swipeCGRepo{
-		findByIDResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "u-1"},
+		findByIDResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u-1"},
 	}
 	swipeRepo := &swipeRecordRepo{}
 	fsrsRepo := &userCardFSRSRepo{}
 
 	srv := newSwipeSrv(cardRepo, cgRepo, swipeRepo, fsrsRepo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation("c-missing", "cg-1", 1))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), handleSwipeMutation(testCardID, testCardgroupID, 1))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors (validation should come as data): %v", resp["errors"])

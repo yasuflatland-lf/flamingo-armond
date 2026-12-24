@@ -98,11 +98,11 @@ func TestMergeCaseFold_PreservesCardIDAndFSRS(t *testing.T) {
 	require.Contains(t, before, string(original.ID))
 
 	uc := newMasterCatalogImportUsecaseForParityTest(t)
-	preview, err := uc.PreviewMergeMaster(authedCtx, masterID, destID)
+	preview, err := uc.PreviewMergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
 	require.Equal(t, int64(0), preview.Added)
 	require.Equal(t, int64(1), preview.Updated)
-	merge, err := uc.MergeMaster(authedCtx, masterID, destID)
+	merge, err := uc.MergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
 	requirePreviewMergeParity(t, preview.Added, preview.Updated, merge.Added, merge.Updated)
 
@@ -135,9 +135,9 @@ func TestMergeCaseFold_ExactVariantWins(t *testing.T) {
 	require.NoError(t, err)
 
 	uc := newMasterCatalogImportUsecaseForParityTest(t)
-	preview, err := uc.PreviewMergeMaster(authedCtx, masterID, destID)
+	preview, err := uc.PreviewMergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
-	merge, err := uc.MergeMaster(authedCtx, masterID, destID)
+	merge, err := uc.MergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
 	requirePreviewMergeParity(t, preview.Added, preview.Updated, merge.Added, merge.Updated)
 	require.Equal(t, int64(0), merge.Added)
@@ -173,9 +173,9 @@ func TestMergeCaseFold_OldestVariantWins(t *testing.T) {
 	require.NoError(t, cardRepo.Create(ctx, newer))
 
 	uc := newMasterCatalogImportUsecaseForParityTest(t)
-	preview, err := uc.PreviewMergeMaster(authedCtx, masterID, destID)
+	preview, err := uc.PreviewMergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
-	merge, err := uc.MergeMaster(authedCtx, masterID, destID)
+	merge, err := uc.MergeMaster(authedCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
 	requirePreviewMergeParity(t, preview.Added, preview.Updated, merge.Added, merge.Updated)
 	require.Equal(t, int64(0), merge.Added)
@@ -213,7 +213,7 @@ func TestMergeMaster_Integration_OneConnectionPool_Completes(t *testing.T) {
 
 	mergeCtx, cancel := context.WithTimeout(authedCtx, 10*time.Second)
 	defer cancel()
-	merge, err := uc.MergeMaster(mergeCtx, masterID, destID)
+	merge, err := uc.MergeMaster(mergeCtx, usecase.MergeMasterInput{MasterCardgroupID: masterID, CardgroupID: string(destID)})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), merge.Added)
 }

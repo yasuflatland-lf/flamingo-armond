@@ -62,7 +62,11 @@ func (u *cardgroupUsecase) Cardgroup(ctx context.Context, id string) (*domain.Ca
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	cg, err := u.repo.FindByID(ctx, domain.CardgroupID(id))
+	groupID, ok := domain.ParseID[domain.CardgroupID](id)
+	if !ok {
+		return nil, nil
+	}
+	cg, err := u.repo.FindByID(ctx, groupID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, nil
@@ -154,7 +158,12 @@ func (u *cardgroupUsecase) Update(ctx context.Context, id string, in UpdateCardg
 		return UpdateCardgroupOutcome{}, err
 	}
 
-	existing, err := findOwnedCardgroup(ctx, u.repo, domain.CardgroupID(id), domain.UserID(user.Sub), cardgroupNotFound("id"))
+	groupID, ok := domain.ParseID[domain.CardgroupID](id)
+	if !ok {
+		info, err := liftValidationErr(cardgroupNotFound("id"))
+		return UpdateCardgroupOutcome{Validation: info}, err
+	}
+	existing, err := findOwnedCardgroup(ctx, u.repo, groupID, domain.UserID(user.Sub), cardgroupNotFound("id"))
 	if err != nil {
 		info, err := liftValidationErr(err)
 		return UpdateCardgroupOutcome{Validation: info}, err
@@ -177,7 +186,7 @@ func (u *cardgroupUsecase) Update(ctx context.Context, id string, in UpdateCardg
 		return UpdateCardgroupOutcome{}, wrapInfraErr(err, "usecase: cardgroup: rename")
 	}
 
-	updated, err := u.repo.Update(ctx, domain.CardgroupID(id), repository.CardgroupUpdate{Name: &existing.Name})
+	updated, err := u.repo.Update(ctx, groupID, repository.CardgroupUpdate{Name: &existing.Name})
 	if err != nil {
 		if translated := translateTextLengthViolation(err); translated != nil {
 			info, lerr := liftValidationErr(translated)
@@ -197,11 +206,15 @@ func (u *cardgroupUsecase) Delete(ctx context.Context, id string) error {
 		return err
 	}
 
-	if err := authorizeOwnedCardgroup(ctx, u.repo, domain.CardgroupID(id), domain.UserID(user.Sub), cardgroupNotFound("id")); err != nil {
+	groupID, ok := domain.ParseID[domain.CardgroupID](id)
+	if !ok {
+		return cardgroupNotFound("id")
+	}
+	if err := authorizeOwnedCardgroup(ctx, u.repo, groupID, domain.UserID(user.Sub), cardgroupNotFound("id")); err != nil {
 		return err
 	}
 
-	if err := u.repo.Delete(ctx, domain.CardgroupID(id)); err != nil {
+	if err := u.repo.Delete(ctx, groupID); err != nil {
 		return wrapInfraErr(err, "usecase: cardgroup: delete")
 	}
 	return nil
@@ -277,7 +290,11 @@ func (u *cardgroupUsecase) resolveCardgroupCursor(
 	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.Cardgroup, repository.CardgroupCursor]{
 		ordering: cardgroupOrdering,
 		find: func(ctx context.Context, id string) (*domain.Cardgroup, error) {
-			return u.repo.FindByID(ctx, domain.CardgroupID(id))
+			groupID, ok := domain.ParseID[domain.CardgroupID](id)
+			if !ok {
+				return nil, repository.ErrNotFound
+			}
+			return u.repo.FindByID(ctx, groupID)
 		},
 		inScope: func(cg *domain.Cardgroup) bool {
 			return cg.IsOwnedBy(ownerID)

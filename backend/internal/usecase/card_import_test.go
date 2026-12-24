@@ -103,7 +103,7 @@ func (m *mockCardImportCardgroupRepo) FindByID(_ context.Context, _ domain.Cardg
 
 func ownedCardImportCardgroupRepo(ownerID string) *mockCardImportCardgroupRepo {
 	return &mockCardImportCardgroupRepo{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-target"), OwnerID: domain.UserID(ownerID)},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: domain.UserID(ownerID)},
 	}
 }
 
@@ -264,7 +264,7 @@ func TestCardImportUsecase_StampsClockInstant(t *testing.T) {
 	uc.clock = fixedClock{now: now}
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
 	})
 	require.NoError(t, err)
@@ -291,7 +291,7 @@ func TestCardImportUsecase_OwnerAllInserts(t *testing.T) {
 	uc := NewCardImportUsecase(cgRepo, repo, tx)
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	if err != nil {
@@ -319,8 +319,8 @@ func TestCardImportUsecase_OwnerAllInserts(t *testing.T) {
 		t.Fatalf("expected 1 cardgroup ownership lookup, got %d", cgRepo.findCalls)
 	}
 	for i, c := range repo.captured {
-		if c.CardgroupID != "cg-target" {
-			t.Fatalf("captured[%d] CardgroupID=%q, want cg-target", i, c.CardgroupID)
+		if c.CardgroupID != testCardgroupID {
+			t.Fatalf("captured[%d] CardgroupID=%q, want %q", i, c.CardgroupID, testCardgroupID)
 		}
 	}
 }
@@ -332,7 +332,7 @@ func TestCardImportUsecase_Import_KeepsPositionOfExistingCards(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     buildPayload(t, [][2]string{{"apple", uniqueBack(1)}, {"banana", uniqueBack(2)}}),
 	})
 	require.NoError(t, err)
@@ -355,7 +355,7 @@ func TestCardImportUsecase_NonOwnerNotFound(t *testing.T) {
 	uc := NewCardImportUsecase(cgRepo, repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	assertValidationError(t, err, "cardgroupId", "cardgroup not found")
@@ -380,7 +380,7 @@ func TestCardImportUsecase_MissingCardgroupBadInput(t *testing.T) {
 	uc := NewCardImportUsecase(cgRepo, repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "missing",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 
@@ -408,7 +408,7 @@ func TestCardImportUsecase_AnonymousUnauthenticated(t *testing.T) {
 	uc := NewCardImportUsecase(cgRepo, repo, tx)
 
 	_, err := uc.Import(anonCtx(), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	assertUnauthenticated(t, err)
@@ -426,7 +426,7 @@ func TestCardImportUsecase_EmptyCallerSubUnauthenticated(t *testing.T) {
 	uc := NewCardImportUsecase(cgRepo, repo, tx)
 
 	_, err := uc.Import(authedCtx(""), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     ImportText{Malformed: true},
 	})
 
@@ -458,7 +458,7 @@ func TestCardImportUsecase_PayloadOverCapBadInput(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	assertValidationError(t, err, "payload", "")
@@ -492,7 +492,7 @@ func TestCardImportUsecase_BadRowsSurfaceAsErrors(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	if err != nil {
@@ -553,7 +553,7 @@ func TestCardImportUsecase_ValidateAndImportSkipInvalidRows(t *testing.T) {
 			require.True(t, preview.Valid)
 			require.Equal(t, []ParsedCard{{Front: "apple", Back: uniqueBack(1), Line: 1}, {Front: "cat", Back: uniqueBack(3), Line: 3}}, preview.ParsedCards)
 			require.Equal(t, []CardImportError{{Line: 2, Kind: CardImportErrKindInvalidRow, Front: tc.front, Message: tc.message}}, preview.Errors)
-			out, err := uc.Import(ctx, ImportCardsInput{CardgroupID: "cg-target", Payload: payload})
+			out, err := uc.Import(ctx, ImportCardsInput{CardgroupID: testCardgroupID, Payload: payload})
 			require.NoError(t, err)
 			require.Equal(t, preview.Errors, out.Errors)
 			require.Len(t, repo.captured, 2)
@@ -581,7 +581,7 @@ func TestCardImportUsecase_ValidSkipValidMixedPayload(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	if err != nil {
@@ -620,7 +620,7 @@ func TestCardImportUsecase_SkippedLoneFrontDoesNotReachRepository(t *testing.T) 
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	if err != nil {
@@ -670,7 +670,7 @@ func TestCardImportUsecase_CardgroupLookupErrorBecomesInternal(t *testing.T) {
 	uc := NewCardImportUsecase(cgRepo, repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	assertInternalChain(t, err, "usecase: authorize cardgroup: find by id")
@@ -699,7 +699,7 @@ func TestCardImportUsecase_RepoErrorBecomesInternal(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	assertInternalChain(t, err, "usecase: card import: repo")
@@ -740,7 +740,7 @@ func TestCardImportUsecase_EmptyPayloadBadInput(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     ImportText{},
 	})
 	assertValidationError(t, err, "payload", "")
@@ -757,7 +757,7 @@ func TestCardImportUsecase_BadBase64BadInput(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     ImportText{Malformed: true},
 	})
 	assertValidationError(t, err, "payload", "")
@@ -780,7 +780,7 @@ func TestCardImportUsecase_DuplicateFrontDeduplicatedAndSurfaced(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 	if err != nil {
@@ -829,7 +829,7 @@ func TestCardImportUsecase_Import_ContextCancelledDuringUpsert(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 
@@ -853,7 +853,7 @@ func TestCardImportUsecase_Import_CardgroupDeletedValidation(t *testing.T) {
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 
@@ -979,7 +979,7 @@ func TestCardImportUsecase_Import_SkipsInvalidRowAndImportsTheRest(t *testing.T)
 	repo := &mockDictCardRepo{inserted: 299}
 	tx, _ := dictTxRunner()
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
-	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: buildPayload(t, pairs)})
+	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: testCardgroupID, Payload: buildPayload(t, pairs)})
 	require.NoError(t, err)
 	require.Len(t, repo.captured, 299)
 	require.Len(t, out.Errors, 1)
@@ -998,7 +998,21 @@ func TestCardImportUsecase_Import_WhitespaceOnlyPayloadIsValidationError(t *test
 	require.False(t, preview.Valid)
 	require.Empty(t, preview.ParsedCards)
 	require.Equal(t, []CardImportError{{Line: 1, Kind: CardImportErrKindHard, Message: "empty payload"}}, preview.Errors)
-	_, err = uc.Import(ctx, ImportCardsInput{CardgroupID: "cg-target", Payload: payload})
+	_, err = uc.Import(ctx, ImportCardsInput{CardgroupID: testCardgroupID, Payload: payload})
 	assertValidationError(t, err, "payload", "empty payload")
 	require.Zero(t, *calls)
+}
+
+func TestCardImport_Import_MalformedCardgroupID_CardgroupNotFound(t *testing.T) {
+	t.Parallel()
+	forEachMalformedID(t, func(t *testing.T, id string) {
+		groups, cards := &mockOwnershipFinder{}, &mockDictCardRepo{}
+		tx, calls := dictTxRunner()
+		uc := NewCardImportUsecase(groups, cards, tx)
+		_, err := uc.Import(authedCtx("caller"), ImportCardsInput{CardgroupID: id, Payload: ImportText{Text: "front back\n"}})
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
+		require.Empty(t, groups.ids)
+		require.Zero(t, cards.upsertCalls)
+		require.Zero(t, *calls)
+	})
 }
