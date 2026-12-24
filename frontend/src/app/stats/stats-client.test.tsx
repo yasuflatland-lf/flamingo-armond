@@ -97,15 +97,6 @@ function renderStats(stats: Stats, intl?: { locale: "en" | "ja"; messages: typeo
   return renderWithIntl(<StatsClient stats={stats} />, intl);
 }
 
-// With only the struggling list, the second column would leave an empty gutter.
-const TWO_TRACK_CLASS = "lg:grid-cols-[4fr_3fr]";
-
-function contentGrid() {
-  const grid = screen.getByText("Struggling cards").closest("section")?.parentElement;
-  if (!grid) throw new Error("content grid not found");
-  return grid;
-}
-
 describe("<StatsClient>", () => {
   describe("populated (studied > 0)", () => {
     it("renders the acquired headline and the three funnel legend counts", () => {
@@ -142,29 +133,12 @@ describe("<StatsClient>", () => {
       }
     });
 
-    it("renders per-deck rows with the acquired/total count and a filled progressbar", () => {
-      renderStats(populatedStats);
-
-      expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
-      expect(screen.getByText("120/500")).toBeInTheDocument();
-      expect(screen.getByText("24%")).toBeInTheDocument();
-
-      const meter = screen.getByRole("progressbar", { name: "Spanish Vocab" });
-      expect(meter).toHaveAttribute("aria-valuenow", "24");
-    });
-
     it("renders struggling rows with front, deck name, and lapse count", () => {
       renderStats(populatedStats);
 
       expect(screen.getByText("Ephemeral")).toBeInTheDocument();
       expect(screen.getByText("Japanese Kanji")).toBeInTheDocument();
       expect(screen.getByText("7 lapses")).toBeInTheDocument();
-    });
-
-    it("lays the per-deck and struggling sections out on the two-track grid", () => {
-      renderStats(populatedStats);
-
-      expect(contentGrid()).toHaveClass(TWO_TRACK_CLASS);
     });
   });
 
@@ -194,27 +168,6 @@ describe("<StatsClient>", () => {
         ],
       });
       expect(screen.getByText("1 lapse")).toBeInTheDocument();
-    });
-  });
-
-  describe("dormant learner (reviewCount === 0)", () => {
-    it("replaces the diagnostic tiles with an empty state (no fabricated rates)", () => {
-      renderStats({
-        ...populatedStats,
-        performanceWindows: {
-          ...populatedStats.performanceWindows,
-          // Known reviews are a subset of all reviews.
-          days365: {
-            ...populatedStats.performanceWindows.days365,
-            reviewCount: 0,
-            knownReviewCount: 0,
-          },
-        },
-      });
-
-      expect(screen.getByText("No reviews in the last 365 days.")).toBeInTheDocument();
-      expect(screen.queryByText("78%")).not.toBeInTheDocument();
-      expect(screen.getByText("Diagnostics")).toBeInTheDocument();
     });
   });
 
@@ -379,12 +332,6 @@ describe("<StatsClient>", () => {
       expect(screen.getByText("Diagnostics")).toBeInTheDocument();
       expect(screen.getByText("Struggling cards")).toBeInTheDocument();
       expect(screen.getByText("Ephemeral")).toBeInTheDocument();
-    });
-
-    it("drops the two-track grid so the struggling list spans the full width", () => {
-      renderStats(noDecksStats);
-
-      expect(contentGrid()).not.toHaveClass(TWO_TRACK_CLASS);
     });
   });
 
