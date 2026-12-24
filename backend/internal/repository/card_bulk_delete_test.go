@@ -1,113 +1,65 @@
 package repository_test
 
 import (
-	"context"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"backend/internal/repository"
 )
 
-func TestCardRepository_BulkDelete(t *testing.T) {
+func TestCardRepository_DeleteByIDs_Property_DeletesOnlyOwnRequestedCards(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
+	ctx := t.Context()
+	repo := repository.NewCardRepository(testDB.GORM)
 
-	t.Run("empty ids returns zero without touching DB", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
+	rapid.Check(t, func(rt *rapid.T) {
+		users := []string{insertAuthUser(t, ctx), insertAuthUser(t, ctx)}
+		var decks [2]string
+		want := [2]map[string]bool{{}, {}}
+		var candidates []string
+		for i, user := range users {
+			cg := insertCardgroup(t, ctx, user)
+			decks[i] = string(cg.ID)
+			count := rapid.IntRange(0, 5).Draw(rt, "cards")
+			for j := range count {
+				card := newCard(cg.ID, fmt.Sprintf("front-%d", j), "back")
+				require.NoError(rt, repo.Create(ctx, card))
+				want[i][card.ID] = true
+				candidates = append(candidates, card.ID)
+			}
+		}
+		for range rapid.IntRange(0, 3).Draw(rt, "missing") {
+			candidates = append(candidates, uuid.NewString())
+		}
+		var requested []string
+		for _, id := range candidates {
+			for range rapid.IntRange(0, 2).Draw(rt, "copies") {
+				requested = append(requested, id)
+			}
+		}
+		requested = rapid.Permutation(requested).Draw(rt, "request")
 
-		affected, err := repo.DeleteByIDs(ctx, ownerID, []string{})
-		require.NoError(t, err)
-		require.Equal(t, int64(0), affected)
-	})
+		before := len(want[0])
+		for _, id := range requested {
+			delete(want[0], id)
+		}
+		affected, err := repo.DeleteByIDs(ctx, users[0], requested)
+		require.NoError(rt, err)
+		require.Equal(rt, int64(before-len(want[0])), affected)
 
-	t.Run("two own cards deleted returns two", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-
-		card1 := newCard(cg.ID, "front1", "back1")
-		card2 := newCard(cg.ID, "front2", "back2")
-		require.NoError(t, repo.Create(ctx, card1))
-		require.NoError(t, repo.Create(ctx, card2))
-
-		affected, err := repo.DeleteByIDs(ctx, ownerID, []string{card1.ID, card2.ID})
-		require.NoError(t, err)
-		require.Equal(t, int64(2), affected)
-
-		_, err1 := repo.FindByID(ctx, card1.ID)
-		require.ErrorIs(t, err1, repository.ErrNotFound)
-		_, err2 := repo.FindByID(ctx, card2.ID)
-		require.ErrorIs(t, err2, repository.ErrNotFound)
-	})
-
-	t.Run("mix of own and foreign card deletes only own", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-
-		ownerID := insertAuthUser(t, ctx)
-		foreignOwnerID := insertAuthUser(t, ctx)
-
-		ownCG := insertCardgroup(t, ctx, ownerID)
-		foreignCG := insertCardgroup(t, ctx, foreignOwnerID)
-
-		ownCard := newCard(ownCG.ID, "own", "back")
-		foreignCard := newCard(foreignCG.ID, "foreign", "back")
-		require.NoError(t, repo.Create(ctx, ownCard))
-		require.NoError(t, repo.Create(ctx, foreignCard))
-
-		affected, err := repo.DeleteByIDs(ctx, ownerID, []string{ownCard.ID, foreignCard.ID})
-		require.NoError(t, err)
-		require.Equal(t, int64(1), affected)
-
-		_, err1 := repo.FindByID(ctx, ownCard.ID)
-		require.ErrorIs(t, err1, repository.ErrNotFound, "own card must be deleted")
-
-		got, err2 := repo.FindByID(ctx, foreignCard.ID)
-		require.NoError(t, err2, "foreign card must still exist")
-		require.Equal(t, foreignCard.ID, got.ID)
-	})
-
-	t.Run("all-foreign ids returns zero and leaves rows intact", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-
-		ownerID := insertAuthUser(t, ctx)
-		foreignOwnerID := insertAuthUser(t, ctx)
-
-		foreignCG := insertCardgroup(t, ctx, foreignOwnerID)
-		foreignCard := newCard(foreignCG.ID, "foreign", "back")
-		require.NoError(t, repo.Create(ctx, foreignCard))
-
-		affected, err := repo.DeleteByIDs(ctx, ownerID, []string{foreignCard.ID})
-		require.NoError(t, err)
-		require.Equal(t, int64(0), affected)
-
-		got, err2 := repo.FindByID(ctx, foreignCard.ID)
-		require.NoError(t, err2)
-		require.Equal(t, foreignCard.ID, got.ID)
-	})
-
-	t.Run("non-existent id mixed with own id deletes only own", func(t *testing.T) {
-		t.Parallel()
-		repo := repository.NewCardRepository(testDB.GORM)
-		ownerID := insertAuthUser(t, ctx)
-		cg := insertCardgroup(t, ctx, ownerID)
-
-		ownCard := newCard(cg.ID, "own", "back")
-		require.NoError(t, repo.Create(ctx, ownCard))
-
-		nonExistentID := uuid.NewString()
-
-		affected, err := repo.DeleteByIDs(ctx, ownerID, []string{ownCard.ID, nonExistentID})
-		require.NoError(t, err)
-		require.Equal(t, int64(1), affected)
-
-		_, err1 := repo.FindByID(ctx, ownCard.ID)
-		require.ErrorIs(t, err1, repository.ErrNotFound, "own card must be deleted")
+		for i, deck := range decks {
+			rows, err := repo.FindPageByCardgroup(ctx, deck, nil, 100, nil)
+			require.NoError(rt, err)
+			require.Len(rt, rows, len(want[i]))
+			got := make(map[string]bool)
+			for _, card := range rows {
+				got[card.ID] = true
+			}
+			require.Equal(rt, want[i], got)
+		}
 	})
 }

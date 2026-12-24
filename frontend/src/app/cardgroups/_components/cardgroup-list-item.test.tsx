@@ -3,7 +3,7 @@ import { MockedProvider } from "@apollo/client/testing/react";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
-import jaMessages from "../../../messages/ja.json";
+import jaMessages from "../../../../messages/ja.json";
 import { CardgroupListItem } from "./cardgroup-list-item";
 
 function stubMatchMedia(reducedMotion: boolean) {

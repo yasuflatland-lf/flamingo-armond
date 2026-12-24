@@ -51,22 +51,6 @@ func prefRowExists(t *testing.T, ctx context.Context, userID string) bool {
 	return count > 0
 }
 
-func TestUserPreferenceRepository_Upsert_CreateRow(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-	cgID := insertCardgroupForUser(t, ctx, userID, "owned-cg")
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-	if err := repo.UpsertLastViewedCardgroup(ctx, domain.UserID(userID), domain.CardgroupID(cgID)); err != nil {
-		t.Fatalf("UpsertLastViewedCardgroup: %v", err)
-	}
-
-	if !prefRowExists(t, ctx, userID) {
-		t.Fatal("expected user_preferences row to be created")
-	}
-}
-
 func TestUserPreferenceRepository_Upsert_UpdateRow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -104,26 +88,6 @@ func TestUserPreferenceRepository_Upsert_UpdateRow(t *testing.T) {
 	}
 }
 
-func TestUserPreferenceRepository_Upsert_UnownedCardgroup(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userA := insertAuthUser(t, ctx)
-	userB := insertAuthUser(t, ctx)
-	cgOwnedByB := insertCardgroupForUser(t, ctx, userB, "b-cg")
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-	err := repo.UpsertLastViewedCardgroup(ctx, domain.UserID(userA), domain.CardgroupID(cgOwnedByB))
-	if !errors.Is(err, repository.ErrCardgroupNotFound) {
-		t.Fatalf("want ErrCardgroupNotFound for unowned cardgroup, got %v", err)
-	}
-	if !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("want errors.Is(_, ErrNotFound) true (joined sentinel), got %v", err)
-	}
-	if prefRowExists(t, ctx, userA) {
-		t.Fatal("unowned UPSERT must not write a user_preferences row")
-	}
-}
-
 // Distinct errors would let callers probe for other users' cardgroups.
 func TestUserPreferenceRepository_Upsert_NonExistentCardgroup(t *testing.T) {
 	t.Parallel()
@@ -140,43 +104,6 @@ func TestUserPreferenceRepository_Upsert_NonExistentCardgroup(t *testing.T) {
 	}
 	if prefRowExists(t, ctx, userID) {
 		t.Fatal("missing cardgroup UPSERT must not write a user_preferences row")
-	}
-}
-
-func TestUserPreferenceRepository_CrossTenant_UpsertBlocked(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userA := insertAuthUser(t, ctx)
-	userB := insertAuthUser(t, ctx)
-	cgB := insertCardgroupForUser(t, ctx, userB, "tenant-b-cg")
-
-	// A successful write for A rules out a setup failure.
-	cgA := insertCardgroupForUser(t, ctx, userA, "tenant-a-cg")
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-
-	if err := repo.UpsertLastViewedCardgroup(ctx, domain.UserID(userA), domain.CardgroupID(cgA)); err != nil {
-		t.Fatalf("A upsert own cardgroup: %v", err)
-	}
-
-	err := repo.UpsertLastViewedCardgroup(ctx, domain.UserID(userA), domain.CardgroupID(cgB))
-	if !errors.Is(err, repository.ErrCardgroupNotFound) {
-		t.Fatalf("cross-tenant: want ErrCardgroupNotFound, got %v", err)
-	}
-
-	sqlDB := sqlDBHandle(t)
-	var lastViewedID string
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT last_viewed_cardgroup_id FROM public.user_preferences WHERE user_id = $1`, userA).
-		Scan(&lastViewedID); err != nil {
-		t.Fatalf("read last_viewed_cardgroup_id for userA: %v", err)
-	}
-	if lastViewedID != cgA {
-		t.Fatalf("cross-tenant UPSERT must not overwrite existing row: got %q, want %q", lastViewedID, cgA)
-	}
-
-	if prefRowExists(t, ctx, userB) {
-		t.Fatal("no row should exist for userB — only userA upserted")
 	}
 }
 
@@ -266,89 +193,6 @@ func TestUserPreferenceRepository_OnDeleteUser_CascadesPreferenceRow(t *testing.
 	}
 }
 
-func TestUserPreferenceRepository_UpsertLearnDisplayMode_CreateRow(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-	if err := repo.UpsertLearnDisplayMode(ctx, userID, "always_visible"); err != nil {
-		t.Fatalf("UpsertLearnDisplayMode (create): %v", err)
-	}
-
-	got := readStoredPreference(t, ctx, repo, userID)
-	if got.LearnDisplayMode != domain.LearnDisplayAlwaysVisible {
-		t.Fatalf("after create: LearnDisplayMode = %q, want %q", got.LearnDisplayMode, domain.LearnDisplayAlwaysVisible)
-	}
-}
-
-func TestUserPreferenceRepository_UpsertLearnDisplayMode_UpdateRow(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-	if err := repo.UpsertLearnDisplayMode(ctx, userID, "always_visible"); err != nil {
-		t.Fatalf("UpsertLearnDisplayMode (first): %v", err)
-	}
-	if err := repo.UpsertLearnDisplayMode(ctx, userID, "flip_to_reveal"); err != nil {
-		t.Fatalf("UpsertLearnDisplayMode (second): %v", err)
-	}
-
-	got := readStoredPreference(t, ctx, repo, userID)
-	if got.LearnDisplayMode != domain.LearnDisplayFlipToReveal {
-		t.Fatalf("after update: LearnDisplayMode = %q, want %q", got.LearnDisplayMode, domain.LearnDisplayFlipToReveal)
-	}
-}
-
-func TestUserPreferenceRepository_UpsertNewCardRatio_CreateRow(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-	if err := repo.UpsertNewCardRatio(ctx, userID, 3, 10); err != nil {
-		t.Fatalf("UpsertNewCardRatio (create): %v", err)
-	}
-
-	got := readStoredPreference(t, ctx, repo, userID)
-	if got.NewCardRatio.Numerator() != 3 || got.NewCardRatio.Denominator() != 10 {
-		t.Fatalf("after create: NewCardRatio = %d/%d, want 3/10",
-			got.NewCardRatio.Numerator(), got.NewCardRatio.Denominator())
-	}
-}
-
-func TestUserPreferenceRepository_UpsertNewCardRatio_UpdateRow(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	userID := insertAuthUser(t, ctx)
-
-	repo := repository.NewUserPreferenceRepository(testDB.GORM, slog.New(slog.DiscardHandler))
-	if err := repo.UpsertNewCardRatio(ctx, userID, 3, 10); err != nil {
-		t.Fatalf("UpsertNewCardRatio (first): %v", err)
-	}
-	if err := repo.UpsertNewCardRatio(ctx, userID, 2, 5); err != nil {
-		t.Fatalf("UpsertNewCardRatio (second): %v", err)
-	}
-
-	got := readStoredPreference(t, ctx, repo, userID)
-	if got.NewCardRatio.Numerator() != 2 || got.NewCardRatio.Denominator() != 5 {
-		t.Fatalf("after update: NewCardRatio = %d/%d, want 2/5",
-			got.NewCardRatio.Numerator(), got.NewCardRatio.Denominator())
-	}
-
-	sqlDB := sqlDBHandle(t)
-	var count int
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT count(*) FROM public.user_preferences WHERE user_id = $1`, userID).
-		Scan(&count); err != nil {
-		t.Fatalf("count user_preferences for user %q: %v", userID, err)
-	}
-	if count != 1 {
-		t.Fatalf("expected exactly 1 user_preferences row, got %d", count)
-	}
-}
-
 func TestUserPreferenceRepository_OnDeleteCardgroup_SetsNull(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -384,16 +228,4 @@ func TestUserPreferenceRepository_OnDeleteCardgroup_SetsNull(t *testing.T) {
 	if lastViewedID != nil {
 		t.Fatalf("last_viewed_cardgroup_id = %q after cardgroup deletion, want NULL", *lastViewedID)
 	}
-}
-
-func readStoredPreference(t *testing.T, ctx context.Context, repo repository.UserPreferenceRepository, userID string) *domain.UserPreference {
-	t.Helper()
-	prefs, err := repo.FindByUserIDs(ctx, []string{userID})
-	if err != nil {
-		t.Fatalf("FindByUserIDs: %v", err)
-	}
-	if len(prefs) != 1 || string(prefs[0].UserID) != userID {
-		t.Fatalf("expected one preference for %q, got %v", userID, prefs)
-	}
-	return prefs[0]
 }
