@@ -117,7 +117,7 @@ type UpdateMasterCardOutcome struct {
 
 type ImportMasterCardsInput struct {
 	MasterCardgroupID string
-	Payload           string
+	Payload           ImportText
 }
 
 type ImportMasterCardsOutput struct {

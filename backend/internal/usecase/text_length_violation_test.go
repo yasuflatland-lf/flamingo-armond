@@ -131,7 +131,7 @@ func TestCopyMasterToUser_TextLengthViolation_BecomesValidationError(t *testing.
 func TestCardImportUsecase_TextLengthViolation_BecomesValidationError(t *testing.T) {
 	t.Parallel()
 
-	payload := buildPayload(t, [][2]string{{"apple", jpRunes(3)}})
+	payload := ImportText{Text: "apple " + jpRunes(3) + "\n"}
 	repo := &mockDictCardRepo{returnErr: &repository.TextLengthViolationError{
 		Constraint: "cards_back_length",
 		Field:      "back",
