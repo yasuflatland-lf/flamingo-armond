@@ -32,22 +32,22 @@ type fakeMasterCGRepo struct {
 	txHandles   []repository.Tx
 }
 
-func (f *fakeMasterCGRepo) FindPublishedByID(_ context.Context, id string) (*domain.MasterCardgroup, error) {
+func (f *fakeMasterCGRepo) FindPublishedByID(_ context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	f.pooledCalls++
 	return f.findPublished(id)
 }
 
-func (f *fakeMasterCGRepo) FindPublishedByIDTx(_ context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error) {
+func (f *fakeMasterCGRepo) FindPublishedByIDTx(_ context.Context, tx repository.Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	f.txHandles = append(f.txHandles, tx)
 	return f.findPublished(id)
 }
 
-func (f *fakeMasterCGRepo) findPublished(id string) (*domain.MasterCardgroup, error) {
+func (f *fakeMasterCGRepo) findPublished(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	f.findCalls++
 	if f.findErr != nil && (f.findErrOnCall == 0 || f.findErrOnCall == f.findCalls) {
 		return nil, f.findErr
 	}
-	m, ok := f.byID[id]
+	m, ok := f.byID[string(id)]
 	if !ok {
 		return nil, repository.ErrNotFound
 	}
@@ -67,21 +67,21 @@ type fakeMasterCardRepo struct {
 	txHandles   []repository.Tx
 }
 
-func (f *fakeMasterCardRepo) ListByMasterCardgroup(_ context.Context, masterID string) ([]*domain.MasterCard, error) {
+func (f *fakeMasterCardRepo) ListByMasterCardgroup(_ context.Context, masterID domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	f.pooledCalls++
 	return f.listByMaster(masterID)
 }
 
-func (f *fakeMasterCardRepo) ListByMasterCardgroupTx(_ context.Context, tx repository.Tx, masterID string) ([]*domain.MasterCard, error) {
+func (f *fakeMasterCardRepo) ListByMasterCardgroupTx(_ context.Context, tx repository.Tx, masterID domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	f.txHandles = append(f.txHandles, tx)
 	return f.listByMaster(masterID)
 }
 
-func (f *fakeMasterCardRepo) listByMaster(masterID string) ([]*domain.MasterCard, error) {
+func (f *fakeMasterCardRepo) listByMaster(masterID domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	return f.byMaster[masterID], nil
+	return f.byMaster[string(masterID)], nil
 }
 
 type fakeUserCardRepo struct {
@@ -220,7 +220,7 @@ func recordingTxRunner() (repository.TxRunner, *int) {
 
 func masterCG(id, name string) *domain.MasterCardgroup {
 	return &domain.MasterCardgroup{
-		ID:               id,
+		ID:               domain.MasterCardgroupID(id),
 		Name:             domain.CardgroupName(name),
 		Status:           domain.MasterStatusPublished,
 		IsDefaultStarter: true,
@@ -229,8 +229,8 @@ func masterCG(id, name string) *domain.MasterCardgroup {
 
 func masterCard(id, masterID, front, back string, pos int) *domain.MasterCard {
 	return &domain.MasterCard{
-		ID:                id,
-		MasterCardgroupID: masterID,
+		ID:                domain.MasterCardID(id),
+		MasterCardgroupID: domain.MasterCardgroupID(masterID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText(front),
 			Back:  domain.CardText(back),
@@ -322,7 +322,7 @@ func TestCopyMasterToUser_CopiesContentWithFreshIDsAndPositions(t *testing.T) {
 		assert.Equal(t, src.Back, c.Back, "back preserved")
 		assert.Equal(t, src.Position, c.Position, "position preserved")
 		assert.NotEmpty(t, c.ID)
-		assert.NotEqual(t, src.ID, c.ID, "card id is freshly generated")
+		assert.NotEqual(t, string(src.ID), string(c.ID), "card id is freshly generated")
 		assert.Equal(t, got.ID, c.CardgroupID, "card points at the new cardgroup")
 	}
 

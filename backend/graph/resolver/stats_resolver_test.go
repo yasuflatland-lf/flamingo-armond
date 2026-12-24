@@ -258,7 +258,7 @@ func TestMyLearningStats_LoadsDecksAndCardsTogether(t *testing.T) {
 		Card: dataloader.NewBatchedLoader(
 			func(_ context.Context, keys []string) []*dataloader.Result[*domain.Card] {
 				close(cardStarted)
-				return []*dataloader.Result[*domain.Card]{{Data: &domain.Card{ID: keys[0], CardFace: domain.CardFace{Front: "alpha"}, CardgroupID: "cg-1"}}}
+				return []*dataloader.Result[*domain.Card]{{Data: &domain.Card{ID: domain.CardID(keys[0]), CardFace: domain.CardFace{Front: "alpha"}, CardgroupID: "cg-1"}}}
 			},
 		),
 	}

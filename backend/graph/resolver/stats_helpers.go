@@ -20,7 +20,7 @@ func toLearningStatsModel(ctx context.Context, res *usecase.LearningStatsResult)
 	}
 	cardThunks := make([]func() (*domain.Card, error), len(res.StrugglingCards))
 	for i, sc := range res.StrugglingCards {
-		cardThunks[i] = loaders.Card.Load(ctx, sc.CardID)
+		cardThunks[i] = loaders.Card.Load(ctx, string(sc.CardID))
 	}
 
 	// Deck load errors take precedence over card load errors.

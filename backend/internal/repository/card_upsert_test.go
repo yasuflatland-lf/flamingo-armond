@@ -63,13 +63,13 @@ func TestCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T) {
 		for i, front := range fronts.Draw(rt, "existing") {
 			card := newCard(cg.ID, front, fmt.Sprintf("old-%d", i))
 			require.NoError(rt, repo.Create(ctx, card))
-			existing = append(existing, frontRow{card.ID, card.CardFace})
+			existing = append(existing, frontRow{string(card.ID), card.CardFace})
 		}
 		var cards []*domain.Card
 		for i, front := range fronts.Draw(rt, "batch") {
 			card := newCard(cg.ID, front, fmt.Sprintf("new-%d", i))
 			cards = append(cards, card)
-			batch = append(batch, frontRow{card.ID, card.CardFace})
+			batch = append(batch, frontRow{string(card.ID), card.CardFace})
 		}
 		var result repository.UpsertManyTxResult
 		require.NoError(rt, runTx(ctx, func(tx repository.Tx) error {
@@ -80,7 +80,7 @@ func TestCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T) {
 		rows, err := repo.FindPageByCardgroup(ctx, string(cg.ID), nil, 100, nil)
 		require.NoError(rt, err)
 		for _, card := range rows {
-			stored = append(stored, frontRow{card.ID, card.CardFace})
+			stored = append(stored, frontRow{string(card.ID), card.CardFace})
 		}
 		checkUpsertFrontMap(rt, key, existing, batch, stored, result)
 	})

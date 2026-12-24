@@ -34,7 +34,7 @@ type cardMockRepo struct {
 	updateResult   *domain.Card
 }
 
-func (m *cardMockRepo) FindByID(_ context.Context, _ string) (*domain.Card, error) {
+func (m *cardMockRepo) FindByID(_ context.Context, _ domain.CardID) (*domain.Card, error) {
 	return m.findByIDResult, nil
 }
 func (m *cardMockRepo) FindDueCardsForUser(_ context.Context, _ domain.UserID, _ domain.CardgroupID, _ domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
@@ -62,11 +62,11 @@ func (m *cardMockRepo) FindByCardgroupAndFront(_ context.Context, _, _ string) (
 	return nil, nil
 }
 func (m *cardMockRepo) Create(_ context.Context, _ *domain.Card) error { return nil }
-func (m *cardMockRepo) Update(_ context.Context, _ string, _ repository.CardUpdate) (*domain.Card, error) {
+func (m *cardMockRepo) Update(_ context.Context, _ domain.CardID, _ repository.CardUpdate) (*domain.Card, error) {
 	m.updateCalled = true
 	return m.updateResult, nil
 }
-func (m *cardMockRepo) Delete(_ context.Context, _ string) error { return nil }
+func (m *cardMockRepo) Delete(_ context.Context, _ domain.CardID) error { return nil }
 func (m *cardMockRepo) DeleteByIDs(
 	_ context.Context, _ string, _ []domain.CardID,
 ) (int64, error) {
@@ -162,7 +162,7 @@ type countingScheduleReader struct {
 
 func (r *countingScheduleReader) FindByUserAndCardIDs(context.Context, string, []string) (map[string]*domain.UserCardFSRS, error) {
 	r.calls.Add(1)
-	return map[string]*domain.UserCardFSRS{r.reviewed.CardID: r.reviewed}, nil
+	return map[string]*domain.UserCardFSRS{string(r.reviewed.CardID): r.reviewed}, nil
 }
 
 func TestResolver_LearnNextDueCards_DoesNotReloadSchedules(t *testing.T) {

@@ -32,11 +32,11 @@ func TestUserCardFSRSRepository_FindByUserAndCardIDs(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, first)
 	}))
 
-	got, err := ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+	got, err := ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	require.Equal(t, 1, got[card.ID].State.Reps)
-	require.True(t, got[card.ID].State.Due.Equal(first.State.Due))
+	require.Equal(t, 1, got[string(card.ID)].State.Reps)
+	require.True(t, got[string(card.ID)].State.Due.Equal(first.State.Due))
 
 	second := domain.NewUserCardFSRSForNewCard(domain.UserID(ownerID), card.ID, now.Add(time.Minute))
 	second.State.Reps = 2
@@ -46,12 +46,12 @@ func TestUserCardFSRSRepository_FindByUserAndCardIDs(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, second)
 	}))
 
-	got, err = ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+	got, err = ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	require.Equal(t, 2, got[card.ID].State.Reps)
-	require.Equal(t, 1, got[card.ID].State.Lapses)
-	require.True(t, got[card.ID].State.Due.Equal(second.State.Due))
+	require.Equal(t, 2, got[string(card.ID)].State.Reps)
+	require.Equal(t, 1, got[string(card.ID)].State.Lapses)
+	require.True(t, got[string(card.ID)].State.Due.Equal(second.State.Due))
 }
 
 // Only raw SQL can seed these values because application writes cannot produce them.
@@ -91,9 +91,9 @@ func TestUserCardFSRSRepository_FindByUserAndCardIDs_InvalidStabilityOrDifficult
 				ownerID, card.ID, int(domain.FSRSPhaseReview), now)
 			require.NoError(t, err, "seed an out-of-range scheduling row via raw SQL")
 
-			_, err = ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+			_, err = ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 			require.ErrorContains(t, err, tc.wantErr)
-			require.ErrorContains(t, err, card.ID, "the rejection must name the offending card")
+			require.ErrorContains(t, err, string(card.ID), "the rejection must name the offending card")
 		})
 	}
 }
@@ -117,13 +117,13 @@ func TestUserCardFSRSRepository_OnCardDelete_CascadesFSRSRow(t *testing.T) {
 		return upsertUserCardFSRSTx(ctx, tx, state)
 	}))
 
-	got, err := ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+	got, err := ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 	require.NoError(t, err)
 	require.Len(t, got, 1, "expected the FSRS row to exist before card deletion")
 
 	require.NoError(t, cardRepo.Delete(ctx, card.ID))
 
-	got, err = ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+	got, err = ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 	require.NoError(t, err)
 	require.Len(t, got, 0, "FSRS row still exists after card deletion: FK is not ON DELETE CASCADE")
 }
@@ -153,10 +153,10 @@ func TestUserCardFSRSRepository_FindByUserAndCardIDs_ScopesByViewer(t *testing.T
 		return upsertUserCardFSRSTx(ctx, tx, otherState)
 	}))
 
-	got, err := ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+	got, err := ucsRepo.FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	require.Equal(t, 1, got[card.ID].State.Reps)
+	require.Equal(t, 1, got[string(card.ID)].State.Reps)
 }
 
 func TestUserCardFSRSRepository_CountCardsByCardgroupForUser_ScopesByOwner(t *testing.T) {

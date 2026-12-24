@@ -509,7 +509,7 @@ func TestLearnUsecasePracticeTodaysCards_PreservesRepoOrderAndPointers(t *testin
 
 func learnDueCard(id string, due time.Time, state domain.FSRSPhase) domain.DueCard {
 	return domain.DueCard{
-		Card:     &domain.Card{ID: id},
+		Card:     &domain.Card{ID: domain.CardID(id)},
 		Schedule: &domain.UserCardFSRS{State: domain.FSRSState{Phase: state, Due: due}},
 	}
 }
@@ -517,7 +517,7 @@ func learnDueCard(id string, due time.Time, state domain.FSRSPhase) domain.DueCa
 func learnCardIDs(cards []domain.DueCard) []string {
 	out := make([]string, len(cards))
 	for i, card := range cards {
-		out[i] = card.Card.ID
+		out[i] = string(card.Card.ID)
 	}
 	return out
 }

@@ -23,7 +23,7 @@ func newTestAdminGate(isAdmin bool) *AdminGate {
 func masterCardgroup(id string) *domain.MasterCardgroup {
 	now := time.Now().UTC()
 	return &domain.MasterCardgroup{
-		ID:        id,
+		ID:        domain.MasterCardgroupID(id),
 		Name:      domain.CardgroupName("Deck " + id),
 		Status:    domain.MasterStatusDraft,
 		Version:   1,
@@ -50,7 +50,7 @@ func TestMasterCatalog_AdminMaster_Success_IncludesDraft(t *testing.T) {
 	t.Parallel()
 	draft := masterCardgroup("id-1")
 	repo := &mockMasterCatalogRepository{
-		findByIDFn:    func(string) (*domain.MasterCardgroup, error) { return draft, nil },
+		findByIDFn:    func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return draft, nil },
 		countCardsRes: 42,
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
@@ -72,7 +72,7 @@ func TestMasterCatalog_AdminMaster_Success_IncludesDraft(t *testing.T) {
 func TestMasterCatalog_AdminMaster_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
+		findByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	_, err := uc.AdminMaster(authedCtx("admin1"), "missing")
@@ -83,7 +83,7 @@ func TestMasterCatalog_AdminMaster_FindByIDInfraErrorWrapped(t *testing.T) {
 	t.Parallel()
 	boom := eris.New("db down")
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, boom },
+		findByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, boom },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	_, err := uc.AdminMaster(authedCtx("admin1"), "id-1")
@@ -94,7 +94,7 @@ func TestMasterCatalog_AdminMaster_CountCardsInfraErrorWrapped(t *testing.T) {
 	t.Parallel()
 	draft := masterCardgroup("id-1")
 	repo := &mockMasterCatalogRepository{
-		findByIDFn:    func(string) (*domain.MasterCardgroup, error) { return draft, nil },
+		findByIDFn:    func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return draft, nil },
 		countCardsErr: eris.New("count down"),
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
@@ -105,7 +105,7 @@ func TestMasterCatalog_AdminMaster_CountCardsInfraErrorWrapped(t *testing.T) {
 func TestMasterCatalog_AdminMaster_FindByID_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
+		findByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	_, err := uc.AdminMaster(authedCtx("admin1"), "id-1")
@@ -118,7 +118,7 @@ func TestMasterCatalog_AdminMaster_CountCards_PropagatesCancelled(t *testing.T) 
 	t.Parallel()
 	draft := masterCardgroup("id-1")
 	repo := &mockMasterCatalogRepository{
-		findByIDFn:    func(string) (*domain.MasterCardgroup, error) { return draft, nil },
+		findByIDFn:    func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return draft, nil },
 		countCardsErr: context.Canceled,
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
@@ -244,14 +244,14 @@ func TestMasterCatalog_UpdateMaster_Success(t *testing.T) {
 	starter := true
 	sortOrder := 7
 	repo := &mockMasterCatalogRepository{
-		updateFn: func(_ string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+		updateFn: func(_ domain.MasterCardgroupID, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 			require.Equal(t, &newName, patch.Name, "patch.Name")
 			require.Equal(t, &description, patch.Description, "patch.Description")
 			require.Equal(t, &starter, patch.IsDefaultStarter, "patch.IsDefaultStarter")
 			require.Equal(t, &sortOrder, patch.SortOrder, "patch.SortOrder")
 			return mcg, nil
 		},
-		countCardsTxFn: func(repository.Tx, string) (int64, error) { return 5, nil },
+		countCardsTxFn: func(repository.Tx, domain.MasterCardgroupID) (int64, error) { return 5, nil },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
@@ -317,11 +317,11 @@ func TestMasterCatalog_PublishLifecycle_RequiresAdmin(t *testing.T) {
 					mcg.Status = op.status
 					var lockCalls, saveCalls int
 					repo := &mockMasterCatalogRepository{
-						findByIDForUpdateTxFn: func(repository.Tx, string) (*domain.MasterCardgroup, error) {
+						findByIDForUpdateTxFn: func(repository.Tx, domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 							lockCalls++
 							return mcg, nil
 						},
-						countCardsTxFn: func(repository.Tx, string) (int64, error) {
+						countCardsTxFn: func(repository.Tx, domain.MasterCardgroupID) (int64, error) {
 							return 1, nil
 						},
 						saveLifecycleTxFn: func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
@@ -331,7 +331,7 @@ func TestMasterCatalog_PublishLifecycle_RequiresAdmin(t *testing.T) {
 					}
 					uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(caller.isAdmin))
 
-					err := op.call(uc, caller.ctx, mcg.ID)
+					err := op.call(uc, caller.ctx, string(mcg.ID))
 					if caller.name == "anonymous" {
 						require.ErrorIs(t, err, ucerr.ErrUnauthenticated)
 					} else {
@@ -351,11 +351,11 @@ func TestMasterCatalog_PublishMaster_EmptyMasterRejected(t *testing.T) {
 	mcg := masterCardgroup("id-1")
 	mcg.Status = domain.MasterStatusPublished
 	repo := &mockMasterCatalogRepository{
-		findByIDForUpdateTxFn: func(_ repository.Tx, _ string) (*domain.MasterCardgroup, error) { return mcg, nil },
-		countCardsTxFn:        func(_ repository.Tx, _ string) (int64, error) { return 0, nil },
+		findByIDForUpdateTxFn: func(_ repository.Tx, _ domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return mcg, nil },
+		countCardsTxFn:        func(_ repository.Tx, _ domain.MasterCardgroupID) (int64, error) { return 0, nil },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
-	out, err := uc.PublishMaster(authedCtx("admin1"), mcg.ID)
+	out, err := uc.PublishMaster(authedCtx("admin1"), string(mcg.ID))
 	require.NoError(t, err)
 	require.True(t, out.EmptyMaster)
 	require.Nil(t, out.Master)
@@ -365,15 +365,15 @@ func TestMasterCatalog_PublishMaster_EmptyMaster_DoesNotSave(t *testing.T) {
 	t.Parallel()
 	mcg := masterCardgroup("id-1")
 	repo := &mockMasterCatalogRepository{
-		findByIDForUpdateTxFn: func(_ repository.Tx, _ string) (*domain.MasterCardgroup, error) { return mcg, nil },
-		countCardsTxFn:        func(_ repository.Tx, _ string) (int64, error) { return 0, nil },
+		findByIDForUpdateTxFn: func(_ repository.Tx, _ domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return mcg, nil },
+		countCardsTxFn:        func(_ repository.Tx, _ domain.MasterCardgroupID) (int64, error) { return 0, nil },
 		saveLifecycleTxFn: func(_ repository.Tx, _ *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
 			t.Fatal("SaveLifecycleTx called for an empty deck")
 			return nil, nil
 		},
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
-	out, err := uc.PublishMaster(authedCtx("admin1"), mcg.ID)
+	out, err := uc.PublishMaster(authedCtx("admin1"), string(mcg.ID))
 	require.NoError(t, err)
 	require.Equal(t, PublishMasterOutcome{EmptyMaster: true}, out)
 	require.Equal(t, domain.MasterStatusDraft, mcg.Status)
@@ -385,8 +385,8 @@ func TestMasterCatalog_PublishMaster_Success(t *testing.T) {
 	mcg := masterCardgroup("id-1")
 	var saved *domain.MasterCardgroup
 	repo := &mockMasterCatalogRepository{
-		findByIDForUpdateTxFn: func(_ repository.Tx, _ string) (*domain.MasterCardgroup, error) { return mcg, nil },
-		countCardsTxFn:        func(_ repository.Tx, _ string) (int64, error) { return 3, nil },
+		findByIDForUpdateTxFn: func(_ repository.Tx, _ domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return mcg, nil },
+		countCardsTxFn:        func(_ repository.Tx, _ domain.MasterCardgroupID) (int64, error) { return 3, nil },
 		saveLifecycleTxFn: func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
 			require.Equal(t, domain.MasterStatusPublished, m.Status)
 			require.Equal(t, 2, m.Version)
@@ -397,7 +397,7 @@ func TestMasterCatalog_PublishMaster_Success(t *testing.T) {
 		},
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
-	out, err := uc.PublishMaster(authedCtx("admin1"), mcg.ID)
+	out, err := uc.PublishMaster(authedCtx("admin1"), string(mcg.ID))
 	require.NoError(t, err)
 	require.False(t, out.EmptyMaster)
 	require.NotNil(t, saved)
@@ -411,13 +411,13 @@ func TestMasterCatalog_PublishMaster_CountsOnLockedTx(t *testing.T) {
 	tx := &fakeTx{}
 	var calls []string
 	repo := &mockMasterCatalogRepository{
-		findByIDForUpdateTxFn: func(gotTx repository.Tx, id string) (*domain.MasterCardgroup, error) {
+		findByIDForUpdateTxFn: func(gotTx repository.Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			require.Same(t, tx, gotTx)
 			require.Equal(t, mcg.ID, id)
 			calls = append(calls, "find")
 			return mcg, nil
 		},
-		countCardsTxFn: func(gotTx repository.Tx, id string) (int64, error) {
+		countCardsTxFn: func(gotTx repository.Tx, id domain.MasterCardgroupID) (int64, error) {
 			require.Same(t, tx, gotTx)
 			require.Equal(t, mcg.ID, id)
 			calls = append(calls, "count")
@@ -435,7 +435,7 @@ func TestMasterCatalog_PublishMaster_CountsOnLockedTx(t *testing.T) {
 		return fn(tx)
 	}
 
-	_, err := uc.PublishMaster(authedCtx("admin1"), mcg.ID)
+	_, err := uc.PublishMaster(authedCtx("admin1"), string(mcg.ID))
 	require.NoError(t, err)
 	require.Equal(t, []string{"find", "count", "save"}, calls)
 }
@@ -446,12 +446,12 @@ func TestMasterCatalog_UnpublishMaster_Success(t *testing.T) {
 	mcg.Status = domain.MasterStatusPublished
 	mcg.Version = 3
 	repo := &mockMasterCatalogRepository{
-		findByIDForUpdateTxFn: func(_ repository.Tx, _ string) (*domain.MasterCardgroup, error) { return mcg, nil },
+		findByIDForUpdateTxFn: func(_ repository.Tx, _ domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return mcg, nil },
 		saveLifecycleTxFn:     func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) { return m, nil },
-		countCardsTxFn:        func(_ repository.Tx, _ string) (int64, error) { return 7, nil },
+		countCardsTxFn:        func(_ repository.Tx, _ domain.MasterCardgroupID) (int64, error) { return 7, nil },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
-	result, err := uc.UnpublishMaster(authedCtx("admin1"), mcg.ID)
+	result, err := uc.UnpublishMaster(authedCtx("admin1"), string(mcg.ID))
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, domain.MasterStatusDraft, result.Master.Status)
@@ -542,10 +542,10 @@ func TestMasterCatalog_UpdateMaster_CountCardsErrorAfterUpdate(t *testing.T) {
 	mcg := masterCardgroup("id-1")
 	sentinel := eris.New("count cards failure")
 	repo := &mockMasterCatalogRepository{
-		updateFn: func(_ string, _ repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+		updateFn: func(_ domain.MasterCardgroupID, _ repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 			return mcg, nil
 		},
-		countCardsTxFn: func(repository.Tx, string) (int64, error) { return 0, sentinel },
+		countCardsTxFn: func(repository.Tx, domain.MasterCardgroupID) (int64, error) { return 0, sentinel },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 	ctx := authedCtx("admin1")
@@ -562,11 +562,11 @@ func TestMasterCatalog_PublishMaster_CountCardsError(t *testing.T) {
 	mcg := masterCardgroup("id-1")
 	sentinel := eris.New("count boom")
 	repo := &mockMasterCatalogRepository{
-		findByIDForUpdateTxFn: func(_ repository.Tx, _ string) (*domain.MasterCardgroup, error) { return mcg, nil },
-		countCardsTxFn:        func(_ repository.Tx, _ string) (int64, error) { return 0, sentinel },
+		findByIDForUpdateTxFn: func(_ repository.Tx, _ domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return mcg, nil },
+		countCardsTxFn:        func(_ repository.Tx, _ domain.MasterCardgroupID) (int64, error) { return 0, sentinel },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
-	out, err := uc.PublishMaster(authedCtx("admin1"), mcg.ID)
+	out, err := uc.PublishMaster(authedCtx("admin1"), string(mcg.ID))
 	require.ErrorIs(t, err, sentinel)
 	require.EqualError(t, err, "usecase: master catalog: publish master: count cards: count boom")
 	require.Zero(t, out)
@@ -593,10 +593,10 @@ func TestMasterCatalog_AdminWrites_PropagateCancelled(t *testing.T) {
 		{
 			name: "update count cards",
 			repo: mockMasterCatalogRepository{
-				updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+				updateFn: func(domain.MasterCardgroupID, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 					return draft, nil
 				},
-				countCardsTxFn: func(repository.Tx, string) (int64, error) { return 0, context.Canceled },
+				countCardsTxFn: func(repository.Tx, domain.MasterCardgroupID) (int64, error) { return 0, context.Canceled },
 			},
 			call: func(ctx context.Context, uc MasterCatalogAdminUsecase) error {
 				_, err := uc.UpdateMaster(ctx, "id-1", UpdateMasterInput{})
@@ -606,8 +606,8 @@ func TestMasterCatalog_AdminWrites_PropagateCancelled(t *testing.T) {
 		{
 			name: "publish count cards",
 			repo: mockMasterCatalogRepository{
-				findByIDForUpdateTxFn: func(repository.Tx, string) (*domain.MasterCardgroup, error) { return draft, nil },
-				countCardsTxFn:        func(repository.Tx, string) (int64, error) { return 0, context.Canceled },
+				findByIDForUpdateTxFn: func(repository.Tx, domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return draft, nil },
+				countCardsTxFn:        func(repository.Tx, domain.MasterCardgroupID) (int64, error) { return 0, context.Canceled },
 			},
 			call: func(ctx context.Context, uc MasterCatalogAdminUsecase) error {
 				_, err := uc.PublishMaster(ctx, "id-1")
@@ -617,9 +617,9 @@ func TestMasterCatalog_AdminWrites_PropagateCancelled(t *testing.T) {
 		{
 			name: "unpublish count cards",
 			repo: mockMasterCatalogRepository{
-				findByIDForUpdateTxFn: func(repository.Tx, string) (*domain.MasterCardgroup, error) { return published, nil },
+				findByIDForUpdateTxFn: func(repository.Tx, domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return published, nil },
 				saveLifecycleTxFn:     func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) { return m, nil },
-				countCardsTxFn:        func(repository.Tx, string) (int64, error) { return 0, context.Canceled },
+				countCardsTxFn:        func(repository.Tx, domain.MasterCardgroupID) (int64, error) { return 0, context.Canceled },
 			},
 			call: func(ctx context.Context, uc MasterCatalogAdminUsecase) error {
 				_, err := uc.UnpublishMaster(ctx, "id-1")
@@ -658,9 +658,11 @@ func testMasterCatalogAdminWrites(t *testing.T, admin bool) {
 				m.Status = domain.MasterStatusPublished
 			}
 			repo := &mockMasterCatalogRepository{
-				updateFn:              func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) { return m, nil },
-				findByIDForUpdateTxFn: func(repository.Tx, string) (*domain.MasterCardgroup, error) { return m, nil },
-				countCardsTxFn:        func(repository.Tx, string) (int64, error) { return 2, nil },
+				updateFn: func(domain.MasterCardgroupID, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+					return m, nil
+				},
+				findByIDForUpdateTxFn: func(repository.Tx, domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return m, nil },
+				countCardsTxFn:        func(repository.Tx, domain.MasterCardgroupID) (int64, error) { return 2, nil },
 				saveLifecycleTxFn:     func(_ repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) { return m, nil },
 			}
 			uc := NewMasterCatalogAdminUsecase(caller.run, repo, NewAdminGate(checker, caller))
@@ -670,13 +672,13 @@ func testMasterCatalogAdminWrites(t *testing.T, admin bool) {
 			case "create":
 				_, err = uc.CreateMaster(ctx, CreateMasterInput{Name: "Deck"})
 			case "update":
-				_, err = uc.UpdateMaster(ctx, m.ID, UpdateMasterInput{})
+				_, err = uc.UpdateMaster(ctx, string(m.ID), UpdateMasterInput{})
 			case "publish":
-				_, err = uc.PublishMaster(ctx, m.ID)
+				_, err = uc.PublishMaster(ctx, string(m.ID))
 			case "unpublish":
-				_, err = uc.UnpublishMaster(ctx, m.ID)
+				_, err = uc.UnpublishMaster(ctx, string(m.ID))
 			case "delete":
-				err = uc.DeleteMaster(ctx, m.ID)
+				err = uc.DeleteMaster(ctx, string(m.ID))
 			}
 			require.Equal(t, 1, checker.calls)
 			require.Equal(t, []string{"lock", "read"}, caller.calls)
@@ -734,11 +736,11 @@ func TestMasterCatalog_CreateUpdate_RoleCheckFailure_NotClassifiedAsRepositoryEr
 func TestMasterCatalog_UpdateMaster_CountsCardsOnTheWriteTransaction(t *testing.T) {
 	caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: true}
 	repo := &mockMasterCatalogRepository{
-		updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+		updateFn: func(domain.MasterCardgroupID, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 			return masterCardgroup("id"), nil
 		},
-		countCardsTxFn: func(tx repository.Tx, id string) (int64, error) {
-			require.Equal(t, "id", id)
+		countCardsTxFn: func(tx repository.Tx, id domain.MasterCardgroupID) (int64, error) {
+			require.Equal(t, domain.MasterCardgroupID("id"), id)
 			return 7, nil
 		},
 		countCardsErr: errors.New("unexpected pool read"),
@@ -765,7 +767,7 @@ func TestMasterCatalog_CreateMaster_DuplicateName_Validation(t *testing.T) {
 
 func TestMasterCatalog_UpdateMaster_DuplicateName_Validation(t *testing.T) {
 	t.Parallel()
-	repo := &mockMasterCatalogRepository{updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+	repo := &mockMasterCatalogRepository{updateFn: func(domain.MasterCardgroupID, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 		return nil, repository.ErrMasterCardgroupDuplicateName
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))

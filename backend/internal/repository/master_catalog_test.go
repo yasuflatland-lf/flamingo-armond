@@ -25,7 +25,7 @@ func insertPublishedMCG(t *testing.T, ctx context.Context, name string, sortOrde
 func insertCatalogVisibleMCG(t *testing.T, ctx context.Context, name string, sortOrder int) *domain.MasterCardgroup {
 	t.Helper()
 	m := insertPublishedMCG(t, ctx, name, sortOrder)
-	insertMasterCards(t, ctx, m.ID, 1)
+	insertMasterCards(t, ctx, string(m.ID), 1)
 	return m
 }
 
@@ -43,7 +43,7 @@ func insertMasterCards(t *testing.T, ctx context.Context, masterCardgroupID stri
 	cardRepo := repository.NewMasterCardRepository(testDB.GORM)
 	for i := 0; i < n; i++ {
 		c := &domain.MasterCard{
-			MasterCardgroupID: masterCardgroupID,
+			MasterCardgroupID: domain.MasterCardgroupID(masterCardgroupID),
 			CardFace: domain.CardFace{
 				Front: domain.CardText("front-" + uuid.NewString()),
 				Back:  domain.CardText("back"),
@@ -57,7 +57,7 @@ func insertMasterCards(t *testing.T, ctx context.Context, masterCardgroupID stri
 func catalogIDs(items []*repository.MasterCatalogItem) []string {
 	out := make([]string, len(items))
 	for i, it := range items {
-		out[i] = it.Cardgroup.ID
+		out[i] = string(it.Cardgroup.ID)
 	}
 	return out
 }
@@ -70,7 +70,7 @@ func filterCatalogByIDs(items []*repository.MasterCatalogItem, want []string) []
 	}
 	out := make([]*repository.MasterCatalogItem, 0, len(want))
 	for _, it := range items {
-		if _, ok := set[it.Cardgroup.ID]; ok {
+		if _, ok := set[string(it.Cardgroup.ID)]; ok {
 			out = append(out, it)
 		}
 	}
@@ -89,12 +89,12 @@ func TestCatalogVisibility_SQLMatchesDomainRule(t *testing.T) {
 				m.Status = status
 				m.IsDefaultStarter = true
 				createMasterCardgroupForTest(t, ctx, repo, m)
-				insertMasterCards(t, ctx, m.ID, cardCount)
+				insertMasterCards(t, ctx, string(m.ID), cardCount)
 
 				visible := m.IsCatalogVisible(cardCount)
 				wantIDs := []string{}
 				if visible {
-					wantIDs = append(wantIDs, m.ID)
+					wantIDs = append(wantIDs, string(m.ID))
 				}
 				page, err := repo.FindPublishedPage(ctx, nil, repository.PageCap, &name)
 				require.NoError(t, err)
@@ -123,19 +123,19 @@ func TestCatalogVisibility_SQLMatchesDomainRule(t *testing.T) {
 
 				starters, err := repo.ListPublishedDefaultStartersTx(ctx, repository.NewTxForTest(tx))
 				require.NoError(t, err)
-				ours := filterMasterCardgroupsByIDs(starters, []string{m.ID})
+				ours := filterMasterCardgroupsByIDs(starters, []string{string(m.ID)})
 				require.Len(t, ours, len(wantIDs))
 			})
 		}
 	}
 
 	missing := uuid.NewString()
-	_, err := repo.FindPublishedByID(ctx, missing)
+	_, err := repo.FindPublishedByID(ctx, domain.MasterCardgroupID(missing))
 	require.ErrorIs(t, err, repository.ErrNotFound)
 	tx := testDB.GORM.WithContext(ctx).Begin()
 	require.NoError(t, tx.Error)
 	defer tx.Rollback()
-	_, err = repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), missing)
+	_, err = repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), domain.MasterCardgroupID(missing))
 	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 
@@ -146,19 +146,19 @@ func TestMasterCardgroupRepository_FindPublishedPage_CardCount(t *testing.T) {
 
 	base := uuid.NewString()
 	threeCards := insertPublishedMCG(t, ctx, "ThreeCards "+base, 1)
-	insertMasterCards(t, ctx, threeCards.ID, 3)
+	insertMasterCards(t, ctx, string(threeCards.ID), 3)
 	oneCard := insertCatalogVisibleMCG(t, ctx, "OneCard "+base, 2)
 
 	page, err := repo.FindPublishedPage(ctx, nil, repository.PageCap, nil)
 	require.NoError(t, err)
 
-	ours := filterCatalogByIDs(page, []string{threeCards.ID, oneCard.ID})
+	ours := filterCatalogByIDs(page, []string{string(threeCards.ID), string(oneCard.ID)})
 	counts := map[string]int64{}
 	for _, it := range ours {
-		counts[it.Cardgroup.ID] = it.CardCount
+		counts[string(it.Cardgroup.ID)] = it.CardCount
 	}
-	require.Equal(t, int64(3), counts[threeCards.ID], "deck with 3 cards reports cardCount=3")
-	require.Equal(t, int64(1), counts[oneCard.ID], "deck with 1 card reports cardCount=1")
+	require.Equal(t, int64(3), counts[string(threeCards.ID)], "deck with 3 cards reports cardCount=3")
+	require.Equal(t, int64(1), counts[string(oneCard.ID)], "deck with 1 card reports cardCount=1")
 }
 
 // FOR SHARE prevents unpublishing during an import while allowing concurrent imports of the same deck.

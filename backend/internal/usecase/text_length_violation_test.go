@@ -115,7 +115,7 @@ func TestMasterCatalog_UpdateMaster_TextLengthViolation_SurfacesAsValidationOutc
 	t.Parallel()
 
 	repo := &mockMasterCatalogRepository{
-		updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+		updateFn: func(domain.MasterCardgroupID, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 			return nil, &repository.TextLengthViolationError{Constraint: "master_cardgroups_name_length", Field: "name"}
 		},
 	}

@@ -37,7 +37,7 @@ func (r *cardRepo) upsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card
 	rows := make([]upsertCardRow, len(cards))
 	for i, c := range cards {
 		rows[i] = upsertCardRow{
-			ID:        c.ID,
+			ID:        string(c.ID),
 			GroupID:   string(c.CardgroupID),
 			Front:     string(c.Front),
 			Back:      string(c.Back),

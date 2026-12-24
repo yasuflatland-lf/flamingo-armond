@@ -46,7 +46,7 @@ func TestRoleSet_Property_ContainsAdminIsMembership(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		roleGen := rapid.Custom(func(t *rapid.T) Role {
-			return Role{ID: rapid.StringMatching(`[a-z]{0,3}`).Draw(t, "id"), Name: rapid.SampledFrom([]RoleName{AdminRoleName, GeneralRoleName, "editor"}).Draw(t, "name")}
+			return Role{ID: RoleID(rapid.StringMatching(`[a-z]{0,3}`).Draw(t, "id")), Name: rapid.SampledFrom([]RoleName{AdminRoleName, GeneralRoleName, "editor"}).Draw(t, "name")}
 		})
 		roles := rapid.SliceOfN(roleGen, 0, 5)
 		a := RoleSet(roles.Draw(t, "a"))

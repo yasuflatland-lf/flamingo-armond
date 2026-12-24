@@ -44,14 +44,14 @@ func TestCardRepository_FindPageByCardgroup_NewestBatchFirstOriginalOrderInside(
 		}
 		require.NoError(t, repo.Create(ctx, c))
 	}
-	want := []string{cards[6].ID, cards[5].ID, cards[4].ID, cards[3].ID, cards[0].ID, cards[1].ID, cards[2].ID}
+	want := []string{string(cards[6].ID), string(cards[5].ID), string(cards[4].ID), string(cards[3].ID), string(cards[0].ID), string(cards[1].ID), string(cards[2].ID)}
 	var after *repository.CardCursor
 	for offset := 0; offset < len(want); offset += 2 {
 		page, err := repo.FindPageByCardgroup(ctx, string(cg.ID), after, 2, nil)
 		require.NoError(t, err)
 		require.Len(t, page, min(2, len(want)-offset))
 		for i, c := range page {
-			require.Equal(t, want[offset+i], c.ID)
+			require.Equal(t, domain.CardID(want[offset+i]), c.ID)
 		}
 		after = cardCursorOf(page[len(page)-1])
 	}
@@ -68,7 +68,7 @@ func TestCardRepository_FindPageByCardgroup_PagesPastDeletedBoundaryCard(t *test
 	require.NoError(t, err)
 	require.Len(t, page, 2)
 	after := cardCursorOf(page[1])
-	require.NoError(t, repo.Delete(ctx, after.ID))
+	require.NoError(t, repo.Delete(ctx, domain.CardID(after.ID)))
 	page, err = repo.FindPageByCardgroup(ctx, string(cg.ID), after, 2, nil)
 	require.NoError(t, err)
 	require.Len(t, page, 2)
@@ -77,5 +77,5 @@ func TestCardRepository_FindPageByCardgroup_PagesPastDeletedBoundaryCard(t *test
 }
 
 func cardCursorOf(c *domain.Card) *repository.CardCursor {
-	return &repository.CardCursor{ID: c.ID, CreatedAt: c.CreatedAt, Position: c.Position}
+	return &repository.CardCursor{ID: string(c.ID), CreatedAt: c.CreatedAt, Position: c.Position}
 }

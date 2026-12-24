@@ -39,7 +39,7 @@ func TestPublishMaster_Integration_ConcurrentBumpsVersionExactlyOnce(t *testing.
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	uc := newPublishTestUsecase(repo)
 	draft := insertDraftMCG(t, ctx, "Concurrent Publish "+uuid.NewString())
-	insertMasterCards(t, ctx, draft.ID, 1)
+	insertMasterCards(t, ctx, string(draft.ID), 1)
 
 	type result struct {
 		out usecase.PublishMasterOutcome
@@ -50,7 +50,7 @@ func TestPublishMaster_Integration_ConcurrentBumpsVersionExactlyOnce(t *testing.
 	for range cap(results) {
 		go func() {
 			<-start
-			out, err := uc.PublishMaster(ctx, draft.ID)
+			out, err := uc.PublishMaster(ctx, string(draft.ID))
 			results <- result{out: out, err: err}
 		}()
 	}
@@ -77,14 +77,14 @@ func TestPublishMaster_Integration_UnpublishKeepsVersion(t *testing.T) {
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	uc := newPublishTestUsecase(repo)
 	draft := insertDraftMCG(t, ctx, "Unpublish Lifecycle "+uuid.NewString())
-	insertMasterCards(t, ctx, draft.ID, 2)
+	insertMasterCards(t, ctx, string(draft.ID), 2)
 
-	published, err := uc.PublishMaster(ctx, draft.ID)
+	published, err := uc.PublishMaster(ctx, string(draft.ID))
 	require.NoError(t, err)
 	require.NotNil(t, published.Master)
 	require.Equal(t, draft.Version+1, published.Master.Version)
 
-	unpublished, err := uc.UnpublishMaster(ctx, draft.ID)
+	unpublished, err := uc.UnpublishMaster(ctx, string(draft.ID))
 	require.NoError(t, err)
 	require.NotNil(t, unpublished)
 	require.Equal(t, domain.MasterStatusDraft, unpublished.Master.Status)

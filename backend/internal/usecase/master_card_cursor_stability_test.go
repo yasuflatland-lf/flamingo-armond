@@ -24,7 +24,7 @@ type masterCardWalkRepo struct {
 	rows []*domain.MasterCard
 }
 
-func (r *masterCardWalkRepo) FindByID(_ context.Context, id string) (*domain.MasterCard, error) {
+func (r *masterCardWalkRepo) FindByID(_ context.Context, id domain.MasterCardID) (*domain.MasterCard, error) {
 	for _, c := range r.rows {
 		if c.ID == id {
 			return c, nil
@@ -49,7 +49,7 @@ func mcAfterInAscTuple(rowKey int, rowID string, curKey int, curID string) bool 
 
 func (r *masterCardWalkRepo) FindPageByMasterCardgroup(
 	_ context.Context,
-	masterCardgroupID string,
+	masterCardgroupID domain.MasterCardgroupID,
 	after *repository.MasterCardCursor,
 	first int,
 	_ *string,
@@ -74,7 +74,7 @@ func (r *masterCardWalkRepo) FindPageByMasterCardgroup(
 		}
 		rest := make([]*domain.MasterCard, 0, len(scoped))
 		for _, c := range scoped {
-			if mcAfterInAscTuple(c.Position, c.ID, key, after.ID) {
+			if mcAfterInAscTuple(c.Position, string(c.ID), key, after.ID) {
 				rest = append(rest, c)
 			}
 		}
@@ -86,7 +86,7 @@ func (r *masterCardWalkRepo) FindPageByMasterCardgroup(
 	return scoped, nil
 }
 
-func (r *masterCardWalkRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error) {
+func (r *masterCardWalkRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, search *string) (int64, error) {
 	var total int64
 	for _, c := range r.rows {
 		if c.BelongsToMasterCardgroup(masterCardgroupID) {
@@ -101,7 +101,7 @@ var mcWalkBase = time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 func newMasterCardWalkFixture() *masterCardWalkRepo {
 	mk := func(id string, pos int) *domain.MasterCard {
 		return &domain.MasterCard{
-			ID:                id,
+			ID:                domain.MasterCardID(id),
 			MasterCardgroupID: mcWalkDeckID,
 			CardFace: domain.CardFace{
 				Front: domain.CardText("front-" + id),
@@ -121,8 +121,8 @@ func newMasterCardWalkFixture() *masterCardWalkRepo {
 
 func newMasterCardWalkUsecase(repo *masterCardWalkRepo) MasterCardUsecase {
 	deckRepo := &mockMasterCardgroupReadRepo{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
-			return masterCardgroup(id), nil
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			return masterCardgroup(string(id)), nil
 		},
 	}
 	return NewMasterCardUsecase(nil, repo, deckRepo, newTestAdminGate(true), newTestLogger())
@@ -131,7 +131,7 @@ func newMasterCardWalkUsecase(repo *masterCardWalkRepo) MasterCardUsecase {
 func mcWalkIDs(out *Connection[*domain.MasterCard]) []string {
 	ids := make([]string, 0, len(out.Items))
 	for _, c := range out.Items {
-		ids = append(ids, c.ID)
+		ids = append(ids, string(c.ID))
 	}
 	return ids
 }
@@ -159,7 +159,7 @@ func TestMasterCardCursorWalk_OrderKeysCoverEveryReturnedRow(t *testing.T) {
 		t.Fatalf("Ordering = %+v, want the fixed (position, ASC)", out.Ordering)
 	}
 	for _, c := range out.Items {
-		got, ok := out.OrderKeys[c.ID]
+		got, ok := out.OrderKeys[string(c.ID)]
 		if !ok {
 			t.Fatalf("OrderKeys is missing row %q", c.ID)
 		}

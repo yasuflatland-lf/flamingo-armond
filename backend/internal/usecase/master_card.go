@@ -35,20 +35,20 @@ type MasterCardConnectionInput struct {
 
 type masterCardRepoForMasterCard interface {
 	CreateTx(ctx context.Context, tx repository.Tx, c *domain.MasterCard) error
-	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error)
-	UpdateTx(ctx context.Context, tx repository.Tx, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error)
-	DeleteTx(ctx context.Context, tx repository.Tx, id string) error
+	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, front string) (*domain.MasterCard, error)
+	UpdateTx(ctx context.Context, tx repository.Tx, id domain.MasterCardID, patch repository.MasterCardUpdate) (*domain.MasterCard, error)
+	DeleteTx(ctx context.Context, tx repository.Tx, id domain.MasterCardID) error
 	DeleteManyTx(ctx context.Context, tx repository.Tx, ids []domain.MasterCardID) (int64, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
-		masterCardgroupID string,
+		masterCardgroupID domain.MasterCardgroupID,
 		after *repository.MasterCardCursor,
 		first int,
 		search *string,
 	) ([]*domain.MasterCard, error)
-	CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error)
-	FindByID(ctx context.Context, id string) (*domain.MasterCard, error)
+	CountByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, search *string) (int64, error)
+	FindByID(ctx context.Context, id domain.MasterCardID) (*domain.MasterCard, error)
 }
 
 type masterCardgroupRepoForMasterCard = publishedMasterFinder
@@ -137,7 +137,7 @@ func (u *masterCardUsecase) CreateMasterCard(ctx context.Context, in CreateMaste
 		return CreateMasterCardOutcome{}, ucerr.NewValidationError("masterCardgroupId", "masterCardgroupId is required")
 	}
 	now := u.clock.Now().UTC()
-	card, err := domain.NewMasterCard(in.MasterCardgroupID, in.Front, in.Back, 0, now)
+	card, err := domain.NewMasterCard(domain.MasterCardgroupID(in.MasterCardgroupID), in.Front, in.Back, 0, now)
 	if err != nil {
 		return CreateMasterCardOutcome{}, translateCardErr(err)
 	}
@@ -156,11 +156,11 @@ func (u *masterCardUsecase) CreateMasterCard(ctx context.Context, in CreateMaste
 		}
 		if errors.Is(repoErr, repository.ErrCardDuplicateFront) {
 			dup, recoverErr := recoverDuplicateFront(func() (string, string, error) {
-				existing, lookupErr := u.masterCardRepo.FindByMasterCardgroupAndFront(ctx, in.MasterCardgroupID, string(card.Front))
+				existing, lookupErr := u.masterCardRepo.FindByMasterCardgroupAndFront(ctx, card.MasterCardgroupID, string(card.Front))
 				if lookupErr != nil {
 					return "", "", lookupErr
 				}
-				return existing.ID, string(existing.Back), nil
+				return string(existing.ID), string(existing.Back), nil
 			}, "usecase: master card: lookup duplicate after 23505")
 			if recoverErr != nil {
 				return CreateMasterCardOutcome{}, recoverErr
@@ -197,7 +197,7 @@ func (u *masterCardUsecase) UpdateMasterCard(ctx context.Context, id string, in 
 	var updated *domain.MasterCard
 	var repoErr error
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		updated, repoErr = u.masterCardRepo.UpdateTx(ctx, tx, id, patch)
+		updated, repoErr = u.masterCardRepo.UpdateTx(ctx, tx, domain.MasterCardID(id), patch)
 		return repoErr
 	})
 	if err != nil {
@@ -224,7 +224,7 @@ func (u *masterCardUsecase) DeleteMasterCard(ctx context.Context, id string) err
 
 	var repoErr error
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		repoErr = u.masterCardRepo.DeleteTx(ctx, tx, id)
+		repoErr = u.masterCardRepo.DeleteTx(ctx, tx, domain.MasterCardID(id))
 		return repoErr
 	})
 	if err != nil {
@@ -292,7 +292,7 @@ func (u *masterCardUsecase) ImportMasterCards(ctx context.Context, in ImportMast
 		// PostgreSQL raises 21000 if one upsert targets the same citext key twice.
 		dedupeKey: masterFrontKey,
 		newRow: func(front, back domain.CardText, now time.Time) (*domain.MasterCard, error) {
-			return domain.NewMasterCardFromValidated(in.MasterCardgroupID, front, back, 0, now)
+			return domain.NewMasterCardFromValidated(domain.MasterCardgroupID(in.MasterCardgroupID), front, back, 0, now)
 		},
 		tx: func(ctx context.Context, fn func(repository.Tx) error) error {
 			return u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, fn)
@@ -350,7 +350,8 @@ func (u *masterCardUsecase) listMasterCardsCore(
 		return nil, err
 	}
 
-	after, err := u.resolveMasterCardCursor(ctx, in.After, in.MasterCardgroupID, "after")
+	masterCardgroupID := domain.MasterCardgroupID(in.MasterCardgroupID)
+	after, err := u.resolveMasterCardCursor(ctx, in.After, masterCardgroupID, "after")
 	if err != nil {
 		return nil, err
 	}
@@ -360,23 +361,23 @@ func (u *masterCardUsecase) listMasterCardsCore(
 
 	return buildConnection(first, after != nil, connectionSpec[*domain.MasterCard]{
 		ordering: masterCardOrdering,
-		id:       func(c *domain.MasterCard) string { return c.ID },
+		id:       func(c *domain.MasterCard) string { return string(c.ID) },
 		orderKey: func(card *domain.MasterCard) (id, key string, ok bool) {
 			if card == nil {
 				return "", "", false
 			}
-			return card.ID, masterCardOrderKey(card), true
+			return string(card.ID), masterCardOrderKey(card), true
 		},
 	}, func(want int) ([]*domain.MasterCard, error) {
 		rows, e := u.masterCardRepo.FindPageByMasterCardgroup(
-			ctx, in.MasterCardgroupID, after, want, search,
+			ctx, masterCardgroupID, after, want, search,
 		)
 		if e != nil {
 			return nil, wrapInfraErr(e, opPrefix+": find page")
 		}
 		return rows, nil
 	}, func(ctx context.Context) (int64, error) {
-		total, err := u.masterCardRepo.CountByMasterCardgroup(ctx, in.MasterCardgroupID, search)
+		total, err := u.masterCardRepo.CountByMasterCardgroup(ctx, masterCardgroupID, search)
 		if err != nil {
 			return 0, wrapInfraErr(err, opPrefix+": count")
 		}
@@ -403,12 +404,14 @@ func applyMasterCardOrderKey(c *repository.MasterCardCursor, key string) error {
 func (u *masterCardUsecase) resolveMasterCardCursor(
 	ctx context.Context,
 	after *PageCursor,
-	masterCardgroupID string,
+	masterCardgroupID domain.MasterCardgroupID,
 	field string,
 ) (*repository.MasterCardCursor, error) {
 	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.MasterCard, repository.MasterCardCursor]{
 		ordering: masterCardOrdering,
-		find:     u.masterCardRepo.FindByID,
+		find: func(ctx context.Context, id string) (*domain.MasterCard, error) {
+			return u.masterCardRepo.FindByID(ctx, domain.MasterCardID(id))
+		},
 		inScope: func(card *domain.MasterCard) bool {
 			return card.BelongsToMasterCardgroup(masterCardgroupID)
 		},

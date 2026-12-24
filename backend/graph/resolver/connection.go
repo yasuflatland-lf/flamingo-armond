@@ -118,7 +118,7 @@ func toConnectionParts[T, N, E any](
 func toCardConnectionModel(ctx context.Context, out *usecase.Connection[*domain.Card]) *model.CardConnection {
 	parts := toConnectionParts(ctx, "toCardConnectionModel", out,
 		toCardModel,
-		func(c *domain.Card) string { return c.ID },
+		func(c *domain.Card) string { return string(c.ID) },
 		func(cur string, n *model.Card) *model.CardEdge { return &model.CardEdge{Cursor: cur, Node: n} },
 	)
 	return &model.CardConnection{Edges: parts.Edges, PageInfo: parts.PageInfo, CountTotal: parts.CountTotal}
@@ -138,7 +138,7 @@ func toCardgroupConnectionModel(ctx context.Context, out *usecase.Connection[*do
 func toMasterCatalogConnectionModel(ctx context.Context, out *usecase.Connection[*usecase.MasterCatalogItem]) *model.MasterCatalogConnection {
 	parts := toConnectionParts(ctx, "toMasterCatalogConnectionModel", out,
 		toMasterCardgroupModel,
-		func(item *usecase.MasterCatalogItem) string { return item.Cardgroup.ID },
+		func(item *usecase.MasterCatalogItem) string { return string(item.Cardgroup.ID) },
 		func(cur string, n *model.MasterCardgroup) *model.MasterCatalogEdge {
 			return &model.MasterCatalogEdge{Cursor: cur, Node: n}
 		},
@@ -149,7 +149,7 @@ func toMasterCatalogConnectionModel(ctx context.Context, out *usecase.Connection
 func toMasterCardConnectionModel(ctx context.Context, out *usecase.Connection[*domain.MasterCard]) *model.MasterCardConnection {
 	parts := toConnectionParts(ctx, "toMasterCardConnectionModel", out,
 		toMasterCardModel,
-		func(c *domain.MasterCard) string { return c.ID },
+		func(c *domain.MasterCard) string { return string(c.ID) },
 		func(cur string, n *model.MasterCard) *model.MasterCardEdge {
 			return &model.MasterCardEdge{Cursor: cur, Node: n}
 		},

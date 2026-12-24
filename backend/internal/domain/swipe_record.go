@@ -9,7 +9,7 @@ import (
 type SwipeRecord struct {
 	ID              string
 	UserID          UserID
-	CardID          string
+	CardID          CardID
 	CardgroupID     CardgroupID
 	Rating          Rating
 	ReviewedAt      time.Time
@@ -20,7 +20,7 @@ type SwipeRecord struct {
 }
 
 // Metrics need the pre-swipe snapshot to distinguish Learning->Easy graduation from reviews of already-learned cards.
-func NewSwipeRecord(userID UserID, cardID string, cardgroupID CardgroupID, rating Rating, reviewedAt time.Time, stateBefore FSRSState, difficultyAfter float64) (*SwipeRecord, error) {
+func NewSwipeRecord(userID UserID, cardID CardID, cardgroupID CardgroupID, rating Rating, reviewedAt time.Time, stateBefore FSRSState, difficultyAfter float64) (*SwipeRecord, error) {
 	if cardgroupID == "" {
 		return nil, eris.New("swipe record: cardgroupID is required")
 	}

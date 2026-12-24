@@ -138,7 +138,7 @@ func dueCardsFromRows(rows []dueCardRow, wrapMsg string) ([]domain.DueCard, erro
 	out := make([]domain.DueCard, len(rows))
 	for i, r := range rows {
 		c := &domain.Card{
-			ID:          r.ID,
+			ID:          domain.CardID(r.ID),
 			CardgroupID: domain.CardgroupID(r.CardgroupID),
 			CardFace: domain.CardFace{
 				Front: domain.CardText(r.Front),

@@ -12,7 +12,7 @@ func drawResolvedRoles(t *rapid.T, count int, admin bool) RoleSet {
 	roles := make(RoleSet, count)
 	for i := range roles {
 		id := strconv.Itoa(i)
-		roles[i] = Role{ID: id, Name: RoleName("role-" + id)}
+		roles[i] = Role{ID: RoleID(id), Name: RoleName("role-" + id)}
 	}
 	if admin {
 		roles[rapid.IntRange(0, count-1).Draw(t, "adminIndex")].Name = AdminRoleName

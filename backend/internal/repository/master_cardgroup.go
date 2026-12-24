@@ -53,11 +53,11 @@ type MasterCardgroupUpdate struct {
 }
 
 type MasterCardgroupRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
+	FindByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 	LockAndFindByNameTx(ctx context.Context, tx Tx, name domain.CardgroupName) (*domain.MasterCardgroup, error)
 	CreateTx(ctx context.Context, tx Tx, m *domain.MasterCardgroup) error
-	UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
-	DeleteTx(ctx context.Context, tx Tx, id string) error
+	UpdateTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
+	DeleteTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID) error
 	ListPublishedDefaultStartersTx(ctx context.Context, tx Tx) ([]*domain.MasterCardgroup, error)
 	FindPublishedPage(
 		ctx context.Context,
@@ -66,10 +66,10 @@ type MasterCardgroupRepository interface {
 		search *string,
 	) ([]*MasterCatalogItem, error)
 	CountPublished(ctx context.Context, search *string) (int64, error)
-	CountCards(ctx context.Context, masterCardgroupID string) (int64, error)
-	CountCardsTx(ctx context.Context, tx Tx, masterCardgroupID string) (int64, error)
-	FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-	FindPublishedByIDTx(ctx context.Context, tx Tx, id string) (*domain.MasterCardgroup, error)
+	CountCards(ctx context.Context, masterCardgroupID domain.MasterCardgroupID) (int64, error)
+	CountCardsTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID) (int64, error)
+	FindPublishedByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
+	FindPublishedByIDTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 	FindPageAnyStatus(
 		ctx context.Context,
 		after *MasterCatalogCursor,
@@ -77,7 +77,7 @@ type MasterCardgroupRepository interface {
 		search *string,
 	) ([]*MasterCatalogItem, error)
 	CountAnyStatus(ctx context.Context, search *string) (int64, error)
-	FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.MasterCardgroup, error)
+	FindByIDForUpdateTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 	SaveLifecycleTx(ctx context.Context, tx Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
 }
 
@@ -87,12 +87,12 @@ func NewMasterCardgroupRepository(db *gorm.DB) MasterCardgroupRepository {
 	return &masterCardgroupRepo{db: db}
 }
 
-func (r *masterCardgroupRepo) FindByID(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
+func (r *masterCardgroupRepo) FindByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	return findMasterCardgroupByID(r.db.WithContext(ctx), id, findMasterCardgroupPrefix)
 }
 
 // A separate connection cannot see the transaction's uncommitted writes.
-func findMasterCardgroupByID(db *gorm.DB, id, prefix string) (*domain.MasterCardgroup, error) {
+func findMasterCardgroupByID(db *gorm.DB, id domain.MasterCardgroupID, prefix string) (*domain.MasterCardgroup, error) {
 	var row gormMasterCardgroup
 	if err := db.Where("id = ?", id).Take(&row).Error; err != nil {
 		// SQLSTATE 22P02 identifies an invalid ID only if no other client-controlled parameter can cause it.
@@ -156,7 +156,7 @@ func (r *masterCardgroupRepo) CreateTx(ctx context.Context, tx Tx, m *domain.Mas
 	return nil
 }
 
-func (r *masterCardgroupRepo) UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+func (r *masterCardgroupRepo) UpdateTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 	updates := map[string]any{}
 	if patch.Name != nil {
 		updates["name"] = *patch.Name
@@ -185,7 +185,7 @@ func (r *masterCardgroupRepo) UpdateTx(ctx context.Context, tx Tx, id string, pa
 		}, "")
 }
 
-func (r *masterCardgroupRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
+func (r *masterCardgroupRepo) DeleteTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID) error {
 	res := tx.conn().WithContext(ctx).Where("id = ?", id).Delete(&gormMasterCardgroup{})
 	if res.Error != nil {
 		return eris.Wrap(res.Error, "repository: master cardgroup: delete")
@@ -216,18 +216,18 @@ func (r *masterCardgroupRepo) ListPublishedDefaultStartersTx(ctx context.Context
 	return out, nil
 }
 
-func (r *masterCardgroupRepo) FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
+func (r *masterCardgroupRepo) FindPublishedByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	return findPublishedMasterCardgroupByID(r.db.WithContext(ctx), id)
 }
 
 // FOR SHARE prevents an unpublish between the visibility check and the copy.
 // The cards need no lock because writers check for emptiness using the cards they consume.
-func (r *masterCardgroupRepo) FindPublishedByIDTx(ctx context.Context, tx Tx, id string) (*domain.MasterCardgroup, error) {
+func (r *masterCardgroupRepo) FindPublishedByIDTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	return findPublishedMasterCardgroupByID(
 		tx.conn().WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}), id)
 }
 
-func findPublishedMasterCardgroupByID(db *gorm.DB, id string) (*domain.MasterCardgroup, error) {
+func findPublishedMasterCardgroupByID(db *gorm.DB, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	var row gormMasterCardgroup
 	err := whereCatalogVisible(db, "master_cardgroups").
 		Where("id = ?", id).
@@ -242,7 +242,7 @@ func findPublishedMasterCardgroupByID(db *gorm.DB, id string) (*domain.MasterCar
 	return masterCardgroupToDomain(row)
 }
 
-func (r *masterCardgroupRepo) FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.MasterCardgroup, error) {
+func (r *masterCardgroupRepo) FindByIDForUpdateTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	return findMasterCardgroupByID(
 		tx.conn().WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}), id,
 		"repository: master cardgroup: find by id for update")
@@ -252,7 +252,7 @@ func (r *masterCardgroupRepo) FindByIDForUpdateTx(ctx context.Context, tx Tx, id
 func (r *masterCardgroupRepo) SaveLifecycleTx(ctx context.Context, tx Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error) {
 	const prefix = "repository: master cardgroup: save lifecycle"
 	db := tx.conn().WithContext(ctx)
-	res := db.Model(&gormMasterCardgroup{}).Where("id = ?", m.ID).
+	res := db.Model(&gormMasterCardgroup{}).Where("id = ?", string(m.ID)).
 		Updates(map[string]any{"status": string(m.Status), "version": m.Version})
 	if res.Error != nil {
 		return nil, eris.Wrap(res.Error, prefix)
@@ -269,7 +269,7 @@ func masterCardgroupToDomain(g gormMasterCardgroup) (*domain.MasterCardgroup, er
 		return nil, eris.Errorf("repository: master cardgroup: invalid status %q", g.Status)
 	}
 	return &domain.MasterCardgroup{
-		ID:               g.ID,
+		ID:               domain.MasterCardgroupID(g.ID),
 		Name:             domain.CardgroupName(g.Name),
 		Description:      domain.DescriptionFromPtr(g.Description),
 		Version:          g.Version,
@@ -283,7 +283,7 @@ func masterCardgroupToDomain(g gormMasterCardgroup) (*domain.MasterCardgroup, er
 
 func masterCardgroupFromDomain(m *domain.MasterCardgroup) gormMasterCardgroup {
 	return gormMasterCardgroup{
-		ID:               m.ID,
+		ID:               string(m.ID),
 		Name:             string(m.Name),
 		Description:      m.Description.Ptr(),
 		Version:          m.Version,

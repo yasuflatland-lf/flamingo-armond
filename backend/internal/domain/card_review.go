@@ -14,7 +14,7 @@ type CardReview struct {
 
 type ReviewInput struct {
 	UserID      UserID
-	CardID      string
+	CardID      CardID
 	CardgroupID CardgroupID
 	Rating      Rating
 	Now         time.Time

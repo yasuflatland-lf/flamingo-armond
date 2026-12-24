@@ -58,42 +58,42 @@ type MasterCardUpdate struct {
 }
 
 type MasterCardRepository interface {
-	ListByMasterCardgroup(ctx context.Context, masterCardgroupID string) ([]*domain.MasterCard, error)
-	ListByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]*domain.MasterCard, error)
-	FindByID(ctx context.Context, id string) (*domain.MasterCard, error)
-	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error)
-	UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardUpdate) (*domain.MasterCard, error)
+	ListByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error)
+	ListByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error)
+	FindByID(ctx context.Context, id domain.MasterCardID) (*domain.MasterCard, error)
+	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, front string) (*domain.MasterCard, error)
+	UpdateTx(ctx context.Context, tx Tx, id domain.MasterCardID, patch MasterCardUpdate) (*domain.MasterCard, error)
 	DeleteManyTx(ctx context.Context, tx Tx, ids []domain.MasterCardID) (int64, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
-		masterCardgroupID string,
+		masterCardgroupID domain.MasterCardgroupID,
 		after *MasterCardCursor,
 		first int,
 		search *string,
 	) ([]*domain.MasterCard, error)
-	CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error)
+	CountByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, search *string) (int64, error)
 	CreateTx(ctx context.Context, tx Tx, c *domain.MasterCard) error
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.MasterCard) (UpsertManyTxResult, error)
-	ListFrontsByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]string, error)
-	DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx Tx, masterCardgroupID string, fronts []string) (int64, error)
-	DeleteTx(ctx context.Context, tx Tx, id string) error
+	ListFrontsByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID) ([]string, error)
+	DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID, fronts []string) (int64, error)
+	DeleteTx(ctx context.Context, tx Tx, id domain.MasterCardID) error
 }
 
 type masterCardRepo struct{ db *gorm.DB }
 
 func NewMasterCardRepository(db *gorm.DB) MasterCardRepository { return &masterCardRepo{db: db} }
 
-func (r *masterCardRepo) ListByMasterCardgroup(ctx context.Context, masterCardgroupID string) ([]*domain.MasterCard, error) {
+func (r *masterCardRepo) ListByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	return listByMasterCardgroup(r.db.WithContext(ctx), masterCardgroupID)
 }
 
 // Copy and merge transactions would otherwise need a second pooled connection.
-func (r *masterCardRepo) ListByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]*domain.MasterCard, error) {
+func (r *masterCardRepo) ListByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	return listByMasterCardgroup(tx.conn().WithContext(ctx), masterCardgroupID)
 }
 
-func listByMasterCardgroup(db *gorm.DB, masterCardgroupID string) ([]*domain.MasterCard, error) {
+func listByMasterCardgroup(db *gorm.DB, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	if masterCardgroupID == "" {
 		return nil, nil
 	}
@@ -111,11 +111,11 @@ func listByMasterCardgroup(db *gorm.DB, masterCardgroupID string) ([]*domain.Mas
 	return out, nil
 }
 
-func (r *masterCardRepo) FindByID(ctx context.Context, id string) (*domain.MasterCard, error) {
+func (r *masterCardRepo) FindByID(ctx context.Context, id domain.MasterCardID) (*domain.MasterCard, error) {
 	return findMasterCardByID(r.db.WithContext(ctx), id)
 }
 
-func findMasterCardByID(db *gorm.DB, id string) (*domain.MasterCard, error) {
+func findMasterCardByID(db *gorm.DB, id domain.MasterCardID) (*domain.MasterCard, error) {
 	var row gormMasterCard
 	err := db.Where("id = ?", id).Take(&row).Error
 	if err != nil {
@@ -128,7 +128,7 @@ func findMasterCardByID(db *gorm.DB, id string) (*domain.MasterCard, error) {
 	return masterCardToDomain(row), nil
 }
 
-func masterCardsInGroup(db *gorm.DB, masterCardgroupID string, search *string) *gorm.DB {
+func masterCardsInGroup(db *gorm.DB, masterCardgroupID domain.MasterCardgroupID, search *string) *gorm.DB {
 	base := db.Model(&gormMasterCard{}).Where("master_cards.master_cardgroup_id = ?", masterCardgroupID)
 
 	if pattern, ok := searchLikePattern(search); ok {
@@ -137,7 +137,7 @@ func masterCardsInGroup(db *gorm.DB, masterCardgroupID string, search *string) *
 	return base
 }
 
-func (r *masterCardRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error) {
+func (r *masterCardRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, search *string) (int64, error) {
 	page := pageQuery[gormMasterCard, *domain.MasterCard]{
 		count: masterCardsInGroup(r.db.WithContext(ctx), masterCardgroupID, search),
 		wrap:  pageQueryWrap{count: "repository: master card: count page by master cardgroup"},
@@ -147,7 +147,7 @@ func (r *masterCardRepo) CountByMasterCardgroup(ctx context.Context, masterCardg
 
 func (r *masterCardRepo) FindPageByMasterCardgroup(
 	ctx context.Context,
-	masterCardgroupID string,
+	masterCardgroupID domain.MasterCardgroupID,
 	after *MasterCardCursor,
 	first int,
 	search *string,
@@ -194,7 +194,7 @@ func (r *masterCardRepo) CreateTx(ctx context.Context, tx Tx, c *domain.MasterCa
 		if err != nil {
 			return eris.Wrap(err, "repository: master card: create")
 		}
-		c.ID = id
+		c.ID = domain.MasterCardID(id)
 	}
 	row := masterCardToRow(c)
 	if err := tx.conn().WithContext(ctx).
@@ -210,7 +210,7 @@ func (r *masterCardRepo) CreateTx(ctx context.Context, tx Tx, c *domain.MasterCa
 }
 
 // The front column uses citext, so comparisons ignore case.
-func (r *masterCardRepo) FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error) {
+func (r *masterCardRepo) FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, front string) (*domain.MasterCard, error) {
 	var row gormMasterCard
 	err := r.db.WithContext(ctx).
 		Where("master_cardgroup_id = ? AND front = ?", masterCardgroupID, front).
@@ -224,7 +224,7 @@ func (r *masterCardRepo) FindByMasterCardgroupAndFront(ctx context.Context, mast
 	return masterCardToDomain(row), nil
 }
 
-func (r *masterCardRepo) UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardUpdate) (*domain.MasterCard, error) {
+func (r *masterCardRepo) UpdateTx(ctx context.Context, tx Tx, id domain.MasterCardID, patch MasterCardUpdate) (*domain.MasterCard, error) {
 	db := tx.conn().WithContext(ctx)
 	updates := map[string]any{}
 	if patch.Front != nil {
@@ -273,8 +273,8 @@ func (r *masterCardRepo) upsertManyTx(ctx context.Context, tx Tx, cards []*domai
 	rows := make([]upsertCardRow, len(cards))
 	for i, c := range cards {
 		rows[i] = upsertCardRow{
-			ID:        c.ID,
-			GroupID:   c.MasterCardgroupID,
+			ID:        string(c.ID),
+			GroupID:   string(c.MasterCardgroupID),
 			Front:     string(c.Front),
 			Back:      string(c.Back),
 			Position:  c.Position,
@@ -291,23 +291,23 @@ func (r *masterCardRepo) upsertManyTx(ctx context.Context, tx Tx, cards []*domai
 	return res, nil
 }
 
-func (r *masterCardRepo) ListFrontsByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID string) ([]string, error) {
-	fronts, err := listFrontsByGroupTx(ctx, tx, masterCardgroupID, "master_cards", "master_cardgroup_id")
+func (r *masterCardRepo) ListFrontsByMasterCardgroupTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID) ([]string, error) {
+	fronts, err := listFrontsByGroupTx(ctx, tx, string(masterCardgroupID), "master_cards", "master_cardgroup_id")
 	if err != nil {
 		return nil, eris.Wrap(err, "repository: master card: list fronts by master cardgroup")
 	}
 	return fronts, nil
 }
 
-func (r *masterCardRepo) DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx Tx, masterCardgroupID string, fronts []string) (int64, error) {
-	affected, err := deleteByGroupAndFrontsTx(ctx, tx, masterCardgroupID, fronts, "master_cards", "master_cardgroup_id")
+func (r *masterCardRepo) DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID, fronts []string) (int64, error) {
+	affected, err := deleteByGroupAndFrontsTx(ctx, tx, string(masterCardgroupID), fronts, "master_cards", "master_cardgroup_id")
 	if err != nil {
 		return 0, eris.Wrap(err, "repository: master card: delete by master cardgroup and fronts")
 	}
 	return affected, nil
 }
 
-func (r *masterCardRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
+func (r *masterCardRepo) DeleteTx(ctx context.Context, tx Tx, id domain.MasterCardID) error {
 	res := tx.conn().WithContext(ctx).Where("id = ?", id).Delete(&gormMasterCard{})
 	if res.Error != nil {
 		return eris.Wrap(res.Error, "repository: master card: delete")
@@ -320,8 +320,8 @@ func (r *masterCardRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
 
 func masterCardToRow(c *domain.MasterCard) *gormMasterCard {
 	return &gormMasterCard{
-		ID:                c.ID,
-		MasterCardgroupID: c.MasterCardgroupID,
+		ID:                string(c.ID),
+		MasterCardgroupID: string(c.MasterCardgroupID),
 		Front:             string(c.Front),
 		Back:              string(c.Back),
 		CreatedAt:         c.CreatedAt,
@@ -332,8 +332,8 @@ func masterCardToRow(c *domain.MasterCard) *gormMasterCard {
 
 func masterCardToDomain(row gormMasterCard) *domain.MasterCard {
 	return &domain.MasterCard{
-		ID:                row.ID,
-		MasterCardgroupID: row.MasterCardgroupID,
+		ID:                domain.MasterCardID(row.ID),
+		MasterCardgroupID: domain.MasterCardgroupID(row.MasterCardgroupID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText(row.Front),
 			Back:  domain.CardText(row.Back),

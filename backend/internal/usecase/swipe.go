@@ -14,7 +14,7 @@ import (
 )
 
 type CardRepoForSwipe interface {
-	LockSwipeTargetTx(ctx context.Context, tx repository.Tx, cardID string, cardgroupID domain.CardgroupID, ownerID domain.UserID) (repository.SwipeTarget, error)
+	LockSwipeTargetTx(ctx context.Context, tx repository.Tx, cardID domain.CardID, cardgroupID domain.CardgroupID, ownerID domain.UserID) (repository.SwipeTarget, error)
 }
 
 type CardgroupRepoForSwipe interface {
@@ -106,7 +106,7 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	var counted bool
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
 		var err error
-		card, err = u.cardRepo.LockSwipeTargetTx(ctx, tx, in.CardID, in.CardgroupID, domain.UserID(user.Sub))
+		card, err = u.cardRepo.LockSwipeTargetTx(ctx, tx, domain.CardID(in.CardID), in.CardgroupID, domain.UserID(user.Sub))
 		if err != nil {
 			targetMissing = errors.Is(err, repository.ErrNotFound)
 			return wrapInfraErr(err, "usecase: swipe: find card by id")
@@ -115,11 +115,11 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 		// PostgreSQL rechecks only locked rows, so a joined schedule can be stale after a lock wait.
 		// A separate READ COMMITTED statement sees the schedule committed by the other reviewer.
 		now := u.clock.Now().UTC()
-		byCardID, err := u.userFSRSRepo.FindByUserAndCardIDsTx(ctx, tx, user.Sub, []string{card.CardID})
+		byCardID, err := u.userFSRSRepo.FindByUserAndCardIDsTx(ctx, tx, user.Sub, []string{string(card.CardID)})
 		if err != nil {
 			return wrapInfraErr(err, "usecase: swipe: find user-card fsrs")
 		}
-		existing := byCardID[card.CardID]
+		existing := byCardID[string(card.CardID)]
 		review, err := domain.ReviewCard(u.scheduler, existing, domain.ReviewInput{
 			UserID:      domain.UserID(user.Sub),
 			CardID:      card.CardID,
@@ -134,14 +134,14 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 		switch review.Admission {
 		case domain.ReviewIgnoredRepeat:
 			u.logger.InfoContext(ctx, "swipe: repeat review ignored",
-				"card_id", card.CardID,
+				"card_id", string(card.CardID),
 				"learn_day_start", domain.StartOfLearnDay(now),
 				"last_review", existing.State.LastReview,
 			)
 			return nil
 		case domain.ReviewIgnoredNotDue:
 			u.logger.InfoContext(ctx, "swipe: not-due review ignored",
-				"card_id", card.CardID,
+				"card_id", string(card.CardID),
 				"learn_day_end", domain.EndOfLearnDay(now),
 				"due", existing.State.Due,
 			)
@@ -165,5 +165,5 @@ func (u *swipeUsecase) HandleSwipe(ctx context.Context, in HandleSwipeInput) (Ha
 	if err != nil {
 		return HandleSwipeOutcome{}, err
 	}
-	return HandleSwipeOutcome{Swipe: &SwipeOutput{CardID: card.CardID, Counted: counted}}, nil
+	return HandleSwipeOutcome{Swipe: &SwipeOutput{CardID: string(card.CardID), Counted: counted}}, nil
 }

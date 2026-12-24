@@ -57,13 +57,13 @@ type CardUpdate struct {
 }
 
 type SwipeTarget struct {
-	CardID      string
+	CardID      domain.CardID
 	CardgroupID domain.CardgroupID
 }
 
 type CardReadRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.Card, error)
-	LockSwipeTargetTx(ctx context.Context, tx Tx, cardID string, cardgroupID domain.CardgroupID, ownerID domain.UserID) (SwipeTarget, error)
+	FindByID(ctx context.Context, id domain.CardID) (*domain.Card, error)
+	LockSwipeTargetTx(ctx context.Context, tx Tx, cardID domain.CardID, cardgroupID domain.CardgroupID, ownerID domain.UserID) (SwipeTarget, error)
 	FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Card, error)
 	FindByCardgroupAndFront(ctx context.Context, cardgroupID, front string) (*domain.Card, error)
 	CountMatchingFrontsFold(ctx context.Context, cardgroupID string, loweredFronts []string) (int64, error)
@@ -81,8 +81,8 @@ type CardSessionRepository interface {
 
 type CardWriteRepository interface {
 	Create(ctx context.Context, card *domain.Card) error
-	Update(ctx context.Context, id string, patch CardUpdate) (*domain.Card, error)
-	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, id domain.CardID, patch CardUpdate) (*domain.Card, error)
+	Delete(ctx context.Context, id domain.CardID) error
 	DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error)
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
@@ -107,11 +107,11 @@ var (
 
 func NewCardRepository(db *gorm.DB) CardRepository { return &cardRepo{db: db} }
 
-func (r *cardRepo) FindByID(ctx context.Context, id string) (*domain.Card, error) {
+func (r *cardRepo) FindByID(ctx context.Context, id domain.CardID) (*domain.Card, error) {
 	return findCardByID(ctx, r.db, id)
 }
 
-func (r *cardRepo) LockSwipeTargetTx(ctx context.Context, tx Tx, cardID string, cardgroupID domain.CardgroupID, ownerID domain.UserID) (SwipeTarget, error) {
+func (r *cardRepo) LockSwipeTargetTx(ctx context.Context, tx Tx, cardID domain.CardID, cardgroupID domain.CardgroupID, ownerID domain.UserID) (SwipeTarget, error) {
 	const query = `
 SELECT c.id, c.cardgroup_id
 FROM cards c JOIN cardgroups cg ON cg.id = c.cardgroup_id
@@ -131,7 +131,7 @@ FOR UPDATE OF c`
 	return target, nil
 }
 
-func findCardByID(ctx context.Context, db *gorm.DB, id string) (*domain.Card, error) {
+func findCardByID(ctx context.Context, db *gorm.DB, id domain.CardID) (*domain.Card, error) {
 	var row gormCard
 	err := db.WithContext(ctx).Where("id = ?", id).Take(&row).Error
 	if err != nil {
@@ -155,7 +155,7 @@ func (r *cardRepo) FindByIDs(ctx context.Context, ids []string) (map[string]*dom
 	out := make(map[string]*domain.Card, len(rows))
 	for i := range rows {
 		card := cardToDomain(rows[i])
-		out[card.ID] = card
+		out[string(card.ID)] = card
 	}
 	return out, nil
 }
@@ -209,7 +209,7 @@ func (r *cardRepo) CountMatchingFrontsFold(ctx context.Context, cardgroupID stri
 	return total, nil
 }
 
-func (r *cardRepo) Update(ctx context.Context, id string, patch CardUpdate) (*domain.Card, error) {
+func (r *cardRepo) Update(ctx context.Context, id domain.CardID, patch CardUpdate) (*domain.Card, error) {
 	updates := map[string]any{}
 	if patch.Front != nil {
 		updates["front"] = *patch.Front
@@ -232,7 +232,7 @@ func (r *cardRepo) Update(ctx context.Context, id string, patch CardUpdate) (*do
 		func() (*domain.Card, error) { return r.FindByID(ctx, id) }, "")
 }
 
-func (r *cardRepo) Delete(ctx context.Context, id string) error {
+func (r *cardRepo) Delete(ctx context.Context, id domain.CardID) error {
 	res := r.db.WithContext(ctx).Where("id = ?", id).Delete(&gormCard{})
 	if res.Error != nil {
 		return eris.Wrap(res.Error, "repository: card: delete")
@@ -262,7 +262,7 @@ func (r *cardRepo) DeleteByIDs(ctx context.Context, ownerID string, ids []domain
 
 func cardToRow(card *domain.Card) *gormCard {
 	return &gormCard{
-		ID:          card.ID,
+		ID:          string(card.ID),
 		CardgroupID: string(card.CardgroupID),
 		Front:       string(card.Front),
 		Back:        string(card.Back),
@@ -274,7 +274,7 @@ func cardToRow(card *domain.Card) *gormCard {
 
 func cardToDomain(row gormCard) *domain.Card {
 	return &domain.Card{
-		ID:          row.ID,
+		ID:          domain.CardID(row.ID),
 		CardgroupID: domain.CardgroupID(row.CardgroupID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText(row.Front),

@@ -4,7 +4,7 @@ import "time"
 
 type UserCardFSRS struct {
 	UserID    UserID
-	CardID    string
+	CardID    CardID
 	State     FSRSState
 	CreatedAt time.Time
 }
@@ -13,7 +13,7 @@ type FSRSScheduler interface {
 	Apply(state FSRSState, rating Rating, now time.Time) FSRSState
 }
 
-func NewUserCardFSRSForNewCard(userID UserID, cardID string, now time.Time) *UserCardFSRS {
+func NewUserCardFSRSForNewCard(userID UserID, cardID CardID, now time.Time) *UserCardFSRS {
 	if userID == "" || cardID == "" {
 		panic("user_card_fsrs: userID and cardID must not be empty")
 	}
@@ -25,7 +25,7 @@ func NewUserCardFSRSForNewCard(userID UserID, cardID string, now time.Time) *Use
 	}
 }
 
-func UserCardFSRSOrNew(ucs *UserCardFSRS, userID UserID, cardID string, createdAt time.Time) *UserCardFSRS {
+func UserCardFSRSOrNew(ucs *UserCardFSRS, userID UserID, cardID CardID, createdAt time.Time) *UserCardFSRS {
 	if ucs != nil {
 		return ucs
 	}

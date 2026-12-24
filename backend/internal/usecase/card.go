@@ -14,13 +14,13 @@ import (
 )
 
 type CardRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.Card, error)
+	FindByID(ctx context.Context, id domain.CardID) (*domain.Card, error)
 	FindPageByCardgroup(ctx context.Context, cardgroupID string, after *repository.CardCursor, first int, search *string) ([]*domain.Card, error)
 	CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error)
 	Create(ctx context.Context, card *domain.Card) error
 	FindByCardgroupAndFront(ctx context.Context, cardgroupID, front string) (*domain.Card, error)
-	Update(ctx context.Context, id string, patch repository.CardUpdate) (*domain.Card, error)
-	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, id domain.CardID, patch repository.CardUpdate) (*domain.Card, error)
+	Delete(ctx context.Context, id domain.CardID) error
 	DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error)
 }
 
@@ -121,7 +121,7 @@ func (u *cardUsecase) Create(ctx context.Context, in CreateCardInput) (CreateCar
 				if lookupErr != nil {
 					return "", "", lookupErr
 				}
-				return existing.ID, string(existing.Back), nil
+				return string(existing.ID), string(existing.Back), nil
 			}, "usecase: card: lookup duplicate after 23505")
 			if recoverErr != nil {
 				return CreateCardOutcome{}, recoverErr
@@ -140,7 +140,7 @@ func (u *cardUsecase) Create(ctx context.Context, in CreateCardInput) (CreateCar
 	return CreateCardOutcome{Card: card}, nil
 }
 
-func (u *cardUsecase) findOwnedCard(ctx context.Context, id string, userID domain.UserID, operation string) (*domain.Card, error) {
+func (u *cardUsecase) findOwnedCard(ctx context.Context, id domain.CardID, userID domain.UserID, operation string) (*domain.Card, error) {
 	card, err := u.cardRepo.FindByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -159,7 +159,8 @@ func (u *cardUsecase) Update(ctx context.Context, id string, in UpdateCardInput)
 	if err := requireCallerSub(user); err != nil {
 		return UpdateCardOutcome{}, err
 	}
-	existing, err := u.findOwnedCard(ctx, id, domain.UserID(user.Sub), "usecase: card: update")
+	cardID := domain.CardID(id)
+	existing, err := u.findOwnedCard(ctx, cardID, domain.UserID(user.Sub), "usecase: card: update")
 	if err != nil {
 		info, err := liftValidationErr(err)
 		return UpdateCardOutcome{Validation: info}, err
@@ -173,7 +174,7 @@ func (u *cardUsecase) Update(ctx context.Context, id string, in UpdateCardInput)
 		return UpdateCardOutcome{Validation: info}, nil
 	}
 	patch := repository.CardUpdate{Front: frontPatch, Back: backPatch}
-	updated, err := u.cardRepo.Update(ctx, id, patch)
+	updated, err := u.cardRepo.Update(ctx, cardID, patch)
 	if err != nil {
 		return UpdateCardOutcome{}, mapCardFaceUpdateErr(err, "usecase: card: update: repo update")
 	}
@@ -185,10 +186,11 @@ func (u *cardUsecase) Delete(ctx context.Context, id string) error {
 	if err := requireCallerSub(user); err != nil {
 		return err
 	}
-	if _, err := u.findOwnedCard(ctx, id, domain.UserID(user.Sub), "usecase: card: delete"); err != nil {
+	cardID := domain.CardID(id)
+	if _, err := u.findOwnedCard(ctx, cardID, domain.UserID(user.Sub), "usecase: card: delete"); err != nil {
 		return err
 	}
-	if err := u.cardRepo.Delete(ctx, id); err != nil {
+	if err := u.cardRepo.Delete(ctx, cardID); err != nil {
 		return wrapInfraErr(err, "usecase: card: delete: repo delete")
 	}
 	return nil
@@ -221,8 +223,8 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 
 	return buildConnection(first, after != nil, connectionSpec[*domain.Card]{
 		ordering: ordering,
-		id:       func(c *domain.Card) string { return c.ID },
-		orderKey: func(c *domain.Card) (string, string, bool) { return c.ID, cardOrderKey(c), true },
+		id:       func(c *domain.Card) string { return string(c.ID) },
+		orderKey: func(c *domain.Card) (string, string, bool) { return string(c.ID), cardOrderKey(c), true },
 	}, func(want int) ([]*domain.Card, error) {
 		rows, e := u.cardRepo.FindPageByCardgroup(
 			ctx, in.CardgroupID, after, want, search,

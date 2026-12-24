@@ -9,7 +9,7 @@ import (
 var ErrSystemRoleImmutable = errors.New("role: system roles cannot be renamed or deleted")
 
 type Role struct {
-	ID   string
+	ID   RoleID
 	Name RoleName
 }
 
@@ -18,7 +18,7 @@ func NewRole(name RoleName) (*Role, error) {
 	if err != nil {
 		return nil, eris.Wrap(err, "role: new id")
 	}
-	return &Role{ID: id, Name: name}, nil
+	return &Role{ID: RoleID(id), Name: name}, nil
 }
 
 func (r *Role) Rename(name RoleName) error {

@@ -19,7 +19,7 @@ func TestForgottenReviewSlots(t *testing.T) {
 func queueReviews(n int) []DueCard {
 	cards := make([]DueCard, n)
 	for i := range cards {
-		cards[i].Card = &Card{ID: fmt.Sprintf("a%d", i+1)}
+		cards[i].Card = &Card{ID: CardID(fmt.Sprintf("a%d", i+1))}
 	}
 	return cards
 }
@@ -49,7 +49,7 @@ func TestLearnQueueCandidates_ReviewsForSlots(t *testing.T) {
 			got := c.ReviewsForSlots(tc.slots)
 			ids := make([]string, len(got))
 			for i, d := range got {
-				ids[i] = d.Card.ID
+				ids[i] = string(d.Card.ID)
 			}
 			require.Equal(t, tc.want, ids)
 		})
@@ -68,7 +68,7 @@ func TestLearnQueueCandidates_ReviewsForSlots_Property(t *testing.T) {
 			got := c.ReviewsForSlots(slots)
 			require.Len(t, got, slots)
 			count := min(ForgottenReviewSlots(slots), len(c.WeakestReviews))
-			seen := map[string]bool{}
+			seen := map[CardID]bool{}
 			next := 0
 			for i, card := range got {
 				id := card.Card.ID

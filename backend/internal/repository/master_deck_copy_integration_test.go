@@ -20,7 +20,7 @@ func seedMasterDeck(t *testing.T, ctx context.Context, name string, cards []*dom
 	mcRepo := repository.NewMasterCardRepository(testDB.GORM)
 
 	mcg := &domain.MasterCardgroup{
-		ID:               uuid.NewString(),
+		ID:               domain.MasterCardgroupID(uuid.NewString()),
 		Name:             domain.CardgroupName(name),
 		Status:           domain.MasterStatusPublished,
 		IsDefaultStarter: true,
@@ -30,12 +30,12 @@ func seedMasterDeck(t *testing.T, ctx context.Context, name string, cards []*dom
 		c.MasterCardgroupID = mcg.ID
 		createMasterCardForTest(t, ctx, mcRepo, c)
 	}
-	return mcg.ID
+	return string(mcg.ID)
 }
 
 func masterCardFixture(front, back string, position int) *domain.MasterCard {
 	return &domain.MasterCard{
-		ID: uuid.NewString(),
+		ID: domain.MasterCardID(uuid.NewString()),
 		CardFace: domain.CardFace{
 			Front: domain.CardText(front),
 			Back:  domain.CardText(back),
@@ -90,7 +90,7 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 	})
 
 	uc := newMasterDeckUsecaseForTest(t)
-	copyRes, err := uc.CopyMasterToUser(ctx, masterID, domain.UserID(ownerID))
+	copyRes, err := uc.CopyMasterToUser(ctx, domain.MasterCardgroupID(masterID), domain.UserID(ownerID))
 	cg := copyRes.Cardgroup
 	require.NoError(t, err)
 	require.NotNil(t, cg)
@@ -124,11 +124,11 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 	assert.Equal(t, 2, byFront["front-3"].Position)
 
 	mcRepo := repository.NewMasterCardRepository(testDB.GORM)
-	masterCards, err := mcRepo.ListByMasterCardgroup(ctx, masterID)
+	masterCards, err := mcRepo.ListByMasterCardgroup(ctx, domain.MasterCardgroupID(masterID))
 	require.NoError(t, err)
 	masterIDs := map[string]struct{}{}
 	for _, mc := range masterCards {
-		masterIDs[mc.ID] = struct{}{}
+		masterIDs[string(mc.ID)] = struct{}{}
 	}
 	for _, c := range got {
 		_, clash := masterIDs[c.ID]
@@ -145,7 +145,7 @@ func TestCopyMasterToUser_Integration_MissingMasterCreatesNothing(t *testing.T) 
 	ownerID := insertAuthUser(t, ctx)
 
 	uc := newMasterDeckUsecaseForTest(t)
-	copyRes, err := uc.CopyMasterToUser(ctx, uuid.NewString(), domain.UserID(ownerID))
+	copyRes, err := uc.CopyMasterToUser(ctx, domain.MasterCardgroupID(uuid.NewString()), domain.UserID(ownerID))
 	cg := copyRes.Cardgroup
 	require.Error(t, err)
 	assert.Nil(t, cg)

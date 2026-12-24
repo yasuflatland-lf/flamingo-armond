@@ -14,25 +14,25 @@ import (
 
 type panicMasterCardRepo struct{}
 
-func (panicMasterCardRepo) ListByMasterCardgroup(_ context.Context, _ string) ([]*domain.MasterCard, error) {
+func (panicMasterCardRepo) ListByMasterCardgroup(_ context.Context, _ domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) ListByMasterCardgroupTx(_ context.Context, _ repository.Tx, _ string) ([]*domain.MasterCard, error) {
+func (panicMasterCardRepo) ListByMasterCardgroupTx(_ context.Context, _ repository.Tx, _ domain.MasterCardgroupID) ([]*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) FindByID(_ context.Context, _ string) (*domain.MasterCard, error) {
+func (panicMasterCardRepo) FindByID(_ context.Context, _ domain.MasterCardID) (*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
 func (panicMasterCardRepo) FindPageByMasterCardgroup(
-	_ context.Context, _ string, _ *repository.MasterCardCursor, _ int, _ *string,
+	_ context.Context, _ domain.MasterCardgroupID, _ *repository.MasterCardCursor, _ int, _ *string,
 ) ([]*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error) {
+func (panicMasterCardRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, search *string) (int64, error) {
 	panic("unexpected count")
 }
 
@@ -48,23 +48,23 @@ func (panicMasterCardRepo) UpsertManyKeepPositionTx(_ context.Context, _ reposit
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, _ string) ([]string, error) {
+func (panicMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, _ domain.MasterCardgroupID) ([]string, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context, _ repository.Tx, _ string, _ []string) (int64, error) {
+func (panicMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context, _ repository.Tx, _ domain.MasterCardgroupID, _ []string) (int64, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) DeleteTx(_ context.Context, _ repository.Tx, _ string) error {
+func (panicMasterCardRepo) DeleteTx(_ context.Context, _ repository.Tx, _ domain.MasterCardID) error {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) FindByMasterCardgroupAndFront(_ context.Context, _, _ string) (*domain.MasterCard, error) {
+func (panicMasterCardRepo) FindByMasterCardgroupAndFront(_ context.Context, _ domain.MasterCardgroupID, _ string) (*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) UpdateTx(_ context.Context, _ repository.Tx, _ string, _ repository.MasterCardUpdate) (*domain.MasterCard, error) {
+func (panicMasterCardRepo) UpdateTx(_ context.Context, _ repository.Tx, _ domain.MasterCardID, _ repository.MasterCardUpdate) (*domain.MasterCard, error) {
 	panic("not used in this test")
 }
 
@@ -88,13 +88,13 @@ type mockMasterCardReadRepo struct {
 	findPageErr   error
 	findPageCalls []findPageByMasterCardgroupCall
 
-	findByIDFn    func(id string) (*domain.MasterCard, error)
+	findByIDFn    func(id domain.MasterCardID) (*domain.MasterCard, error)
 	findByIDCalls []string
 }
 
 func (m *mockMasterCardReadRepo) FindPageByMasterCardgroup(
 	_ context.Context,
-	_ string,
+	_ domain.MasterCardgroupID,
 	after *repository.MasterCardCursor,
 	first int,
 	search *string,
@@ -110,14 +110,14 @@ func (m *mockMasterCardReadRepo) FindPageByMasterCardgroup(
 	return m.findPageRows, nil
 }
 
-func (m *mockMasterCardReadRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID string, search *string) (int64, error) {
-	m.countGroup = masterCardgroupID
+func (m *mockMasterCardReadRepo) CountByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID, search *string) (int64, error) {
+	m.countGroup = string(masterCardgroupID)
 	m.countSearch = search
 	return m.findPageTotal, nil
 }
 
-func (m *mockMasterCardReadRepo) FindByID(_ context.Context, id string) (*domain.MasterCard, error) {
-	m.findByIDCalls = append(m.findByIDCalls, id)
+func (m *mockMasterCardReadRepo) FindByID(_ context.Context, id domain.MasterCardID) (*domain.MasterCard, error) {
+	m.findByIDCalls = append(m.findByIDCalls, string(id))
 	if m.findByIDFn != nil {
 		return m.findByIDFn(id)
 	}
@@ -125,10 +125,10 @@ func (m *mockMasterCardReadRepo) FindByID(_ context.Context, id string) (*domain
 }
 
 type mockMasterCardgroupReadRepo struct {
-	findPublishedByIDFn func(id string) (*domain.MasterCardgroup, error)
+	findPublishedByIDFn func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 }
 
-func (m *mockMasterCardgroupReadRepo) FindPublishedByID(_ context.Context, id string) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCardgroupReadRepo) FindPublishedByID(_ context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	if m.findPublishedByIDFn != nil {
 		return m.findPublishedByIDFn(id)
 	}
@@ -138,8 +138,8 @@ func (m *mockMasterCardgroupReadRepo) FindPublishedByID(_ context.Context, id st
 func masterCardFixture(id, mcgID string, pos int) *domain.MasterCard {
 	now := time.Now().UTC()
 	return &domain.MasterCard{
-		ID:                id,
-		MasterCardgroupID: mcgID,
+		ID:                domain.MasterCardID(id),
+		MasterCardgroupID: domain.MasterCardgroupID(mcgID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText("front-" + id),
 			Back:  domain.CardText("back-" + id),
@@ -299,7 +299,7 @@ func TestMasterCard_ListMasterCards_ReturnsEdgesAndCursors(t *testing.T) {
 	if out.EndCur != cursorIDB {
 		t.Fatalf("EndCur: want raw id %q, got %q", cursorIDB, out.EndCur)
 	}
-	if out.StartCur != out.Items[0].ID || out.EndCur != out.Items[1].ID {
+	if out.StartCur != string(out.Items[0].ID) || out.EndCur != string(out.Items[1].ID) {
 		t.Fatalf("cursors must not be encoded; got StartCur=%q EndCur=%q", out.StartCur, out.EndCur)
 	}
 }
@@ -386,7 +386,7 @@ func TestMasterCard_ListMasterCards_CursorHydratesPosition(t *testing.T) {
 	t.Parallel()
 	cursorCard := masterCardFixture(cursorIDA, "id-1", 7)
 	mc := &mockMasterCardReadRepo{
-		findByIDFn: func(string) (*domain.MasterCard, error) { return cursorCard, nil },
+		findByIDFn: func(domain.MasterCardID) (*domain.MasterCard, error) { return cursorCard, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDA)
@@ -414,7 +414,7 @@ func TestMasterCard_ListMasterCards_CursorCrossGroupRejected(t *testing.T) {
 	t.Parallel()
 	foreign := masterCardFixture(cursorForeignID, "other-group", 3)
 	mc := &mockMasterCardReadRepo{
-		findByIDFn: func(string) (*domain.MasterCard, error) { return foreign, nil },
+		findByIDFn: func(domain.MasterCardID) (*domain.MasterCard, error) { return foreign, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorForeignID)
@@ -446,7 +446,7 @@ func TestMasterCard_ListMasterCards_CursorHydrationInfraErrorWrapped(t *testing.
 	t.Parallel()
 	boom := eris.New("db down")
 	mc := &mockMasterCardReadRepo{
-		findByIDFn: func(string) (*domain.MasterCard, error) { return nil, boom },
+		findByIDFn: func(domain.MasterCardID) (*domain.MasterCard, error) { return nil, boom },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDB)
@@ -474,7 +474,7 @@ func TestMasterCard_ListMasterCards_FindPage_PropagatesCancelled(t *testing.T) {
 func TestMasterCard_ListMasterCards_CursorHydration_PropagatesCancelled(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{
-		findByIDFn: func(string) (*domain.MasterCard, error) { return nil, context.Canceled },
+		findByIDFn: func(domain.MasterCardID) (*domain.MasterCard, error) { return nil, context.Canceled },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
 	after := idCursor(cursorIDA)

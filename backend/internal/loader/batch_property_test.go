@@ -156,7 +156,7 @@ func TestBatchFuncs_Property_ResultsFollowKeys(t *testing.T) {
 	t.Run("card", func(t *testing.T) {
 		rapid.Check(t, func(t *rapid.T) {
 			rows, keys := drawLedger(t, func(id string) *domain.Card {
-				return &domain.Card{ID: id}
+				return &domain.Card{ID: domain.CardID(id)}
 			})
 			repo := &cardLedger{ledger: rows}
 			checkResultsFollowKeys(t, "card", cardBatchFunc(repo), &repo.calls, keys, repo.wantOrNotFound)
@@ -174,7 +174,7 @@ func TestBatchFuncs_Property_ResultsFollowKeys(t *testing.T) {
 	t.Run("roleByUserID", func(t *testing.T) {
 		rapid.Check(t, func(t *rapid.T) {
 			rows, keys := drawLedger(t, func(id string) []*domain.Role {
-				return []*domain.Role{{ID: id, Name: domain.RoleName(id)}}
+				return []*domain.Role{{ID: domain.RoleID(id), Name: domain.RoleName(id)}}
 			})
 			repo := &roleLedger{ledger: rows}
 			checkResultsFollowKeys(t, "roleByUserID", roleByUserIDBatchFunc(repo), &repo.calls, keys, func(key string) ([]*domain.Role, error) {
@@ -203,7 +203,7 @@ func TestBatchFuncs_Property_ResultsFollowKeys(t *testing.T) {
 		rapid.Check(t, func(t *rapid.T) {
 			const viewer = "viewer"
 			rows, keys := drawLedger(t, func(id string) *domain.UserCardFSRS {
-				return &domain.UserCardFSRS{UserID: viewer, CardID: id}
+				return &domain.UserCardFSRS{UserID: viewer, CardID: domain.CardID(id)}
 			})
 			repo := &fsrsLedger{ledger: rows, userID: viewer}
 			checkResultsFollowKeys(t, "userCardFSRS", userCardFSRSBatchFunc(repo, viewer), &repo.calls, keys, repo.want)
