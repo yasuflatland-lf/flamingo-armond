@@ -9,6 +9,19 @@ export const GO_SPACES = Array.from(
 
 // CR and LF together form a single grapheme.
 const INNER_SPACES = GO_SPACES.filter((c) => c !== "\r" && c !== "\n");
+const pad = fc.string({ unit: fc.constantFrom(...GO_SPACES), maxLength: 3 });
+
+// Cf and default-ignorable, default-ignorable only, Cc only, Cf only.
+export const INVISIBLE_CHARS = [
+  "\u200B",
+  "\uFEFF",
+  "\u00AD",
+  "\u034F",
+  "\u0001",
+  "\u0600",
+  "\uFFF9",
+] as const;
+const UNSTORABLE_CHARS = ["\0", "\uD800", "\uDC00"] as const;
 
 const ZWJ_FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
 
@@ -28,7 +41,6 @@ const GRAPHEMES = [
 type PaddedText = { raw: string; trimmed: string; graphemes: number };
 
 export function paddedText(max: number): fc.Arbitrary<PaddedText> {
-  const pad = fc.string({ unit: fc.constantFrom(...GO_SPACES), maxLength: 3 });
   const count = fc.oneof(
     fc.integer({ min: 0, max: 2 }),
     fc.integer({ min: Math.max(0, max - 2), max: max + 2 }),
@@ -59,6 +71,45 @@ export function boundedTextExamples(max: number): [PaddedText][] {
 
 type SafeParse =
   { success: true; data: unknown } | { success: false; error: { issues: { message: string }[] } };
+
+export function assertTextRejectionLaw(
+  parse: (raw: string) => SafeParse,
+  { required, unstorable }: { required?: string; unstorable: string },
+): void {
+  const rejectsWith = (raw: string, message: string) => {
+    const result = parse(raw);
+    return !result.success && result.error.issues.some((issue) => issue.message === message);
+  };
+
+  if (required !== undefined) {
+    const invisible = fc.string({
+      unit: fc.constantFrom(...INVISIBLE_CHARS),
+      minLength: 1,
+      maxLength: 3,
+    });
+    fc.assert(
+      fc.property(pad, invisible, pad, (lead, text, trail) =>
+        rejectsWith(lead + text + trail, required),
+      ),
+    );
+  }
+
+  const graphemes = fc.array(fc.constantFrom(...GRAPHEMES), { minLength: 1, maxLength: 3 });
+  fc.assert(
+    fc.property(
+      pad,
+      graphemes,
+      fc.constantFrom(...UNSTORABLE_CHARS),
+      fc.nat(),
+      pad,
+      (lead, parts, char, position, trail) => {
+        const index = position % (parts.length + 1);
+        const text = [...parts.slice(0, index), char, ...parts.slice(index)].join("");
+        return rejectsWith(lead + text + trail, unstorable);
+      },
+    ),
+  );
+}
 
 export function assertBoundedTextLaw(
   parse: (raw: string) => SafeParse,

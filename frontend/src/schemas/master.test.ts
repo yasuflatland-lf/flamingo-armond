@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { assertBoundedTextLaw, GO_SPACES } from "@/test/text-arbitraries";
+import { assertBoundedTextLaw, assertTextRejectionLaw, GO_SPACES } from "@/test/text-arbitraries";
 import { fieldIssue } from "./field-issue";
 import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
 import { masterDescriptionSchema, masterNameSchema, masterSortOrderSchema } from "./master";
@@ -9,11 +9,6 @@ const INT32_MIN = -(2n ** 31n);
 const INT32_MAX = 2n ** 31n - 1n;
 
 describe("masterNameSchema", () => {
-  it("rejects NUL in name", () => {
-    const result = masterNameSchema.safeParse("a\0b");
-    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("unsavable"));
-  });
-
   it(`accepts 1..${CARDGROUP_NAME_MAX} graphemes after Go TrimSpace and outputs the trimmed name (property)`, () => {
     assertBoundedTextLaw(
       (name) => masterNameSchema.safeParse(name),
@@ -25,18 +20,15 @@ describe("masterNameSchema", () => {
     );
   });
 
-  it("requires visible text for a name of only U+FEFF", () => {
-    const result = masterNameSchema.safeParse("\uFEFF");
-    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("required"));
+  it("rejects an invisible-only or unstorable name (property)", () => {
+    assertTextRejectionLaw((name) => masterNameSchema.safeParse(name), {
+      required: fieldIssue("required"),
+      unstorable: fieldIssue("unsavable"),
+    });
   });
 });
 
 describe("masterDescriptionSchema", () => {
-  it("rejects NUL in description", () => {
-    const result = masterDescriptionSchema.safeParse("a\0b");
-    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("unsavable"));
-  });
-
   it(`accepts 0..${DESCRIPTION_MAX} graphemes after Go TrimSpace and outputs the trimmed text (property)`, () => {
     assertBoundedTextLaw(
       (description) => masterDescriptionSchema.safeParse(description),
@@ -45,6 +37,12 @@ describe("masterDescriptionSchema", () => {
         max: DESCRIPTION_MAX,
       },
     );
+  });
+
+  it("rejects an unstorable description (property)", () => {
+    assertTextRejectionLaw((description) => masterDescriptionSchema.safeParse(description), {
+      unstorable: fieldIssue("unsavable"),
+    });
   });
 
   it("preserves an invisible description", () => {
