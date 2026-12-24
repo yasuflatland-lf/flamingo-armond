@@ -19,6 +19,7 @@ type Props = {
 export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: Props) {
   const router = useRouter();
   const { bannerOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
 
   const [validationError, setValidationError] = useState<ValidationError | null>(null);
@@ -60,7 +61,7 @@ export function CardgroupRenameForm({ cardgroup, onSaved, onSubmittingChange }: 
     const payload = result.data?.updateCardgroup;
 
     if (payload?.__typename === "InputValidationError") {
-      setValidationError({ field: payload.field, message: payload.message });
+      setValidationError({ field: payload.field, message: tValidation("rejected") });
       return;
     }
 

@@ -30,7 +30,7 @@ type CreateError =
 
 type EditError =
   | ({ kind: "validation" } & ValidationError)
-  | { kind: "systemRole"; message: string }
+  | { kind: "systemRole" }
   | { kind: "auth"; authError: MutationAuthKind }
   | { kind: "unexpected" };
 
@@ -182,6 +182,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
   const t = useTranslations("Admin");
   const tCommon = useTranslations("Common");
   const { bannerOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tNav = useTranslations("Nav");
   const [roles, setRoles] = useState<AdminRoleView[]>(initialRoles);
   const [createDirty, setCreateDirty] = useState(false);
@@ -285,7 +286,11 @@ export function AdminRolesClient({ initialRoles }: Props) {
         close({ refresh: true });
         return;
       case "validation":
-        setCreateError({ kind: "validation", field: outcome.field, message: outcome.message });
+        setCreateError({
+          kind: "validation",
+          field: outcome.field,
+          message: tValidation("rejected"),
+        });
         return;
       case "auth":
         setCreateError({ kind: "auth", authError: outcome.kind });
@@ -311,10 +316,14 @@ export function AdminRolesClient({ initialRoles }: Props) {
         close({ refresh: true });
         return;
       case "validation":
-        setEditError({ kind: "validation", field: outcome.field, message: outcome.message });
+        setEditError({
+          kind: "validation",
+          field: outcome.field,
+          message: tValidation("rejected"),
+        });
         return;
       case "systemRole":
-        setEditError({ kind: "systemRole", message: outcome.message });
+        setEditError({ kind: "systemRole" });
         return;
       case "auth":
         setEditError({ kind: "auth", authError: outcome.kind });
@@ -432,7 +441,7 @@ export function AdminRolesClient({ initialRoles }: Props) {
             submitting={updating}
             validationError={editError?.kind === "validation" ? editError : null}
             authError={editError?.kind === "auth" ? editError.authError : null}
-            systemRoleError={editError?.kind === "systemRole" ? editError.message : null}
+            systemRoleError={editError?.kind === "systemRole" ? t("systemRoleBanner") : null}
             unexpectedPayloadError={
               editError?.kind === "unexpected" ? tCommon("somethingWentWrong") : null
             }

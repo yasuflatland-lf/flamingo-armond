@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
 import { CreateCardgroupDocument, MyCardgroupsConnectionDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../../messages/en.json";
 import { NewCardgroupClient } from "./new-cardgroup-client";
 import NewCardgroupPage from "./page";
 
@@ -156,11 +157,12 @@ describe("<NewCardgroupPage> (client)", () => {
     await user.click(screen.getByRole("button", { name: /create/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("name already exists")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("name already exists")).not.toBeInTheDocument();
     });
-    expect(screen.getAllByText("name already exists")).toHaveLength(1);
+    expect(screen.getAllByText(enMessages.Validation.rejected)).toHaveLength(1);
     const fieldRow = screen.getByRole("textbox").parentElement as HTMLElement;
-    expect(within(fieldRow).getByText("name already exists")).toBeInTheDocument();
+    expect(within(fieldRow).getByText(enMessages.Validation.rejected)).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockRefresh).not.toHaveBeenCalled();
   });
@@ -198,7 +200,8 @@ describe("<NewCardgroupPage> (client)", () => {
     await user.click(screen.getByRole("button", { name: /create/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("name already exists")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("name already exists")).not.toBeInTheDocument();
     });
 
     const result = cache.readQuery({

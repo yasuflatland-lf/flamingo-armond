@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+
 import { MockedProvider } from "@apollo/client/testing/react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { CardgroupForm } from "./cardgroup-form";
 
 function renderForm(props: Partial<Parameters<typeof CardgroupForm>[0]> = {}) {
@@ -45,7 +47,7 @@ describe("<CardgroupForm>", () => {
     await user.tab();
 
     await waitFor(() => {
-      expect(screen.getByText("name is required")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.required)).toBeInTheDocument();
     });
   });
 
@@ -61,7 +63,9 @@ describe("<CardgroupForm>", () => {
     await user.click(screen.getByRole("textbox"));
     await user.paste(family);
     await user.tab();
-    expect(await screen.findByText("name must be at most 100 characters")).toBeInTheDocument();
+    expect(
+      await screen.findByText(enMessages.Validation.tooLong.replace("{max}", "100")),
+    ).toBeInTheDocument();
   });
 
   it("uses mode-based default label: Create in create mode", () => {
@@ -101,13 +105,13 @@ describe("<CardgroupForm>", () => {
     expect(btn).toBeDisabled();
   });
 
-  it("validationError with field=name renders the server message as inline field error", () => {
+  it("validationError with field=name renders the translated message as inline field error", () => {
     renderForm({
       defaultValues: { name: "duplicate" },
-      validationError: { field: "name", message: "name already taken by another group" },
+      validationError: { field: "name", message: enMessages.Validation.rejected },
     });
 
-    const msg = screen.getByText("name already taken by another group");
+    const msg = screen.getByText(enMessages.Validation.rejected);
     expect(msg).toBeInTheDocument();
   });
 

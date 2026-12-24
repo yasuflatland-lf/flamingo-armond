@@ -635,11 +635,11 @@ describe("<CardsClient>", () => {
     const mock = {
       request: {
         query: UpdateCardDocument,
-        variables: { id: "c-1", input: { front: "", back: "Hola" } },
+        variables: { id: "c-1", input: { front: "Changed", back: "Hola" } },
       },
       result: {
         errors: [
-          new GraphQLError("front is required", {
+          new GraphQLError("front rejected by server", {
             extensions: { code: "BAD_USER_INPUT", field: "front" },
           }),
         ],
@@ -654,11 +654,14 @@ describe("<CardsClient>", () => {
 
     const editFrontInput = screen.getByLabelText(/front/i) as HTMLElement;
     await user.clear(editFrontInput);
+    expect(await screen.findByText(enMessages.Validation.required)).toBeInTheDocument();
+    await user.type(editFrontInput, "Changed");
 
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("front is required")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("front rejected by server")).not.toBeInTheDocument();
     });
 
     expect(screen.getByRole("heading", { name: /edit card/i })).toBeInTheDocument();
@@ -1448,14 +1451,14 @@ describe("<CardsClient>", () => {
     const mock = {
       request: {
         query: UpdateCardDocument,
-        variables: { id: "c-1", input: { front: "", back: "Hola" } },
+        variables: { id: "c-1", input: { front: "Changed", back: "Hola" } },
       },
       result: {
         data: {
           updateCard: {
             __typename: "InputValidationError" as const,
             field: "front",
-            message: "front is required",
+            message: "front rejected by server",
           },
         },
       },
@@ -1468,11 +1471,14 @@ describe("<CardsClient>", () => {
 
     const editFrontInput = screen.getByLabelText(/front/i) as HTMLElement;
     await user.clear(editFrontInput);
+    expect(await screen.findByText(enMessages.Validation.required)).toBeInTheDocument();
+    await user.type(editFrontInput, "Changed");
 
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("front is required")).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText("front rejected by server")).not.toBeInTheDocument();
     });
 
     expect(screen.getByRole("heading", { name: /edit card/i })).toBeInTheDocument();

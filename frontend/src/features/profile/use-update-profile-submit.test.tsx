@@ -111,11 +111,13 @@ describe("useUpdateProfileSubmit", () => {
     expect(onSuccess).not.toHaveBeenCalled();
     expect(result.current.validationError).toEqual({
       field: "displayName",
-      message: "displayName must be 1-50 characters",
+      message: enMessages.Validation.rejected,
     });
+    expect(result.current.validationError?.message).not.toBe("displayName must be 1-50 characters");
     expect(result.current.fieldErrors).toEqual({
-      displayName: "displayName must be 1-50 characters",
+      displayName: enMessages.Validation.rejected,
     });
+    expect(result.current.fieldErrors?.displayName).not.toBe("displayName must be 1-50 characters");
     expect(result.current.bannerMessage).toBeNull();
   });
 

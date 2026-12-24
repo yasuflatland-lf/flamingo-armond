@@ -4,6 +4,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../../messages/en.json";
 import { AdminMasterForm } from "./admin-master-form";
 import type { AdminMasterListItem } from "./admin-master-row";
 
@@ -134,9 +135,9 @@ describe("AdminMasterForm", () => {
         master={EXISTING}
         submitting={false}
         submit={vi.fn()}
-        validationError={{ field: "name", message: "name is taken" }}
+        validationError={{ field: "name", message: enMessages.Validation.rejected }}
       />,
     );
-    expect(screen.getByText("name is taken")).toBeInTheDocument();
+    expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
   });
 });
