@@ -24,6 +24,15 @@ const VARS: CardsByCardgroupConnectionQueryVariables = {
   search: null,
 };
 
+const FILTERED_VARS: CardsByCardgroupConnectionQueryVariables = {
+  cardgroupId: CARDGROUP_ID,
+  first: 20,
+  search: "a",
+};
+
+const POOL = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
+const idsArb = fc.uniqueArray(fc.constantFrom(...POOL));
+
 type CardNode =
   CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"]["edges"][number]["node"];
 
@@ -288,98 +297,69 @@ describe("prependConnectionEdge", () => {
     expect(result?.cardsByCardgroupConnection.totalCount).toBe(1);
   });
 
-  it("prepends a new edge and bumps totalCount on a warm cache", () => {
-    const cache = new InMemoryCache();
-    seed(cache, makeConnection(["a", "b"], 2));
+  it("prepends an unseen node and bumps totalCount, and leaves the connection unchanged for a node already present (property)", () => {
+    fc.assert(
+      fc.property(
+        idsArb,
+        fc.nat(10),
+        fc.constantFrom(...POOL, "new"),
+        (ids: string[], total, newId) => {
+          const cache = new InMemoryCache();
+          seed(cache, makeConnection(ids, total));
+          prependConnectionEdge(cache, {
+            ...connectionInput,
+            edgeTypename: "CardEdge",
+            node: makeNode(newId),
+          });
 
-    prependConnectionEdge(cache, {
-      document: CardsByCardgroupConnectionDocument,
-      variables: VARS,
-      connectionField: "cardsByCardgroupConnection",
-      edgeTypename: "CardEdge",
-      node: makeNode("new"),
-    });
-
-    const result = read(cache);
-    expect(result?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual([
-      "new",
-      "a",
-      "b",
-    ]);
-    expect(result?.cardsByCardgroupConnection.totalCount).toBe(3);
-  });
-
-  it("skips the write when an edge with the same node.id already exists (dedup guard)", () => {
-    const cache = new InMemoryCache();
-    seed(cache, makeConnection(["a", "b"], 2));
-
-    prependConnectionEdge(cache, {
-      document: CardsByCardgroupConnectionDocument,
-      variables: VARS,
-      connectionField: "cardsByCardgroupConnection",
-      edgeTypename: "CardEdge",
-      node: makeNode("a"),
-    });
-
-    const result = read(cache);
-    expect(result?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual(["a", "b"]);
-    expect(result?.cardsByCardgroupConnection.totalCount).toBe(2);
+          const result = read(cache)?.cardsByCardgroupConnection;
+          const present = ids.includes(newId);
+          expect(result?.edges.map((edge) => edge.node.id)).toEqual(
+            present ? ids : [newId, ...ids],
+          );
+          expect(result?.totalCount).toBe(present ? total : total + 1);
+        },
+      ),
+    );
   });
 });
 
 describe("removeConnectionEdges", () => {
-  it("removes a single edge and decrements totalCount (per-row delete)", () => {
-    const cache = new InMemoryCache();
-    seed(cache, makeConnection(["a", "b", "c"], 3));
+  it("keeps the remaining edges in order, clamps totalCount at 0 and evicts every listed entity, warm or cold (property)", () => {
+    fc.assert(
+      fc.property(
+        idsArb,
+        fc.nat(10),
+        fc.subarray([...POOL]),
+        fc.nat(12),
+        fc.boolean(),
+        (ids, total, removeIds, deletedCount, warm) => {
+          const cache = new InMemoryCache();
+          seed(cache, makeConnection(ids, total), warm ? VARS : FILTERED_VARS);
+          removeConnectionEdges(cache, {
+            ...connectionInput,
+            entityTypename: "Card",
+            ids: removeIds,
+            deletedCount,
+          });
 
-    removeConnectionEdges(cache, {
-      document: CardsByCardgroupConnectionDocument,
-      variables: VARS,
-      connectionField: "cardsByCardgroupConnection",
-      entityTypename: "Card",
-      ids: ["b"],
-      deletedCount: 1,
-    });
-
-    const result = read(cache);
-    expect(result?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual(["a", "c"]);
-    expect(result?.cardsByCardgroupConnection.totalCount).toBe(2);
-  });
-
-  it("removes many edges in one call (bulk delete)", () => {
-    const cache = new InMemoryCache();
-    seed(cache, makeConnection(["a", "b", "c"], 3));
-
-    removeConnectionEdges(cache, {
-      document: CardsByCardgroupConnectionDocument,
-      variables: VARS,
-      connectionField: "cardsByCardgroupConnection",
-      entityTypename: "Card",
-      ids: ["a", "c"],
-      deletedCount: 2,
-    });
-
-    const result = read(cache);
-    expect(result?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual(["b"]);
-    expect(result?.cardsByCardgroupConnection.totalCount).toBe(1);
-  });
-
-  it("clamps totalCount at 0 when deletedCount exceeds the loaded edge count", () => {
-    const cache = new InMemoryCache();
-    seed(cache, makeConnection(["a"], 3));
-
-    removeConnectionEdges(cache, {
-      document: CardsByCardgroupConnectionDocument,
-      variables: VARS,
-      connectionField: "cardsByCardgroupConnection",
-      entityTypename: "Card",
-      ids: ["a"],
-      deletedCount: 5,
-    });
-
-    const result = read(cache);
-    expect(result?.cardsByCardgroupConnection.edges).toEqual([]);
-    expect(result?.cardsByCardgroupConnection.totalCount).toBe(0);
+          const result = read(cache);
+          if (warm) {
+            const connection = result?.cardsByCardgroupConnection;
+            expect(connection?.edges.map((edge) => edge.node.id)).toEqual(
+              ids.filter((id) => !removeIds.includes(id)),
+            );
+            expect(connection?.totalCount).toBe(Math.max(0, total - deletedCount));
+          } else {
+            expect(result).toBeNull();
+          }
+          const entities = cache.extract();
+          for (const id of removeIds) {
+            expect(entities[`Card:${id}`]).toBeUndefined();
+          }
+        },
+      ),
+    );
   });
 
   it("evicts the normalized entities and runs gc", () => {
@@ -401,33 +381,9 @@ describe("removeConnectionEdges", () => {
     expect(gcSpy).toHaveBeenCalledTimes(1);
     expect(cache.extract()["Card:a"]).toBeUndefined();
   });
-
-  it("still evicts + gcs on a cold cache (no connection seeded)", () => {
-    const cache = new InMemoryCache();
-    const evictSpy = vi.spyOn(cache, "evict");
-    const gcSpy = vi.spyOn(cache, "gc");
-
-    removeConnectionEdges(cache, {
-      document: CardsByCardgroupConnectionDocument,
-      variables: VARS,
-      connectionField: "cardsByCardgroupConnection",
-      entityTypename: "Card",
-      ids: ["a"],
-      deletedCount: 1,
-    });
-
-    expect(evictSpy).toHaveBeenCalledWith({ id: "Card:a" });
-    expect(gcSpy).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("connection deletes across variants", () => {
-  const FILTERED_VARS: CardsByCardgroupConnectionQueryVariables = {
-    cardgroupId: CARDGROUP_ID,
-    first: 20,
-    search: "a",
-  };
-
   function seedVariant(
     cache: InMemoryCache,
     variables: CardsByCardgroupConnectionQueryVariables,
@@ -488,24 +444,38 @@ describe("connection deletes across variants", () => {
     expect(readVariant(cache, FILTERED_VARS)).toEqual(alreadyRestored);
   });
 
-  it("removes the matching edge from every cached variant and clamps totalCount at 0", () => {
-    const cache = new InMemoryCache();
-    seedVariant(cache, VARS, ["a", "b", "c"], 3);
-    seedVariant(cache, FILTERED_VARS, ["a", "b"], 1);
+  it("removes the id from exactly the variants that contain it and lowers each totalCount by one, never below 0 (property)", () => {
+    fc.assert(
+      fc.property(
+        idsArb,
+        idsArb,
+        fc.nat(10),
+        fc.nat(10),
+        fc.constantFrom(...POOL),
+        (allIds, filteredIds, allTotal, filteredTotal, id) => {
+          const cache = new InMemoryCache();
+          seedVariant(cache, VARS, allIds, allTotal);
+          seedVariant(cache, FILTERED_VARS, filteredIds, filteredTotal);
+          removeConnectionEdgeAcrossVariants(cache, {
+            connectionField: connectionInput.connectionField,
+            entityTypename: "Card",
+            id,
+          });
 
-    removeConnectionEdgeAcrossVariants(cache, {
-      connectionField: "cardsByCardgroupConnection",
-      entityTypename: "Card",
-      id: "b",
-    });
-
-    const nullVariant = readVariant(cache, VARS);
-    expect(nullVariant?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual(["a", "c"]);
-    expect(nullVariant?.cardsByCardgroupConnection.totalCount).toBe(2);
-
-    const filteredVariant = readVariant(cache, FILTERED_VARS);
-    expect(filteredVariant?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual(["a"]);
-    expect(filteredVariant?.cardsByCardgroupConnection.totalCount).toBe(0);
+          for (const [variables, ids, total] of [
+            [VARS, allIds, allTotal],
+            [FILTERED_VARS, filteredIds, filteredTotal],
+          ] as const) {
+            const result = readVariant(cache, variables)?.cardsByCardgroupConnection;
+            expect(result?.edges.map((edge) => edge.node.id)).toEqual(
+              ids.filter((other) => other !== id),
+            );
+            expect(result?.totalCount).toBe(ids.includes(id) ? Math.max(0, total - 1) : total);
+          }
+          expect(cache.extract()[`Card:${id}`]).toBeUndefined();
+        },
+      ),
+    );
   });
 
   it("evicts the normalized entity and runs gc", () => {
@@ -523,20 +493,5 @@ describe("connection deletes across variants", () => {
     expect(evictSpy).toHaveBeenCalledWith({ id: "Card:a" });
     expect(gcSpy).toHaveBeenCalledTimes(1);
     expect(cache.extract()["Card:a"]).toBeUndefined();
-  });
-
-  it("leaves a variant that does not contain the id untouched", () => {
-    const cache = new InMemoryCache();
-    seedVariant(cache, VARS, ["x", "y"], 2);
-
-    removeConnectionEdgeAcrossVariants(cache, {
-      connectionField: "cardsByCardgroupConnection",
-      entityTypename: "Card",
-      id: "z",
-    });
-
-    const result = readVariant(cache, VARS);
-    expect(result?.cardsByCardgroupConnection.edges.map((e) => e.node.id)).toEqual(["x", "y"]);
-    expect(result?.cardsByCardgroupConnection.totalCount).toBe(2);
   });
 });

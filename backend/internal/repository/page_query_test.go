@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"testing"
+	"time"
 
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
@@ -20,6 +21,7 @@ func TestPageQuery_Property_WalkReturnsEveryRowOnce(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1670, 1))
 	cards := repository.NewCardRepository(testDB.GORM)
 	groups := repository.NewCardgroupRepository(testDB.GORM)
+	users := repository.NewUserRepository(testDB.GORM)
 	for trial := range 12 {
 		n, first := rng.IntN(21), 1+rng.IntN(6)
 		t.Run(fmt.Sprintf("trial-%d/rows-%d/first-%d", trial, n, first), func(t *testing.T) {
@@ -78,6 +80,32 @@ func TestPageQuery_Property_WalkReturnsEveryRowOnce(t *testing.T) {
 				}
 				last := page[len(page)-1]
 				deckAfter = &repository.CardgroupCursor{ID: string(last.ID), UpdatedAt: &last.UpdatedAt}
+			}
+
+			userSearch := "walk-user-" + owner
+			ids := make([]string, n)
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			for i := range ids {
+				ids[i] = insertUserWithName(t, ctx, userSearch, now.Add(time.Duration(i/3)*time.Second))
+			}
+			wantUsers := expectedListOrder(t, ctx, ids)
+			var userAfter *repository.UserCursor
+			for offset := 0; ; offset += first {
+				page, err := users.ListPage(ctx, userAfter, first, &userSearch)
+				require.NoError(t, err)
+				total, err := users.CountMatching(ctx, &userSearch)
+				require.NoError(t, err)
+				require.Equal(t, int64(n), total)
+				require.NotNil(t, page)
+				require.Len(t, page, min(first, max(0, n-offset)))
+				if len(page) == 0 {
+					break
+				}
+				for i, user := range page {
+					require.Equal(t, wantUsers[offset+i], string(user.ID))
+				}
+				userAfter, err = users.FindCursor(ctx, string(page[len(page)-1].ID))
+				require.NoError(t, err)
 			}
 		})
 	}

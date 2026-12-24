@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { InMemoryCache, NetworkStatus } from "@apollo/client";
+import { InMemoryCache } from "@apollo/client";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -343,12 +343,10 @@ describe("AdminUsersClient", () => {
     expect(fetchMoreCallCount).toBe(2);
   });
 
-  test("shows loading-more indicator while fetchMore is in flight using named NetworkStatus.fetchMore", async () => {
+  test("shows loading-more indicator while fetchMore is in flight", async () => {
     const firstBatch = Array.from({ length: 20 }, (_, i) => makeUser(i + 1));
     const secondBatch = Array.from({ length: 20 }, (_, i) => makeUser(i + 21));
     const endCursor = `user-${firstBatch.length}`;
-
-    expect(NetworkStatus.fetchMore).toBe(3);
 
     const mocks = [
       ADMIN_ROLES_MOCK,
@@ -392,8 +390,7 @@ describe("AdminUsersClient", () => {
 
     fireIntersect();
 
-    const indicator = await screen.findByTestId("admin-users-loading-more");
-    expect(indicator).toBeInTheDocument();
+    await screen.findByTestId("admin-users-loading-more");
 
     await waitFor(
       () => {
@@ -430,7 +427,6 @@ describe("AdminUsersClient", () => {
     );
 
     const banner = await screen.findByTestId("admin-users-query-error");
-    expect(banner).toBeInTheDocument();
     expect(banner).toHaveTextContent("You do not have permission to view this page.");
 
     // Retrying the same request would fail again.

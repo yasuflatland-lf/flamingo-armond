@@ -154,10 +154,10 @@ func (u *cardgroupUsecase) Update(ctx context.Context, id string, in UpdateCardg
 		return UpdateCardgroupOutcome{}, err
 	}
 
-	// Distinguishing missing cardgroups from foreign ones would allow ID enumeration.
-	existing, err := findOwnedCardgroup(ctx, u.repo, domain.CardgroupID(id), domain.UserID(user.Sub), ucerr.ErrUnauthenticated)
+	existing, err := findOwnedCardgroup(ctx, u.repo, domain.CardgroupID(id), domain.UserID(user.Sub), cardgroupNotFound("id"))
 	if err != nil {
-		return UpdateCardgroupOutcome{}, err
+		info, err := liftValidationErr(err)
+		return UpdateCardgroupOutcome{Validation: info}, err
 	}
 
 	if in.Name == nil {
@@ -198,8 +198,7 @@ func (u *cardgroupUsecase) Delete(ctx context.Context, id string) error {
 		return err
 	}
 
-	// Distinguishing missing cardgroups from foreign ones would allow ID enumeration.
-	if err := authorizeCardgroupOrUnauthenticated(ctx, u.repo, domain.CardgroupID(id), domain.UserID(user.Sub)); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.repo, domain.CardgroupID(id), domain.UserID(user.Sub), cardgroupNotFound("id")); err != nil {
 		return err
 	}
 

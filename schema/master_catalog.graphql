@@ -203,9 +203,9 @@ extend type Query {
   Dry-run preview of `mergeMasterCardgroup`: how many cards would be added vs.
   updated if the caller merged the published catalog deck into their own cardgroup,
   using the same (cardgroup_id, front) conflict key as the merge. Same auth/error
-  contract as the mutation: unknown/draft/card-less master -> MasterNotFoundError; destination
-  not found -> BAD_USER_INPUT; not owned -> UNAUTHENTICATED; unauthenticated callers
-  receive UNAUTHENTICATED.
+  contract as the mutation: unknown/draft/card-less master -> MasterNotFoundError.
+  A cardgroup that does not exist and a cardgroup the caller does not own both return BAD_USER_INPUT (field "cardgroupId").
+  Unauthenticated callers receive UNAUTHENTICATED.
   """
   mergeMasterCardgroupPreview(input: MergeMasterCardgroupInput!): MergeMasterCardgroupPreviewResult!
 }
@@ -245,9 +245,9 @@ extend type Mutation {
   one-time snapshot. Cards whose front already exists in the destination are
   overwritten (back/position); card ids are preserved so FSRS state survives.
   An unknown, draft, or card-less master returns MasterNotFoundError (draft existence
-  and emptiness are never leaked). A destination cardgroup not found is
-  BAD_USER_INPUT; not owned is UNAUTHENTICATED. Unauthenticated callers receive
-  UNAUTHENTICATED.
+  and emptiness are never leaked).
+  A cardgroup that does not exist and a cardgroup the caller does not own both return BAD_USER_INPUT (field "cardgroupId").
+  Unauthenticated callers receive UNAUTHENTICATED.
   """
   mergeMasterCardgroup(input: MergeMasterCardgroupInput!): MergeMasterCardgroupResult!
 }

@@ -370,57 +370,9 @@ func TestAdminUserResolver_AdminUser_NotFound_NullPayload(t *testing.T) {
 
 const adminEditUserMutation = `{"query":"mutation { adminEditUser(id: \"u-target\", input: { displayName: \"Dana\", bio: \"A short bio.\", roleIds: [\"r-admin\", \"r-general\"], expectedVersion: 41 }) { __typename ... on AdminEditUserSuccess { user { id displayName bio version roles { id name } } } ... on InputValidationError { field message } ... on CannotRevokeOwnAdminRoleError { message } ... on ConcurrentUpdateError { message } } }"}`
 
-const adminEditUserMutationWithExpectedVersion = `{"query":"mutation { adminEditUser(id: \"u-target\", input: { displayName: \"Dana\", bio: \"A short bio.\", roleIds: [\"r-admin\", \"r-general\"], expectedVersion: 41 }) { __typename ... on AdminEditUserSuccess { user { id displayName bio version roles { id name } } } ... on InputValidationError { field message } ... on CannotRevokeOwnAdminRoleError { message } ... on ConcurrentUpdateError { message } } }"}`
-
 const adminEditUserConcurrentMutation = `{"query":"mutation { adminEditUser(id: \"u-target\", input: { displayName: \"Dana\", roleIds: [], expectedVersion: 41 }) { __typename ... on AdminEditUserSuccess { user { id version } } ... on InputValidationError { field message } ... on CannotRevokeOwnAdminRoleError { message } ... on ConcurrentUpdateError { message } } }"}`
 
 func TestAdminUserResolver_AdminEditUser_HappyPath(t *testing.T) {
-	t.Parallel()
-
-	mock := &mockAdminUserUsecase{
-		editOutcome: usecase.AdminEditUserOutcome{
-			User: &domain.User{
-				ID:          "u-target",
-				DisplayName: dnPtr("Dana"),
-				Bio:         domain.BioFromPtr(ptr("A short bio.")),
-			},
-		},
-	}
-	rolesByUser := map[string][]*domain.Role{
-		"admin": {{ID: "r-admin", Name: domain.AdminRoleName}},
-		"u-target": {
-			{ID: "r-admin", Name: "admin"},
-			{ID: "r-general", Name: "general"},
-		},
-	}
-	srv := newAdminUserSrv(mock)
-	resp := gqlRequest(t, srv, ctxWithRoles(authedCtx("admin"), rolesByUser), adminEditUserMutation)
-
-	if _, hasErrs := resp["errors"]; hasErrs {
-		t.Fatalf("unexpected errors: %v", resp["errors"])
-	}
-	data, _ := resp["data"].(map[string]any)
-	payload, _ := data["adminEditUser"].(map[string]any)
-	if payload == nil {
-		t.Fatalf("expected data.adminEditUser, got nil; response: %v", resp)
-	}
-	if payload["__typename"] != "AdminEditUserSuccess" {
-		t.Fatalf("expected __typename=AdminEditUserSuccess, got %v", payload["__typename"])
-	}
-	user, _ := payload["user"].(map[string]any)
-	if user == nil || user["id"] != "u-target" {
-		t.Fatalf("expected user.id=u-target, got %v", payload["user"])
-	}
-	if user["displayName"] != "Dana" {
-		t.Fatalf("expected displayName=Dana, got %v", user["displayName"])
-	}
-	roles, _ := user["roles"].([]any)
-	if len(roles) != 2 {
-		t.Fatalf("expected 2 roles, got %d", len(roles))
-	}
-}
-
-func TestAdminUserResolver_AdminEditUser_MapsExpectedVersionAndUserVersion(t *testing.T) {
 	t.Parallel()
 
 	mock := &mockAdminUserUsecase{
@@ -441,7 +393,7 @@ func TestAdminUserResolver_AdminEditUser_MapsExpectedVersionAndUserVersion(t *te
 		},
 	}
 	srv := newAdminUserSrv(mock)
-	resp := gqlRequest(t, srv, ctxWithRoles(authedCtx("admin"), rolesByUser), adminEditUserMutationWithExpectedVersion)
+	resp := gqlRequest(t, srv, ctxWithRoles(authedCtx("admin"), rolesByUser), adminEditUserMutation)
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors: %v", resp["errors"])
@@ -457,12 +409,22 @@ func TestAdminUserResolver_AdminEditUser_MapsExpectedVersionAndUserVersion(t *te
 	if payload == nil {
 		t.Fatalf("expected data.adminEditUser, got nil; response: %v", resp)
 	}
+	if payload["__typename"] != "AdminEditUserSuccess" {
+		t.Fatalf("expected __typename=AdminEditUserSuccess, got %v", payload["__typename"])
+	}
 	user, _ := payload["user"].(map[string]any)
-	if user == nil {
-		t.Fatalf("expected payload.user, got nil; response: %v", resp)
+	if user == nil || user["id"] != "u-target" {
+		t.Fatalf("expected user.id=u-target, got %v", payload["user"])
+	}
+	if user["displayName"] != "Dana" {
+		t.Fatalf("expected displayName=Dana, got %v", user["displayName"])
 	}
 	if version, _ := user["version"].(float64); int(version) != 41 {
 		t.Fatalf("expected version=41, got %v", user["version"])
+	}
+	roles, _ := user["roles"].([]any)
+	if len(roles) != 2 {
+		t.Fatalf("expected 2 roles, got %d", len(roles))
 	}
 }
 

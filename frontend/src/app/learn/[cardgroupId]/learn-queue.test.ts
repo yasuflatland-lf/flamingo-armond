@@ -26,20 +26,65 @@ const mergeInput = fc.record({
 });
 
 describe("mergePrefetchedCards laws (property)", () => {
-  it("appends, by reference and in server order, exactly the incoming cards neither queued nor swiped this learn day", () => {
+  it("keeps the queue as a prefix and appends only unseen incoming cards, in server order (property)", () => {
     fc.assert(
       fc.property(mergeInput, ({ current, incoming, swipedIds, sameDay }) => {
         const swiped = swipes(sameDay ? TODAY : YESTERDAY, swipedIds);
-        const queued = new Set(current.map((c) => c.id));
-        const expected = incoming.filter(
-          (c) => !queued.has(c.id) && !(sameDay && swiped.ids.has(c.id)),
-        );
         const result = mergePrefetchedCards(current, incoming, swiped, TODAY);
-        const want = [...current, ...expected];
-        expect(result.queue).toHaveLength(want.length);
-        for (const [i, card] of want.entries()) expect(result.queue[i]).toBe(card);
-        expect(result.exhausted).toBe(expected.length === 0);
+        const tail = result.queue.slice(current.length);
+
+        for (const [i, card] of current.entries()) expect(result.queue[i]).toBe(card);
+
+        let previous = -1;
+        for (const card of tail) {
+          const index = incoming.indexOf(card, previous + 1);
+          expect(index).toBeGreaterThan(previous);
+          previous = index;
+        }
+
+        const queued = new Set(current.map((card) => card.id));
+        for (const { id } of tail) {
+          expect(queued.has(id)).toBe(false);
+          if (sameDay) expect(swipedIds).not.toContain(id);
+        }
+        for (const card of incoming) {
+          if (tail.includes(card)) continue;
+          expect(queued.has(card.id) || (sameDay && swipedIds.includes(card.id))).toBe(true);
+        }
+
+        expect(result.exhausted).toBe(tail.length === 0);
+        const again = mergePrefetchedCards(result.queue, incoming, swiped, TODAY);
+        expect(again.queue.map((card) => card.id)).toEqual(result.queue.map((card) => card.id));
+        expect(again.exhausted).toBe(true);
       }),
+      {
+        examples: [
+          [
+            {
+              current: makeCards(["a"]),
+              incoming: makeCards(["x", "y"]),
+              swipedIds: ["x", "y"],
+              sameDay: false,
+            },
+          ],
+          [
+            {
+              current: makeCards(["x"]),
+              incoming: makeCards(["x", "y"]),
+              swipedIds: ["x", "y"],
+              sameDay: false,
+            },
+          ],
+          [
+            {
+              current: makeCards(["a"]),
+              incoming: makeCards(["x", "y"]),
+              swipedIds: ["x", "y"],
+              sameDay: true,
+            },
+          ],
+        ],
+      },
     );
   });
 
@@ -53,35 +98,6 @@ describe("mergePrefetchedCards laws (property)", () => {
         expect(result.queue).not.toBe(current);
       }),
     );
-  });
-});
-
-describe("mergePrefetchedCards across the learn day rollover", () => {
-  it("ignores swiped ids recorded on a previous learn day so re-served cards are admitted", () => {
-    const current = makeCards(["a"]);
-    const incoming = makeCards(["x", "y"]);
-    const result = mergePrefetchedCards(current, incoming, swipes(YESTERDAY, ["x", "y"]), TODAY);
-
-    expect(result.exhausted).toBe(false);
-    expect(result.queue.map((c) => c.id)).toEqual(["a", "x", "y"]);
-  });
-
-  it("still honours the queued-card filter when the swiped ids are stale", () => {
-    const current = makeCards(["x"]);
-    const incoming = makeCards(["x", "y"]);
-    const result = mergePrefetchedCards(current, incoming, swipes(YESTERDAY, ["x", "y"]), TODAY);
-
-    expect(result.exhausted).toBe(false);
-    expect(result.queue.map((c) => c.id)).toEqual(["x", "y"]);
-  });
-
-  it("honours the same ids while the recorded day still matches", () => {
-    const current = makeCards(["a"]);
-    const incoming = makeCards(["x", "y"]);
-    const result = mergePrefetchedCards(current, incoming, swipes(TODAY, ["x", "y"]), TODAY);
-
-    expect(result.exhausted).toBe(true);
-    expect(result.queue.map((c) => c.id)).toEqual(["a"]);
   });
 });
 

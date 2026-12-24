@@ -54,6 +54,17 @@ function MobileStatus() {
 }
 
 describe("useIsMobile", () => {
+  it.each([
+    [767, true],
+    [768, false],
+  ] as const)("at width %i returns %s (breakpoint 768)", (width, expected) => {
+    setInnerWidth(width);
+    stubMatchMedia(expected);
+
+    const { result } = renderHook(() => useIsMobile());
+    expect(result.current).toBe(expected);
+  });
+
   describe("when window.innerWidth is below the mobile breakpoint (768)", () => {
     beforeEach(() => {
       setInnerWidth(375);
