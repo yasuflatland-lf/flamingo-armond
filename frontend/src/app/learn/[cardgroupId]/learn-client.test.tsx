@@ -6,9 +6,9 @@ import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SwipeCardData } from "@/components/learn/swipe-card";
-import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
-import type { LearnDisplayMode, NonEmptyCards } from "@/components/learn/types";
+import type { SwipeCardData } from "@/app/learn/[cardgroupId]/_components/swipe-card";
+import type { SwipeCardStackHandle } from "@/app/learn/[cardgroupId]/_components/swipe-card-stack";
+import type { LearnDisplayMode, NonEmptyCards } from "@/app/learn/[cardgroupId]/_components/types";
 import {
   HandleSwipeDocument,
   type HandleSwipeMutationVariables,
@@ -31,7 +31,7 @@ const PREFETCH_THRESHOLD = 5;
 
 // React 19 passes refs as ordinary props.
 type SwipeCardStackOnCardSwiped = Parameters<
-  typeof import("@/components/learn/swipe-card-stack")["SwipeCardStack"]
+  typeof import("@/app/learn/[cardgroupId]/_components/swipe-card-stack")["SwipeCardStack"]
 >[0]["onCardSwiped"];
 
 const capturedOnCardSwiped: SwipeCardStackOnCardSwiped[] = [];
@@ -40,7 +40,7 @@ const capturedDisplayModes: Array<LearnDisplayMode | undefined> = [];
 
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 
-vi.mock("@/components/learn/swipe-card-stack", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/swipe-card-stack", () => ({
   SwipeCardStack: (props: {
     cards: NonEmptyCards<SwipeCardData>;
     displayMode: LearnDisplayMode;
@@ -64,7 +64,7 @@ vi.mock("@/components/learn/swipe-card-stack", () => ({
   },
 }));
 
-vi.mock("@/components/learn/learn-action-bar", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/learn-action-bar", () => ({
   LearnActionBar: (props: { onRate: (d: "left" | "down" | "right") => void }) => {
     return (
       <div data-testid="learn-action-bar">

@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { SwipeCardData } from "@/components/learn/swipe-card";
-import { SwipeSession } from "@/components/learn/swipe-session";
-import type { NonEmptyCards } from "@/components/learn/types";
+import type { SwipeCardData } from "@/app/learn/[cardgroupId]/_components/swipe-card";
+import { SwipeSession } from "@/app/learn/[cardgroupId]/_components/swipe-session";
+import type { NonEmptyCards } from "@/app/learn/[cardgroupId]/_components/types";
 
 // Mock the children to avoid loading AnimatedCard or setting up an intl provider.
-vi.mock("@/components/learn/swipe-card-stack", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/swipe-card-stack", () => ({
   SwipeCardStack: ({ cards }: { cards: NonEmptyCards<SwipeCardData> }) => (
     <div data-testid="swipe-card-stack">{cards.length} cards</div>
   ),
 }));
 
-vi.mock("@/components/learn/learn-action-bar", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/learn-action-bar", () => ({
   LearnActionBar: () => <div data-testid="learn-action-bar" />,
 }));
 
