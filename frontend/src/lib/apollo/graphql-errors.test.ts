@@ -187,6 +187,13 @@ describe("redirectIfAuthError", () => {
           }
         },
       ),
+      {
+        examples: [
+          [[{ extensions: { code: "FORBIDDEN" } }], true, "/"],
+          [[{ extensions: { code: "FORBIDDEN" } }], false, "/"],
+          [[{ extensions: { code: "FORBIDDEN" } }], undefined, "/login"],
+        ],
+      },
     );
   });
 
