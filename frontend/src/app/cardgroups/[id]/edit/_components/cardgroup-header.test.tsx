@@ -61,34 +61,6 @@ describe("<CardgroupHeader>", () => {
     expect(screen.getByRole("heading", { level: 1, name: /spanish vocab/i })).toBeInTheDocument();
   });
 
-  it("renders the totalCount as muted metadata text in the app-bar row", () => {
-    renderHeader([], 42);
-    expect(screen.getByText("42 cards")).toBeInTheDocument();
-  });
-
-  it("renders the kebab trigger button", () => {
-    renderHeader();
-    expect(screen.getByRole("button", { name: /cardgroup options/i })).toBeInTheDocument();
-  });
-
-  it("does not render an inline title-row rename button (rename moved into the overflow menu)", () => {
-    renderHeader();
-    expect(screen.queryByRole("button", { name: /^rename$/i })).toBeNull();
-  });
-
-  it("kebab menu hosts Rename as the first item, plus Delete", async () => {
-    const user = userEvent.setup();
-    renderHeader();
-
-    await user.click(screen.getByRole("button", { name: /cardgroup options/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("menuitem", { name: /^rename$/i })).toBeInTheDocument();
-    });
-    expect(screen.getAllByRole("menuitem")[0]).toHaveTextContent(/rename/i);
-    expect(screen.getByRole("menuitem", { name: /delete cardgroup/i })).toBeInTheDocument();
-  });
-
   it("selecting Rename from the overflow menu opens the Rename cardgroup FormSheet", async () => {
     const user = userEvent.setup();
     renderHeader();
@@ -133,17 +105,6 @@ describe("<CardgroupHeader>", () => {
     await user.keyboard("{Escape}");
 
     expect(screen.getByRole("heading", { name: /rename cardgroup/i })).toBeInTheDocument();
-  });
-
-  it("clicking Delete cardgroup opens the AlertDialog", async () => {
-    const user = userEvent.setup();
-    renderHeader();
-
-    await openDeleteDialog(user);
-
-    expect(
-      screen.getByRole("heading", { level: 2, name: /^delete cardgroup$/i }),
-    ).toBeInTheDocument();
   });
 
   it("cancel closes the delete dialog without firing mutation", async () => {

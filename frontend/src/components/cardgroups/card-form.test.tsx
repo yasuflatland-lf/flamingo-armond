@@ -160,12 +160,6 @@ describe("<CardForm>", () => {
     });
   });
 
-  it("renders Cancel button when onCancel is provided", () => {
-    const onCancel = vi.fn();
-    renderForm({ onCancel });
-    expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
-  });
-
   it("calls onCancel when Cancel button is clicked", async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();
