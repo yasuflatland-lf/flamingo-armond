@@ -11,8 +11,8 @@ import { PICKER_PAGE_SIZE } from "@/lib/pagination/page-size";
 import {
   type ApolloMockLeakSpyResult,
   installApolloMockLeakSpy,
-} from "../../../__tests__/utils/mock-apollo-paginated";
-import enMessages from "../../../messages/en.json";
+} from "../../../../../__tests__/utils/mock-apollo-paginated";
+import enMessages from "../../../../../messages/en.json";
 import CardgroupPickerSheet from "./cardgroup-picker-sheet";
 
 vi.mock("next/link", () => ({

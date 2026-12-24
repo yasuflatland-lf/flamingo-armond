@@ -13,7 +13,6 @@ function collectSegments(link: ApolloLink): ApolloLink[] {
 describe("makeClient link chain", () => {
   it("chains requestIdLink -> retryLink -> displayNameRequiredLink -> authLink -> apqLink -> httpLink in order (6 segments)", () => {
     const c = makeClient();
-    expect(c.link).toBeDefined();
     // @apollo/client-integration-nextjs prepends two streaming links.
     const links = collectSegments(c.link);
     const names = links.map((l) => l.constructor?.name ?? "");

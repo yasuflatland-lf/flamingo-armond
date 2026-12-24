@@ -3,9 +3,9 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { CardgroupChip } from "@/app/cards/new/_components/cardgroup-chip";
+import CardgroupPickerSheet from "@/app/cards/new/_components/cardgroup-picker-sheet";
 import { CardForm } from "@/components/cardgroups/card-form";
-import { CardgroupChip } from "@/components/cardgroups/cardgroup-chip";
-import CardgroupPickerSheet from "@/components/cardgroups/cardgroup-picker-sheet";
 import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
