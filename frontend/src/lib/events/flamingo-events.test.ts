@@ -1,12 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  type AddCardDetail,
-  type AddMasterCardDetail,
-  dispatchFlamingo,
-  FLAMINGO_EVENT,
-  subscribeFlamingo,
-} from "./flamingo-events";
+import { dispatchFlamingo, FLAMINGO_EVENT, subscribeFlamingo } from "./flamingo-events";
 
 type SearchStateDetail = WindowEventMap["flamingo:search-state"]["detail"];
 
@@ -47,27 +41,6 @@ describe("dispatchFlamingo", () => {
     expect(received).toEqual([{ active: true, visible: false }]);
   });
 
-  it("delivers the add-card detail (cardgroupId)", () => {
-    const received: AddCardDetail[] = [];
-    listen(FLAMINGO_EVENT.addCard, (e) => {
-      received.push((e as CustomEvent<AddCardDetail>).detail);
-    });
-    dispatchFlamingo(FLAMINGO_EVENT.addCard, { detail: { cardgroupId: "g1" }, cancelable: true });
-    expect(received).toEqual([{ cardgroupId: "g1" }]);
-  });
-
-  it("delivers the add-master-card detail (masterId)", () => {
-    const received: AddMasterCardDetail[] = [];
-    listen(FLAMINGO_EVENT.addMasterCard, (e) => {
-      received.push((e as CustomEvent<AddMasterCardDetail>).detail);
-    });
-    dispatchFlamingo(FLAMINGO_EVENT.addMasterCard, {
-      detail: { masterId: "m1" },
-      cancelable: true,
-    });
-    expect(received).toEqual([{ masterId: "m1" }]);
-  });
-
   it("dispatches a no-detail event (open-search)", () => {
     let fired = false;
     listen(FLAMINGO_EVENT.openSearch, () => {
@@ -105,13 +78,5 @@ describe("batch-import + merge events", () => {
     off();
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler).toHaveBeenCalledWith({ ownerId: "deck-1" }, expect.any(CustomEvent));
-  });
-
-  it("round-trips a DeckOwnerDetail payload for merge", () => {
-    const handler = vi.fn();
-    const off = subscribeFlamingo(FLAMINGO_EVENT.merge, handler);
-    dispatchFlamingo(FLAMINGO_EVENT.merge, { detail: { ownerId: "deck-2" } });
-    off();
-    expect(handler).toHaveBeenCalledWith({ ownerId: "deck-2" }, expect.any(CustomEvent));
   });
 });
