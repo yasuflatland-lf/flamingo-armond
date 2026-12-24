@@ -156,10 +156,14 @@ describe("<SwipeableRow>", () => {
     );
 
     await act(async () => {
-      simulateSwipe(getSwipeTarget(), -50, -200);
+      simulateSwipe(getSwipeTarget(), -200, -300);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     });
 
     expect(onDelete).not.toHaveBeenCalled();
+    expect(offsetX()).toBe(0);
   });
 
   it("disabled → gesture is cancelled; onDelete not called", async () => {

@@ -114,7 +114,7 @@ describe("<NewCardgroupPage> (client)", () => {
     expect(screen.queryByRole("heading", { name: /^new cardgroup$/i })).not.toBeInTheDocument();
   });
 
-  it("CreateCardgroupSuccess — submits valid name, navigates to the cardgroup edit page, writes cache", async () => {
+  it("CreateCardgroupSuccess — submits valid name, navigates to the cardgroup edit page and refreshes", async () => {
     const user = userEvent.setup();
     const mutationCalled = vi.fn();
 
