@@ -23,9 +23,14 @@ interface Result {
 
 const edge = (id: string): Edge => ({ cursor: id, node: { id } });
 
-function page(edges: Edge[], pageInfo: PageInfo, totalCount: number): Result {
+function page(edges: Edge[], pageInfo: PageInfo, totalCount?: number): Result {
   return {
-    items: { __typename: "ItemConnection", edges, pageInfo, totalCount },
+    items: {
+      __typename: "ItemConnection",
+      edges,
+      pageInfo,
+      ...(totalCount === undefined ? {} : { totalCount }),
+    },
   };
 }
 
@@ -36,7 +41,7 @@ describe("makeMergeConnection", () => {
     const id: fc.Arbitrary<string> = fc.constantFrom("a", "b", "c", "d", "e", "f", "g", "h");
     const fields = {
       hasNextPage: fc.boolean(),
-      totalCount: fc.nat(50),
+      totalCount: fc.option(fc.nat(50), { nil: undefined }),
     };
     const prevArb = fc.record({ ...fields, ids: fc.uniqueArray(id, { maxLength: 5 }) });
     const moreArb = fc.record({ ...fields, ids: fc.array(id, { maxLength: 8 }) });
@@ -91,21 +96,6 @@ describe("makeMergeConnection", () => {
     const prev = { items: { edges: [edge("a")] } };
     const more = { items: { edges: [first, edge("a"), last] } };
     expect(mergeNullable(prev, more).items.edges).toEqual([edge("a"), first, last]);
-  });
-
-  it("keeps the first page's totalCount when the next page omits it", () => {
-    const prev = page([edge("a")], { hasNextPage: true, endCursor: "a" }, 2);
-    const more: Result = {
-      items: {
-        __typename: "ItemConnection",
-        edges: [edge("b")],
-        pageInfo: { hasNextPage: false, endCursor: "b" },
-      },
-    };
-    const merged = merge(prev, more);
-    expect(merged.items.totalCount).toBe(2);
-    expect(merged.items.edges).toEqual([...prev.items.edges, ...more.items.edges]);
-    expect(merged.items.pageInfo).toBe(more.items.pageInfo);
   });
 
   it("carries sibling top-level fields of the incoming result through", () => {

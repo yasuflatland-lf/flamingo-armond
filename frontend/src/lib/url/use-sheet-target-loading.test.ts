@@ -1,59 +1,67 @@
 // @vitest-environment happy-dom
 import { renderHook } from "@testing-library/react";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { useSheetTargetLoading } from "./use-sheet-target-loading";
 
+const queryFields = {
+  called: fc.boolean(),
+  variablesId: fc.constantFrom(undefined, "a", "b", "7", 7),
+  loading: fc.boolean(),
+};
+const input = fc.record({
+  id: fc.option(fc.constantFrom("a", "b", "7"), { nil: null }),
+  ...queryFields,
+});
+const openInput = fc.record({
+  id: fc.constantFrom("a", "b", "7"),
+  ...queryFields,
+});
+
+type Input = typeof input extends fc.Arbitrary<infer T> ? T : never;
+
+function readTarget({ id, called, variablesId, loading }: Input) {
+  const query = {
+    called,
+    variables: variablesId === undefined ? undefined : { id: variablesId },
+    loading,
+  };
+  const { result, unmount } = renderHook(() => useSheetTargetLoading(id, query));
+  const target = result.current;
+  unmount();
+  return target;
+}
+
 describe("useSheetTargetLoading", () => {
-  it("is not loading and does not match when no sheet is open", () => {
-    const { result } = renderHook(() =>
-      useSheetTargetLoading(null, { called: false, variables: undefined, loading: false }),
-    );
-
-    expect(result.current).toEqual({ matchesSheet: false, loading: false });
-  });
-
-  it("gates as loading on the first render before the firing effect runs", () => {
-    const { result } = renderHook(() =>
-      useSheetTargetLoading("user-1", { called: false, variables: undefined, loading: false }),
-    );
-
-    expect(result.current).toEqual({ matchesSheet: false, loading: true });
-  });
-
-  it("gates as loading while the query's variables still target a previous id", () => {
-    const { result } = renderHook(() =>
-      useSheetTargetLoading("user-2", {
-        called: true,
-        variables: { id: "user-1" },
-        loading: false,
+  it("a closed sheet never matches and mirrors the query loading flag (property)", () => {
+    fc.assert(
+      fc.property(input, (value) => {
+        fc.pre(value.id === null);
+        expect(readTarget(value)).toEqual({ matchesSheet: false, loading: value.loading });
       }),
     );
-
-    expect(result.current).toEqual({ matchesSheet: false, loading: true });
   });
 
-  it("resolves once the settled result matches the open sheet id", () => {
-    const { result } = renderHook(() =>
-      useSheetTargetLoading("user-1", {
-        called: true,
-        variables: { id: "user-1" },
-        loading: false,
+  it("matchesSheet is true only for a string variable id identical to the open sheet id (property)", () => {
+    fc.assert(
+      fc.property(openInput, (value) => {
+        const { id, variablesId } = value;
+        expect(readTarget(value).matchesSheet).toBe(
+          typeof variablesId === "string" && variablesId === id,
+        );
       }),
     );
-
-    expect(result.current).toEqual({ matchesSheet: true, loading: false });
   });
 
-  it("stays loading while the query itself is in flight, even for a matching id", () => {
-    const { result } = renderHook(() =>
-      useSheetTargetLoading("role-1", {
-        called: true,
-        variables: { id: "role-1" },
-        loading: true,
+  it("an open sheet stops loading only after a settled query for the same id (property)", () => {
+    fc.assert(
+      fc.property(openInput, (value) => {
+        const { id, called, loading, variablesId } = value;
+        const matchesSheet = typeof variablesId === "string" && variablesId === id;
+        const settled = called && !loading && matchesSheet;
+        expect(readTarget(value).loading).toBe(!settled);
       }),
     );
-
-    expect(result.current).toEqual({ matchesSheet: true, loading: true });
   });
 
   it("uses strict equality: a numeric variable id does not match a string sheet id", () => {
