@@ -1,7 +1,7 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from "@apollo/client";
 import { RetryLink } from "@apollo/client/link/retry";
 import { parse } from "graphql";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeRetryLink } from "./retry-link";
 
 const mutation = parse(`
@@ -60,20 +60,25 @@ describe("makeRetryLink", () => {
   });
 
   it("retries a query without exceeding three total attempts", async () => {
-    let invocations = 0;
-    const terminal = new ApolloLink(
-      () =>
-        new Observable((subscriber) => {
-          invocations += 1;
-          subscriber.error(new Error("network error"));
-        }),
-    );
+    vi.useFakeTimers();
+    try {
+      let invocations = 0;
+      const terminal = new ApolloLink(
+        () =>
+          new Observable((subscriber) => {
+            invocations += 1;
+            subscriber.error(new Error("network error"));
+          }),
+      );
 
-    const link = ApolloLink.from([makeFastRetryLink(), terminal]);
-
-    await expect(executeOperation(link, query)).rejects.toThrow("network error");
-    expect(invocations).toBeGreaterThan(1);
-    expect(invocations).toBeLessThanOrEqual(3);
+      const link = ApolloLink.from([makeRetryLink(), terminal]);
+      const pending = expect(executeOperation(link, query)).rejects.toThrow("network error");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(invocations).toBe(3);
+      await pending;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("resolves a query that succeeds on the second attempt", async () => {

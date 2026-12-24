@@ -13,6 +13,7 @@ vi.mock("next/headers", () => ({
 
 afterEach(() => {
   mockCookieStore.set.mockReset();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -29,7 +30,19 @@ describe("setUserLocale", () => {
         path: "/",
         maxAge: 60 * 60 * 24 * 365,
         sameSite: "lax",
+        secure: false,
       }),
+    );
+  });
+
+  it("sets secure on the cookie when NODE_ENV is production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await setUserLocale("ja");
+
+    expect(mockCookieStore.set).toHaveBeenCalledWith(
+      "NEXT_LOCALE",
+      "ja",
+      expect.objectContaining({ secure: true }),
     );
   });
 

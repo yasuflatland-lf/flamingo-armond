@@ -6,7 +6,7 @@ describe("formatMediumDate", () => {
   const iso = "2026-06-11T12:00:00Z";
 
   it("formats with the en-US locale (abbreviated month)", () => {
-    expect(formatMediumDate(iso, "en-US")).toMatch(/Jun/);
+    expect(formatMediumDate(iso, "en-US")).toBe("Jun 11, 2026");
   });
 
   it("honors a Japanese locale (year-first, distinct from en-US)", () => {
@@ -27,8 +27,7 @@ describe("formatDateTime", () => {
 
   it("renders date and time for the en-US locale", () => {
     const out = formatDateTime(iso, "en-US");
-    expect(out).toMatch(/2026/);
-    expect(out).toMatch(/\d{1,2}:\d{2}/);
+    expect(out).toMatch(/^Jun 15, 2026, \d{1,2}:\d{2}\s[AP]M$/);
   });
 
   it("honors a Japanese locale (year-first, distinct from en-US)", () => {
