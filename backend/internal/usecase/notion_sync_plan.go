@@ -38,7 +38,7 @@ func computeSyncPlan(
 	rows []ParsedRow,
 	parseErrs []CardImportError,
 	unreadable []NotionKeptPage,
-	masterCardgroupID string,
+	masterCardgroupID domain.MasterCardgroupID,
 	now time.Time,
 ) notionSyncPlan {
 	candidates, skips := masterCardsFromParsedRows(masterCardgroupID, rows, now)
@@ -80,7 +80,7 @@ func rejectedPages(rows []ParsedRow, candidates []masterCardCandidate) []NotionK
 }
 
 func masterCardsFromParsedRows(
-	masterCardgroupID string, rows []ParsedRow, now time.Time,
+	masterCardgroupID domain.MasterCardgroupID, rows []ParsedRow, now time.Time,
 ) ([]masterCardCandidate, []masterRowSkip) {
 	candidates := make([]masterCardCandidate, 0, len(rows))
 	skipped := make([]masterRowSkip, 0)

@@ -39,7 +39,7 @@ type mockAdminRoleRepoForCRUD struct {
 	listCalls  int
 }
 
-func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, _ string) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, _ domain.RoleID) (*domain.Role, error) {
 	m.findCalls++
 	if m.findErr != nil {
 		return nil, m.findErr
@@ -47,7 +47,7 @@ func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, _ string) (*domai
 	return m.findResult, nil
 }
 
-func (m *mockAdminRoleRepoForCRUD) FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id domain.RoleID) (*domain.Role, error) {
 	m.txs = append(m.txs, tx)
 	return m.FindByID(ctx, id)
 }
@@ -59,10 +59,10 @@ func (m *mockAdminRoleRepoForCRUD) CreateTx(_ context.Context, tx repository.Tx,
 	return m.createErr
 }
 
-func (m *mockAdminRoleRepoForCRUD) UpdateTx(_ context.Context, tx repository.Tx, id string, name domain.RoleName) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) UpdateTx(_ context.Context, tx repository.Tx, id domain.RoleID, name domain.RoleName) (*domain.Role, error) {
 	m.txs = append(m.txs, tx)
 	m.updateCalls++
-	m.lastUpdateID = id
+	m.lastUpdateID = string(id)
 	m.lastUpdateName = name
 	if m.updateErr != nil {
 		return nil, m.updateErr
@@ -73,10 +73,10 @@ func (m *mockAdminRoleRepoForCRUD) UpdateTx(_ context.Context, tx repository.Tx,
 	return &domain.Role{ID: id, Name: name}, nil
 }
 
-func (m *mockAdminRoleRepoForCRUD) DeleteTx(_ context.Context, tx repository.Tx, id string) error {
+func (m *mockAdminRoleRepoForCRUD) DeleteTx(_ context.Context, tx repository.Tx, id domain.RoleID) error {
 	m.txs = append(m.txs, tx)
 	m.deleteCalls++
-	m.lastDeleteID = id
+	m.lastDeleteID = string(id)
 	return m.deleteErr
 }
 

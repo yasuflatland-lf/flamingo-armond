@@ -19,7 +19,7 @@ type cardWalkRepo struct {
 	cards []*domain.Card
 }
 
-func (r *cardWalkRepo) FindByID(context.Context, string) (*domain.Card, error) {
+func (r *cardWalkRepo) FindByID(context.Context, domain.CardID) (*domain.Card, error) {
 	panic("Card cursor must not hydrate a card")
 }
 
@@ -31,7 +31,7 @@ func (r *cardWalkRepo) FindPageByCardgroup(
 	}
 	var boundary *domain.Card
 	if after != nil {
-		boundary = &domain.Card{CreatedAt: after.CreatedAt, Position: after.Position, ID: after.ID}
+		boundary = &domain.Card{CreatedAt: after.CreatedAt, Position: after.Position, ID: domain.CardID(after.ID)}
 	}
 	var rows []*domain.Card
 	for _, c := range r.cards {
@@ -82,7 +82,7 @@ func newCardWalkUsecase(repo *cardWalkRepo) CardUsecase {
 func cardWalkIDs(out *Connection[*domain.Card]) []string {
 	ids := make([]string, 0, len(out.Items))
 	for _, c := range out.Items {
-		ids = append(ids, c.ID)
+		ids = append(ids, string(c.ID))
 	}
 	return ids
 }
@@ -110,7 +110,7 @@ func TestCardCursorWalk_EmitsBatchOrderKeys(t *testing.T) {
 		require.Equal(t, cardOrdering, out.Ordering)
 		require.Len(t, out.OrderKeys, len(out.Items))
 		for _, c := range out.Items {
-			require.Equal(t, fmt.Sprintf("%s,%d", c.CreatedAt.Format(time.RFC3339Nano), c.Position), out.OrderKeys[c.ID])
+			require.Equal(t, fmt.Sprintf("%s,%d", c.CreatedAt.Format(time.RFC3339Nano), c.Position), out.OrderKeys[string(c.ID)])
 		}
 		seen = append(seen, cardWalkIDs(out)...)
 		if !out.HasNext {

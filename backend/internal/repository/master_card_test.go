@@ -19,7 +19,7 @@ import (
 func newMCGForCardTest(name string) *domain.MasterCardgroup {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	return &domain.MasterCardgroup{
-		ID:               uuid.NewString(),
+		ID:               domain.MasterCardgroupID(uuid.NewString()),
 		Name:             domain.CardgroupName(name + " " + uuid.NewString()),
 		Version:          1,
 		Status:           domain.MasterStatusDraft,
@@ -46,8 +46,8 @@ func createMasterCardForTest(t *testing.T, ctx context.Context, repo repository.
 func newMasterCard(masterCardgroupID, front, back string, position int) *domain.MasterCard {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	return &domain.MasterCard{
-		ID:                uuid.NewString(),
-		MasterCardgroupID: masterCardgroupID,
+		ID:                domain.MasterCardID(uuid.NewString()),
+		MasterCardgroupID: domain.MasterCardgroupID(masterCardgroupID),
 		CardFace: domain.CardFace{
 			Front: domain.CardText(front),
 			Back:  domain.CardText(back),
@@ -67,10 +67,10 @@ func TestMasterCardRepository_CreateAndListByMasterCardgroup(t *testing.T) {
 
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	c2 := newMasterCard(mcg.ID, "CreateList-front-2", "back-2", 2)
+	c2 := newMasterCard(string(mcg.ID), "CreateList-front-2", "back-2", 2)
 	c2.UpdatedAt = time.Unix(1, 0).UTC()
-	c0 := newMasterCard(mcg.ID, "CreateList-front-0", "back-0", 0)
-	c1 := newMasterCard(mcg.ID, "CreateList-front-1", "back-1", 1)
+	c0 := newMasterCard(string(mcg.ID), "CreateList-front-0", "back-0", 0)
+	c1 := newMasterCard(string(mcg.ID), "CreateList-front-1", "back-1", 1)
 	createMasterCardForTest(t, ctx, repo, c2)
 	createMasterCardForTest(t, ctx, repo, c0)
 	createMasterCardForTest(t, ctx, repo, c1)
@@ -116,15 +116,15 @@ func TestMasterCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T
 		mcg := insertMCGForCardTest(t, ctx, "Upsert")
 		var existing, batch, stored []frontRow
 		for i, front := range fronts.Draw(rt, "existing") {
-			card := newMasterCard(mcg.ID, front, fmt.Sprintf("old-%d", i), i)
+			card := newMasterCard(string(mcg.ID), front, fmt.Sprintf("old-%d", i), i)
 			createMasterCardForTest(t, ctx, repo, card)
-			existing = append(existing, frontRow{card.ID, card.CardFace})
+			existing = append(existing, frontRow{string(card.ID), card.CardFace})
 		}
 		var cards []*domain.MasterCard
 		for i, front := range fronts.Draw(rt, "batch") {
-			card := newMasterCard(mcg.ID, front, fmt.Sprintf("new-%d", i), i)
+			card := newMasterCard(string(mcg.ID), front, fmt.Sprintf("new-%d", i), i)
 			cards = append(cards, card)
-			batch = append(batch, frontRow{card.ID, card.CardFace})
+			batch = append(batch, frontRow{string(card.ID), card.CardFace})
 		}
 		var result repository.UpsertManyTxResult
 		require.NoError(rt, runTx(ctx, func(tx repository.Tx) error {
@@ -135,7 +135,7 @@ func TestMasterCardRepository_UpsertManyTx_Property_MatchesFrontMap(t *testing.T
 		rows, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
 		require.NoError(rt, err)
 		for _, card := range rows {
-			stored = append(stored, frontRow{card.ID, card.CardFace})
+			stored = append(stored, frontRow{string(card.ID), card.CardFace})
 		}
 		checkUpsertFrontMap(rt, strings.ToLower, existing, batch, stored, result)
 	})
@@ -149,7 +149,7 @@ func TestMasterCardRepository_UpsertManyTx_CaseInsensitiveFront(t *testing.T) {
 
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.MasterCard{
-			newMasterCard(mcg.ID, "Drive", "old-back", 0),
+			newMasterCard(string(mcg.ID), "Drive", "old-back", 0),
 		})
 		return txErr
 	})
@@ -159,7 +159,7 @@ func TestMasterCardRepository_UpsertManyTx_CaseInsensitiveFront(t *testing.T) {
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var txErr error
 		result, txErr = repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.MasterCard{
-			newMasterCard(mcg.ID, "drive", "new-back", 0),
+			newMasterCard(string(mcg.ID), "drive", "new-back", 0),
 		})
 		return txErr
 	})
@@ -181,8 +181,8 @@ func TestMasterCardRepository_UpsertManyKeepPositionTx_KeepsPositionOnConflict(t
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
 	initial := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "apple", "old-back-1", 5),
-		newMasterCard(mcg.ID, "Banana", "old-back-2", 6),
+		newMasterCard(string(mcg.ID), "apple", "old-back-1", 5),
+		newMasterCard(string(mcg.ID), "Banana", "old-back-2", 6),
 	}
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), initial)
@@ -191,9 +191,9 @@ func TestMasterCardRepository_UpsertManyKeepPositionTx_KeepsPositionOnConflict(t
 	require.NoError(t, err)
 
 	batch := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "apple", "new-back-1", 0),
-		newMasterCard(mcg.ID, "banana", "new-back-2", 0),
-		newMasterCard(mcg.ID, "cherry", "fresh-back", 7),
+		newMasterCard(string(mcg.ID), "apple", "new-back-1", 0),
+		newMasterCard(string(mcg.ID), "banana", "new-back-2", 0),
+		newMasterCard(string(mcg.ID), "cherry", "fresh-back", 7),
 	}
 	var result repository.UpsertManyTxResult
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -224,12 +224,12 @@ func TestMasterCardRepository_ListFrontsByMasterCardgroupTx(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "ListFronts-Group")
 	other := insertMCGForCardTest(t, ctx, "ListFronts-OtherGroup")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
-	createMasterCardForTest(t, ctx, repo, newMasterCard(other.ID, "ListFronts-banana2", "back-other", 0))
+	createMasterCardForTest(t, ctx, repo, newMasterCard(string(other.ID), "ListFronts-banana2", "back-other", 0))
 
 	cards := []*domain.MasterCard{
-		newMasterCard(mcg.ID, "ListFronts-cherry", "back-c", 2),
-		newMasterCard(mcg.ID, "ListFronts-apple", "back-a", 0),
-		newMasterCard(mcg.ID, "ListFronts-banana", "back-b", 1),
+		newMasterCard(string(mcg.ID), "ListFronts-cherry", "back-c", 2),
+		newMasterCard(string(mcg.ID), "ListFronts-apple", "back-a", 0),
+		newMasterCard(string(mcg.ID), "ListFronts-banana", "back-b", 1),
 	}
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), cards)
@@ -259,9 +259,9 @@ func TestMasterCardRepository_DeleteByMasterCardgroupAndFrontsTx(t *testing.T) {
 	mcgA := insertMCGForCardTest(t, ctx, "DeleteByFronts-GroupA")
 	mcgB := insertMCGForCardTest(t, ctx, "DeleteByFronts-GroupB")
 
-	deleteA := newMasterCard(mcgA.ID, "DeleteByFronts-shared", "back-a", 0)
-	keepA := newMasterCard(mcgA.ID, "DeleteByFronts-keep-a", "back-keep", 1)
-	keepB := newMasterCard(mcgB.ID, "DeleteByFronts-shared", "back-b", 0)
+	deleteA := newMasterCard(string(mcgA.ID), "DeleteByFronts-shared", "back-a", 0)
+	keepA := newMasterCard(string(mcgA.ID), "DeleteByFronts-keep-a", "back-keep", 1)
+	keepB := newMasterCard(string(mcgB.ID), "DeleteByFronts-shared", "back-b", 0)
 	for _, c := range []*domain.MasterCard{deleteA, keepA, keepB} {
 		createMasterCardForTest(t, ctx, repo, c)
 	}
@@ -311,7 +311,7 @@ func TestMasterCardRepository_DeleteByMasterCardgroupAndFrontsTx_SpansChunks(t *
 	}
 	for i := range cards {
 		front := fmt.Sprintf("Front-%05d", i)
-		cards[i] = newMasterCard(mcg.ID, front, "back", i)
+		cards[i] = newMasterCard(string(mcg.ID), front, "back", i)
 		if i < count {
 			fronts = append(fronts, front)
 		}
@@ -340,10 +340,10 @@ func TestMasterCardRepository_Create_DuplicateFront(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "DupFront-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	first := newMasterCard(mcg.ID, "DupFront-same-front", "back-one", 0)
+	first := newMasterCard(string(mcg.ID), "DupFront-same-front", "back-one", 0)
 	createMasterCardForTest(t, ctx, repo, first)
 
-	second := newMasterCard(mcg.ID, "DupFront-same-front", "back-two", 1)
+	second := newMasterCard(string(mcg.ID), "DupFront-same-front", "back-two", 1)
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.CreateTx(ctx, tx, second) })
 	require.ErrorIs(t, err, repository.ErrCardDuplicateFront,
 		"Create with duplicate (master_cardgroup_id, front) must return ErrCardDuplicateFront")
@@ -359,10 +359,10 @@ func TestMasterCardRepository_Create_DuplicateFront_CaseInsensitive(t *testing.T
 	mcg := insertMCGForCardTest(t, ctx, "DupFront-CI-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	first := newMasterCard(mcg.ID, "DupCI-Cat", "back-cap", 0)
+	first := newMasterCard(string(mcg.ID), "DupCI-Cat", "back-cap", 0)
 	createMasterCardForTest(t, ctx, repo, first)
 
-	second := newMasterCard(mcg.ID, "dupci-cat", "back-lower", 1)
+	second := newMasterCard(string(mcg.ID), "dupci-cat", "back-lower", 1)
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.CreateTx(ctx, tx, second) })
 	require.ErrorIs(t, err, repository.ErrCardDuplicateFront,
 		"case-only-differing front must collide on the citext unique index")
@@ -378,9 +378,9 @@ func TestMasterCardRepository_Update_DuplicateFront(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "UpdDupFront-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	first := newMasterCard(mcg.ID, "UpdDup-front-one", "back-one", 0)
+	first := newMasterCard(string(mcg.ID), "UpdDup-front-one", "back-one", 0)
 	createMasterCardForTest(t, ctx, repo, first)
-	second := newMasterCard(mcg.ID, "UpdDup-front-two", "back-two", 1)
+	second := newMasterCard(string(mcg.ID), "UpdDup-front-two", "back-two", 1)
 	createMasterCardForTest(t, ctx, repo, second)
 
 	front := "UpdDup-front-one"
@@ -398,9 +398,9 @@ func TestMasterCardRepository_Update_DuplicateFront_CaseInsensitive(t *testing.T
 	mcg := insertMCGForCardTest(t, ctx, "UpdDupFront-CI-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	first := newMasterCard(mcg.ID, "UpdDupCI-Cat", "back-cap", 0)
+	first := newMasterCard(string(mcg.ID), "UpdDupCI-Cat", "back-cap", 0)
 	createMasterCardForTest(t, ctx, repo, first)
-	second := newMasterCard(mcg.ID, "UpdDupCI-Dog", "back-dog", 1)
+	second := newMasterCard(string(mcg.ID), "UpdDupCI-Dog", "back-dog", 1)
 	createMasterCardForTest(t, ctx, repo, second)
 
 	front := "upddupci-cat"
@@ -418,7 +418,7 @@ func TestMasterCardRepository_Update(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "Update-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	card := newMasterCard(mcg.ID, "Update-front", "Update-back", 0)
+	card := newMasterCard(string(mcg.ID), "Update-front", "Update-back", 0)
 	createMasterCardForTest(t, ctx, repo, card)
 
 	newFront := "Update-front-2"
@@ -456,7 +456,7 @@ func TestMasterCardRepository_Update(t *testing.T) {
 	require.Equal(t, domain.CardText(newBackOnly), noop.Back)
 
 	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		_, txErr := repo.UpdateTx(ctx, tx, uuid.NewString(), repository.MasterCardUpdate{Front: &newFront})
+		_, txErr := repo.UpdateTx(ctx, tx, domain.MasterCardID(uuid.NewString()), repository.MasterCardUpdate{Front: &newFront})
 		return txErr
 	})
 	require.ErrorIs(t, err, repository.ErrNotFound)
@@ -468,9 +468,9 @@ func TestMasterCardRepository_DeleteMany(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "DeleteMany-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	c0 := newMasterCard(mcg.ID, "DeleteMany-front-0", "back", 0)
-	c1 := newMasterCard(mcg.ID, "DeleteMany-front-1", "back", 1)
-	c2 := newMasterCard(mcg.ID, "DeleteMany-front-2", "back", 2)
+	c0 := newMasterCard(string(mcg.ID), "DeleteMany-front-0", "back", 0)
+	c1 := newMasterCard(string(mcg.ID), "DeleteMany-front-1", "back", 1)
+	c2 := newMasterCard(string(mcg.ID), "DeleteMany-front-2", "back", 2)
 	createMasterCardForTest(t, ctx, repo, c0)
 	createMasterCardForTest(t, ctx, repo, c1)
 	createMasterCardForTest(t, ctx, repo, c2)
@@ -497,7 +497,7 @@ func TestMasterCardRepository_FindByMasterCardgroupAndFront(t *testing.T) {
 	other := insertMCGForCardTest(t, ctx, "FindByFront-Other")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	card := newMasterCard(mcg.ID, "FindByFront-Cat", "cat-back", 0)
+	card := newMasterCard(string(mcg.ID), "FindByFront-Cat", "cat-back", 0)
 	createMasterCardForTest(t, ctx, repo, card)
 
 	got, err := repo.FindByMasterCardgroupAndFront(ctx, mcg.ID, "findbyfront-cat")
@@ -519,7 +519,7 @@ func TestMasterCardRepository_FindByID(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "MCFindByID-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	card := newMasterCard(mcg.ID, "MCFindByID-front", "back", 5)
+	card := newMasterCard(string(mcg.ID), "MCFindByID-front", "back", 5)
 	createMasterCardForTest(t, ctx, repo, card)
 
 	got, err := repo.FindByID(ctx, card.ID)
@@ -529,7 +529,7 @@ func TestMasterCardRepository_FindByID(t *testing.T) {
 	require.Equal(t, domain.CardText("MCFindByID-front"), got.Front)
 	require.Equal(t, 5, got.Position)
 
-	_, err = repo.FindByID(ctx, uuid.NewString())
+	_, err = repo.FindByID(ctx, domain.MasterCardID(uuid.NewString()))
 	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 
@@ -539,7 +539,7 @@ func TestMasterCardRepository_Delete(t *testing.T) {
 	mcg := insertMCGForCardTest(t, ctx, "Delete-Group")
 	repo := repository.NewMasterCardRepository(testDB.GORM)
 
-	card := newMasterCard(mcg.ID, "Delete-front", "back", 0)
+	card := newMasterCard(string(mcg.ID), "Delete-front", "back", 0)
 	createMasterCardForTest(t, ctx, repo, card)
 
 	stored, err := repo.ListByMasterCardgroup(ctx, mcg.ID)
@@ -552,7 +552,7 @@ func TestMasterCardRepository_Delete(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, after)
 
-	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.DeleteTx(ctx, tx, uuid.NewString()) })
+	err = repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.DeleteTx(ctx, tx, domain.MasterCardID(uuid.NewString())) })
 	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 

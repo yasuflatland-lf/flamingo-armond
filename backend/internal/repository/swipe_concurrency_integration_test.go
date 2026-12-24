@@ -55,7 +55,7 @@ func TestSwipe_ConcurrentReviewsOfOneCard_RecordsOnce(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		out, err := uc.HandleSwipe(ctx, usecase.HandleSwipeInput{CardID: strings.ToUpper(sr.CardID), CardgroupID: sr.CardgroupID, Rating: int(domain.RatingEasy)})
+		out, err := uc.HandleSwipe(ctx, usecase.HandleSwipeInput{CardID: strings.ToUpper(string(sr.CardID)), CardgroupID: sr.CardgroupID, Rating: int(domain.RatingEasy)})
 		done <- result{out, err}
 	}()
 	require.Eventually(t, func() bool {
@@ -69,7 +69,7 @@ func TestSwipe_ConcurrentReviewsOfOneCard_RecordsOnce(t *testing.T) {
 	case second := <-done:
 		require.NoError(t, second.err)
 		require.NotNil(t, second.out.Swipe)
-		require.Equal(t, sr.CardID, second.out.Swipe.CardID)
+		require.Equal(t, string(sr.CardID), second.out.Swipe.CardID)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}

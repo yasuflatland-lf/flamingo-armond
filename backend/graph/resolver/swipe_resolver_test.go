@@ -20,7 +20,7 @@ type swipeCardRepo struct {
 	lockSwipeTargetTxErr    error
 }
 
-func (m *swipeCardRepo) LockSwipeTargetTx(_ context.Context, _ repository.Tx, _ string, _ domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
+func (m *swipeCardRepo) LockSwipeTargetTx(_ context.Context, _ repository.Tx, _ domain.CardID, _ domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
 	return m.lockSwipeTargetTxResult, m.lockSwipeTargetTxErr
 }
 

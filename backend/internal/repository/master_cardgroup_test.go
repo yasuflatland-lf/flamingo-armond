@@ -31,7 +31,7 @@ func newMasterCardgroup(name string) *domain.MasterCardgroup {
 	status := string(domain.MasterStatusPublished)
 	isStarter := true
 	return &domain.MasterCardgroup{
-		ID:               uuid.NewString(),
+		ID:               domain.MasterCardgroupID(uuid.NewString()),
 		Name:             domain.CardgroupName(name),
 		Description:      domain.DescriptionFromPtr(&desc),
 		Version:          ver,
@@ -46,7 +46,7 @@ func newMasterCardgroup(name string) *domain.MasterCardgroup {
 func newMasterCardgroupMinimal(name string) *domain.MasterCardgroup {
 	now := time.Now().UTC()
 	return &domain.MasterCardgroup{
-		ID:               uuid.NewString(),
+		ID:               domain.MasterCardgroupID(uuid.NewString()),
 		Name:             domain.CardgroupName(name),
 		Description:      domain.Description{},
 		Version:          1,
@@ -110,7 +110,7 @@ func TestMasterCardgroupRepository_FindByID_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
-	_, err := repo.FindByID(ctx, uuid.NewString())
+	_, err := repo.FindByID(ctx, domain.MasterCardgroupID(uuid.NewString()))
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound, got %v", err)
 }
@@ -185,7 +185,7 @@ func TestMasterCardgroupRepository_LockAndFindByNameTx_SerializesConcurrentFindO
 				if err != nil {
 					return err
 				}
-				ids[i] = deck.ID
+				ids[i] = string(deck.ID)
 				return nil
 			})
 		})
@@ -264,7 +264,7 @@ func TestMasterCardgroupRepository_Update_NotFound(t *testing.T) {
 
 	sortOrder := 5
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		_, err := repo.UpdateTx(ctx, tx, uuid.NewString(), repository.MasterCardgroupUpdate{
+		_, err := repo.UpdateTx(ctx, tx, domain.MasterCardgroupID(uuid.NewString()), repository.MasterCardgroupUpdate{
 			SortOrder: &sortOrder,
 		})
 		return err
@@ -293,7 +293,9 @@ func TestMasterCardgroupRepository_Delete_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
-	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error { return repo.DeleteTx(ctx, tx, uuid.NewString()) })
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.DeleteTx(ctx, tx, domain.MasterCardgroupID(uuid.NewString()))
+	})
 	require.True(t, errors.Is(err, repository.ErrNotFound),
 		"want ErrNotFound for non-existent id, got %v", err)
 }
@@ -308,26 +310,26 @@ func TestMasterCardgroupRepository_ListPublishedDefaultStartersTx_FilterAndOrder
 	mA.IsDefaultStarter = true
 	mA.SortOrder = 2
 	createMasterCardgroupForTest(t, ctx, repo, mA)
-	insertMasterCards(t, ctx, mA.ID, 1)
+	insertMasterCards(t, ctx, string(mA.ID), 1)
 
 	mB := newMasterCardgroupMinimal("Starter B " + uuid.NewString())
 	mB.Status = domain.MasterStatusPublished
 	mB.IsDefaultStarter = true
 	mB.SortOrder = 1
 	createMasterCardgroupForTest(t, ctx, repo, mB)
-	insertMasterCards(t, ctx, mB.ID, 1)
+	insertMasterCards(t, ctx, string(mB.ID), 1)
 
 	mC := newMasterCardgroupMinimal("Not Starter " + uuid.NewString())
 	mC.Status = domain.MasterStatusPublished
 	mC.IsDefaultStarter = false
 	createMasterCardgroupForTest(t, ctx, repo, mC)
-	insertMasterCards(t, ctx, mC.ID, 1)
+	insertMasterCards(t, ctx, string(mC.ID), 1)
 
 	mD := newMasterCardgroupMinimal("Draft Starter " + uuid.NewString())
 	mD.Status = domain.MasterStatusDraft
 	mD.IsDefaultStarter = true
 	createMasterCardgroupForTest(t, ctx, repo, mD)
-	insertMasterCards(t, ctx, mD.ID, 1)
+	insertMasterCards(t, ctx, string(mD.ID), 1)
 
 	// Giving a learner an empty deck is worse than giving them no deck.
 	mE := newMasterCardgroupMinimal("Empty Starter " + uuid.NewString())
@@ -339,35 +341,35 @@ func TestMasterCardgroupRepository_ListPublishedDefaultStartersTx_FilterAndOrder
 	all, err := repo.ListPublishedDefaultStartersTx(ctx, repository.NewTxForTest(testDB.GORM))
 	require.NoError(t, err)
 
-	ours := filterMasterCardgroupsByIDs(all, []string{mA.ID, mB.ID, mC.ID, mD.ID, mE.ID})
+	ours := filterMasterCardgroupsByIDs(all, []string{string(mA.ID), string(mB.ID), string(mC.ID), string(mD.ID), string(mE.ID)})
 
 	require.Len(t, ours, 2, "only published+starter rows holding at least one card should be returned")
 
 	ids := make([]string, len(ours))
 	for i, row := range ours {
-		ids[i] = row.ID
+		ids[i] = string(row.ID)
 	}
-	assert.Contains(t, ids, mA.ID, "published+starter+cards (a) must be in list")
-	assert.Contains(t, ids, mB.ID, "published+starter+cards (b) must be in list")
-	assert.NotContains(t, ids, mC.ID, "published+non-starter (c) must NOT be in list")
-	assert.NotContains(t, ids, mD.ID, "draft+starter (d) must NOT be in list")
-	assert.NotContains(t, ids, mE.ID, "published+starter with zero cards (e) must NOT be in list")
+	assert.Contains(t, ids, string(mA.ID), "published+starter+cards (a) must be in list")
+	assert.Contains(t, ids, string(mB.ID), "published+starter+cards (b) must be in list")
+	assert.NotContains(t, ids, string(mC.ID), "published+non-starter (c) must NOT be in list")
+	assert.NotContains(t, ids, string(mD.ID), "draft+starter (d) must NOT be in list")
+	assert.NotContains(t, ids, string(mE.ID), "published+starter with zero cards (e) must NOT be in list")
 
 	require.Equal(t, mB.ID, ours[0].ID, "lower sort_order (b) must come first")
 	require.Equal(t, mA.ID, ours[1].ID, "higher sort_order (a) must come second")
 
-	insertMasterCards(t, ctx, mE.ID, 1)
+	insertMasterCards(t, ctx, string(mE.ID), 1)
 	all, err = repo.ListPublishedDefaultStartersTx(ctx, repository.NewTxForTest(testDB.GORM))
 	require.NoError(t, err)
-	healed := filterMasterCardgroupsByIDs(all, []string{mA.ID, mB.ID, mE.ID})
-	require.Equal(t, []string{mB.ID, mA.ID, mE.ID}, masterCardgroupIDs(healed),
+	healed := filterMasterCardgroupsByIDs(all, []string{string(mA.ID), string(mB.ID), string(mE.ID)})
+	require.Equal(t, []string{string(mB.ID), string(mA.ID), string(mE.ID)}, masterCardgroupIDs(healed),
 		"restoring a card returns the starter to the seed set (self-healing)")
 }
 
 func masterCardgroupIDs(rows []*domain.MasterCardgroup) []string {
 	out := make([]string, len(rows))
 	for i, row := range rows {
-		out[i] = row.ID
+		out[i] = string(row.ID)
 	}
 	return out
 }
@@ -380,7 +382,7 @@ func filterMasterCardgroupsByIDs(rows []*domain.MasterCardgroup, wantIDs []strin
 	}
 	out := make([]*domain.MasterCardgroup, 0, len(wantIDs))
 	for _, row := range rows {
-		if _, ok := set[row.ID]; ok {
+		if _, ok := set[string(row.ID)]; ok {
 			out = append(out, row)
 		}
 	}

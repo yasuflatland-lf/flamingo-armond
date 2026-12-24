@@ -88,7 +88,7 @@ func TestComputeSyncPlan_Property_MatchesRules(t *testing.T) {
 			require.Equal(t, w.Front, string(card.Front))
 			require.Equal(t, w.Back, string(card.Back))
 			require.Equal(t, w.Line-1, card.Position)
-			require.Equal(t, testPlanCardgroupID, card.MasterCardgroupID)
+			require.Equal(t, domain.MasterCardgroupID(testPlanCardgroupID), card.MasterCardgroupID)
 			require.Equal(t, testSyncNow, card.CreatedAt)
 		}
 		require.Equal(t, wantKeys, plan.KeepFronts)

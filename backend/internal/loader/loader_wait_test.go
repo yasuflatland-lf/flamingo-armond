@@ -33,7 +33,7 @@ func (waitCardgroupRepo) FindByIDs(_ context.Context, ids []string) (map[string]
 type waitCardRepo struct{ repository.CardReadRepository }
 
 func (waitCardRepo) FindByIDs(_ context.Context, ids []string) (map[string]*domain.Card, error) {
-	return map[string]*domain.Card{ids[0]: {ID: ids[0]}}, nil
+	return map[string]*domain.Card{ids[0]: {ID: domain.CardID(ids[0])}}, nil
 }
 
 type waitUserCardFSRSRepo struct{}

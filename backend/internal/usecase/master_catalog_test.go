@@ -23,8 +23,8 @@ type mockMasterCatalogRepository struct {
 	findPageErr    error
 	findPageCalls  []findPublishedPageCall
 
-	findByIDFn          func(id string) (*domain.MasterCardgroup, error)
-	findPublishedByIDFn func(id string) (*domain.MasterCardgroup, error)
+	findByIDFn          func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
+	findPublishedByIDFn func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 
 	findPageAnyStatus      []*repository.MasterCatalogItem
 	findPageAnyStatusTotal int64
@@ -36,10 +36,10 @@ type mockMasterCatalogRepository struct {
 	operations             []string
 	createCalls            []*domain.MasterCardgroup
 	createErr              error
-	updateFn               func(id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
+	updateFn               func(id domain.MasterCardgroupID, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error)
 	deleteErr              error
-	findByIDForUpdateTxFn  func(tx repository.Tx, id string) (*domain.MasterCardgroup, error)
-	countCardsTxFn         func(tx repository.Tx, id string) (int64, error)
+	findByIDForUpdateTxFn  func(tx repository.Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
+	countCardsTxFn         func(tx repository.Tx, id domain.MasterCardgroupID) (int64, error)
 	saveLifecycleTxFn      func(tx repository.Tx, m *domain.MasterCardgroup) (*domain.MasterCardgroup, error)
 }
 
@@ -70,14 +70,14 @@ func (m *mockMasterCatalogRepository) CountPublished(ctx context.Context, search
 	return m.findPageTotal, nil
 }
 
-func (m *mockMasterCatalogRepository) FindPublishedByID(_ context.Context, id string) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCatalogRepository) FindPublishedByID(_ context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	if m.findPublishedByIDFn != nil {
 		return m.findPublishedByIDFn(id)
 	}
 	return nil, repository.ErrNotFound
 }
 
-func (m *mockMasterCatalogRepository) FindByID(_ context.Context, id string) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCatalogRepository) FindByID(_ context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	if m.findByIDFn != nil {
 		return m.findByIDFn(id)
 	}
@@ -105,7 +105,7 @@ func (m *mockMasterCatalogRepository) CountAnyStatus(ctx context.Context, search
 	return m.findPageAnyStatusTotal, nil
 }
 
-func (m *mockMasterCatalogRepository) CountCards(_ context.Context, _ string) (int64, error) {
+func (m *mockMasterCatalogRepository) CountCards(_ context.Context, _ domain.MasterCardgroupID) (int64, error) {
 	return m.countCardsRes, m.countCardsErr
 }
 
@@ -120,7 +120,7 @@ func (m *mockMasterCatalogRepository) CreateTx(_ context.Context, tx repository.
 	return nil
 }
 
-func (m *mockMasterCatalogRepository) UpdateTx(_ context.Context, tx repository.Tx, id string, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCatalogRepository) UpdateTx(_ context.Context, tx repository.Tx, id domain.MasterCardgroupID, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 	m.txs = append(m.txs, tx)
 	m.operations = append(m.operations, "UpdateTx")
 
@@ -130,13 +130,13 @@ func (m *mockMasterCatalogRepository) UpdateTx(_ context.Context, tx repository.
 	return nil, repository.ErrNotFound
 }
 
-func (m *mockMasterCatalogRepository) DeleteTx(_ context.Context, tx repository.Tx, _ string) error {
+func (m *mockMasterCatalogRepository) DeleteTx(_ context.Context, tx repository.Tx, _ domain.MasterCardgroupID) error {
 	m.txs = append(m.txs, tx)
 	m.operations = append(m.operations, "DeleteTx")
 	return m.deleteErr
 }
 
-func (m *mockMasterCatalogRepository) FindByIDForUpdateTx(_ context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCatalogRepository) FindByIDForUpdateTx(_ context.Context, tx repository.Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	m.txs = append(m.txs, tx)
 	m.operations = append(m.operations, "FindByIDForUpdateTx")
 
@@ -146,7 +146,7 @@ func (m *mockMasterCatalogRepository) FindByIDForUpdateTx(_ context.Context, tx 
 	return nil, repository.ErrNotFound
 }
 
-func (m *mockMasterCatalogRepository) CountCardsTx(_ context.Context, tx repository.Tx, id string) (int64, error) {
+func (m *mockMasterCatalogRepository) CountCardsTx(_ context.Context, tx repository.Tx, id domain.MasterCardgroupID) (int64, error) {
 	m.txs = append(m.txs, tx)
 	m.operations = append(m.operations, "CountCardsTx")
 
@@ -164,7 +164,7 @@ func catalogItem(id string, cardCount int64) *repository.MasterCatalogItem {
 	now := time.Now().UTC()
 	return &repository.MasterCatalogItem{
 		Cardgroup: &domain.MasterCardgroup{
-			ID:        id,
+			ID:        domain.MasterCardgroupID(id),
 			Name:      domain.CardgroupName("Deck " + id),
 			Status:    domain.MasterStatusPublished,
 			Version:   1,
@@ -281,7 +281,7 @@ func TestListPublishedConnection_Forward_NoExtraRow_NoNextPage(t *testing.T) {
 func TestListPublishedConnection_AfterWithoutFirst(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Pub"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -384,10 +384,10 @@ func TestListPublishedConnection_CursorRejectsDraftViaPublishedScope(t *testing.
 	t.Parallel()
 	cur := idCursor(cursorForeignID)
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Draft"), Status: domain.MasterStatusDraft}, nil
 		},
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return nil, repository.ErrNotFound
 		},
 	}
@@ -412,10 +412,10 @@ func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
 		findPageAnyStatusTotal: 1,
 		findPageAnyStatus:      []*repository.MasterCatalogItem{catalogItem("x", 1)},
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Draft"), Status: domain.MasterStatusDraft}, nil
 		},
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return nil, repository.ErrNotFound
 		},
 	}
@@ -434,7 +434,7 @@ func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 }
 
 type mockCopyMasterToUserUC struct {
-	fn          func(ctx context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error)
+	fn          func(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error)
 	seedResult  []*domain.Cardgroup
 	seedErr     error
 	mergeResult *MergeMasterResult
@@ -443,7 +443,7 @@ type mockCopyMasterToUserUC struct {
 	previewErr  error
 }
 
-func (m *mockCopyMasterToUserUC) CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error) {
+func (m *mockCopyMasterToUserUC) CopyMasterToUser(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error) {
 	// A missing mock function would otherwise cause a nil-function panic with no attribution.
 	if m.fn == nil {
 		return CopyMasterToUserResult{}, eris.New("mockCopyMasterToUserUC: fn not set")
@@ -455,14 +455,14 @@ func (m *mockCopyMasterToUserUC) SeedForNewUser(_ context.Context, _ domain.User
 	return m.seedResult, m.seedErr
 }
 
-func (m *mockCopyMasterToUserUC) MergeMasterIntoCardgroup(_ context.Context, _ string, _ domain.CardgroupID, _ domain.UserID) (*MergeMasterResult, error) {
+func (m *mockCopyMasterToUserUC) MergeMasterIntoCardgroup(_ context.Context, _ domain.MasterCardgroupID, _ domain.CardgroupID, _ domain.UserID) (*MergeMasterResult, error) {
 	if m.mergeErr != nil {
 		return nil, m.mergeErr
 	}
 	return m.mergeResult, nil
 }
 
-func (m *mockCopyMasterToUserUC) PreviewMergeMasterIntoCardgroup(_ context.Context, _ string, _ domain.CardgroupID, _ domain.UserID) (PreviewMergeResult, error) {
+func (m *mockCopyMasterToUserUC) PreviewMergeMasterIntoCardgroup(_ context.Context, _ domain.MasterCardgroupID, _ domain.CardgroupID, _ domain.UserID) (PreviewMergeResult, error) {
 	if m.previewErr != nil {
 		return PreviewMergeResult{}, m.previewErr
 	}
@@ -471,7 +471,7 @@ func (m *mockCopyMasterToUserUC) PreviewMergeMasterIntoCardgroup(_ context.Conte
 
 func TestImportMaster_UnknownOrDraft_ReturnsNotFoundOutcome(t *testing.T) {
 	repo := &mockMasterCatalogRepository{}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, domain.MasterCardgroupID, domain.UserID) (CopyMasterToUserResult, error) {
 		t.Fatal("copy must not run when the master is not published")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -491,15 +491,15 @@ func TestImportMaster_UnknownOrDraft_ReturnsNotFoundOutcome(t *testing.T) {
 
 func TestImportMaster_Published_CopiesAndReturnsCardgroup(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
 	want := &domain.Cardgroup{ID: domain.CardgroupID("new-cg"), OwnerID: "u1", Name: domain.CardgroupName("Deck")}
 	var gotMaster string
 	var gotOwner domain.UserID
-	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error) {
-		gotMaster, gotOwner = masterID, ownerID
+	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error) {
+		gotMaster, gotOwner = string(masterID), ownerID
 		return CopyMasterToUserResult{Cardgroup: want}, nil
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(true))
@@ -521,12 +521,12 @@ func TestImportMaster_Published_CopiesAndReturnsCardgroup(t *testing.T) {
 
 func TestImportMaster_CopyLimitReached_ReturnsLimitOutcome(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
 	want := &CardgroupLimitInfo{Limit: domain.GeneralUserCardgroupLimit, Current: domain.GeneralUserCardgroupLimit}
-	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, _ string, _ domain.UserID) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(_ context.Context, _ domain.MasterCardgroupID, _ domain.UserID) (CopyMasterToUserResult, error) {
 		return CopyMasterToUserResult{LimitReached: want}, nil
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(false))
@@ -545,11 +545,11 @@ func TestImportMaster_CopyLimitReached_ReturnsLimitOutcome(t *testing.T) {
 
 func TestImportMaster_CopyError_Wrapped(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, domain.MasterCardgroupID, domain.UserID) (CopyMasterToUserResult, error) {
 		return CopyMasterToUserResult{}, eris.New("boom")
 	}}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, copyUC, newTestAdminGate(true))
@@ -571,11 +571,11 @@ func TestSeedDefaultStarters_DeletedOwner_ReturnsUnauthenticated(t *testing.T) {
 
 func TestImportMaster_VerifyPublishedError_Wrapped(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return nil, eris.New("db down")
 		},
 	}
-	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, string, domain.UserID) (CopyMasterToUserResult, error) {
+	copyUC := &mockCopyMasterToUserUC{fn: func(context.Context, domain.MasterCardgroupID, domain.UserID) (CopyMasterToUserResult, error) {
 		t.Fatal("copy must not run when the published-check fails")
 		return CopyMasterToUserResult{}, nil
 	}}
@@ -597,7 +597,7 @@ func TestFindPublishedMaster_Unauthenticated(t *testing.T) {
 // Callers must not be able to distinguish a draft from a nonexistent deck.
 func TestFindPublishedMaster_DraftOrUnknown_ReturnsNil(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -613,7 +613,7 @@ func TestFindPublishedMaster_DraftOrUnknown_ReturnsNil(t *testing.T) {
 func TestFindPublishedMaster_Success(t *testing.T) {
 	want := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			if id != "m1" {
 				t.Fatalf("FindPublishedByID called with %q, want m1", id)
 			}
@@ -637,7 +637,7 @@ func TestFindPublishedMaster_Success(t *testing.T) {
 
 func TestFindPublishedMaster_InfraError_Wrapped(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, eris.New("db down") },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, eris.New("db down") },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -647,7 +647,7 @@ func TestFindPublishedMaster_InfraError_Wrapped(t *testing.T) {
 
 func TestFindPublishedMaster_ContextCancelled_PassesThrough(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -661,7 +661,7 @@ func TestFindPublishedMaster_ContextCancelled_PassesThrough(t *testing.T) {
 func TestFindPublishedMaster_CountCardsInfraError_Wrapped(t *testing.T) {
 	deck := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return deck, nil },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return deck, nil },
 		countCardsErr:       eris.New("count down"),
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
@@ -673,7 +673,7 @@ func TestFindPublishedMaster_CountCardsInfraError_Wrapped(t *testing.T) {
 func TestFindPublishedMaster_CountCards_PropagatesCancelled(t *testing.T) {
 	deck := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck"), Status: domain.MasterStatusPublished, Version: 1}
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return deck, nil },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return deck, nil },
 		countCardsErr:       context.Canceled,
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
@@ -745,7 +745,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_Success_PassesCounts(t *testing.
 		Name:    domain.CardgroupName("My Deck"),
 	}
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Master"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -778,7 +778,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_Success_PassesCounts(t *testing.
 func TestMasterCatalogImportUsecase_MergeMaster_WrappedValidationError_StillClassifies(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Master"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -803,7 +803,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_WrappedValidationError_StillClas
 func TestMasterCatalogImportUsecase_MergeMaster_DelegateError_Wrapped(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Master"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -823,8 +823,8 @@ func TestMasterCatalogImportUsecase_MergeMaster_UnpublishCommitsAfterGate_NoCard
 	deckCG := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Master")}}
 	userCard := &fakeUserCardRepo{}
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
-			delete(deckCG.byID, id)
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			delete(deckCG.byID, string(id))
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Master"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -873,8 +873,8 @@ func TestMasterCatalogImportUsecase_PreviewMergeMaster_UnpublishCommitsAfterGate
 	deckCG := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Master")}}
 	userCard := &fakeUserCardRepo{}
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
-			delete(deckCG.byID, id)
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			delete(deckCG.byID, string(id))
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Master"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -914,7 +914,7 @@ func TestMasterCatalogImportUsecase_MergeMaster_DestVanishedAfterCommit_NotNotFo
 	const masterID = "master-id"
 
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Master"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -971,7 +971,7 @@ func TestMasterCatalog_EmptySubCaller_RejectedAsUnauthenticated(t *testing.T) {
 func TestPreviewMergeMaster_HappyPathDelegatesToDeckUC(t *testing.T) {
 	t.Parallel()
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Starter"), Status: domain.MasterStatusPublished}, nil
 		},
 	}
@@ -996,8 +996,8 @@ func TestListPublishedConnection_V1Cursor_HydratesSortOrderFromRow(t *testing.T)
 	t.Parallel()
 
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
-			mcg := catalogItem(id, 0).Cardgroup
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			mcg := catalogItem(string(id), 0).Cardgroup
 			mcg.SortOrder = 7
 			return mcg, nil
 		},
@@ -1022,8 +1022,8 @@ func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 
 	cur := orderedCursor(cursorIDA, PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
 	repo := &mockMasterCatalogRepository{
-		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
-			mcg := catalogItem(id, 0).Cardgroup
+		findPublishedByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			mcg := catalogItem(string(id), 0).Cardgroup
 			mcg.SortOrder = 999
 			return mcg, nil
 		},
@@ -1058,10 +1058,10 @@ func TestListPublishedConnection_V2Cursor_DraftScopeStillEnforced(t *testing.T) 
 
 	cur := orderedCursor(cursorForeignID, PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
 	repo := &mockMasterCatalogRepository{
-		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
-			return masterCardgroup(id), nil
+		findByIDFn: func(id domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			return masterCardgroup(string(id)), nil
 		},
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) {
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 			return nil, repository.ErrNotFound
 		},
 	}

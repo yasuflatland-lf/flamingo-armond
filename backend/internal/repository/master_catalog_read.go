@@ -6,6 +6,8 @@ import (
 
 	"github.com/rotisserie/eris"
 	"gorm.io/gorm"
+
+	"backend/internal/domain"
 )
 
 // Embedding gormMasterCardgroup exposes TableName(), causing GORM to leave embedded fields at zero values.
@@ -36,15 +38,15 @@ func (r gormMasterCatalogRow) toGorm() gormMasterCardgroup {
 	}
 }
 
-func (r *masterCardgroupRepo) CountCards(ctx context.Context, masterCardgroupID string) (int64, error) {
+func (r *masterCardgroupRepo) CountCards(ctx context.Context, masterCardgroupID domain.MasterCardgroupID) (int64, error) {
 	return countMasterCards(r.db.WithContext(ctx), masterCardgroupID)
 }
 
-func (r *masterCardgroupRepo) CountCardsTx(ctx context.Context, tx Tx, masterCardgroupID string) (int64, error) {
+func (r *masterCardgroupRepo) CountCardsTx(ctx context.Context, tx Tx, masterCardgroupID domain.MasterCardgroupID) (int64, error) {
 	return countMasterCards(tx.conn().WithContext(ctx), masterCardgroupID)
 }
 
-func countMasterCards(db *gorm.DB, masterCardgroupID string) (int64, error) {
+func countMasterCards(db *gorm.DB, masterCardgroupID domain.MasterCardgroupID) (int64, error) {
 	var total int64
 	if err := db.Table("master_cards").
 		Where("master_cardgroup_id = ?", masterCardgroupID).

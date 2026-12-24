@@ -15,15 +15,15 @@ import (
 
 // A deck can be unpublished after the catalog check. FOR SHARE blocks unpublishing during writes.
 type masterDeckCardgroupRepo interface {
-	FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-	FindPublishedByIDTx(ctx context.Context, tx repository.Tx, id string) (*domain.MasterCardgroup, error)
+	FindPublishedByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
+	FindPublishedByIDTx(ctx context.Context, tx repository.Tx, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 	ListPublishedDefaultStartersTx(ctx context.Context, tx repository.Tx) ([]*domain.MasterCardgroup, error)
 }
 
 // A second pooled connection per transaction can exhaust the pool under concurrent writes.
 type masterDeckCardRepo interface {
-	ListByMasterCardgroupTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) ([]*domain.MasterCard, error)
-	ListByMasterCardgroup(ctx context.Context, masterCardgroupID string) ([]*domain.MasterCard, error)
+	ListByMasterCardgroupTx(ctx context.Context, tx repository.Tx, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error)
+	ListByMasterCardgroup(ctx context.Context, masterCardgroupID domain.MasterCardgroupID) ([]*domain.MasterCard, error)
 }
 
 type masterDeckUserCardRepo interface {
@@ -43,7 +43,7 @@ type SeedForNewUserUsecase interface {
 }
 
 type CopyMasterToUserUsecase interface {
-	CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error)
+	CopyMasterToUser(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error)
 }
 
 type CopyMasterToUserResult struct {
@@ -58,7 +58,7 @@ type MergeMasterResult struct {
 }
 
 type MergeMasterIntoCardgroupUsecase interface {
-	MergeMasterIntoCardgroup(ctx context.Context, masterID string, destCardgroupID domain.CardgroupID, ownerID domain.UserID) (*MergeMasterResult, error)
+	MergeMasterIntoCardgroup(ctx context.Context, masterID domain.MasterCardgroupID, destCardgroupID domain.CardgroupID, ownerID domain.UserID) (*MergeMasterResult, error)
 }
 
 type PreviewMergeResult struct {
@@ -67,7 +67,7 @@ type PreviewMergeResult struct {
 }
 
 type PreviewMergeMasterIntoCardgroupUsecase interface {
-	PreviewMergeMasterIntoCardgroup(ctx context.Context, masterID string, destCardgroupID domain.CardgroupID, ownerID domain.UserID) (PreviewMergeResult, error)
+	PreviewMergeMasterIntoCardgroup(ctx context.Context, masterID domain.MasterCardgroupID, destCardgroupID domain.CardgroupID, ownerID domain.UserID) (PreviewMergeResult, error)
 }
 
 type masterDeckUsecase struct {
@@ -123,7 +123,7 @@ func NewMasterDeckUsecase(
 	}
 }
 
-func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID string, ownerID domain.UserID) (CopyMasterToUserResult, error) {
+func (u *masterDeckUsecase) CopyMasterToUser(ctx context.Context, masterID domain.MasterCardgroupID, ownerID domain.UserID) (CopyMasterToUserResult, error) {
 	var out CopyMasterToUserResult
 	if err := u.tx(ctx, func(tx repository.Tx) error {
 		quota, err := admitNewCardgroupTx(ctx, tx, u.userCG, u.roles, ownerID)
@@ -217,7 +217,7 @@ func (u *masterDeckUsecase) copyMasterCardsIntoTx(
 	return u.userCard.UpsertManyTx(ctx, tx, userCards)
 }
 
-func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repository.Tx, masterID string, ownerID domain.UserID) (*domain.Cardgroup, error) {
+func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repository.Tx, masterID domain.MasterCardgroupID, ownerID domain.UserID) (*domain.Cardgroup, error) {
 	master, err := u.masterCG.FindPublishedByIDTx(ctx, tx, masterID)
 	if err != nil {
 		return nil, wrapInfraErr(err, "find published master cardgroup")
@@ -249,7 +249,7 @@ func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repositor
 }
 
 func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
-	ctx context.Context, masterID string, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
+	ctx context.Context, masterID domain.MasterCardgroupID, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
 ) (*MergeMasterResult, error) {
 	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFound("cardgroupId")); err != nil {
 		return nil, err
@@ -315,7 +315,7 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 }
 
 func (u *masterDeckUsecase) PreviewMergeMasterIntoCardgroup(
-	ctx context.Context, masterID string, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
+	ctx context.Context, masterID domain.MasterCardgroupID, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
 ) (PreviewMergeResult, error) {
 	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFound("cardgroupId")); err != nil {
 		return PreviewMergeResult{}, err

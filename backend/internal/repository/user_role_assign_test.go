@@ -27,7 +27,7 @@ func insertRole(t *testing.T, ctx context.Context, name string) string {
 	if err != nil {
 		t.Fatalf("insertRole %q: %v", name, err)
 	}
-	return role.ID
+	return string(role.ID)
 }
 
 func TestUserRoleRepository_SetUserRolesTx_Property_MatchesSetModel(t *testing.T) {
@@ -61,7 +61,7 @@ func TestUserRoleRepository_SetUserRolesTx_Property_MatchesSetModel(t *testing.T
 			for j, user := range users {
 				got := make(map[string]bool)
 				for _, role := range rows[user] {
-					got[role.ID] = true
+					got[string(role.ID)] = true
 				}
 				require.Len(rt, rows[user], len(want[j]), "step %d, user %d", step, j)
 				require.Equal(rt, want[j], got, "step %d, user %d", step, j)
@@ -132,7 +132,7 @@ func assertUserRoleIDs(
 	roles := rolesByUser[userID]
 	got := make(map[string]bool, len(roles))
 	for _, role := range roles {
-		got[role.ID] = true
+		got[string(role.ID)] = true
 	}
 	if len(got) != len(want) {
 		t.Fatalf("role IDs len = %d, want %d (got=%v want=%v)", len(got), len(want), got, want)

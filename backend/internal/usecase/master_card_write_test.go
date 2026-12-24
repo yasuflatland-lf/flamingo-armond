@@ -59,11 +59,11 @@ func (m *mockMasterCardWriteRepo) CreateTx(_ context.Context, tx repository.Tx, 
 	return m.createErr
 }
 
-func (m *mockMasterCardWriteRepo) FindByMasterCardgroupAndFront(_ context.Context, masterCardgroupID, front string) (*domain.MasterCard, error) {
+func (m *mockMasterCardWriteRepo) FindByMasterCardgroupAndFront(_ context.Context, masterCardgroupID domain.MasterCardgroupID, front string) (*domain.MasterCard, error) {
 	if m.onLookup != nil {
 		m.onLookup()
 	}
-	m.findByFrontGroup = masterCardgroupID
+	m.findByFrontGroup = string(masterCardgroupID)
 	m.findByFrontValue = front
 	if m.findByFrontErr != nil {
 		return nil, m.findByFrontErr
@@ -71,10 +71,10 @@ func (m *mockMasterCardWriteRepo) FindByMasterCardgroupAndFront(_ context.Contex
 	return m.findByFrontResult, nil
 }
 
-func (m *mockMasterCardWriteRepo) UpdateTx(_ context.Context, tx repository.Tx, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error) {
+func (m *mockMasterCardWriteRepo) UpdateTx(_ context.Context, tx repository.Tx, id domain.MasterCardID, patch repository.MasterCardUpdate) (*domain.MasterCard, error) {
 	m.operations = append(m.operations, "UpdateTx")
 	m.txs = append(m.txs, tx)
-	m.updateID = id
+	m.updateID = string(id)
 	m.updatePatch = patch
 	if m.updateErr != nil {
 		return nil, m.updateErr
@@ -82,11 +82,11 @@ func (m *mockMasterCardWriteRepo) UpdateTx(_ context.Context, tx repository.Tx, 
 	return m.updateResult, nil
 }
 
-func (m *mockMasterCardWriteRepo) DeleteTx(_ context.Context, tx repository.Tx, id string) error {
+func (m *mockMasterCardWriteRepo) DeleteTx(_ context.Context, tx repository.Tx, id domain.MasterCardID) error {
 	m.operations = append(m.operations, "DeleteTx")
 	m.txs = append(m.txs, tx)
 	m.deleteCalled = true
-	m.deleteID = id
+	m.deleteID = string(id)
 	return m.deleteErr
 }
 

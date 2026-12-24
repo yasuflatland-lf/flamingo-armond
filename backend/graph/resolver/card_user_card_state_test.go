@@ -70,7 +70,7 @@ type seededUserCardFSRSReader struct{ state *domain.UserCardFSRS }
 func (s seededUserCardFSRSReader) FindByUserAndCardIDs(_ context.Context, _ string, cardIDs []string) (map[string]*domain.UserCardFSRS, error) {
 	out := map[string]*domain.UserCardFSRS{}
 	for _, id := range cardIDs {
-		if id == s.state.CardID {
+		if id == string(s.state.CardID) {
 			out[id] = s.state
 		}
 	}

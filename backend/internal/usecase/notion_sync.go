@@ -29,8 +29,8 @@ type NotionSyncMasterCardgroupRepository interface {
 
 type NotionSyncMasterCardRepository interface {
 	UpsertManyTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
-	ListFrontsByMasterCardgroupTx(ctx context.Context, tx repository.Tx, masterCardgroupID string) ([]string, error)
-	DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx repository.Tx, masterCardgroupID string, fronts []string) (int64, error)
+	ListFrontsByMasterCardgroupTx(ctx context.Context, tx repository.Tx, masterCardgroupID domain.MasterCardgroupID) ([]string, error)
+	DeleteByMasterCardgroupAndFrontsTx(ctx context.Context, tx repository.Tx, masterCardgroupID domain.MasterCardgroupID, fronts []string) (int64, error)
 }
 
 type MasterNotionSyncUsecase struct {
@@ -144,7 +144,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 		} else if err != nil {
 			return eris.Wrap(err, "find master cardgroup")
 		} else {
-			out.CardgroupID = cardgroup.ID
+			out.CardgroupID = string(cardgroup.ID)
 		}
 
 		plan = computeSyncPlan(rows, parseErrs, unreadable, cardgroup.ID, now)
@@ -160,7 +160,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 			if err := u.masterCardgroupRepo.CreateTx(ctx, tx, cardgroup); err != nil {
 				return eris.Wrap(err, "create master cardgroup")
 			}
-			out.CardgroupID = cardgroup.ID
+			out.CardgroupID = string(cardgroup.ID)
 		}
 		upserted, err := u.masterCardRepo.UpsertManyTx(ctx, tx, plan.Cards)
 		if err != nil {
@@ -306,10 +306,10 @@ func notionDuplicateFrontDiagnostic(dropped, _ masterCardCandidate) CardImportEr
 }
 
 func (u *MasterNotionSyncUsecase) warnSkippedMasterRow(
-	ctx context.Context, masterCardgroupID string, position int, reason error,
+	ctx context.Context, masterCardgroupID domain.MasterCardgroupID, position int, reason error,
 ) {
 	u.logger.WarnContext(ctx, "notion sync: skipping invalid master card row",
-		"cardgroupID", masterCardgroupID,
+		"cardgroupID", string(masterCardgroupID),
 		"position", position,
 		"field", masterRowErrorField(reason),
 		"reason", reason.Error(),

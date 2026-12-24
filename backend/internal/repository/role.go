@@ -28,16 +28,16 @@ type gormRole struct {
 func (gormRole) TableName() string { return "roles" }
 
 type RoleRepository interface {
-	FindByID(ctx context.Context, id string) (*domain.Role, error)
-	FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.Role, error)
+	FindByID(ctx context.Context, id domain.RoleID) (*domain.Role, error)
+	FindByIDForUpdateTx(ctx context.Context, tx Tx, id domain.RoleID) (*domain.Role, error)
 
 	// The self-demotion check needs role names to stay stable until the user_roles write.
 	FindByIDsTx(ctx context.Context, tx Tx, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error)
 	CreateTx(ctx context.Context, tx Tx, role *domain.Role) error
-	UpdateTx(ctx context.Context, tx Tx, id string, name domain.RoleName) (*domain.Role, error)
+	UpdateTx(ctx context.Context, tx Tx, id domain.RoleID, name domain.RoleName) (*domain.Role, error)
 
 	// The user_roles foreign key specifies ON DELETE CASCADE.
-	DeleteTx(ctx context.Context, tx Tx, id string) error
+	DeleteTx(ctx context.Context, tx Tx, id domain.RoleID) error
 	ListAll(ctx context.Context) ([]*domain.Role, error)
 }
 
@@ -45,15 +45,15 @@ type roleRepo struct{ db *gorm.DB }
 
 func NewRoleRepository(db *gorm.DB) RoleRepository { return &roleRepo{db: db} }
 
-func (r *roleRepo) FindByID(ctx context.Context, id string) (*domain.Role, error) {
+func (r *roleRepo) FindByID(ctx context.Context, id domain.RoleID) (*domain.Role, error) {
 	return findRoleByID(r.db.WithContext(ctx), id)
 }
 
-func (r *roleRepo) FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.Role, error) {
+func (r *roleRepo) FindByIDForUpdateTx(ctx context.Context, tx Tx, id domain.RoleID) (*domain.Role, error) {
 	return findRoleByID(tx.conn().WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}), id)
 }
 
-func findRoleByID(db *gorm.DB, id string) (*domain.Role, error) {
+func findRoleByID(db *gorm.DB, id domain.RoleID) (*domain.Role, error) {
 	var row gormRole
 	err := db.Where("id = ?", id).Take(&row).Error
 	if err != nil {
@@ -85,7 +85,7 @@ func findRolesByIDs(ctx context.Context, db *gorm.DB, ids []domain.RoleID) (map[
 	out := make(map[domain.RoleID]*domain.Role, len(rows))
 	for i := range rows {
 		role := roleToDomain(rows[i])
-		out[domain.RoleID(role.ID)] = role
+		out[role.ID] = role
 	}
 	return out, nil
 }
@@ -94,7 +94,7 @@ func (r *roleRepo) CreateTx(ctx context.Context, tx Tx, role *domain.Role) error
 	if role == nil || role.ID == "" {
 		return eris.New("repository: role: create: role id is required")
 	}
-	row := gormRole{ID: role.ID, Name: string(role.Name)}
+	row := gormRole{ID: string(role.ID), Name: string(role.Name)}
 	if err := tx.conn().WithContext(ctx).Create(&row).Error; err != nil {
 		if classified := classifyRoleNameDuplicate(err); classified != nil {
 			return classified
@@ -104,7 +104,7 @@ func (r *roleRepo) CreateTx(ctx context.Context, tx Tx, role *domain.Role) error
 	return nil
 }
 
-func (r *roleRepo) UpdateTx(ctx context.Context, tx Tx, id string, name domain.RoleName) (*domain.Role, error) {
+func (r *roleRepo) UpdateTx(ctx context.Context, tx Tx, id domain.RoleID, name domain.RoleName) (*domain.Role, error) {
 	res := tx.conn().WithContext(ctx).
 		Model(&gormRole{}).
 		Where("id = ?", id).
@@ -124,7 +124,7 @@ func (r *roleRepo) UpdateTx(ctx context.Context, tx Tx, id string, name domain.R
 		"repository: role: update: find after update")
 }
 
-func (r *roleRepo) DeleteTx(ctx context.Context, tx Tx, id string) error {
+func (r *roleRepo) DeleteTx(ctx context.Context, tx Tx, id domain.RoleID) error {
 	result := tx.conn().WithContext(ctx).Where("id = ?", id).Delete(&gormRole{})
 	if result.Error != nil {
 		// SQLSTATE 22P02 identifies a bad ID only if no other client input can cause it.
@@ -171,7 +171,7 @@ func (r *roleRepo) ListAll(ctx context.Context) ([]*domain.Role, error) {
 
 func roleToDomain(g gormRole) *domain.Role {
 	return &domain.Role{
-		ID:   g.ID,
+		ID:   domain.RoleID(g.ID),
 		Name: domain.RoleName(g.Name),
 	}
 }

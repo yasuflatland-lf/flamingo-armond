@@ -101,18 +101,18 @@ func (m *mockMasterCardRepo) UpsertManyTx(_ context.Context, tx repository.Tx, c
 	return m.upsertResult, nil
 }
 
-func (m *mockMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, id string) ([]string, error) {
+func (m *mockMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, id domain.MasterCardgroupID) ([]string, error) {
 	m.listCalls++
-	m.listCardgroupID = id
+	m.listCardgroupID = string(id)
 	if m.listErr != nil {
 		return nil, m.listErr
 	}
 	return append([]string(nil), m.existingFronts...), nil
 }
 
-func (m *mockMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context, _ repository.Tx, id string, fronts []string) (int64, error) {
+func (m *mockMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context, _ repository.Tx, id domain.MasterCardgroupID, fronts []string) (int64, error) {
 	m.deleteCalls++
-	m.deleteCardgroupID = id
+	m.deleteCardgroupID = string(id)
 	m.deletedFronts = append([]string(nil), fronts...)
 	if m.deleteErr != nil {
 		return 0, m.deleteErr
@@ -145,7 +145,7 @@ func TestMasterNotionSyncUsecase_FirstSync_CreatesDraftDeckInsidePersistTx(t *te
 	deck := groups.created
 	require.NotNil(t, deck)
 	require.NotEmpty(t, deck.ID)
-	require.Equal(t, deck.ID, out.CardgroupID)
+	require.Equal(t, string(deck.ID), out.CardgroupID)
 	require.Equal(t, "English", deck.Name.String())
 	require.Equal(t, domain.MasterStatusDraft, deck.Status)
 	require.Nil(t, deck.Description.Ptr())
@@ -167,7 +167,7 @@ func TestMasterNotionSyncUsecase_ExistingDeck_DoesNotCreate(t *testing.T) {
 	out, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A"}, MasterCardgroupName: "English"})
 	require.NoError(t, err)
 	require.Zero(t, groups.createCalls)
-	require.Equal(t, groups.cg.ID, out.CardgroupID)
+	require.Equal(t, string(groups.cg.ID), out.CardgroupID)
 	require.Len(t, cards.upserted, 1)
 	require.Equal(t, groups.cg.ID, cards.upserted[0].MasterCardgroupID)
 }

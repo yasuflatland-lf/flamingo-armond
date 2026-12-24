@@ -18,7 +18,7 @@ func ForgottenReviewSlots(reviewSlots int) int {
 func (c LearnQueueCandidates) ReviewsForSlots(reviewSlots int) []DueCard {
 	count := min(ForgottenReviewSlots(reviewSlots), len(c.WeakestReviews))
 	weakest := c.WeakestReviews[:count]
-	selected := make(map[string]bool, count)
+	selected := make(map[CardID]bool, count)
 	for _, d := range weakest {
 		selected[d.Card.ID] = true
 	}

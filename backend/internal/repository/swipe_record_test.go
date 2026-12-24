@@ -47,9 +47,9 @@ func TestSwipeRecordRepository_SaveReviewTx_WritesBoth(t *testing.T) {
 	saveAndCheck := func(count int64) {
 		t.Helper()
 		require.NoError(t, repo.SaveReviewTx(ctx, repository.NewTxForTest(testDB.GORM), review))
-		got, err := fsrs.FindByUserAndCardIDs(ctx, string(sr.UserID), []string{sr.CardID})
+		got, err := fsrs.FindByUserAndCardIDs(ctx, string(sr.UserID), []string{string(sr.CardID)})
 		require.NoError(t, err)
-		actual := got[sr.CardID]
+		actual := got[string(sr.CardID)]
 		require.NotNil(t, actual)
 		require.True(t, created.Equal(actual.CreatedAt))
 		want := review.Schedule.State

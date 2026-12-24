@@ -60,7 +60,7 @@ type ImportMasterOutcome struct {
 func (u *masterCatalogImportUsecase) ImportMaster(ctx context.Context, masterID string) (ImportMasterOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: import", "copy master to user",
 		ImportMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (ImportMasterOutcome, error) {
-			res, err := u.deckUC.CopyMasterToUser(ctx, masterID, caller)
+			res, err := u.deckUC.CopyMasterToUser(ctx, domain.MasterCardgroupID(masterID), caller)
 			if err != nil {
 				return ImportMasterOutcome{}, err
 			}
@@ -71,7 +71,7 @@ func (u *masterCatalogImportUsecase) ImportMaster(ctx context.Context, masterID 
 func (u *masterCatalogImportUsecase) MergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (MergeMasterOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: merge", "merge master into cardgroup",
 		MergeMasterOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (MergeMasterOutcome, error) {
-			res, err := u.deckUC.MergeMasterIntoCardgroup(ctx, masterID, cardgroupID, caller)
+			res, err := u.deckUC.MergeMasterIntoCardgroup(ctx, domain.MasterCardgroupID(masterID), cardgroupID, caller)
 			if err != nil {
 				return MergeMasterOutcome{}, err
 			}
@@ -82,7 +82,7 @@ func (u *masterCatalogImportUsecase) MergeMaster(ctx context.Context, masterID s
 func (u *masterCatalogImportUsecase) PreviewMergeMaster(ctx context.Context, masterID string, cardgroupID domain.CardgroupID) (PreviewMergeOutcome, error) {
 	return withPublishedMaster(ctx, u.gate, masterID, "usecase: master catalog: preview merge", "preview merge into cardgroup",
 		PreviewMergeOutcome{NotFound: true}, func(ctx context.Context, caller domain.UserID) (PreviewMergeOutcome, error) {
-			res, err := u.deckUC.PreviewMergeMasterIntoCardgroup(ctx, masterID, cardgroupID, caller)
+			res, err := u.deckUC.PreviewMergeMasterIntoCardgroup(ctx, domain.MasterCardgroupID(masterID), cardgroupID, caller)
 			if err != nil {
 				return PreviewMergeOutcome{}, err
 			}

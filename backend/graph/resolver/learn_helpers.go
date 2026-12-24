@@ -20,7 +20,7 @@ func toDueCardModels(ctx context.Context, due []domain.DueCard) []*model.Card {
 			continue
 		}
 		if loaders != nil && loaders.UserCardFSRS != nil {
-			loaders.UserCardFSRS.Prime(ctx, card.ID, d.Schedule)
+			loaders.UserCardFSRS.Prime(ctx, string(card.ID), d.Schedule)
 		}
 		out = append(out, card)
 	}

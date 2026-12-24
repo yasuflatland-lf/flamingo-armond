@@ -135,7 +135,7 @@ func TestCursorWalk_Property_MasterCardsVisitUneditedRowsOnce(t *testing.T) {
 				w := drawWalk(t, false)
 				repo := &masterCardWalkRepo{}
 				for _, row := range w.rows {
-					repo.rows = append(repo.rows, &domain.MasterCard{ID: row.id, MasterCardgroupID: mcWalkDeckID, Position: row.value})
+					repo.rows = append(repo.rows, &domain.MasterCard{ID: domain.MasterCardID(row.id), MasterCardgroupID: mcWalkDeckID, Position: row.value})
 				}
 				uc := newMasterCardWalkUsecase(repo)
 				list, ctx := uc.ListMasterCards, authedCtx("admin1")

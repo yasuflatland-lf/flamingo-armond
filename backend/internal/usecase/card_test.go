@@ -56,11 +56,11 @@ type mockCardRepository struct {
 	findByCardgroupAndFrontCalledWithFront       string
 }
 
-func (m *mockCardRepository) FindByID(_ context.Context, _ string) (*domain.Card, error) {
+func (m *mockCardRepository) FindByID(_ context.Context, _ domain.CardID) (*domain.Card, error) {
 	m.findByIDCalls++
 	return m.findResult, m.findErr
 }
-func (m *mockCardRepository) LockSwipeTargetTx(_ context.Context, _ repository.Tx, _ string, _ domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
+func (m *mockCardRepository) LockSwipeTargetTx(_ context.Context, _ repository.Tx, _ domain.CardID, _ domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
 	m.findForUpdateCalls++
 	if m.findErr != nil {
 		return repository.SwipeTarget{}, m.findErr
@@ -82,13 +82,13 @@ func (m *mockCardRepository) FindByCardgroupAndFront(_ context.Context, cardgrou
 	m.findByCardgroupAndFrontCalledWithFront = front
 	return m.findByCardgroupAndFrontResult, m.findByCardgroupAndFrontErr
 }
-func (m *mockCardRepository) Update(_ context.Context, _ string, patch repository.CardUpdate) (*domain.Card, error) {
+func (m *mockCardRepository) Update(_ context.Context, _ domain.CardID, patch repository.CardUpdate) (*domain.Card, error) {
 	m.updateCalls++
 	m.capturedPatch = patch
 	return m.updateResult, m.updateErr
 }
-func (m *mockCardRepository) Delete(_ context.Context, id string) error {
-	m.deleteCalls = append(m.deleteCalls, id)
+func (m *mockCardRepository) Delete(_ context.Context, id domain.CardID) error {
+	m.deleteCalls = append(m.deleteCalls, string(id))
 	return m.deleteErr
 }
 func (m *mockCardRepository) FindPageByCardgroup(
@@ -600,7 +600,7 @@ func TestCardUsecase_ListCardsByCardgroupConnection_DefaultsAndPaging(t *testing
 
 	rows := make([]*domain.Card, 21)
 	for i := range rows {
-		rows[i] = &domain.Card{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i), CardgroupID: domain.CardgroupID("cg1")}
+		rows[i] = &domain.Card{ID: domain.CardID(fmt.Sprintf("00000000-0000-4000-8000-%012d", i)), CardgroupID: domain.CardgroupID("cg1")}
 	}
 	cardRepo := &mockCardRepository{findPageRows: rows, findPageTotal: 50}
 	uc := NewCardUsecase(cardRepo,

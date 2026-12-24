@@ -39,7 +39,7 @@ func listCardsByCardgroup(t *testing.T, ctx context.Context, cardgroupID string)
 func newCard(cardgroupID domain.CardgroupID, front, back string) *domain.Card {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	return &domain.Card{
-		ID:          uuid.NewString(),
+		ID:          domain.CardID(uuid.NewString()),
 		CardgroupID: cardgroupID,
 		CardFace: domain.CardFace{
 			Front: domain.CardText(front),
@@ -104,12 +104,12 @@ func TestCardRepository_FindByIDs(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, card2))
 
 	missing := uuid.NewString()
-	got, err := repo.FindByIDs(ctx, []string{card1.ID, missing, card2.ID})
+	got, err := repo.FindByIDs(ctx, []string{string(card1.ID), missing, string(card2.ID)})
 	require.NoError(t, err)
 	require.Len(t, got, 2)
-	require.NotNil(t, got[card1.ID])
+	require.NotNil(t, got[string(card1.ID)])
 	require.Nil(t, got[missing])
-	require.NotNil(t, got[card2.ID])
+	require.NotNil(t, got[string(card2.ID)])
 
 	empty, err := repo.FindByIDs(ctx, nil)
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestCardRepository_LockSwipeTargetTx_LocksCardOnly(t *testing.T) {
 	tx1 := testDB.GORM.WithContext(ctx).Begin()
 	require.NoError(t, tx1.Error)
 	defer tx1.Rollback()
-	target, err := repo.LockSwipeTargetTx(ctx, repository.NewTxForTest(tx1), strings.ToUpper(card.ID), cg.ID, domain.UserID(ownerID))
+	target, err := repo.LockSwipeTargetTx(ctx, repository.NewTxForTest(tx1), domain.CardID(strings.ToUpper(string(card.ID))), cg.ID, domain.UserID(ownerID))
 	require.NoError(t, err)
 
 	tx2 := testDB.GORM.WithContext(ctx).Begin()
@@ -154,18 +154,18 @@ func TestCardRepository_LockSwipeTargetTx_RejectsMismatch(t *testing.T) {
 		group    domain.CardgroupID
 		user     string
 	}{
-		{"other group", card.ID, insertCardgroup(t, ctx, owner).ID, owner},
-		{"other owner", card.ID, cg.ID, insertAuthUser(t, ctx)},
+		{"other group", string(card.ID), insertCardgroup(t, ctx, owner).ID, owner},
+		{"other owner", string(card.ID), cg.ID, insertAuthUser(t, ctx)},
 		{"missing", uuid.NewString(), cg.ID, owner},
 		{"invalid card", "invalid", cg.ID, owner},
-		{"invalid group", card.ID, "invalid", owner},
-		{"invalid owner", card.ID, cg.ID, "invalid"},
+		{"invalid group", string(card.ID), "invalid", owner},
+		{"invalid owner", string(card.ID), cg.ID, "invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx := testDB.GORM.Begin()
 			require.NoError(t, tx.Error)
 			defer tx.Rollback()
-			_, err := repo.LockSwipeTargetTx(ctx, repository.NewTxForTest(tx), tc.id, tc.group, domain.UserID(tc.user))
+			_, err := repo.LockSwipeTargetTx(ctx, repository.NewTxForTest(tx), domain.CardID(tc.id), tc.group, domain.UserID(tc.user))
 			require.ErrorIs(t, err, repository.ErrNotFound)
 			var id string
 			require.NoError(t, testDB.GORM.Raw("SELECT id FROM cards WHERE id = ? FOR UPDATE NOWAIT", card.ID).Row().Scan(&id))
@@ -190,14 +190,14 @@ func TestCardRepository_FindDueCards_ScheduleMatchesFSRSRepository(t *testing.T)
 	require.NoError(t, testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return upsertUserCardFSRSTx(ctx, tx, ucs)
 	}))
-	want, err := repository.NewUserCardFSRSRepository(testDB.GORM).FindByUserAndCardIDs(ctx, ownerID, []string{card.ID})
+	want, err := repository.NewUserCardFSRSRepository(testDB.GORM).FindByUserAndCardIDs(ctx, ownerID, []string{string(card.ID)})
 	require.NoError(t, err)
-	require.NotNil(t, want[card.ID])
+	require.NotNil(t, want[string(card.ID)])
 	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, domain.NewLearnWindow(now), 10)
 	require.NoError(t, err)
 	got := strongestThenNew(candidates)
 	require.Len(t, got, 1)
-	require.Equal(t, want[card.ID], got[0].Schedule)
+	require.Equal(t, want[string(card.ID)], got[0].Schedule)
 }
 
 func TestCardRepository_FindDueCards_InvalidState(t *testing.T) {
@@ -278,7 +278,7 @@ func strongestThenNew(c domain.LearnQueueCandidates) []domain.DueCard {
 func repoCardIDs(cards []domain.DueCard) []string {
 	out := make([]string, len(cards))
 	for i, dc := range cards {
-		out[i] = dc.Card.ID
+		out[i] = string(dc.Card.ID)
 	}
 	return out
 }
@@ -392,11 +392,11 @@ func TestCardRepo_Create_OtherUniqueViolationNotMisclassified(t *testing.T) {
 
 	fixedID := uuid.NewString()
 	first := newCard(cgA.ID, "front-pkey-1", "back-1")
-	first.ID = fixedID
+	first.ID = domain.CardID(fixedID)
 	require.NoError(t, repo.Create(ctx, first))
 
 	second := newCard(cgB.ID, "front-pkey-2", "back-2")
-	second.ID = fixedID
+	second.ID = domain.CardID(fixedID)
 	err := repo.Create(ctx, second)
 
 	require.Error(t, err, "duplicate primary key must return an error")
@@ -437,7 +437,7 @@ func TestCardRepository_FindDueCards_ReviewWindowUsesLearnDayEnd(t *testing.T) {
 	}, 10)
 	require.NoError(t, err)
 	got := strongestThenNew(candidates)
-	require.Equal(t, []string{dueLaterToday.ID}, repoCardIDs(got),
+	require.Equal(t, []string{string(dueLaterToday.ID)}, repoCardIDs(got),
 		"reviews due later today are included; reviews due exactly at day end are excluded")
 }
 
@@ -475,18 +475,18 @@ func TestCardRepository_FindDueCards_ReviewWindowExcludesSameLearnDayReviews(t *
 	require.NoError(t, err)
 	got := strongestThenNew(candidates)
 	require.ElementsMatch(t,
-		[]string{oneSecondBefore.ID, fullDayElapsed.ID}, repoCardIDs(got),
+		[]string{string(oneSecondBefore.ID), string(fullDayElapsed.ID)}, repoCardIDs(got),
 		"a review card is served early exactly when its last review fell on an earlier UTC calendar date")
-	require.NotContains(t, repoCardIDs(got), sameUTCDate.ID,
+	require.NotContains(t, repoCardIDs(got), string(sameUTCDate.ID),
 		"a repeat on the same UTC date earns zero stability growth and must not take a review slot")
-	require.NotContains(t, repoCardIDs(got), atBound.ID,
+	require.NotContains(t, repoCardIDs(got), string(atBound.ID),
 		"the day start is exclusive")
 	require.Less(t, now.Sub(oneSecondBeforeLastReview), 24*time.Hour)
 
 	seen := map[string]bool{}
 	for _, dueCard := range got {
-		require.False(t, seen[dueCard.Card.ID], "the two windows must not return a card twice")
-		seen[dueCard.Card.ID] = true
+		require.False(t, seen[string(dueCard.Card.ID)], "the two windows must not return a card twice")
+		seen[string(dueCard.Card.ID)] = true
 	}
 }
 
@@ -502,7 +502,7 @@ func TestCardRepository_FindDueCards_NewWindowKeepsImportedRowOrderInsideBatch(t
 	sort.Strings(ids)
 	for i := len(ids) - 1; i >= 0; i-- {
 		c := newCard(cg.ID, fmt.Sprintf("imported-%d", i), "back")
-		c.ID = ids[i]
+		c.ID = domain.CardID(ids[i])
 		c.CreatedAt = now.Add(-time.Hour)
 		c.Position = 0
 		require.NoError(t, repo.Create(ctx, c))
@@ -539,12 +539,12 @@ func TestCardRepository_FindPracticeCards_ComplementsReviewWindowAtLearnDayStart
 	candidates, err := repo.FindDueCardsForUser(ctx, domain.UserID(ownerID), cg.ID, w, 10)
 	require.NoError(t, err)
 	learn := strongestThenNew(candidates)
-	require.Equal(t, []string{beforeDayStart.ID}, repoCardIDs(learn),
+	require.Equal(t, []string{string(beforeDayStart.ID)}, repoCardIDs(learn),
 		"only the card reviewed before the UTC date start is review-eligible")
 
 	practice, err := repo.FindPracticeCardsForUser(ctx, domain.UserID(ownerID), cg.ID, w.PracticeReviewedAfter(), 10)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{sameDay.ID, atDayStart.ID}, repoCardIDs(practice),
+	require.ElementsMatch(t, []string{string(sameDay.ID), string(atDayStart.ID)}, repoCardIDs(practice),
 		"practice holds every reviewed card the review window withholds by last_review")
 
 	union := map[string]bool{}
@@ -683,7 +683,7 @@ func TestCardRepository_FindDueCards_WeakestReviewsTieBreakByDueThenID(t *testin
 	for i := range 3 {
 		card := newCard(group.ID, fmt.Sprintf("tie-%d", i), "back")
 		require.NoError(t, repo.Create(ctx, card))
-		ids = append(ids, card.ID)
+		ids = append(ids, string(card.ID))
 		due := now
 		if i > 0 {
 			due = now.Add(-time.Hour)
@@ -708,7 +708,7 @@ func TestCardRepository_FindDueCards_WeakestReviewsUseTheReviewWindow(t *testing
 	got, err := repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, domain.NewLearnWindow(now), 20)
 	require.NoError(t, err)
 	require.Empty(t, got.WeakestReviews)
-	require.Equal(t, []string{fresh.ID}, repoCardIDs(got.NewCards))
+	require.Equal(t, []string{string(fresh.ID)}, repoCardIDs(got.NewCards))
 
 	today := newCard(group.ID, "today", "back")
 	tomorrow := newCard(group.ID, "tomorrow", "back")
@@ -723,8 +723,8 @@ func TestCardRepository_FindDueCards_WeakestReviewsUseTheReviewWindow(t *testing
 	upsertDueCardState(t, ctx, owner, due, now, now, yesterday, 2)
 	got, err = repo.FindDueCardsForUser(ctx, domain.UserID(owner), group.ID, w, 20)
 	require.NoError(t, err)
-	require.Equal(t, []string{due.ID}, repoCardIDs(got.StrongestReviews))
-	require.Equal(t, []string{due.ID}, repoCardIDs(got.WeakestReviews))
+	require.Equal(t, []string{string(due.ID)}, repoCardIDs(got.StrongestReviews))
+	require.Equal(t, []string{string(due.ID)}, repoCardIDs(got.WeakestReviews))
 }
 
 func TestCardRepository_FindDueCards_RunsOneStatement(t *testing.T) {

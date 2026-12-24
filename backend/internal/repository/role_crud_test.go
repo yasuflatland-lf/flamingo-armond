@@ -22,11 +22,11 @@ func TestRoleRepository_FindByID_Success(t *testing.T) {
 	// The initial migration seeds the admin role.
 	adminID := roleIDByName(t, ctx, "admin")
 
-	got, err := repo.FindByID(ctx, adminID)
+	got, err := repo.FindByID(ctx, domain.RoleID(adminID))
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
-	if got.ID != adminID {
+	if got.ID != domain.RoleID(adminID) {
 		t.Errorf("FindByID.ID = %q, want %q", got.ID, adminID)
 	}
 	if got.Name != "admin" {
@@ -39,7 +39,7 @@ func TestRoleRepository_FindByID_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
-	_, err := repo.FindByID(ctx, uuid.NewString())
+	_, err := repo.FindByID(ctx, domain.RoleID(uuid.NewString()))
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("FindByID(missing): want ErrRoleNotFound, got %v", err)
 	}
@@ -55,7 +55,7 @@ func TestRoleRepository_FindByIDForUpdateTx_NotFound(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 	for _, id := range []string{uuid.NewString(), "not-a-uuid"} {
 		err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-			_, err := repo.FindByIDForUpdateTx(ctx, tx, id)
+			_, err := repo.FindByIDForUpdateTx(ctx, tx, domain.RoleID(id))
 			return err
 		})
 		require.ErrorIs(t, err, repository.ErrRoleNotFound)
@@ -80,9 +80,9 @@ func TestRoleRepository_FindByIDsTx_ReturnsRolesInTx(t *testing.T) {
 		require.NotNil(t, got[domain.RoleID(roleAID)])
 		require.Nil(t, got[domain.RoleID(missing)])
 		require.NotNil(t, got[domain.RoleID(roleBID)])
-		require.Equal(t, roleAID, got[domain.RoleID(roleAID)].ID)
+		require.Equal(t, domain.RoleID(roleAID), got[domain.RoleID(roleAID)].ID)
 		require.Equal(t, domain.RoleName(nameA), got[domain.RoleID(roleAID)].Name)
-		require.Equal(t, roleBID, got[domain.RoleID(roleBID)].ID)
+		require.Equal(t, domain.RoleID(roleBID), got[domain.RoleID(roleBID)].ID)
 		require.Equal(t, domain.RoleName(nameB), got[domain.RoleID(roleBID)].Name)
 		return nil
 	})
@@ -194,20 +194,20 @@ func TestRoleRepository_UpdateTx_Success(t *testing.T) {
 	var updated *domain.Role
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		var err error
-		updated, err = repo.UpdateTx(ctx, tx, createdID, domain.RoleName(newName))
+		updated, err = repo.UpdateTx(ctx, tx, domain.RoleID(createdID), domain.RoleName(newName))
 		return err
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.ID != createdID {
+	if updated.ID != domain.RoleID(createdID) {
 		t.Errorf("Update.ID = %q, want %q", updated.ID, createdID)
 	}
 	if updated.Name != domain.RoleName(newName) {
 		t.Errorf("Update.Name = %q, want %q", updated.Name, newName)
 	}
 
-	fetched, err := repo.FindByID(ctx, createdID)
+	fetched, err := repo.FindByID(ctx, domain.RoleID(createdID))
 	if err != nil {
 		t.Fatalf("FindByID after Update: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestRoleRepository_UpdateTx_NotFound(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		_, err := repo.UpdateTx(ctx, tx, uuid.NewString(), "new-name")
+		_, err := repo.UpdateTx(ctx, tx, domain.RoleID(uuid.NewString()), "new-name")
 		return err
 	})
 	if !errors.Is(err, repository.ErrRoleNotFound) {
@@ -244,7 +244,7 @@ func TestRoleRepository_UpdateTx_Duplicate(t *testing.T) {
 	insertRole(t, ctx, nameB)
 
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		_, err := repo.UpdateTx(ctx, tx, roleAID, domain.RoleName(nameB))
+		_, err := repo.UpdateTx(ctx, tx, domain.RoleID(roleAID), domain.RoleName(nameB))
 		return err
 	})
 	if !errors.Is(err, repository.ErrRoleDuplicate) {
@@ -261,12 +261,12 @@ func TestRoleRepository_DeleteTx_Success(t *testing.T) {
 	roleID := insertRole(t, ctx, name)
 
 	if err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		return repo.DeleteTx(ctx, tx, roleID)
+		return repo.DeleteTx(ctx, tx, domain.RoleID(roleID))
 	}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 
-	_, err := repo.FindByID(ctx, roleID)
+	_, err := repo.FindByID(ctx, domain.RoleID(roleID))
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("FindByID after Delete: want ErrRoleNotFound, got %v", err)
 	}
@@ -278,7 +278,7 @@ func TestRoleRepository_DeleteTx_NotFound(t *testing.T) {
 	repo := repository.NewRoleRepository(testDB.GORM)
 
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		return repo.DeleteTx(ctx, tx, uuid.NewString())
+		return repo.DeleteTx(ctx, tx, domain.RoleID(uuid.NewString()))
 	})
 	if !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("Delete(missing id): want ErrRoleNotFound, got %v", err)
@@ -300,7 +300,7 @@ func TestRoleRepository_DeleteTx_CascadesUserRoles(t *testing.T) {
 	seedUserRole(t, ctx, userID, roleID)
 
 	if err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		return repo.DeleteTx(ctx, tx, roleID)
+		return repo.DeleteTx(ctx, tx, domain.RoleID(roleID))
 	}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}

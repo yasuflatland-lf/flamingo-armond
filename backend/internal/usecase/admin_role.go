@@ -24,11 +24,11 @@ type CreateRoleOutcome struct {
 }
 
 type adminRoleRepoForCRUD interface {
-	FindByID(ctx context.Context, id string) (*domain.Role, error)
-	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id string) (*domain.Role, error)
+	FindByID(ctx context.Context, id domain.RoleID) (*domain.Role, error)
+	FindByIDForUpdateTx(ctx context.Context, tx repository.Tx, id domain.RoleID) (*domain.Role, error)
 	CreateTx(ctx context.Context, tx repository.Tx, role *domain.Role) error
-	UpdateTx(ctx context.Context, tx repository.Tx, id string, name domain.RoleName) (*domain.Role, error)
-	DeleteTx(ctx context.Context, tx repository.Tx, id string) error
+	UpdateTx(ctx context.Context, tx repository.Tx, id domain.RoleID, name domain.RoleName) (*domain.Role, error)
+	DeleteTx(ctx context.Context, tx repository.Tx, id domain.RoleID) error
 	ListAll(ctx context.Context) ([]*domain.Role, error)
 }
 
@@ -60,7 +60,7 @@ func (u *adminRoleUsecase) Get(ctx context.Context, id string) (*domain.Role, er
 	if _, err := u.adminGate.Require(ctx, "usecase: admin role: check admin"); err != nil {
 		return nil, err
 	}
-	role, err := u.roles.FindByID(ctx, id)
+	role, err := u.roles.FindByID(ctx, domain.RoleID(id))
 	if err != nil {
 		if errors.Is(err, repository.ErrRoleNotFound) {
 			return nil, nil
@@ -130,7 +130,8 @@ func (u *adminRoleUsecase) Update(ctx context.Context, id, name string) (UpdateR
 	var repoErr error
 	operation := prefix + ": find"
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, id)
+		roleID := domain.RoleID(id)
+		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, roleID)
 		if err != nil {
 			repoErr = err
 			return err
@@ -139,11 +140,11 @@ func (u *adminRoleUsecase) Update(ctx context.Context, id, name string) (UpdateR
 			if !errors.Is(err, domain.ErrSystemRoleImmutable) {
 				return wrapInfraErr(err, prefix+": rename")
 			}
-			out.SystemRoleConflict = &SystemRoleConflictInfo{ID: existing.ID, Name: string(existing.Name)}
+			out.SystemRoleConflict = &SystemRoleConflictInfo{ID: string(existing.ID), Name: string(existing.Name)}
 			return nil
 		}
 		operation = prefix
-		out.Role, repoErr = u.roles.UpdateTx(ctx, tx, id, existing.Name)
+		out.Role, repoErr = u.roles.UpdateTx(ctx, tx, roleID, existing.Name)
 		return repoErr
 	})
 	if err != nil {
@@ -166,7 +167,8 @@ func (u *adminRoleUsecase) Delete(ctx context.Context, id string) error {
 	var repoErr error
 	operation := prefix + ": find"
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, id)
+		roleID := domain.RoleID(id)
+		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, roleID)
 		if err != nil {
 			repoErr = err
 			return err
@@ -178,7 +180,7 @@ func (u *adminRoleUsecase) Delete(ctx context.Context, id string) error {
 			return ucerr.NewForbiddenError(fmt.Sprintf("cannot delete system role %q", existing.Name))
 		}
 		operation = prefix
-		repoErr = u.roles.DeleteTx(ctx, tx, id)
+		repoErr = u.roles.DeleteTx(ctx, tx, roleID)
 		return repoErr
 	})
 	if err != nil {

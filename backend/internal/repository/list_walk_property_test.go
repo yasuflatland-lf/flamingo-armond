@@ -225,7 +225,7 @@ func checkCardWalk(t *testing.T) {
 	for i := range slices.Backward(ids) {
 		front, back := walkFaces(names, i)
 		c := newCard(deck.ID, front, back)
-		c.ID = ids[i]
+		c.ID = domain.CardID(ids[i])
 		c.CreatedAt = now.Add(time.Duration(i/3) * time.Second)
 		c.Position = []int{1, 1, 2, 3, 2, 1, 2, 1, 1, 3, 1, 2}[i]
 		require.NoError(t, repo.Create(ctx, c))
@@ -234,7 +234,7 @@ func checkCardWalk(t *testing.T) {
 	}
 	listWalk[*domain.Card, repository.CardCursor]{
 		rows: rows, compare: compareCardBatchOrder, cursor: cardCursorOf,
-		id:      func(c *domain.Card) string { return c.ID },
+		id:      func(c *domain.Card) string { return string(c.ID) },
 		columns: func(c *domain.Card) []string { return []string{string(c.Front), string(c.Back)} },
 		page: func(ctx context.Context, a *repository.CardCursor, n int, s *string) ([]*domain.Card, error) {
 			return repo.FindPageByCardgroup(ctx, string(deck.ID), a, n, s)
@@ -300,18 +300,18 @@ func checkMasterCardWalk(t *testing.T) {
 	var rows []*domain.MasterCard
 	for i := range slices.Backward(ids) {
 		front, back := walkFaces(names, i)
-		c := newMasterCard(deck.ID, front, back, i%4)
-		c.ID = ids[i]
+		c := newMasterCard(string(deck.ID), front, back, i%4)
+		c.ID = domain.MasterCardID(ids[i])
 		createMasterCardForTest(t, ctx, repo, c)
 		rows = append(rows, c)
-		createMasterCardForTest(t, ctx, repo, newMasterCard(other.ID, front, back, c.Position))
+		createMasterCardForTest(t, ctx, repo, newMasterCard(string(other.ID), front, back, c.Position))
 	}
 	listWalk[*domain.MasterCard, repository.MasterCardCursor]{
 		rows: rows, compare: compareMasterCardOrder,
-		id:      func(c *domain.MasterCard) string { return c.ID },
+		id:      func(c *domain.MasterCard) string { return string(c.ID) },
 		columns: func(c *domain.MasterCard) []string { return []string{string(c.Front), string(c.Back)} },
 		cursor: func(c *domain.MasterCard) *repository.MasterCardCursor {
-			return &repository.MasterCardCursor{ID: c.ID, Position: &c.Position}
+			return &repository.MasterCardCursor{ID: string(c.ID), Position: &c.Position}
 		},
 		page: func(ctx context.Context, a *repository.MasterCardCursor, n int, s *string) ([]*domain.MasterCard, error) {
 			return repo.FindPageByMasterCardgroup(ctx, deck.ID, a, n, s)
@@ -337,29 +337,29 @@ func checkCatalogWalk(t *testing.T, published bool) {
 		page, count = repo.FindPublishedPage, repo.CountPublished
 		all := strings.Join(names, "-")
 		draft := insertDraftMCG(t, ctx, "draft-"+all)
-		insertMasterCards(t, ctx, draft.ID, 1)
+		insertMasterCards(t, ctx, string(draft.ID), 1)
 		insertPublishedMCG(t, ctx, "empty-"+all, 0)
 	}
 	var rows []*repository.MasterCatalogItem
 	for i := range slices.Backward(ids) {
 		d := newMasterCardgroupMinimal(names[i])
-		d.ID = ids[i]
+		d.ID = domain.MasterCardgroupID(ids[i])
 		d.SortOrder = i % 4
 		if published || i%3 != 0 {
 			d.Status = domain.MasterStatusPublished
 		}
 		createMasterCardgroupForTest(t, ctx, repo, d)
 		if published || i%3 != 1 {
-			insertMasterCards(t, ctx, d.ID, 1)
+			insertMasterCards(t, ctx, string(d.ID), 1)
 		}
 		rows = append(rows, &repository.MasterCatalogItem{Cardgroup: d})
 	}
 	listWalk[*repository.MasterCatalogItem, repository.MasterCatalogCursor]{
 		rows: rows, tag: tag, compare: compareCatalogOrder, page: page, count: count,
-		id:      func(c *repository.MasterCatalogItem) string { return c.Cardgroup.ID },
+		id:      func(c *repository.MasterCatalogItem) string { return string(c.Cardgroup.ID) },
 		columns: func(c *repository.MasterCatalogItem) []string { return []string{string(c.Cardgroup.Name)} },
 		cursor: func(c *repository.MasterCatalogItem) *repository.MasterCatalogCursor {
-			return &repository.MasterCatalogCursor{ID: c.Cardgroup.ID, SortOrder: &c.Cardgroup.SortOrder}
+			return &repository.MasterCatalogCursor{ID: string(c.Cardgroup.ID), SortOrder: &c.Cardgroup.SortOrder}
 		},
 	}.check(t)
 }

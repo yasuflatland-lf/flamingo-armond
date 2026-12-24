@@ -121,7 +121,7 @@ func TestUserCardFSRSToDomain_AcceptsValidRow(t *testing.T) {
 	require.NotNil(t, got)
 	require.Equal(t, &domain.UserCardFSRS{
 		UserID: domain.UserID(row.UserID),
-		CardID: row.CardID,
+		CardID: domain.CardID(row.CardID),
 		State: domain.FSRSState{
 			Due:           row.Due,
 			Stability:     row.Stability,

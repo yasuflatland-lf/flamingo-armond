@@ -31,10 +31,10 @@ func TestMasterCardgroupRepository_CountCards_CountsOwnedCards(t *testing.T) {
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 
 	m := insertDraftMCG(t, ctx, "CountCards Owned "+uuid.NewString())
-	insertMasterCards(t, ctx, m.ID, 5)
+	insertMasterCards(t, ctx, string(m.ID), 5)
 
 	other := insertDraftMCG(t, ctx, "CountCards Other "+uuid.NewString())
-	insertMasterCards(t, ctx, other.ID, 2)
+	insertMasterCards(t, ctx, string(other.ID), 2)
 
 	total, err := repo.CountCards(ctx, m.ID)
 	require.NoError(t, err)
@@ -50,7 +50,7 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_DraftVisible(t *testing.T) 
 	base := uuid.NewString()
 	pub := insertPublishedMCG(t, ctx, "AdminPage Pub "+base, 1)
 	draft := insertDraftMCG(t, ctx, "AdminPage Draft "+base)
-	ourIDs := []string{pub.ID, draft.ID}
+	ourIDs := []string{string(pub.ID), string(draft.ID)}
 
 	search := base
 	page, err := repo.FindPageAnyStatus(ctx, nil, repository.PageCap, &search)
@@ -58,8 +58,8 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_DraftVisible(t *testing.T) 
 
 	ours := filterCatalogByIDs(page, ourIDs)
 	ids := catalogIDs(ours)
-	require.Contains(t, ids, pub.ID, "published row must appear in admin page")
-	require.Contains(t, ids, draft.ID, "draft row must appear in admin page")
+	require.Contains(t, ids, string(pub.ID), "published row must appear in admin page")
+	require.Contains(t, ids, string(draft.ID), "draft row must appear in admin page")
 }
 
 func TestMasterCardgroupRepository_FindPageAnyStatus_CardCountAggregation(t *testing.T) {
@@ -69,21 +69,21 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_CardCountAggregation(t *tes
 
 	base := uuid.NewString()
 	withCards := insertDraftMCG(t, ctx, "AdminCards WithCards "+base)
-	insertMasterCards(t, ctx, withCards.ID, 4)
+	insertMasterCards(t, ctx, string(withCards.ID), 4)
 	empty := insertDraftMCG(t, ctx, "AdminCards Empty "+base)
 
 	search := base
 	page, err := repo.FindPageAnyStatus(ctx, nil, repository.PageCap, &search)
 	require.NoError(t, err)
 
-	ours := filterCatalogByIDs(page, []string{withCards.ID, empty.ID})
+	ours := filterCatalogByIDs(page, []string{string(withCards.ID), string(empty.ID)})
 	counts := map[string]int64{}
 	for _, it := range ours {
-		counts[it.Cardgroup.ID] = it.CardCount
+		counts[string(it.Cardgroup.ID)] = it.CardCount
 	}
-	require.Equal(t, int64(4), counts[withCards.ID],
+	require.Equal(t, int64(4), counts[string(withCards.ID)],
 		"draft deck with 4 cards must report cardCount=4")
-	require.Equal(t, int64(0), counts[empty.ID],
+	require.Equal(t, int64(0), counts[string(empty.ID)],
 		"draft deck with no cards must report cardCount=0")
 }
 
@@ -119,7 +119,7 @@ func TestMasterCardgroupRepository_FindByIDForUpdateTx_NotFound(t *testing.T) {
 	tx := testDB.GORM.WithContext(ctx).Begin()
 	require.NoError(t, tx.Error)
 	defer tx.Rollback()
-	got, err := repo.FindByIDForUpdateTx(ctx, repository.NewTxForTest(tx), uuid.NewString())
+	got, err := repo.FindByIDForUpdateTx(ctx, repository.NewTxForTest(tx), domain.MasterCardgroupID(uuid.NewString()))
 	require.ErrorIs(t, err, repository.ErrNotFound)
 	require.Nil(t, got)
 }
@@ -171,8 +171,8 @@ func TestMasterCardgroupRepository_CountCardsTx_CountsOwnedCards(t *testing.T) {
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
 	draft := insertDraftMCG(t, ctx, "Owned Cards "+uuid.NewString())
 	other := insertDraftMCG(t, ctx, "Other Cards "+uuid.NewString())
-	insertMasterCards(t, ctx, draft.ID, 2)
-	insertMasterCards(t, ctx, other.ID, 1)
+	insertMasterCards(t, ctx, string(draft.ID), 2)
+	insertMasterCards(t, ctx, string(other.ID), 1)
 
 	tx := testDB.GORM.WithContext(ctx).Begin()
 	require.NoError(t, tx.Error)

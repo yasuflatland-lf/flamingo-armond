@@ -13,7 +13,7 @@ import (
 )
 
 type publishedMasterFinder interface {
-	FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
+	FindPublishedByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 }
 
 // Learners must not be able to distinguish draft or empty decks from unknown IDs.
@@ -27,7 +27,7 @@ func newPublishedMasterGate(f publishedMasterFinder) publishedMasterGate {
 }
 
 func (g publishedMasterGate) verify(ctx context.Context, id, opPrefix string) (*domain.MasterCardgroup, bool, error) {
-	deck, err := g.finder.FindPublishedByID(ctx, id)
+	deck, err := g.finder.FindPublishedByID(ctx, domain.MasterCardgroupID(id))
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, true, nil
 	}

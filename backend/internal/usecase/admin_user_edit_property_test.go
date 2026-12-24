@@ -409,7 +409,7 @@ func TestAdminUser_EditUser_InputValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := newAdminEditDB(false, 2)
 			for _, id := range ids {
-				db.roles[domain.RoleID(id)] = &domain.Role{ID: id, Name: domain.GeneralRoleName}
+				db.roles[domain.RoleID(id)] = &domain.Role{ID: domain.RoleID(id), Name: domain.GeneralRoleName}
 			}
 			got, err := db.usecase().EditUser(adminCallerCtx(adminSelfID), adminOtherID, tc.input)
 			require.NoError(t, err)

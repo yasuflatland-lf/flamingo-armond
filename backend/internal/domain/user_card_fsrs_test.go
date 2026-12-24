@@ -26,7 +26,7 @@ func TestUserCardFSRSOrNew(t *testing.T) {
 
 	createdAt := time.Date(2026, 5, 13, 9, 0, 0, 0, time.UTC)
 	userID := UserID("u-1")
-	cardID := "card-1"
+	cardID := CardID("card-1")
 
 	t.Run("nil record returns the default new-card state", func(t *testing.T) {
 		t.Parallel()

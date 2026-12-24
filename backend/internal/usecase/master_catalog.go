@@ -17,8 +17,8 @@ type MasterCatalogReadRepository interface {
 		search *string,
 	) ([]*repository.MasterCatalogItem, error)
 	CountPublished(ctx context.Context, search *string) (int64, error)
-	FindPublishedByID(ctx context.Context, id string) (*domain.MasterCardgroup, error)
-	CountCards(ctx context.Context, masterCardgroupID string) (int64, error)
+	FindPublishedByID(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
+	CountCards(ctx context.Context, masterCardgroupID domain.MasterCardgroupID) (int64, error)
 }
 
 var masterCatalogOrdering = cursorOrderingOf(repository.MasterCatalogPageOrder)
@@ -51,7 +51,7 @@ func NewMasterCatalogUsecase(repo MasterCatalogReadRepository) MasterCatalogUsec
 	return &masterCatalogUsecase{gate: newPublishedMasterGate(repo), repo: repo}
 }
 
-type masterCatalogFindByID func(ctx context.Context, id string) (*domain.MasterCardgroup, error)
+type masterCatalogFindByID func(ctx context.Context, id domain.MasterCardgroupID) (*domain.MasterCardgroup, error)
 
 type masterCatalogPageFetch func(
 	ctx context.Context,
@@ -98,12 +98,12 @@ func listMasterCatalogConnection(
 
 	return buildConnection(first, after != nil, connectionSpec[*MasterCatalogItem]{
 		ordering: masterCatalogOrdering,
-		id:       func(it *MasterCatalogItem) string { return it.Cardgroup.ID },
+		id:       func(it *MasterCatalogItem) string { return string(it.Cardgroup.ID) },
 		orderKey: func(item *MasterCatalogItem) (id, key string, ok bool) {
 			if item == nil || item.Cardgroup == nil {
 				return "", "", false
 			}
-			return item.Cardgroup.ID, masterCatalogOrderKey(item.Cardgroup), true
+			return string(item.Cardgroup.ID), masterCatalogOrderKey(item.Cardgroup), true
 		},
 	}, func(want int) ([]*MasterCatalogItem, error) {
 		rows, e := fetch(ctx, after, want, search)
@@ -147,7 +147,9 @@ func resolveMasterCatalogCursor(
 ) (*repository.MasterCatalogCursor, error) {
 	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.MasterCardgroup, repository.MasterCatalogCursor]{
 		ordering: masterCatalogOrdering,
-		find:     find,
+		find: func(ctx context.Context, id string) (*domain.MasterCardgroup, error) {
+			return find(ctx, domain.MasterCardgroupID(id))
+		},
 		newCursor: func(id string) *repository.MasterCatalogCursor {
 			return &repository.MasterCatalogCursor{ID: id}
 		},
@@ -171,7 +173,7 @@ func (u *masterCatalogUsecase) FindPublishedMaster(ctx context.Context, id strin
 	if notFound {
 		return nil, nil // Do not reveal whether a hidden deck exists.
 	}
-	count, err := u.repo.CountCards(ctx, id)
+	count, err := u.repo.CountCards(ctx, domain.MasterCardgroupID(id))
 	if err != nil {
 		return nil, wrapInfraErr(err, "usecase: master catalog: find published master: count cards")
 	}

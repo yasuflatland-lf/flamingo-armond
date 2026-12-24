@@ -7,7 +7,7 @@ import (
 )
 
 type Card struct {
-	ID          string
+	ID          CardID
 	CardgroupID CardgroupID
 	CardFace
 	CreatedAt time.Time
@@ -38,7 +38,7 @@ func newCard(cardgroupID CardgroupID, face CardFace, position int, now time.Time
 		return nil, eris.Wrap(err, "card: new id")
 	}
 	return &Card{
-		ID:          id,
+		ID:          CardID(id),
 		CardgroupID: cardgroupID,
 		CardFace:    face,
 		Position:    position,

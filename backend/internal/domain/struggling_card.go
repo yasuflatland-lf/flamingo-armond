@@ -3,7 +3,7 @@ package domain
 const StrugglingMinLapses = 1
 
 type StrugglingCard struct {
-	CardID string
+	CardID CardID
 	Lapses int
 }
 

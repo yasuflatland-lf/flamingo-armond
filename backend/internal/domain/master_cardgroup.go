@@ -21,7 +21,7 @@ func (s MasterCardgroupStatus) IsValid() bool {
 }
 
 type MasterCardgroup struct {
-	ID               string
+	ID               MasterCardgroupID
 	Name             CardgroupName
 	Description      Description
 	Version          int
@@ -48,7 +48,7 @@ func NewMasterCardgroup(
 		return nil, eris.Wrap(err, "master cardgroup: new id")
 	}
 	return &MasterCardgroup{
-		ID:               id,
+		ID:               MasterCardgroupID(id),
 		Name:             name,
 		Description:      description,
 		Version:          1,

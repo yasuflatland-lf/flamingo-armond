@@ -189,7 +189,7 @@ func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
 	card := newCard(group.ID, "front", "back")
 	require.NoError(t, cardRepo.Create(ctx, card))
 	masterGroup := insertMCGForCardTest(t, ctx, "Length check")
-	masterCard := newMasterCard(masterGroup.ID, "front", "back", 0)
+	masterCard := newMasterCard(string(masterGroup.ID), "front", "back", 0)
 	createMasterCardForTest(t, ctx, masterCardRepo, masterCard)
 
 	back := strings.Repeat("a", 10001)
@@ -215,7 +215,7 @@ func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
 			field:      "back",
 			write: func() error {
 				return runTx(ctx, func(tx repository.Tx) error {
-					return masterCardRepo.CreateTx(ctx, tx, newMasterCard(masterGroup.ID, "create", back, 1))
+					return masterCardRepo.CreateTx(ctx, tx, newMasterCard(string(masterGroup.ID), "create", back, 1))
 				})
 			},
 		},
@@ -237,7 +237,7 @@ func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
 			write: func() error {
 				return runTx(ctx, func(tx repository.Tx) error {
 					_, err := masterCardRepo.UpsertManyTx(ctx, tx, []*domain.MasterCard{
-						newMasterCard(masterGroup.ID, "upsert", back, 2),
+						newMasterCard(string(masterGroup.ID), "upsert", back, 2),
 					})
 					return err
 				})
@@ -374,7 +374,7 @@ func TestFrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
 			index: "uq_master_cards_cg_front",
 			write: func(t *testing.T, ctx context.Context, front string) error {
 				return runTx(ctx, func(tx repository.Tx) error {
-					return masterCards.CreateTx(ctx, tx, newMasterCard(masterGroup.ID, front, "back", 0))
+					return masterCards.CreateTx(ctx, tx, newMasterCard(string(masterGroup.ID), front, "back", 0))
 				})
 			},
 		},
@@ -382,7 +382,7 @@ func TestFrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
 			name:  "masterCard.UpdateTx",
 			index: "uq_master_cards_cg_front",
 			write: func(t *testing.T, ctx context.Context, front string) error {
-				card := newMasterCard(masterGroup.ID, uuid.NewString(), "back", 0)
+				card := newMasterCard(string(masterGroup.ID), uuid.NewString(), "back", 0)
 				createMasterCardForTest(t, ctx, masterCards, card)
 				return runTx(ctx, func(tx repository.Tx) error {
 					_, err := masterCards.UpdateTx(ctx, tx, card.ID, repository.MasterCardUpdate{Front: &front})
@@ -395,7 +395,7 @@ func TestFrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
 			index: "uq_master_cards_cg_front",
 			write: func(t *testing.T, ctx context.Context, front string) error {
 				return runTx(ctx, func(tx repository.Tx) error {
-					card := newMasterCard(masterGroup.ID, front, "back", 0)
+					card := newMasterCard(string(masterGroup.ID), front, "back", 0)
 					_, err := masterCards.UpsertManyTx(ctx, tx, []*domain.MasterCard{card})
 					return err
 				})

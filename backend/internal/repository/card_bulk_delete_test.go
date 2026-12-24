@@ -29,8 +29,8 @@ func TestCardRepository_DeleteByIDs_Property_DeletesOnlyOwnRequestedCards(t *tes
 			for j := range count {
 				card := newCard(cg.ID, fmt.Sprintf("front-%d", j), "back")
 				require.NoError(rt, repo.Create(ctx, card))
-				want[i][card.ID] = true
-				candidates = append(candidates, card.ID)
+				want[i][string(card.ID)] = true
+				candidates = append(candidates, string(card.ID))
 			}
 		}
 		for range rapid.IntRange(0, 3).Draw(rt, "missing") {
@@ -58,7 +58,7 @@ func TestCardRepository_DeleteByIDs_Property_DeletesOnlyOwnRequestedCards(t *tes
 			require.Len(rt, rows, len(want[i]))
 			got := make(map[string]bool)
 			for _, card := range rows {
-				got[card.ID] = true
+				got[string(card.ID)] = true
 			}
 			require.Equal(rt, want[i], got)
 		}

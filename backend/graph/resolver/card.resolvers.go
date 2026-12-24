@@ -45,7 +45,7 @@ func (r *cardResolver) UserCardState(ctx context.Context, obj *model.Card) (*mod
 	if err != nil {
 		return nil, classifyLoaderErr(ctx, err, "resolver: user card state")
 	}
-	ucs = domain.UserCardFSRSOrNew(ucs, domain.UserID(user.Sub), obj.ID, obj.CreatedAt)
+	ucs = domain.UserCardFSRSOrNew(ucs, domain.UserID(user.Sub), domain.CardID(obj.ID), obj.CreatedAt)
 	return toUserCardStateModel(ucs), nil
 }
 

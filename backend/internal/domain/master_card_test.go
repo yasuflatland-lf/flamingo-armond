@@ -18,7 +18,7 @@ func TestNewMasterCard(t *testing.T) {
 		c, err := NewMasterCard("mcg", "  front  ", "back", 3, now)
 		require.NoError(t, err)
 		require.NotEmpty(t, c.ID, "constructor must generate an ID")
-		require.Equal(t, "mcg", c.MasterCardgroupID)
+		require.Equal(t, MasterCardgroupID("mcg"), c.MasterCardgroupID)
 		require.Equal(t, CardFace{Front: "front", Back: "back"}, c.CardFace)
 		require.Equal(t, 3, c.Position)
 		require.Equal(t, now, c.CreatedAt)
@@ -72,7 +72,7 @@ func TestMasterCardBelongsToMasterCardgroup(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tc.want, tc.card.BelongsToMasterCardgroup(tc.masterCardgroupID))
+			require.Equal(t, tc.want, tc.card.BelongsToMasterCardgroup(MasterCardgroupID(tc.masterCardgroupID)))
 		})
 	}
 }

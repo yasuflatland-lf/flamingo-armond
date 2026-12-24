@@ -149,7 +149,7 @@ func rowsToUserCardFSRSMap(rows []gormUserCardFSRS) (map[string]*domain.UserCard
 		if err != nil {
 			return nil, err
 		}
-		out[ucs.CardID] = ucs
+		out[string(ucs.CardID)] = ucs
 	}
 	return out, nil
 }
@@ -157,7 +157,7 @@ func rowsToUserCardFSRSMap(rows []gormUserCardFSRS) (map[string]*domain.UserCard
 func userCardFSRSToRow(u *domain.UserCardFSRS) *gormUserCardFSRS {
 	return &gormUserCardFSRS{
 		UserID:        string(u.UserID),
-		CardID:        u.CardID,
+		CardID:        string(u.CardID),
 		State:         int(u.State.Phase),
 		Due:           u.State.Due,
 		Stability:     u.State.Stability,
@@ -190,7 +190,7 @@ func userCardFSRSToDomain(row gormUserCardFSRS) (*domain.UserCardFSRS, error) {
 	}
 	return &domain.UserCardFSRS{
 		UserID: domain.UserID(row.UserID),
-		CardID: row.CardID,
+		CardID: domain.CardID(row.CardID),
 		State: domain.FSRSState{
 			Due:           row.Due,
 			Stability:     row.Stability,

@@ -49,7 +49,7 @@ func TestInterleave_Property_FollowsRatioRules(t *testing.T) {
 		in := rapid.Permutation(cards).Draw(t, "inputOrder")
 		var wantNew, wantReview []domain.DueCard
 		for _, card := range in {
-			if strings.HasPrefix(card.Card.ID, "new-") {
+			if strings.HasPrefix(string(card.Card.ID), "new-") {
 				wantNew = append(wantNew, card)
 			} else {
 				wantReview = append(wantReview, card)
@@ -69,7 +69,7 @@ func checkInterleaveRatioRules(t *rapid.T, got, wantNew, wantReview []domain.Due
 	require.Len(t, got, len(wantNew)+len(wantReview))
 	var gotNew, gotReview []domain.DueCard
 	for _, card := range got {
-		if strings.HasPrefix(card.Card.ID, "new-") {
+		if strings.HasPrefix(string(card.Card.ID), "new-") {
 			gotNew = append(gotNew, card)
 		} else {
 			gotReview = append(gotReview, card)
@@ -94,7 +94,7 @@ func checkInterleaveRatioRules(t *rapid.T, got, wantNew, wantReview []domain.Due
 			require.True(t, slices.Equal(wantNew[newSeen:], got[i:]), "ratio %d/%d: trailing new cards", num, den)
 			break
 		}
-		if strings.HasPrefix(card.Card.ID, "new-") {
+		if strings.HasPrefix(string(card.Card.ID), "new-") {
 			newSeen++
 		} else {
 			reviewSeen++
@@ -118,7 +118,7 @@ func checkInterleaveRatioRules(t *rapid.T, got, wantNew, wantReview []domain.Due
 	if len(wantNew) >= sessionSize && len(wantReview) >= sessionSize {
 		newInSession := 0
 		for _, card := range got[:sessionSize] {
-			if strings.HasPrefix(card.Card.ID, "new-") {
+			if strings.HasPrefix(string(card.Card.ID), "new-") {
 				newInSession++
 			}
 		}

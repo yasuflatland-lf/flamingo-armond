@@ -152,7 +152,7 @@ func (r *userRoleRepo) ListByUserIDs(ctx context.Context, userIDs []string) (map
 	out := make(map[string][]*domain.Role, len(rows))
 	for i := range rows {
 		out[rows[i].UserID] = append(out[rows[i].UserID], &domain.Role{
-			ID:   rows[i].ID,
+			ID:   domain.RoleID(rows[i].ID),
 			Name: domain.RoleName(rows[i].Name),
 		})
 	}

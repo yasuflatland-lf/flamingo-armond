@@ -16,7 +16,7 @@ import (
 func newSwipeLearnDayFixture(existing *domain.UserCardFSRS, now time.Time, logger *slog.Logger) (SwipeUsecase, *mockSwipeRecordRepoForSwipe) {
 	byCardID := map[string]*domain.UserCardFSRS{}
 	if existing != nil {
-		byCardID[existing.CardID] = existing
+		byCardID[string(existing.CardID)] = existing
 	}
 	if logger == nil {
 		logger = newTestLogger()

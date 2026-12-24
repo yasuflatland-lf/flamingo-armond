@@ -57,26 +57,26 @@ func TestCardRepository_LearnAndPractice_Property_MatchModel(t *testing.T) {
 			cards[i].Card = card
 			kind := rapid.SampledFrom([]string{"none", "own", "other", "both"}).Draw(rt, "records")
 			if kind == "own" || kind == "both" {
-				cards[i].Schedule = seed(owner, card.ID, drawDue())
+				cards[i].Schedule = seed(owner, string(card.ID), drawDue())
 			}
 			if kind == "other" || kind == "both" {
-				seed(other, card.ID, drawDue())
+				seed(other, string(card.ID), drawDue())
 			}
 		}
 		for i := range extraCount {
 			card := create(extra.ID, i)
 			due := rapid.SampledFrom([]time.Time{now, w.DueBefore.Add(-time.Microsecond)}).Draw(rt, "extraDue")
-			seed(owner, card.ID, due)
+			seed(owner, string(card.ID), due)
 		}
 
 		want, reviews := modelLearnQueue(cards, w, learnLimit)
 		practice := modelPracticeSet(cards, w)
 		for _, card := range cards {
 			id := card.Card.ID
-			_, inPractice := practice[id]
-			require.False(rt, reviews[id] && inPractice, "overlap for %s", id)
+			_, inPractice := practice[string(id)]
+			require.False(rt, reviews[string(id)] && inPractice, "overlap for %s", id)
 			if card.Schedule != nil && card.Schedule.State.Due.Before(w.DueBefore) {
-				require.NotEqual(rt, reviews[id], inPractice, "expected one window for %s", id)
+				require.NotEqual(rt, reviews[string(id)], inPractice, "expected one window for %s", id)
 			}
 		}
 
@@ -102,10 +102,10 @@ func TestCardRepository_LearnAndPractice_Property_MatchModel(t *testing.T) {
 		seen := make(map[string]bool)
 		for _, card := range result {
 			id := card.Card.ID
-			require.Contains(rt, practice, id)
-			require.False(rt, seen[id], "duplicate practice card %s", id)
-			seen[id] = true
-			requireCardSchedule(rt, practice[id], card.Schedule)
+			require.Contains(rt, practice, string(id))
+			require.False(rt, seen[string(id)], "duplicate practice card %s", id)
+			seen[string(id)] = true
+			requireCardSchedule(rt, practice[string(id)], card.Schedule)
 		}
 		if practiceLimit >= len(practice) {
 			for id := range practice {
@@ -127,7 +127,7 @@ func drawCardSchedule(rt *rapid.T, w domain.LearnWindow, user domain.UserID, car
 	reps := rapid.IntRange(1, 100).Draw(rt, "reps")
 	return &domain.UserCardFSRS{
 		UserID:    user,
-		CardID:    cardID,
+		CardID:    domain.CardID(cardID),
 		CreatedAt: w.Now.Add(-time.Duration(rapid.IntRange(6, 30).Draw(rt, "recordAgeDays")) * 24 * time.Hour),
 		State: domain.FSRSState{
 			Phase:         phase,
@@ -167,7 +167,7 @@ func modelLearnQueue(cards []domain.DueCard, w domain.LearnWindow, limit int) (d
 		state := card.Schedule.State
 		if state.Due.Before(w.DueBefore) && state.LastReview.Before(w.ReviewedBefore) {
 			reviews = append(reviews, card)
-			ids[card.Card.ID] = true
+			ids[string(card.Card.ID)] = true
 		}
 	}
 	key := func(state domain.FSRSState) float64 {
@@ -196,7 +196,7 @@ func modelPracticeSet(cards []domain.DueCard, w domain.LearnWindow) map[string]*
 	practice := make(map[string]*domain.UserCardFSRS)
 	for _, card := range cards {
 		if card.Schedule != nil && !card.Schedule.State.LastReview.Before(w.PracticeReviewedAfter()) {
-			practice[card.Card.ID] = card.Schedule
+			practice[string(card.Card.ID)] = card.Schedule
 		}
 	}
 	return practice

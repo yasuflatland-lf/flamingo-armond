@@ -12,7 +12,7 @@ import (
 
 func dueCard(id string, state domain.FSRSPhase, due time.Time) domain.DueCard {
 	return domain.DueCard{
-		Card:     &domain.Card{ID: id},
+		Card:     &domain.Card{ID: domain.CardID(id)},
 		Schedule: &domain.UserCardFSRS{State: domain.FSRSState{Phase: state, Due: due}},
 	}
 }
@@ -20,7 +20,7 @@ func dueCard(id string, state domain.FSRSPhase, due time.Time) domain.DueCard {
 func cardIDs(cards []domain.DueCard) []string {
 	out := make([]string, len(cards))
 	for i, card := range cards {
-		out[i] = card.Card.ID
+		out[i] = string(card.Card.ID)
 	}
 	return out
 }

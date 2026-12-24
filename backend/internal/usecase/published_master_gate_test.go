@@ -16,7 +16,7 @@ type fakePublishedMasterFinder struct {
 	called bool
 }
 
-func (f *fakePublishedMasterFinder) FindPublishedByID(context.Context, string) (*domain.MasterCardgroup, error) {
+func (f *fakePublishedMasterFinder) FindPublishedByID(context.Context, domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
 	f.called = true
 	if f.err != nil {
 		return nil, f.err

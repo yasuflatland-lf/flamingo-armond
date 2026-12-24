@@ -13,7 +13,7 @@ import (
 
 func publishedMasterDeck(id string) *domain.MasterCardgroup {
 	return &domain.MasterCardgroup{
-		ID:      id,
+		ID:      domain.MasterCardgroupID(id),
 		Name:    domain.CardgroupName("Deck " + id),
 		Status:  domain.MasterStatusPublished,
 		Version: 1,
@@ -31,7 +31,7 @@ func TestListPublicMasterCards_DraftOrUnknownDeck_BadUserInput(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{}
 	mcg := &mockMasterCardgroupReadRepo{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, repository.ErrNotFound },
 	}
 	uc := newMasterCardUC(t, mc, mcg, true)
 	_, err := uc.ListPublicMasterCards(authedCtx("u1"), MasterCardConnectionInput{MasterCardgroupID: "missing"})
@@ -45,7 +45,7 @@ func TestListPublicMasterCards_FindPublishedByID_InfraError_Wrapped(t *testing.T
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{}
 	mcg := &mockMasterCardgroupReadRepo{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, eris.New("db down") },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, eris.New("db down") },
 	}
 	uc := newMasterCardUC(t, mc, mcg, true)
 	_, err := uc.ListPublicMasterCards(authedCtx("u1"), MasterCardConnectionInput{MasterCardgroupID: "id-1"})
@@ -58,7 +58,7 @@ func TestListPublicMasterCards_FindPublishedByID_InfraError_Wrapped(t *testing.T
 func TestListPublicMasterCards_FindPublishedByID_ContextCancelled_PassesThrough(t *testing.T) {
 	t.Parallel()
 	mcg := &mockMasterCardgroupReadRepo{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) { return nil, context.Canceled },
 	}
 	uc := newMasterCardUC(t, &mockMasterCardReadRepo{}, mcg, true)
 	_, err := uc.ListPublicMasterCards(authedCtx("u1"), MasterCardConnectionInput{MasterCardgroupID: "id-1"})
@@ -70,7 +70,9 @@ func TestListPublicMasterCards_FindPage_RepoError_Wrapped(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{findPageErr: eris.New("db boom")}
 	mcg := &mockMasterCardgroupReadRepo{
-		findPublishedByIDFn: func(string) (*domain.MasterCardgroup, error) { return publishedMasterDeck("id-1"), nil },
+		findPublishedByIDFn: func(domain.MasterCardgroupID) (*domain.MasterCardgroup, error) {
+			return publishedMasterDeck("id-1"), nil
+		},
 	}
 	uc := newMasterCardUC(t, mc, mcg, true)
 	_, err := uc.ListPublicMasterCards(authedCtx("u1"), MasterCardConnectionInput{

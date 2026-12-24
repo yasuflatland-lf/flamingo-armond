@@ -53,7 +53,7 @@ func toMasterCardgroupModelFromParts(m *domain.MasterCardgroup, cardCount int) *
 		return nil
 	}
 	return &model.MasterCardgroup{
-		ID:               m.ID,
+		ID:               string(m.ID),
 		Name:             m.Name.String(),
 		Description:      m.Description.Ptr(),
 		Version:          m.Version,
@@ -82,7 +82,7 @@ func toCardModel(card *domain.Card) *model.Card {
 		return nil
 	}
 	return &model.Card{
-		ID:          card.ID,
+		ID:          string(card.ID),
 		Front:       string(card.Front),
 		Back:        string(card.Back),
 		CardgroupID: string(card.CardgroupID),
@@ -95,8 +95,8 @@ func toMasterCardModel(card *domain.MasterCard) *model.MasterCard {
 		return nil
 	}
 	return &model.MasterCard{
-		ID:                card.ID,
-		MasterCardgroupID: card.MasterCardgroupID,
+		ID:                string(card.ID),
+		MasterCardgroupID: string(card.MasterCardgroupID),
 		Front:             string(card.Front),
 		Back:              string(card.Back),
 		Position:          card.Position,
@@ -165,7 +165,7 @@ func toRoleModel(r *domain.Role) *model.Role {
 	if r == nil {
 		return nil
 	}
-	return &model.Role{ID: r.ID, Name: string(r.Name)}
+	return &model.Role{ID: string(r.ID), Name: string(r.Name)}
 }
 
 func toRoleModels(ctx context.Context, roles []*domain.Role) []*model.Role {
