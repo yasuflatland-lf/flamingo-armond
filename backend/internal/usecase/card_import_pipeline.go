@@ -138,7 +138,7 @@ func runCardImport[R any](ctx context.Context, text ImportText, p cardImportPipe
 	if err := runInTx(ctx, p.tx, func(tx repository.Tx) error {
 		r, err := p.upsert(ctx, tx, rows)
 		if err != nil {
-			return eris.Wrap(err, p.wrap+": repo")
+			return wrapInfraErr(err, p.wrap+": repo")
 		}
 		result = r
 		return nil
