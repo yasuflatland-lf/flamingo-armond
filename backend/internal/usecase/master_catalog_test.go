@@ -217,7 +217,7 @@ func TestListPublishedConnection_Forward_TrimsExtraRow_SetsHasNext(t *testing.T)
 	repo := &mockMasterCatalogRepository{
 		findPageTotal: 5,
 		findPageResult: []*repository.MasterCatalogItem{
-			catalogItem("a", 10), catalogItem("b", 20), catalogItem("c", 30),
+			catalogItem(cursorIDA, 10), catalogItem(cursorIDB, 20), catalogItem(cursorIDC, 30),
 		},
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
@@ -240,8 +240,8 @@ func TestListPublishedConnection_Forward_TrimsExtraRow_SetsHasNext(t *testing.T)
 	if total := mustCountTotal(t, out.CountTotal); total != 5 {
 		t.Fatalf("want TotalCount=5, got %d", total)
 	}
-	if out.StartCur != "a" || out.EndCur != "b" {
-		t.Fatalf("want start=a end=b, got start=%s end=%s", out.StartCur, out.EndCur)
+	if out.StartCur != cursorIDA || out.EndCur != cursorIDB {
+		t.Fatalf("want start=%s end=%s, got start=%s end=%s", cursorIDA, cursorIDB, out.StartCur, out.EndCur)
 	}
 	if out.Items[0].CardCount != 10 {
 		t.Fatalf("want cardCount 10 preserved, got %d", out.Items[0].CardCount)
@@ -262,7 +262,7 @@ func TestListPublishedConnection_Forward_TrimsExtraRow_SetsHasNext(t *testing.T)
 func TestListPublishedConnection_Forward_NoExtraRow_NoNextPage(t *testing.T) {
 	repo := &mockMasterCatalogRepository{
 		findPageTotal:  2,
-		findPageResult: []*repository.MasterCatalogItem{catalogItem("a", 1), catalogItem("b", 2)},
+		findPageResult: []*repository.MasterCatalogItem{catalogItem(cursorIDA, 1), catalogItem(cursorIDB, 2)},
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
@@ -287,7 +287,7 @@ func TestListPublishedConnection_AfterWithoutFirst(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	after := idCursor("m1")
+	after := idCursor(cursorIDA)
 	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{After: after})
 	assertValidationError(t, err, "after", "after requires first")
 	if len(repo.findPageCalls) != 0 {
@@ -382,7 +382,7 @@ func TestListPublishedConnection_SearchTrimmed(t *testing.T) {
 
 func TestListPublishedConnection_CursorRejectsDraftViaPublishedScope(t *testing.T) {
 	t.Parallel()
-	cur := idCursor("draft-id")
+	cur := idCursor(cursorForeignID)
 	repo := &mockMasterCatalogRepository{
 		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Draft"), Status: domain.MasterStatusDraft}, nil
@@ -408,7 +408,7 @@ func TestListPublishedConnection_CursorRejectsDraftViaPublishedScope(t *testing.
 
 func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 	t.Parallel()
-	cur := idCursor("draft-id")
+	cur := idCursor(cursorForeignID)
 	repo := &mockMasterCatalogRepository{
 		findPageAnyStatusTotal: 1,
 		findPageAnyStatus:      []*repository.MasterCatalogItem{catalogItem("x", 1)},
@@ -428,8 +428,8 @@ func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("admin cursor must hydrate a draft via FindByID, got %v", err)
 	}
-	if repo.findAdminCalls[0].After == nil || repo.findAdminCalls[0].After.ID != "draft-id" {
-		t.Fatalf("want after cursor id=draft-id hydrated, got %+v", repo.findAdminCalls[0].After)
+	if repo.findAdminCalls[0].After == nil || repo.findAdminCalls[0].After.ID != cursorForeignID {
+		t.Fatalf("want after cursor id=%s hydrated, got %+v", cursorForeignID, repo.findAdminCalls[0].After)
 	}
 }
 
@@ -1006,7 +1006,7 @@ func TestListPublishedConnection_V1Cursor_HydratesSortOrderFromRow(t *testing.T)
 
 	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{
 		First: intPtr(2),
-		After: idCursor("cur-1"),
+		After: idCursor(cursorIDA),
 	})
 	require.NoError(t, err)
 	require.Len(t, repo.findPageCalls, 1)
@@ -1020,7 +1020,7 @@ func TestListPublishedConnection_V1Cursor_HydratesSortOrderFromRow(t *testing.T)
 func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 	t.Parallel()
 
-	cur := orderedCursor("cur-1", PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
+	cur := orderedCursor(cursorIDA, PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
 	repo := &mockMasterCatalogRepository{
 		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			mcg := catalogItem(id, 0).Cardgroup
@@ -1047,8 +1047,8 @@ func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 	if *after.SortOrder != 7 {
 		t.Fatalf("after.SortOrder = %d, want the captured 7 (not the current 999)", *after.SortOrder)
 	}
-	if after.ID != "cur-1" {
-		t.Fatalf("after.ID = %q, want cur-1", after.ID)
+	if after.ID != cursorIDA {
+		t.Fatalf("after.ID = %q, want %q", after.ID, cursorIDA)
 	}
 }
 
@@ -1056,7 +1056,7 @@ func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 func TestListPublishedConnection_V2Cursor_DraftScopeStillEnforced(t *testing.T) {
 	t.Parallel()
 
-	cur := orderedCursor("draft-id", PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
+	cur := orderedCursor(cursorForeignID, PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
 	repo := &mockMasterCatalogRepository{
 		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return masterCardgroup(id), nil
@@ -1077,9 +1077,9 @@ func TestListPublishedConnection_V2Cursor_DraftScopeStillEnforced(t *testing.T) 
 func TestListPublishedConnection_CarriesOrderingAndOrderKeys(t *testing.T) {
 	t.Parallel()
 
-	first := catalogItem("a", 1)
+	first := catalogItem(cursorIDA, 1)
 	first.Cardgroup.SortOrder = 3
-	second := catalogItem("b", 2)
+	second := catalogItem(cursorIDB, 2)
 	second.Cardgroup.SortOrder = 5
 	repo := &mockMasterCatalogRepository{
 		findPageTotal:  2,
@@ -1098,15 +1098,15 @@ func TestListPublishedConnection_CarriesOrderingAndOrderKeys(t *testing.T) {
 	if out.Ordering != want {
 		t.Fatalf("Ordering = %+v, want %+v", out.Ordering, want)
 	}
-	if out.OrderKeys["a"] != "3" || out.OrderKeys["b"] != "5" {
-		t.Fatalf("OrderKeys = %v, want a=3 b=5", out.OrderKeys)
+	if out.OrderKeys[cursorIDA] != "3" || out.OrderKeys[cursorIDB] != "5" {
+		t.Fatalf("OrderKeys = %v, want %s=3 %s=5", out.OrderKeys, cursorIDA, cursorIDB)
 	}
 }
 
 func TestMasterCatalogOrderKeyCodec(t *testing.T) {
 	t.Parallel()
 
-	mcg := &domain.MasterCardgroup{ID: "m1", Name: domain.CardgroupName("Deck m1"), SortOrder: -4}
+	mcg := &domain.MasterCardgroup{ID: cursorIDA, Name: domain.CardgroupName("Deck m1"), SortOrder: -4}
 
 	gotKey := masterCatalogOrderKey(mcg)
 	if gotKey != "-4" {
@@ -1121,10 +1121,10 @@ func TestMasterCatalogOrderKeyCodec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if out.OrderKeys["m1"] != "-4" {
-		t.Fatalf("OrderKeys = %v, want m1=-4", out.OrderKeys)
+	if out.OrderKeys[cursorIDA] != "-4" {
+		t.Fatalf("OrderKeys = %v, want %s=-4", out.OrderKeys, cursorIDA)
 	}
-	c := &repository.MasterCatalogCursor{ID: "m1"}
+	c := &repository.MasterCatalogCursor{ID: cursorIDA}
 	if err := applyMasterCatalogOrderKey(c, gotKey); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

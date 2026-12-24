@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-
 	"backend/internal/domain"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
@@ -94,9 +92,9 @@ func checkBulkDeleteCap(ids []string) error {
 	return nil
 }
 
-func bulkDeleteCards(
+func bulkDeleteCards[T domain.IDType](
 	ids []string,
-	del func(valid []string) (int64, error),
+	del func(valid []T) (int64, error),
 	onPartial func(requested int, deleted int64),
 ) (int64, error) {
 	if err := checkBulkDeleteCap(ids); err != nil {
@@ -105,7 +103,7 @@ func bulkDeleteCards(
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	valid := filterParseableIDs(ids)
+	valid := parseIDs[T](ids)
 	if len(valid) == 0 {
 		return 0, nil
 	}
@@ -119,15 +117,10 @@ func bulkDeleteCards(
 	return deleted, nil
 }
 
-func isCanonicalUUID(id string) bool {
-	return len(id) == 36 && uuid.Validate(id) == nil
-}
-
-// PostgreSQL aborts the whole batch with SQLSTATE 22P02 on any id it cannot read as uuid, including urn:uuid: forms.
-func filterParseableIDs(ids []string) []string {
-	valid := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if isCanonicalUUID(id) {
+func parseIDs[T domain.IDType](raw []string) []T {
+	valid := make([]T, 0, len(raw))
+	for _, s := range raw {
+		if id, ok := domain.ParseID[T](s); ok {
 			valid = append(valid, id)
 		}
 	}

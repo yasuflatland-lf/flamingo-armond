@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,15 @@ import (
 	"backend/internal/domain"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
+)
+
+const (
+	adminSelfID    = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	adminOtherID   = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	adminMissingID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	adminRoleID    = "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa"
+	generalRoleID  = "bbbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbb"
+	unknownRoleID  = "cccccccc-cccc-7ccc-8ccc-cccccccccccc"
 )
 
 type mockAdminUserRepository struct {
@@ -92,13 +102,13 @@ func (m *mockAdminUserRepository) DeleteAuthUserTx(_ context.Context, _ reposito
 }
 
 type mockAdminRoleRepository struct {
-	roles     map[string]*domain.Role
+	roles     map[domain.RoleID]*domain.Role
 	findCalls int
 }
 
-func (m *mockAdminRoleRepository) FindByIDsTx(_ context.Context, _ repository.Tx, ids []string) (map[string]*domain.Role, error) {
+func (m *mockAdminRoleRepository) FindByIDsTx(_ context.Context, _ repository.Tx, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error) {
 	m.findCalls++
-	out := make(map[string]*domain.Role, len(ids))
+	out := make(map[domain.RoleID]*domain.Role, len(ids))
 	for _, id := range ids {
 		if r, ok := m.roles[id]; ok {
 			out[id] = r
@@ -114,7 +124,7 @@ type mockAdminUserRoleRepository struct {
 	adminCount    int64
 }
 
-func (m *mockAdminUserRoleRepository) SetUserRolesTx(_ context.Context, _ repository.Tx, _ string, _ []string) error {
+func (m *mockAdminUserRoleRepository) SetUserRolesTx(_ context.Context, _ repository.Tx, _ string, _ []domain.RoleID) error {
 	m.setCalls++
 	return nil
 }
@@ -205,21 +215,21 @@ func TestAdminUser_NonAdminForbidden(t *testing.T) {
 		{
 			name: "Get",
 			call: func(uc AdminUserUsecase) error {
-				_, err := uc.Get(adminCallerCtx("u1"), "any")
+				_, err := uc.Get(adminCallerCtx("u1"), adminOtherID)
 				return err
 			},
 		},
 		{
 			name: "EditUser",
 			call: func(uc AdminUserUsecase) error {
-				_, err := uc.EditUser(adminCallerCtx("u1"), "any", AdminEditUserInput{})
+				_, err := uc.EditUser(adminCallerCtx("u1"), adminOtherID, AdminEditUserInput{})
 				return err
 			},
 		},
 		{
 			name: "DeleteUser",
 			call: func(uc AdminUserUsecase) error {
-				return uc.DeleteUser(adminCallerCtx("u1"), "any")
+				return uc.DeleteUser(adminCallerCtx("u1"), adminOtherID)
 			},
 		},
 	}
@@ -283,9 +293,9 @@ func TestAdminUser_List_Page1(t *testing.T) {
 	t.Parallel()
 
 	page := []*domain.User{
-		{ID: domain.UserID("u-aaa")},
-		{ID: domain.UserID("u-bbb")},
-		{ID: domain.UserID("u-ccc")},
+		{ID: domain.UserID(cursorIDA)},
+		{ID: domain.UserID(cursorIDB)},
+		{ID: domain.UserID(cursorIDC)},
 	}
 	users := &mockAdminUserRepository{listResult: page, listTotal: 3}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
@@ -312,11 +322,11 @@ func TestAdminUser_List_Page1(t *testing.T) {
 	if out.HasPrev {
 		t.Fatal("HasPrev = true, want false (no after cursor)")
 	}
-	if out.StartCur != "u-aaa" {
-		t.Fatalf("StartCur = %q, want u-aaa", out.StartCur)
+	if out.StartCur != cursorIDA {
+		t.Fatalf("StartCur = %q, want %q", out.StartCur, cursorIDA)
 	}
-	if out.EndCur != "u-ccc" {
-		t.Fatalf("EndCur = %q, want u-ccc", out.EndCur)
+	if out.EndCur != cursorIDC {
+		t.Fatalf("EndCur = %q, want %q", out.EndCur, cursorIDC)
 	}
 	if users.lastListFirst != maxPageSize+1 {
 		t.Fatalf("repo first arg = %d, want %d", users.lastListFirst, maxPageSize+1)
@@ -327,16 +337,16 @@ func TestAdminUser_List_ForwardPage2(t *testing.T) {
 	t.Parallel()
 
 	page := []*domain.User{
-		{ID: domain.UserID("u-2")},
-		{ID: domain.UserID("u-3")},
-		{ID: domain.UserID("u-4")},
+		{ID: domain.UserID(cursorIDB)},
+		{ID: domain.UserID(cursorIDC)},
+		{ID: domain.UserID(cursorIDD)},
 	}
-	cursor := &repository.UserCursor{ID: "u-1", CreatedAt: time.Now().UTC()}
+	cursor := &repository.UserCursor{ID: cursorIDA, CreatedAt: time.Now().UTC()}
 	users := &mockAdminUserRepository{listResult: page, listTotal: 10, cursorResult: cursor}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	after := idCursor("u-1")
+	after := idCursor(cursorIDA)
 	out, err := uc.List(adminCallerCtx("admin-1"), intPtr(2), after, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -344,8 +354,8 @@ func TestAdminUser_List_ForwardPage2(t *testing.T) {
 	if len(out.Items) != 2 {
 		t.Fatalf("len(Items) = %d, want 2 (trailing row trimmed)", len(out.Items))
 	}
-	if string(out.Items[0].ID) != "u-2" || string(out.Items[1].ID) != "u-3" {
-		t.Fatalf("users = %v, want [u-2, u-3]", out.Items)
+	if string(out.Items[0].ID) != cursorIDB || string(out.Items[1].ID) != cursorIDC {
+		t.Fatalf("users = %v, want [%s, %s]", out.Items, cursorIDB, cursorIDC)
 	}
 	if !out.HasNext {
 		t.Fatal("HasNext = false, want true (extra row present)")
@@ -357,7 +367,7 @@ func TestAdminUser_List_ForwardPage2(t *testing.T) {
 		t.Fatalf("repo first arg = %d, want 3 (2+1)", users.lastListFirst)
 	}
 	require.Equal(t, 1, users.cursorCalls)
-	require.Equal(t, "u-1", users.lastCursorID)
+	require.Equal(t, cursorIDA, users.lastCursorID)
 	require.Equal(t, cursor, users.lastListAfter)
 }
 
@@ -383,7 +393,7 @@ func TestAdminUser_List_CursorLookupError_IsInternal(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor("u-1"), nil)
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor(cursorIDA), nil)
 	assertInternalChain(t, err, "usecase: admin user: list: hydrate cursor")
 	require.ErrorIs(t, err, users.cursorErr)
 	require.Zero(t, users.listCalls)
@@ -396,7 +406,7 @@ func TestAdminUser_List_CursorLookupCancelled_PassesThroughUnwrapped(t *testing.
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor("u-1"), nil)
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor(cursorIDA), nil)
 	require.Same(t, context.Canceled, err)
 	require.Zero(t, users.listCalls)
 }
@@ -500,7 +510,7 @@ func TestAdminUser_List_AfterWithoutFirst(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	after := idCursor("u-a")
+	after := idCursor(cursorIDA)
 	_, err := uc.List(adminCallerCtx("admin-1"), nil, after, nil)
 	assertValidationError(t, err, "after", "after requires first")
 	if users.listCalls != 0 {
@@ -511,12 +521,12 @@ func TestAdminUser_List_AfterWithoutFirst(t *testing.T) {
 func TestAdminUser_Get_Found(t *testing.T) {
 	t.Parallel()
 
-	want := &domain.User{ID: "u-target"}
-	users := &mockAdminUserRepository{users: map[string]*domain.User{"u-target": want}}
+	want := &domain.User{ID: adminOtherID}
+	users := &mockAdminUserRepository{users: map[string]*domain.User{adminOtherID: want}}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	got, err := uc.Get(adminCallerCtx("admin-1"), "u-target")
+	got, err := uc.Get(adminCallerCtx("admin-1"), adminOtherID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -532,7 +542,7 @@ func TestAdminUser_Get_Missing(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	got, err := uc.Get(adminCallerCtx("admin-1"), "missing")
+	got, err := uc.Get(adminCallerCtx("admin-1"), adminMissingID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -551,26 +561,26 @@ func TestAdminUser_EditUser_BlockedVerdictsPerformNoWrite(t *testing.T) {
 		wantOwnBlock  bool
 		wantForbidden bool
 	}{
-		{name: "CannotRevokeOwnAdmin", target: "admin-1", roleIDs: []string{"r-general"}, wantOwnBlock: true},
-		{name: "unknown role on self edit", target: "admin-1", roleIDs: []string{"r-admin", "r-unknown"}},
-		{name: "unknown role on other-user edit", target: "target", roleIDs: []string{"r-general", "r-unknown"}},
-		{name: "last admin", target: "target", roleIDs: []string{"r-general"}, wantForbidden: true},
+		{name: "CannotRevokeOwnAdmin", target: adminSelfID, roleIDs: []string{generalRoleID}, wantOwnBlock: true},
+		{name: "unknown role on self edit", target: adminSelfID, roleIDs: []string{adminRoleID, unknownRoleID}},
+		{name: "unknown role on other-user edit", target: adminOtherID, roleIDs: []string{generalRoleID, unknownRoleID}},
+		{name: "last admin", target: adminOtherID, roleIDs: []string{generalRoleID}, wantForbidden: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			users := &mockAdminUserRepository{users: map[string]*domain.User{tc.target: {ID: domain.UserID(tc.target)}}}
-			roles := &mockAdminRoleRepository{roles: map[string]*domain.Role{
-				"r-admin":   {ID: "r-admin", Name: domain.AdminRoleName},
-				"r-general": {ID: "r-general", Name: domain.GeneralRoleName},
+			roles := &mockAdminRoleRepository{roles: map[domain.RoleID]*domain.Role{
+				adminRoleID:   {ID: adminRoleID, Name: domain.AdminRoleName},
+				generalRoleID: {ID: generalRoleID, Name: domain.GeneralRoleName},
 			}}
 			userRoles := &mockAdminUserRoleRepository{
-				hasRoleByUser: map[string]bool{"target": true},
+				hasRoleByUser: map[string]bool{adminOtherID: true},
 				adminCount:    1,
 			}
-			authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+			authChk := &adminAuthChecker{admins: map[string]bool{adminSelfID: true}}
 			uc, _, _, _ := buildAdminUC(users, roles, userRoles, authChk)
 
-			outcome, err := uc.EditUser(adminCallerCtx("admin-1"), tc.target, AdminEditUserInput{RoleIDs: tc.roleIDs})
+			outcome, err := uc.EditUser(adminCallerCtx(adminSelfID), tc.target, AdminEditUserInput{RoleIDs: tc.roleIDs})
 			if users.updateTxCalls != 0 || userRoles.setCalls != 0 {
 				t.Errorf("UpdateTxVersioned calls = %d, SetUserRolesTx calls = %d, want zero for both", users.updateTxCalls, userRoles.setCalls)
 			}
@@ -596,54 +606,32 @@ func TestAdminUser_EditUser_BlockedVerdictsPerformNoWrite(t *testing.T) {
 	}
 }
 
-func TestParsePgUUID(t *testing.T) {
-	t.Parallel()
-
-	const canonical = "0190a3c4-7d2e-7b1a-9c3f-4e5d6a7b8c9d"
-	reject := []string{
-		"0-190a3c47d2e7b1a9c3f4e5d6a7b8c9d",
-		"{0190a3c47d2e7b1a9c3f4e5d6a7b8c9d",
-		"0190a3c47d2e7b1a9c3f4e5d6a7b8c9d}",
-		"0190a3c4--7d2e-7b1a-9c3f-4e5d6a7b8c9d",
-		"0190a3c47d2e7b1a9c3f4e5d6a7b8c9d-",
-		"01-90a3c47d2e7b1a9c3f4e5d6a7b8c9d",
-		"0190a3-c47d2e7b1a9c3f4e5d6a7b8c9d",
-		"urn:uuid:" + canonical,
-		" " + canonical,
-		"0190a3c47d2e7b1a9c3f4e5d6a7b8c9",
-		"0190a3c47d2e7b1a9c3f4e5d6a7b8c9d0",
-		"g190a3c47d2e7b1a9c3f4e5d6a7b8c9d",
-		"",
-	}
-	for _, in := range reject {
-		if got, ok := parsePgUUID(in); ok {
-			t.Errorf("parsePgUUID(%q) = (%v, true), want rejection", in, got)
-		}
-	}
-}
-
 func TestNormalizeAdminEditRoleIDs_CanonicalisesUUIDs(t *testing.T) {
 	t.Parallel()
 
+	missing := NewInputValidationInfo("roleIds", "role not found")
+	duplicate := NewInputValidationInfo("roleIds", "role IDs must be unique")
 	const upper = "0190A3C4-7D2E-7B1A-9C3F-4E5D6A7B8C9D"
 	const lower = "0190a3c4-7d2e-7b1a-9c3f-4e5d6a7b8c9d"
 	tests := []struct {
 		name    string
 		in      []string
-		want    []string
+		want    []domain.RoleID
 		wantErr *InputValidationInfo
 	}{
-		{name: "two spellings of one uuid are duplicates", in: []string{upper, lower}, wantErr: &InputValidationInfo{Field: "roleIds", Message: "role IDs must be unique"}},
-		{name: "a re-spelling after the canonical form is a duplicate", in: []string{lower, upper}, wantErr: &InputValidationInfo{Field: "roleIds", Message: "role IDs must be unique"}},
-		{name: "a postgres-only re-spelling after the canonical form is a duplicate", in: []string{lower, "{0190a3c47d2e7b1a9c3f4e5d6a7b8c9d}"}, wantErr: &InputValidationInfo{Field: "roleIds", Message: "role IDs must be unique"}},
-		{name: "38-char spelling without braces passes through", in: []string{"x" + lower + "y"}, want: []string{"x" + lower + "y"}},
-		{name: "upper-case uuid is lower-cased", in: []string{upper}, want: []string{lower}},
-		{name: "urn:uuid spelling is canonicalised", in: []string{"urn:uuid:" + upper}, want: []string{lower}},
-		{name: "urn:uuid spelling duplicates its canonical form", in: []string{"urn:uuid:" + lower, lower}, wantErr: &InputValidationInfo{Field: "roleIds", Message: "role IDs must be unique"}},
-		{name: "non-uuid id passes through", in: []string{"r-general"}, want: []string{"r-general"}},
-		{name: "postgres-only spelling duplicates its canonical form", in: []string{"0190-a3c4-7d2e-7b1a-9c3f-4e5d-6a7b-8c9d", lower}, wantErr: &InputValidationInfo{Field: "roleIds", Message: "role IDs must be unique"}},
-		{name: "postgres-only spelling is canonicalised", in: []string{"{0190a3c47d2e7b1a9c3f4e5d6a7b8c9d}"}, want: []string{lower}},
-		{name: "spelling postgres rejects passes through", in: []string{"0-190a3c47d2e7b1a9c3f4e5d6a7b8c9d"}, want: []string{"0-190a3c47d2e7b1a9c3f4e5d6a7b8c9d"}},
+		{name: "two spellings of one uuid are duplicates", in: []string{upper, lower}, wantErr: duplicate},
+		{name: "a re-spelling after the canonical form is a duplicate", in: []string{lower, upper}, wantErr: duplicate},
+		{name: "cap before empty", in: make([]string, maxAdminEditRoleIDs+1), wantErr: NewInputValidationInfo("roleIds", "at most 100 ids per call")},
+		{name: "duplicate before malformed", in: []string{upper, lower, "bad"}, wantErr: duplicate},
+		{name: "uppercase", in: []string{upper}, want: []domain.RoleID{lower}},
+		{name: "empty", in: []string{""}, wantErr: NewInputValidationInfo("roleIds", "role ID is required")},
+		{name: "braces", in: []string{lower, "{" + lower + "}"}, wantErr: missing},
+		{name: "compact", in: []string{strings.ReplaceAll(lower, "-", "")}, wantErr: missing},
+		{name: "urn", in: []string{"urn:uuid:" + upper}, wantErr: missing},
+		{name: "four digit groups", in: []string{"0190-a3c4-7d2e-7b1a-9c3f-4e5d-6a7b-8c9d"}, wantErr: missing},
+		{name: "braced compact", in: []string{"{" + strings.ReplaceAll(lower, "-", "") + "}"}, wantErr: missing},
+		{name: "invalid delimiters", in: []string{"x" + lower + "y"}, wantErr: missing},
+		{name: "non UUID", in: []string{"r-general"}, wantErr: missing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -722,7 +710,7 @@ func TestAdminUser_Get_RepoError_Wrapped(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	got, err := uc.Get(adminCallerCtx("admin-1"), "u-target")
+	got, err := uc.Get(adminCallerCtx("admin-1"), adminOtherID)
 	require.Nil(t, got)
 	assertInternalChain(t, err, "usecase: admin user get")
 	require.ErrorIs(t, err, users.findErr)
@@ -735,7 +723,7 @@ func TestAdminUser_Get_Cancelled(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
-	_, err := uc.Get(adminCallerCtx("admin-1"), "u-target")
+	_, err := uc.Get(adminCallerCtx("admin-1"), adminOtherID)
 	assertCancelled(t, err)
 	if err != context.Canceled {
 		t.Fatalf("expected unwrapped context.Canceled, got %T: %v", err, err)
@@ -769,24 +757,24 @@ func TestAdminUser_EditUser_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
 		targetAdmin bool
 		input       AdminEditUserInput
 	}{
-		{"demote", true, AdminEditUserInput{RoleIDs: []string{"r-general"}}},
-		{"promote", false, AdminEditUserInput{RoleIDs: []string{"r-admin"}}},
+		{"demote", true, AdminEditUserInput{RoleIDs: []string{generalRoleID}}},
+		{"promote", false, AdminEditUserInput{RoleIDs: []string{adminRoleID}}},
 		{"profile-only", false, AdminEditUserInput{DisplayName: ptr("Alice")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			users := &mockAdminUserRepository{users: map[string]*domain.User{"target": {ID: "target"}}}
-			roles := &mockAdminRoleRepository{roles: map[string]*domain.Role{
-				"r-general": {ID: "r-general", Name: "general"},
-				"r-admin":   {ID: "r-admin", Name: domain.AdminRoleName},
+			users := &mockAdminUserRepository{users: map[string]*domain.User{adminOtherID: {ID: adminOtherID}}}
+			roles := &mockAdminRoleRepository{roles: map[domain.RoleID]*domain.Role{
+				generalRoleID: {ID: generalRoleID, Name: "general"},
+				adminRoleID:   {ID: adminRoleID, Name: domain.AdminRoleName},
 			}}
 			userRoles := &mockAdminUserRoleRepository{
-				hasRoleByUser: map[string]bool{"caller": false, "target": tc.targetAdmin},
+				hasRoleByUser: map[string]bool{"caller": false, adminOtherID: tc.targetAdmin},
 				adminCount:    2,
 			}
 			uc, _, _, _ := buildAdminUC(users, roles, userRoles, &adminAuthChecker{admins: map[string]bool{"caller": true}})
 
-			_, err := uc.EditUser(adminCallerCtx("caller"), "target", tc.input)
+			_, err := uc.EditUser(adminCallerCtx("caller"), adminOtherID, tc.input)
 			if users.updateTxCalls != 0 || userRoles.setCalls != 0 {
 				t.Errorf("update=%d set=%d, want no writes", users.updateTxCalls, userRoles.setCalls)
 			}
@@ -802,9 +790,74 @@ func TestAdminUser_DeleteUser_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
 	userRoles := &mockAdminUserRoleRepository{hasRoleByUser: map[string]bool{"caller": false}}
 	uc, users, _, _ := buildAdminUC(nil, nil, userRoles, &adminAuthChecker{admins: map[string]bool{"caller": true}})
 
-	err := uc.DeleteUser(adminCallerCtx("caller"), "target")
+	err := uc.DeleteUser(adminCallerCtx("caller"), adminOtherID)
 	if users.deleteAuthCalls != 0 {
 		t.Errorf("delete=%d, want no writes", users.deleteAuthCalls)
 	}
 	assertForbidden(t, err, "admin only")
+}
+
+func malformedAdminIDs() []string {
+	return []string{"not-a-uuid", "{" + adminSelfID + "}", strings.ReplaceAll(adminSelfID, "-", ""), "urn:uuid:" + adminSelfID, "aaaa-aaaa-aaaa-4aaa-8aaa-aaaa-aaaa-aaaa"}
+}
+
+func TestAdminUser_Get_MalformedID_ReturnsNil(t *testing.T) {
+	t.Parallel()
+	uc, users, _, _ := buildAdminUC(nil, nil, nil, &adminAuthChecker{admins: map[string]bool{adminSelfID: true}})
+	for _, id := range malformedAdminIDs() {
+		got, err := uc.Get(adminCallerCtx(adminSelfID), id)
+		require.NoError(t, err)
+		require.Nil(t, got)
+	}
+	require.Zero(t, users.findCalls)
+}
+
+func TestAdminUser_DeleteUser_MalformedID_UserNotFound(t *testing.T) {
+	t.Parallel()
+	db := newAdminEditDB(false, 1)
+	for _, id := range malformedAdminIDs() {
+		err := db.usecase().DeleteUser(adminCallerCtx(adminSelfID), id)
+		assertValidationError(t, err, "id", "user not found")
+	}
+	require.Zero(t, db.transactions)
+	require.Empty(t, db.writes)
+}
+
+func TestAdminUser_DeleteUser_UpperCaseOwnID_Forbidden(t *testing.T) {
+	t.Parallel()
+	db := newAdminEditDB(false, 1)
+	err := db.usecase().DeleteUser(adminCallerCtx(adminSelfID), strings.ToUpper(adminSelfID))
+	assertForbidden(t, err, selfDeleteMessage)
+	require.Zero(t, db.transactions)
+	require.Empty(t, db.writes)
+}
+
+func TestAdminUser_EditUser_MalformedID_UserNotFound(t *testing.T) {
+	t.Parallel()
+	db := newAdminEditDB(false, 1)
+	for _, id := range malformedAdminIDs() {
+		got, err := db.usecase().EditUser(adminCallerCtx(adminSelfID), id, AdminEditUserInput{RoleIDs: []string{generalRoleID}})
+		require.NoError(t, err)
+		require.Equal(t, AdminEditUserOutcome{Validation: NewInputValidationInfo("id", "user not found")}, got)
+	}
+	require.Zero(t, db.transactions)
+	require.Empty(t, db.writes)
+}
+
+func TestAdminUser_EditUser_ValidationOrder(t *testing.T) {
+	t.Parallel()
+	db := newAdminEditDB(false, 1)
+	uc := db.usecase()
+	input := AdminEditUserInput{DisplayName: ptr(strings.Repeat("a", domain.DisplayNameMax+1)), RoleIDs: []string{"invalid"}}
+	got, err := uc.EditUser(adminCallerCtx(adminSelfID), "invalid", input)
+	require.NoError(t, err)
+	require.NotNil(t, got.Validation)
+	require.Equal(t, "displayName", got.Validation.Field)
+
+	input.DisplayName = nil
+	got, err = uc.EditUser(adminCallerCtx(adminSelfID), "invalid", input)
+	require.NoError(t, err)
+	require.Equal(t, AdminEditUserOutcome{Validation: NewInputValidationInfo("roleIds", "role not found")}, got)
+	require.Zero(t, db.transactions)
+	require.Empty(t, db.writes)
 }

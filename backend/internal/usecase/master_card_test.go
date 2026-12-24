@@ -68,7 +68,7 @@ func (panicMasterCardRepo) UpdateTx(_ context.Context, _ repository.Tx, _ string
 	panic("not used in this test")
 }
 
-func (panicMasterCardRepo) DeleteManyTx(_ context.Context, _ repository.Tx, _ []string) (int64, error) {
+func (panicMasterCardRepo) DeleteManyTx(_ context.Context, _ repository.Tx, _ []domain.MasterCardID) (int64, error) {
 	panic("not used in this test")
 }
 
@@ -235,7 +235,7 @@ func TestMasterCard_ListMasterCards_AfterWithoutFirst(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := idCursor("mc-1")
+	after := idCursor(cursorIDA)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		After:             after,
@@ -274,8 +274,8 @@ func TestMasterCard_ListMasterCards_TotalCountOnly(t *testing.T) {
 func TestMasterCard_ListMasterCards_ReturnsEdgesAndCursors(t *testing.T) {
 	t.Parallel()
 	rows := []*domain.MasterCard{
-		masterCardFixture("a", "id-1", 1),
-		masterCardFixture("b", "id-1", 2),
+		masterCardFixture(cursorIDA, "id-1", 1),
+		masterCardFixture(cursorIDB, "id-1", 2),
 	}
 	mc := &mockMasterCardReadRepo{findPageRows: rows, findPageTotal: 2}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
@@ -293,11 +293,11 @@ func TestMasterCard_ListMasterCards_ReturnsEdgesAndCursors(t *testing.T) {
 		t.Fatalf("expected 2 cards, got %d", len(out.Items))
 	}
 	// Encoding here would double-encode cursors in the resolver.
-	if out.StartCur != "a" {
-		t.Fatalf("StartCur: want raw id %q, got %q", "a", out.StartCur)
+	if out.StartCur != cursorIDA {
+		t.Fatalf("StartCur: want raw id %q, got %q", cursorIDA, out.StartCur)
 	}
-	if out.EndCur != "b" {
-		t.Fatalf("EndCur: want raw id %q, got %q", "b", out.EndCur)
+	if out.EndCur != cursorIDB {
+		t.Fatalf("EndCur: want raw id %q, got %q", cursorIDB, out.EndCur)
 	}
 	if out.StartCur != out.Items[0].ID || out.EndCur != out.Items[1].ID {
 		t.Fatalf("cursors must not be encoded; got StartCur=%q EndCur=%q", out.StartCur, out.EndCur)
@@ -356,8 +356,8 @@ func TestMasterCard_ListMasterCards_RepoErrorWrapped(t *testing.T) {
 func TestMasterCard_ListMasterCards_SearchAwareTotalCount(t *testing.T) {
 	t.Parallel()
 	rows := []*domain.MasterCard{
-		masterCardFixture("m1", "id-1", 0),
-		masterCardFixture("m2", "id-1", 1),
+		masterCardFixture(cursorIDA, "id-1", 0),
+		masterCardFixture(cursorIDB, "id-1", 1),
 	}
 	mc := &mockMasterCardReadRepo{findPageRows: rows, findPageTotal: 2}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
@@ -384,12 +384,12 @@ func TestMasterCard_ListMasterCards_SearchAwareTotalCount(t *testing.T) {
 
 func TestMasterCard_ListMasterCards_CursorHydratesPosition(t *testing.T) {
 	t.Parallel()
-	cursorCard := masterCardFixture("cur-1", "id-1", 7)
+	cursorCard := masterCardFixture(cursorIDA, "id-1", 7)
 	mc := &mockMasterCardReadRepo{
 		findByIDFn: func(string) (*domain.MasterCard, error) { return cursorCard, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := idCursor("cur-1")
+	after := idCursor(cursorIDA)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
@@ -402,8 +402,8 @@ func TestMasterCard_ListMasterCards_CursorHydratesPosition(t *testing.T) {
 	if gotAfter == nil {
 		t.Fatal("expected non-nil after cursor passed to repo")
 	}
-	if gotAfter.ID != "cur-1" {
-		t.Fatalf("after cursor ID: want cur-1, got %q", gotAfter.ID)
+	if gotAfter.ID != cursorIDA {
+		t.Fatalf("after cursor ID: want %q, got %q", cursorIDA, gotAfter.ID)
 	}
 	if gotAfter.Position == nil || *gotAfter.Position != 7 {
 		t.Fatalf("after cursor must hydrate position 7, got %v", gotAfter.Position)
@@ -412,12 +412,12 @@ func TestMasterCard_ListMasterCards_CursorHydratesPosition(t *testing.T) {
 
 func TestMasterCard_ListMasterCards_CursorCrossGroupRejected(t *testing.T) {
 	t.Parallel()
-	foreign := masterCardFixture("foreign-1", "other-group", 3)
+	foreign := masterCardFixture(cursorForeignID, "other-group", 3)
 	mc := &mockMasterCardReadRepo{
 		findByIDFn: func(string) (*domain.MasterCard, error) { return foreign, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := idCursor("foreign-1")
+	after := idCursor(cursorForeignID)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
@@ -449,7 +449,7 @@ func TestMasterCard_ListMasterCards_CursorHydrationInfraErrorWrapped(t *testing.
 		findByIDFn: func(string) (*domain.MasterCard, error) { return nil, boom },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := idCursor("cur-x")
+	after := idCursor(cursorIDB)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
@@ -477,7 +477,7 @@ func TestMasterCard_ListMasterCards_CursorHydration_PropagatesCancelled(t *testi
 		findByIDFn: func(string) (*domain.MasterCard, error) { return nil, context.Canceled },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := idCursor("cur-1")
+	after := idCursor(cursorIDA)
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),

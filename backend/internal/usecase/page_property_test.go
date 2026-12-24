@@ -74,7 +74,7 @@ func TestAssemblePage_Property_PlusOneFetch(t *testing.T) {
 func TestValidateRelayArgs_Property_AfterRequiresPositiveFirst(t *testing.T) {
 	t.Parallel()
 	for _, first := range []*int{nil, intPtr(math.MinInt), intPtr(-1), intPtr(0), intPtr(1), intPtr(math.MaxInt)} {
-		for _, after := range []*PageCursor{nil, {}, idCursor("c")} {
+		for _, after := range []*PageCursor{nil, {}, idCursor(cursorIDC)} {
 			err := validateRelayArgs(first, after)
 			if after == nil || (first != nil && *first > 0) {
 				require.NoError(t, err, "first=%v after=%v", first, after)

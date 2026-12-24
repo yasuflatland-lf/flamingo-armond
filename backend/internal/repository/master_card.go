@@ -63,7 +63,7 @@ type MasterCardRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.MasterCard, error)
 	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error)
 	UpdateTx(ctx context.Context, tx Tx, id string, patch MasterCardUpdate) (*domain.MasterCard, error)
-	DeleteManyTx(ctx context.Context, tx Tx, ids []string) (int64, error)
+	DeleteManyTx(ctx context.Context, tx Tx, ids []domain.MasterCardID) (int64, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
 		masterCardgroupID string,
@@ -250,7 +250,7 @@ func (r *masterCardRepo) UpdateTx(ctx context.Context, tx Tx, id string, patch M
 
 // GORM can omit an empty IN clause, risking a mass delete.
 // Master decks are global and admin-owned, so deletion needs no owner filter.
-func (r *masterCardRepo) DeleteManyTx(ctx context.Context, tx Tx, ids []string) (int64, error) {
+func (r *masterCardRepo) DeleteManyTx(ctx context.Context, tx Tx, ids []domain.MasterCardID) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}

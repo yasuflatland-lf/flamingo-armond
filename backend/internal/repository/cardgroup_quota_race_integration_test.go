@@ -82,7 +82,7 @@ func TestCardgroupCreate_Integration_DemotionWhileWaitingOnOwnerLockEnforcesQuot
 
 	adminID := roleIDByName(t, ctx, string(domain.AdminRoleName))
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, []string{adminID})
+		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, []domain.RoleID{domain.RoleID(adminID)})
 	}))
 
 	holder := db.Begin()
@@ -243,7 +243,7 @@ func TestCardgroupQuota_Integration_ImportDuringDemotion_RespectsQuota(t *testin
 
 	adminID := roleIDByName(t, ctx, string(domain.AdminRoleName))
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, []string{adminID})
+		return roles.SetUserRolesTx(ctx, repository.NewTxForTest(tx), ownerID, []domain.RoleID{domain.RoleID(adminID)})
 	}))
 
 	holder := db.Begin()

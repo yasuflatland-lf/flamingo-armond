@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -16,11 +15,6 @@ func pgConstraintViolation(err error, code, constraintSubstr string) bool {
 func pgInvalidTextRepresentation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "22P02"
-}
-
-func isCanonicalUUID(id string) bool {
-	// uuid.Validate also accepts braced, hyphenless and urn:uuid: forms.
-	return len(id) == 36 && uuid.Validate(id) == nil
 }
 
 // The schema names text length checks <table>_<column>_length.

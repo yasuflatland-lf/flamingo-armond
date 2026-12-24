@@ -74,34 +74,16 @@ func TestRoleRepository_FindByIDsTx_ReturnsRolesInTx(t *testing.T) {
 	missing := uuid.NewString()
 
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		got, err := repo.FindByIDsTx(ctx, repository.NewTxForTest(tx), []string{roleAID, missing, roleBID})
+		got, err := repo.FindByIDsTx(ctx, repository.NewTxForTest(tx), []domain.RoleID{domain.RoleID(roleAID), domain.RoleID(missing), domain.RoleID(roleBID)})
 		require.NoError(t, err)
 		require.Len(t, got, 2)
-		require.NotNil(t, got[roleAID])
-		require.Nil(t, got[missing])
-		require.NotNil(t, got[roleBID])
-		require.Equal(t, roleAID, got[roleAID].ID)
-		require.Equal(t, domain.RoleName(nameA), got[roleAID].Name)
-		require.Equal(t, roleBID, got[roleBID].ID)
-		require.Equal(t, domain.RoleName(nameB), got[roleBID].Name)
-		return nil
-	})
-	require.NoError(t, err)
-}
-
-func TestRoleRepository_FindByIDsTx_DropsMalformedKeepsValid(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewRoleRepository(testDB.GORM)
-
-	roleID := insertRole(t, ctx, "find-ids-mixed-"+uuid.NewString())
-	ids := []string{roleID, "not-a-uuid", "urn:uuid:" + roleID}
-
-	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		got, err := repo.FindByIDsTx(ctx, repository.NewTxForTest(tx), ids)
-		require.NoError(t, err)
-		require.Len(t, got, 1)
-		require.NotNil(t, got[roleID])
+		require.NotNil(t, got[domain.RoleID(roleAID)])
+		require.Nil(t, got[domain.RoleID(missing)])
+		require.NotNil(t, got[domain.RoleID(roleBID)])
+		require.Equal(t, roleAID, got[domain.RoleID(roleAID)].ID)
+		require.Equal(t, domain.RoleName(nameA), got[domain.RoleID(roleAID)].Name)
+		require.Equal(t, roleBID, got[domain.RoleID(roleBID)].ID)
+		require.Equal(t, domain.RoleName(nameB), got[domain.RoleID(roleBID)].Name)
 		return nil
 	})
 	require.NoError(t, err)
@@ -112,7 +94,7 @@ func TestRoleRepository_FindByIDsTx_NilTx(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewRoleRepository(testDB.GORM)
 
-	_, err := repo.FindByIDsTx(ctx, nil, []string{uuid.NewString()})
+	_, err := repo.FindByIDsTx(ctx, nil, []domain.RoleID{domain.RoleID(uuid.NewString())})
 	require.Error(t, err)
 }
 
@@ -126,9 +108,9 @@ func TestRoleRepository_FindByIDsTx_LocksRowsForUpdate(t *testing.T) {
 	tx1 := testDB.GORM.WithContext(ctx).Begin()
 	require.NoError(t, tx1.Error)
 	defer tx1.Rollback()
-	got, err := repo.FindByIDsTx(ctx, repository.NewTxForTest(tx1), []string{roleID})
+	got, err := repo.FindByIDsTx(ctx, repository.NewTxForTest(tx1), []domain.RoleID{domain.RoleID(roleID)})
 	require.NoError(t, err)
-	require.NotNil(t, got[roleID])
+	require.NotNil(t, got[domain.RoleID(roleID)])
 
 	tx2 := testDB.GORM.WithContext(ctx).Begin()
 	require.NoError(t, tx2.Error)

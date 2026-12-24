@@ -13,61 +13,34 @@ import (
 	"github.com/google/uuid"
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
-	"pgregory.net/rapid"
 )
 
-func TestIsCanonicalUUID(t *testing.T) {
+func TestParseIDs(t *testing.T) {
 	t.Parallel()
 
-	const id = "abcdef12-3456-789a-bcde-123456789abc"
-	require.True(t, isCanonicalUUID(id))
-	require.True(t, isCanonicalUUID(strings.ToUpper(id)))
-	require.False(t, isCanonicalUUID("urn:uuid:"+id))
-	require.False(t, isCanonicalUUID("{"+id+"}"))
-	require.False(t, isCanonicalUUID(strings.ReplaceAll(id, "-", "")))
-	require.False(t, isCanonicalUUID(""))
-	require.False(t, isCanonicalUUID("not-a-uuid"))
-	require.False(t, isCanonicalUUID("z"+id[1:]))
-}
-
-func TestIsCanonicalUUID_Property_AcceptsOnlyThe36CharForm(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(rt *rapid.T) {
-		raw := rapid.SliceOfN(rapid.Byte(), 16, 16).Draw(rt, "uuid")
-		id := uuid.UUID(raw).String()
-		require.True(rt, isCanonicalUUID(id))
-		require.False(rt, isCanonicalUUID("urn:uuid:"+id))
-		require.False(rt, isCanonicalUUID("{"+id+"}"))
-		require.False(rt, isCanonicalUUID(strings.ReplaceAll(id, "-", "")))
-	})
-}
-
-func TestFilterParseableIDs(t *testing.T) {
-	t.Parallel()
-
-	valid1 := uuid.NewString()
+	const valid1 = cardCursorID
 	valid2 := uuid.NewString()
 
-	got := filterParseableIDs([]string{"not-a-uuid", valid1, "urn:uuid:" + valid1, "", valid2})
-	require.Equal(t, []string{valid1, valid2}, got,
+	got := parseIDs[domain.CardID]([]string{"not-a-uuid", strings.ToUpper(valid1), "urn:uuid:" + valid1, "", valid2})
+	require.Equal(t, []domain.CardID{valid1, domain.CardID(valid2)}, got,
 		"valid ids must survive in their original order")
 
-	require.Empty(t, filterParseableIDs(nil), "nil input yields an empty slice")
-	require.Empty(t, filterParseableIDs([]string{}), "empty input yields an empty slice")
-	require.Empty(t, filterParseableIDs([]string{"junk", "more-junk"}),
+	require.Empty(t, parseIDs[domain.CardID](nil), "nil input yields an empty slice")
+	require.Empty(t, parseIDs[domain.CardID]([]string{}), "empty input yields an empty slice")
+	require.Empty(t, parseIDs[domain.CardID]([]string{"junk", "more-junk"}),
 		"all-malformed input yields an empty slice")
 }
 
 func TestBulkDeleteCards(t *testing.T) {
 	t.Parallel()
 
-	valid := []string{uuid.NewString(), uuid.NewString()}
+	valid := []string{cursorIDA, cursorIDB}
+	want := []domain.CardID{cursorIDA, cursorIDB}
 	cause := eris.New("delete failed")
 	for _, tc := range []struct {
 		name          string
 		ids           []string
-		wantValid     []string
+		wantValid     []domain.CardID
 		deleted       int64
 		delErr        error
 		wantDeleted   int64
@@ -83,7 +56,7 @@ func TestBulkDeleteCards(t *testing.T) {
 		{
 			name:          "partial match",
 			ids:           []string{valid[0], "junk", valid[1]},
-			wantValid:     valid,
+			wantValid:     want,
 			deleted:       2,
 			wantDeleted:   2,
 			wantDelCalls:  1,
@@ -93,7 +66,7 @@ func TestBulkDeleteCards(t *testing.T) {
 		{
 			name:         "full match",
 			ids:          valid,
-			wantValid:    valid,
+			wantValid:    want,
 			deleted:      2,
 			wantDeleted:  2,
 			wantDelCalls: 1,
@@ -101,7 +74,7 @@ func TestBulkDeleteCards(t *testing.T) {
 		{
 			name:         "delete error",
 			ids:          valid,
-			wantValid:    valid,
+			wantValid:    want,
 			delErr:       cause,
 			wantDelCalls: 1,
 		},
@@ -110,7 +83,7 @@ func TestBulkDeleteCards(t *testing.T) {
 			t.Parallel()
 
 			var delCalls, partialCalls int
-			deleted, err := bulkDeleteCards(tc.ids, func(ids []string) (int64, error) {
+			deleted, err := bulkDeleteCards(tc.ids, func(ids []domain.CardID) (int64, error) {
 				delCalls++
 				require.Equal(t, tc.wantValid, ids)
 				return tc.deleted, tc.delErr

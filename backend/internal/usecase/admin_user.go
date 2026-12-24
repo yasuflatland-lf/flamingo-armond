@@ -2,14 +2,10 @@ package usecase
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
-
-	"github.com/google/uuid"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
@@ -58,11 +54,11 @@ type adminUserRepository interface {
 
 // FOR UPDATE prevents role renames or deletions between the guard check and the role write.
 type adminRoleRepository interface {
-	FindByIDsTx(ctx context.Context, tx repository.Tx, ids []string) (map[string]*domain.Role, error)
+	FindByIDsTx(ctx context.Context, tx repository.Tx, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error)
 }
 
 type adminUserRoleRepository interface {
-	SetUserRolesTx(ctx context.Context, tx repository.Tx, userID string, roleIDs []string) error
+	SetUserRolesTx(ctx context.Context, tx repository.Tx, userID string, roleIDs []domain.RoleID) error
 	// Without the admin lock, a concurrent promotion could invalidate the membership check.
 	HasRoleTx(ctx context.Context, tx repository.Tx, userID string, roleName domain.RoleName) (bool, error)
 	AcquireAdminRoleLockTx(ctx context.Context, tx repository.Tx) error
@@ -144,7 +140,11 @@ func (u *adminUserUsecase) Get(ctx context.Context, id string) (*domain.User, er
 	if _, err := u.adminGate.Require(ctx, "usecase: admin user: check admin"); err != nil {
 		return nil, err
 	}
-	user, err := u.users.FindByID(ctx, id)
+	targetID, ok := domain.ParseID[domain.UserID](id)
+	if !ok {
+		return nil, nil
+	}
+	user, err := u.users.FindByID(ctx, string(targetID))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, nil
@@ -175,14 +175,19 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 		return AdminEditUserOutcome{Validation: validation}, nil
 	}
 
+	targetID, ok := domain.ParseID[domain.UserID](id)
+	if !ok {
+		return AdminEditUserOutcome{Validation: NewInputValidationInfo("id", "user not found")}, nil
+	}
+
 	var blocked *AdminEditUserOutcome
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
 		var checkErr error
-		blocked, checkErr = u.checkRoleChangeTx(ctx, tx, callerID, id, roleIDs)
+		blocked, checkErr = u.checkRoleChangeTx(ctx, tx, callerID, targetID, roleIDs)
 		if checkErr != nil || blocked != nil {
 			return checkErr
 		}
-		return u.applyUserEditTx(ctx, tx, id, patch, input.ExpectedVersion, roleIDs)
+		return u.applyUserEditTx(ctx, tx, targetID, patch, input.ExpectedVersion, roleIDs)
 	})
 
 	if blocked != nil {
@@ -205,14 +210,14 @@ func (u *adminUserUsecase) EditUser(ctx context.Context, id string, input AdminE
 		return AdminEditUserOutcome{Validation: info}, nil
 	}
 
-	user, err := refetchUser(ctx, u.users, id, "usecase: admin user edit: refetch")
+	user, err := refetchUser(ctx, u.users, string(targetID), "usecase: admin user edit: refetch")
 	if err != nil {
 		return AdminEditUserOutcome{}, err
 	}
 	return AdminEditUserOutcome{User: user}, nil
 }
 
-func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.Tx, callerID, targetID string, roleIDs []string) (blocked *AdminEditUserOutcome, err error) {
+func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.Tx, callerID string, targetID domain.UserID, roleIDs []domain.RoleID) (blocked *AdminEditUserOutcome, err error) {
 	if err := requireAdminCallerTx(ctx, tx, u.userRoles, callerID, "usecase: admin user edit"); err != nil {
 		return nil, err
 	}
@@ -225,7 +230,7 @@ func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.
 		resolved = domain.NewRoleSet(slices.Collect(maps.Values(roles))...)
 	}
 
-	switch domain.EvaluateRoleChange(sameUserID(callerID, targetID), len(roleIDs), resolved) {
+	switch domain.EvaluateRoleChange(domain.UserID(callerID) == targetID, len(roleIDs), resolved) {
 	case domain.RoleChangeUnknownRole:
 		return &AdminEditUserOutcome{Validation: NewInputValidationInfo("roleIds", "role not found")}, nil
 	case domain.RoleChangeRevokesOwnAdmin:
@@ -235,7 +240,7 @@ func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.
 			ctx,
 			tx,
 			u.userRoles,
-			targetID,
+			string(targetID),
 			"usecase: admin user edit",
 			"cannot remove the admin role from the last admin account",
 		)
@@ -243,11 +248,11 @@ func (u *adminUserUsecase) checkRoleChangeTx(ctx context.Context, tx repository.
 	return nil, nil
 }
 
-func (u *adminUserUsecase) applyUserEditTx(ctx context.Context, tx repository.Tx, targetID string, patch repository.UserUpdate, expectedVersion int64, roleIDs []string) error {
-	if err := u.users.UpdateTxVersioned(ctx, tx, targetID, patch, expectedVersion); err != nil {
+func (u *adminUserUsecase) applyUserEditTx(ctx context.Context, tx repository.Tx, targetID domain.UserID, patch repository.UserUpdate, expectedVersion int64, roleIDs []domain.RoleID) error {
+	if err := u.users.UpdateTxVersioned(ctx, tx, string(targetID), patch, expectedVersion); err != nil {
 		return wrapInfraErr(err, "usecase: admin user edit: update profile")
 	}
-	if err := u.userRoles.SetUserRolesTx(ctx, tx, targetID, roleIDs); err != nil {
+	if err := u.userRoles.SetUserRolesTx(ctx, tx, string(targetID), roleIDs); err != nil {
 		return wrapInfraErr(err, "usecase: admin user edit: replace roles")
 	}
 	return nil
@@ -261,7 +266,11 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if sameUserID(callerID, id) {
+	targetID, ok := domain.ParseID[domain.UserID](id)
+	if !ok {
+		return ucerr.NewValidationError("id", "user not found")
+	}
+	if domain.UserID(callerID) == targetID {
 		return ucerr.NewForbiddenError("cannot delete your own account from the admin panel; use deleteMyAccount")
 	}
 
@@ -273,7 +282,7 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 			ctx,
 			tx,
 			u.userRoles,
-			id,
+			string(targetID),
 			"usecase: admin user: delete",
 			"cannot delete the last admin account",
 		); gerr != nil {
@@ -283,7 +292,7 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 			return gerr
 		}
 
-		if derr := u.users.DeleteAuthUserTx(ctx, tx, id); derr != nil {
+		if derr := u.users.DeleteAuthUserTx(ctx, tx, string(targetID)); derr != nil {
 			if errors.Is(derr, repository.ErrNotFound) {
 				return ucerr.NewValidationError("id", "user not found")
 			}
@@ -291,49 +300,6 @@ func (u *adminUserUsecase) DeleteUser(ctx context.Context, id string) error {
 		}
 		return nil
 	})
-}
-
-// Postgres compares UUID values even when their spellings differ.
-func sameUserID(a, b string) bool {
-	return canonicalUUIDKey(a) == canonicalUUIDKey(b)
-}
-
-func canonicalUUIDKey(s string) string {
-	// uuid.Parse rejects some Postgres spellings, including braced UUIDs without hyphens.
-	if u, ok := parsePgUUID(s); ok {
-		return u.String()
-	}
-	// Without the fallback, urn:uuid: aliases could evade duplicate detection.
-	// uuid.Parse skips brace checks for 38-character inputs.
-	if u, err := uuid.Parse(s); err == nil && uuid.Validate(s) == nil {
-		return u.String()
-	}
-	return s
-}
-
-// Postgres uuid_in allows matching braces and optional hyphens between four-digit groups.
-func parsePgUUID(s string) (uuid.UUID, bool) {
-	src, braced := strings.CutPrefix(s, "{")
-	if braced {
-		var closed bool
-		if src, closed = strings.CutSuffix(src, "}"); !closed {
-			return uuid.UUID{}, false
-		}
-	}
-	var u uuid.UUID
-	for i := range u {
-		if len(src) < 2 {
-			return uuid.UUID{}, false
-		}
-		if _, err := hex.Decode(u[i:i+1], []byte(src[:2])); err != nil {
-			return uuid.UUID{}, false
-		}
-		src = src[2:]
-		if len(src) > 0 && src[0] == '-' && i%2 == 1 && i < len(u)-1 {
-			src = src[1:]
-		}
-	}
-	return u, src == ""
 }
 
 func mapAdminEditMutationError(err error) (*InputValidationInfo, error) {
@@ -347,17 +313,20 @@ func mapAdminEditMutationError(err error) (*InputValidationInfo, error) {
 // Unbounded role lists would inflate maps and the IN clause inside a FOR UPDATE transaction.
 const maxAdminEditRoleIDs = 100
 
-func normalizeAdminEditRoleIDs(roleIDs []string) ([]string, *InputValidationInfo) {
+func normalizeAdminEditRoleIDs(roleIDs []string) ([]domain.RoleID, *InputValidationInfo) {
 	if len(roleIDs) > maxAdminEditRoleIDs {
 		return nil, NewInputValidationInfo("roleIds", fmt.Sprintf("at most %d ids per call", maxAdminEditRoleIDs))
 	}
-	out := make([]string, 0, len(roleIDs))
-	seen := make(map[string]bool, len(roleIDs))
+	out := make([]domain.RoleID, 0, len(roleIDs))
+	seen := make(map[domain.RoleID]bool, len(roleIDs))
 	for _, roleID := range roleIDs {
 		if roleID == "" {
 			return nil, NewInputValidationInfo("roleIds", "role ID is required")
 		}
-		key := canonicalUUIDKey(roleID)
+		key, ok := domain.ParseID[domain.RoleID](roleID)
+		if !ok {
+			return nil, NewInputValidationInfo("roleIds", "role not found")
+		}
 		if seen[key] {
 			return nil, NewInputValidationInfo("roleIds", "role IDs must be unique")
 		}

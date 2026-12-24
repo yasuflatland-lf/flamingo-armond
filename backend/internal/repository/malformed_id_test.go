@@ -232,19 +232,11 @@ func TestClassifyMalformedClientIDAtRepositoryLookups(t *testing.T) {
 	}
 }
 
-func TestFindRolesByIDs_DropsMalformedIDsWithoutQuerying(t *testing.T) {
-	t.Parallel()
-
-	db := newInvalidTextRepresentationDB(t)
-	got, err := NewRoleRepository(db).FindByIDsTx(context.Background(), gormTx{db: db}, []string{
-		"malformed", "urn:uuid:0190a3c4-7d2e-7b1a-9c3f-4e5d6a7b8c9d",
-	})
-	if err != nil {
-		t.Fatalf("expected no query and no error, got %v", err)
+func emptyIDs[T domain.IDType](ids []string) []T {
+	if ids == nil {
+		return nil
 	}
-	if len(got) != 0 {
-		t.Fatalf("expected an empty map, got %v", got)
-	}
+	return []T{}
 }
 
 func TestEmptyIDs_IssueNoQuery(t *testing.T) {
@@ -263,9 +255,17 @@ func TestEmptyIDs_IssueNoQuery(t *testing.T) {
 			},
 		},
 		{
+			name: "role FindByIDsTx",
+			run: func(t *testing.T, ctx context.Context, db *gorm.DB, ids []string) {
+				got, err := NewRoleRepository(db).FindByIDsTx(ctx, NewTxForTest(db), emptyIDs[domain.RoleID](ids))
+				require.NoError(t, err)
+				require.Empty(t, got)
+			},
+		},
+		{
 			name: "card DeleteByIDs",
 			run: func(t *testing.T, ctx context.Context, db *gorm.DB, ids []string) {
-				got, err := NewCardRepository(db).DeleteByIDs(ctx, "owner-id", ids)
+				got, err := NewCardRepository(db).DeleteByIDs(ctx, "owner-id", emptyIDs[domain.CardID](ids))
 				require.NoError(t, err)
 				require.Zero(t, got)
 			},
@@ -281,7 +281,7 @@ func TestEmptyIDs_IssueNoQuery(t *testing.T) {
 		{
 			name: "master card DeleteManyTx",
 			run: func(t *testing.T, ctx context.Context, db *gorm.DB, ids []string) {
-				got, err := NewMasterCardRepository(db).DeleteManyTx(ctx, NewTxForTest(db), ids)
+				got, err := NewMasterCardRepository(db).DeleteManyTx(ctx, NewTxForTest(db), emptyIDs[domain.MasterCardID](ids))
 				require.NoError(t, err)
 				require.Zero(t, got)
 			},

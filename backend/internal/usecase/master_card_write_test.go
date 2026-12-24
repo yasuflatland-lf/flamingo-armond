@@ -43,7 +43,7 @@ type mockMasterCardWriteRepo struct {
 
 	deleteManyResult int64
 	deleteManyErr    error
-	deleteManyIDs    []string
+	deleteManyIDs    []domain.MasterCardID
 	deleteManyCalled bool
 
 	upsertResult   repository.UpsertManyTxResult
@@ -90,7 +90,7 @@ func (m *mockMasterCardWriteRepo) DeleteTx(_ context.Context, tx repository.Tx, 
 	return m.deleteErr
 }
 
-func (m *mockMasterCardWriteRepo) DeleteManyTx(_ context.Context, tx repository.Tx, ids []string) (int64, error) {
+func (m *mockMasterCardWriteRepo) DeleteManyTx(_ context.Context, tx repository.Tx, ids []domain.MasterCardID) (int64, error) {
 	m.operations = append(m.operations, "DeleteManyTx")
 	m.txs = append(m.txs, tx)
 	m.deleteManyCalled = true
@@ -458,16 +458,16 @@ func TestMasterCard_DeleteMasterCards_DropsMalformedIDs(t *testing.T) {
 	mc := &mockMasterCardWriteRepo{deleteManyResult: 2}
 	uc := newMasterCardWriteUC(t, mc, true)
 
-	valid1 := uuid.NewString()
+	const valid1 = cardCursorID
 	valid2 := uuid.NewString()
-	n, err := uc.DeleteMasterCards(authedCtx("admin1"), []string{valid1, "not-a-uuid", valid2})
+	n, err := uc.DeleteMasterCards(authedCtx("admin1"), []string{strings.ToUpper(valid1), "not-a-uuid", valid2})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if n != 2 {
 		t.Fatalf("expected deleted count 2, got %d", n)
 	}
-	if len(mc.deleteManyIDs) != 2 || mc.deleteManyIDs[0] != valid1 || mc.deleteManyIDs[1] != valid2 {
+	if len(mc.deleteManyIDs) != 2 || mc.deleteManyIDs[0] != valid1 || mc.deleteManyIDs[1] != domain.MasterCardID(valid2) {
 		t.Fatalf("expected repo to receive only the valid ids in order, got %v", mc.deleteManyIDs)
 	}
 }
@@ -476,13 +476,13 @@ func TestMasterCard_DeleteMasterCards_DropsNonCanonicalUUIDForms(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{deleteManyResult: 2}
 	uc := newMasterCardWriteUC(t, mc, true)
-	ids, valid := mixedBulkDeleteIDs()
+	ids := mixedBulkDeleteIDs()
 
 	n, err := uc.DeleteMasterCards(authedCtx("admin1"), ids)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), n)
 	require.True(t, mc.deleteManyCalled)
-	require.Equal(t, valid, mc.deleteManyIDs)
+	require.Equal(t, []domain.MasterCardID{cursorIDA, cursorIDB}, mc.deleteManyIDs)
 }
 
 func TestMasterCard_DeleteMasterCards_AllMalformedNoOp(t *testing.T) {

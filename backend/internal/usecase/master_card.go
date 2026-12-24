@@ -38,7 +38,7 @@ type masterCardRepoForMasterCard interface {
 	FindByMasterCardgroupAndFront(ctx context.Context, masterCardgroupID, front string) (*domain.MasterCard, error)
 	UpdateTx(ctx context.Context, tx repository.Tx, id string, patch repository.MasterCardUpdate) (*domain.MasterCard, error)
 	DeleteTx(ctx context.Context, tx repository.Tx, id string) error
-	DeleteManyTx(ctx context.Context, tx repository.Tx, ids []string) (int64, error)
+	DeleteManyTx(ctx context.Context, tx repository.Tx, ids []domain.MasterCardID) (int64, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error)
 	FindPageByMasterCardgroup(
 		ctx context.Context,
@@ -248,7 +248,7 @@ func (u *masterCardUsecase) DeleteMasterCards(ctx context.Context, ids []string)
 	if err != nil {
 		return 0, err
 	}
-	return bulkDeleteCards(ids, func(valid []string) (int64, error) {
+	return bulkDeleteCards(ids, func(valid []domain.MasterCardID) (int64, error) {
 		var deleted int64
 		var repoErr error
 		err := u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {

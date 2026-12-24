@@ -68,7 +68,7 @@ func (m *cardMockRepo) Update(_ context.Context, _ string, _ repository.CardUpda
 }
 func (m *cardMockRepo) Delete(_ context.Context, _ string) error { return nil }
 func (m *cardMockRepo) DeleteByIDs(
-	_ context.Context, _ string, _ []string,
+	_ context.Context, _ string, _ []domain.CardID,
 ) (int64, error) {
 	return m.deleteByIDsResult, nil
 }

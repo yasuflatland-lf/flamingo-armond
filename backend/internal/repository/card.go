@@ -83,7 +83,7 @@ type CardWriteRepository interface {
 	Create(ctx context.Context, card *domain.Card) error
 	Update(ctx context.Context, id string, patch CardUpdate) (*domain.Card, error)
 	Delete(ctx context.Context, id string) error
-	DeleteByIDs(ctx context.Context, ownerID string, ids []string) (int64, error)
+	DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error)
 	UpsertManyTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
 	UpsertManyKeepPositionTx(ctx context.Context, tx Tx, cards []*domain.Card) (UpsertManyTxResult, error)
 	FoldFrontCaseToTx(ctx context.Context, tx Tx, cardgroupID string, fronts []string) (int64, error)
@@ -243,7 +243,7 @@ func (r *cardRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *cardRepo) DeleteByIDs(ctx context.Context, ownerID string, ids []string) (int64, error) {
+func (r *cardRepo) DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error) {
 	// GORM can omit an empty IN clause, risking a mass delete.
 	if len(ids) == 0 {
 		return 0, nil

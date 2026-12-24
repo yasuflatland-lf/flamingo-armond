@@ -478,7 +478,7 @@ func TestMasterCardRepository_DeleteMany(t *testing.T) {
 	var n int64
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		var txErr error
-		n, txErr = repo.DeleteManyTx(ctx, tx, []string{c0.ID, c1.ID, uuid.NewString()})
+		n, txErr = repo.DeleteManyTx(ctx, tx, []domain.MasterCardID{domain.MasterCardID(c0.ID), domain.MasterCardID(c1.ID), domain.MasterCardID(uuid.NewString())})
 		return txErr
 	})
 	require.NoError(t, err)

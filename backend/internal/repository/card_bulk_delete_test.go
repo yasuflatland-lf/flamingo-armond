@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
+	"backend/internal/domain"
 	"backend/internal/repository"
 )
 
@@ -35,17 +36,17 @@ func TestCardRepository_DeleteByIDs_Property_DeletesOnlyOwnRequestedCards(t *tes
 		for range rapid.IntRange(0, 3).Draw(rt, "missing") {
 			candidates = append(candidates, uuid.NewString())
 		}
-		var requested []string
+		var requested []domain.CardID
 		for _, id := range candidates {
 			for range rapid.IntRange(0, 2).Draw(rt, "copies") {
-				requested = append(requested, id)
+				requested = append(requested, domain.CardID(id))
 			}
 		}
 		requested = rapid.Permutation(requested).Draw(rt, "request")
 
 		before := len(want[0])
 		for _, id := range requested {
-			delete(want[0], id)
+			delete(want[0], string(id))
 		}
 		affected, err := repo.DeleteByIDs(ctx, users[0], requested)
 		require.NoError(rt, err)
