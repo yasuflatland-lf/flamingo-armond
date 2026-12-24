@@ -70,6 +70,13 @@ const populatedStats: Stats = {
   ],
 };
 
+const noReviewWindows: Stats["performanceWindows"] = {
+  ...populatedStats.performanceWindows,
+  days365: { ...populatedStats.performanceWindows.days365, reviewCount: 0, knownReviewCount: 0 },
+  days30: { ...populatedStats.performanceWindows.days30, reviewCount: 0, knownReviewCount: 0 },
+  days7: { ...populatedStats.performanceWindows.days7, reviewCount: 0, knownReviewCount: 0 },
+};
+
 const zeroMastery: Stats["mastery"] = {
   __typename: "MasteryBreakdown",
   inProgress: 0,
@@ -216,6 +223,7 @@ describe("<StatsClient>", () => {
       ...populatedStats,
       ownsAnyDeck: false,
       mastery: zeroMastery,
+      performanceWindows: noReviewWindows,
       decks: [],
       strugglingCards: [],
     };
@@ -251,6 +259,7 @@ describe("<StatsClient>", () => {
       ...populatedStats,
       ownsAnyDeck: true,
       mastery: zeroMastery,
+      performanceWindows: noReviewWindows,
       decks: [],
       strugglingCards: [],
     };
@@ -282,6 +291,7 @@ describe("<StatsClient>", () => {
       ...populatedStats,
       mastery: zeroMastery,
       decks: [zeroDeck],
+      performanceWindows: noReviewWindows,
       strugglingCards: [],
     };
 
@@ -305,6 +315,49 @@ describe("<StatsClient>", () => {
         "0",
       );
       expect(screen.getByText("Nothing tricky right now")).toBeInTheDocument();
+    });
+  });
+
+  describe("review history without studied cards (studied === 0 && reviewCount > 0)", () => {
+    const historyStats: Stats = {
+      ...populatedStats,
+      mastery: zeroMastery,
+      decks: [],
+      strugglingCards: [],
+    };
+
+    it("shows the diagnostics below the welcome state after every deck was deleted", () => {
+      renderStats({ ...historyStats, ownsAnyDeck: false });
+
+      expect(screen.getByText("Your progress starts here")).toBeInTheDocument();
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+      const reviews = screen.getByText("Reviews").closest("div")?.parentElement;
+      if (!reviews) throw new Error("Reviews tile not found");
+      expect(within(reviews).getByText("1,430")).toBeInTheDocument();
+      expect(screen.queryByText("Words acquired")).not.toBeInTheDocument();
+    });
+
+    it("shows the diagnostics below the empty-deck state", () => {
+      renderStats(historyStats);
+
+      expect(screen.getByText("Your deck has no cards yet")).toBeInTheDocument();
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+    });
+
+    it("shows the diagnostics between the not-studied state and the per-deck list", () => {
+      renderStats({ ...historyStats, decks: [zeroDeck] });
+
+      const empty = screen.getByRole("heading", { name: "No progress to show yet" });
+      const diagnostics = screen.getByRole("heading", { name: "Diagnostics" });
+      const perDeck = screen.getByRole("heading", { name: "Per-deck acquisition" });
+      expect(screen.getByText("Streak")).toBeInTheDocument();
+      expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
+      expect(
+        empty.compareDocumentPosition(diagnostics) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        diagnostics.compareDocumentPosition(perDeck) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
   });
 
