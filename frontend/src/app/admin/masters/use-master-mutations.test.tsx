@@ -336,8 +336,9 @@ describe("useMasterMutations.deleteMaster", () => {
 
     expect(outcome).toEqual({ status: "rejected" });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith("[useMasterMutations] deleteMaster returned false", {
+    expect(warn).toHaveBeenCalledWith("[useMasterMutations] unexpected deleteMaster payload", {
       masterId: "m-1",
+      typename: null,
     });
   });
 
