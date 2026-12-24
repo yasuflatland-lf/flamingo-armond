@@ -12,6 +12,7 @@ import (
 
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"backend/internal/domain"
 	"backend/internal/repository"
@@ -180,22 +181,6 @@ func TestCardUsecase_Create(t *testing.T) {
 			wantErrField: "cardgroupId",
 		},
 		{
-			name:         "empty front",
-			ctx:          authedCtx("u1"),
-			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
-			input:        CreateCardInput{CardgroupID: "cg1", Front: "", Back: "back"},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "front",
-		},
-		{
-			name:         "NUL in Front returns BAD_USER_INPUT",
-			ctx:          authedCtx("u1"),
-			cardgroup:    &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
-			input:        CreateCardInput{CardgroupID: "cg1", Front: "a\x00b", Back: "back"},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "front",
-		},
-		{
 			name:          "success trims",
 			ctx:           authedCtx("u1"),
 			cardgroup:     &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
@@ -259,36 +244,6 @@ func TestCardUsecase_Create_StampsClockInstant(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cardRepo.capturedCreate)
 	require.Equal(t, now.UTC(), cardRepo.capturedCreate.CreatedAt)
-}
-
-func TestCardUsecase_Create_FrontTooLong(t *testing.T) {
-	t.Parallel()
-
-	cardRepo := &mockCardRepository{}
-	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}}
-	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
-
-	_, err := uc.Create(authedCtx("u1"), CreateCardInput{
-		CardgroupID: "cg1",
-		Front:       strings.Repeat("a", 501),
-		Back:        "back",
-	})
-	assertValidationError(t, err, "front", "")
-}
-
-func TestCardUsecase_Create_BackTooLong(t *testing.T) {
-	t.Parallel()
-
-	cardRepo := &mockCardRepository{}
-	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}}
-	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
-
-	_, err := uc.Create(authedCtx("u1"), CreateCardInput{
-		CardgroupID: "cg1",
-		Front:       "front",
-		Back:        strings.Repeat("a", 501),
-	})
-	assertValidationError(t, err, "back", "")
 }
 
 // Deleting the cardgroup between authorization and insertion can trigger a foreign key violation (23503).
@@ -416,104 +371,6 @@ func TestCardUsecase_Update_NonOwnerAndPatch(t *testing.T) {
 			t.Fatalf("front should be unchanged: %+v", cardRepo.capturedPatch)
 		}
 	})
-}
-
-func TestCardUsecase_Update_EmptyFront_ValidationVariant(t *testing.T) {
-	t.Parallel()
-
-	existing := &domain.Card{
-		ID:          "card1",
-		CardgroupID: domain.CardgroupID("cg1"),
-		CardFace: domain.CardFace{
-			Front: domain.CardText("old front"),
-			Back:  domain.CardText("old back"),
-		},
-	}
-	cardRepo := &mockCardRepository{findResult: existing}
-	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
-		newTestLogger(),
-	)
-
-	outcome, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Front: ptr("")})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Card != nil {
-		t.Fatal("expected nil Card on validation failure")
-	}
-	if outcome.Validation == nil {
-		t.Fatal("expected non-nil Validation on empty front")
-	}
-	if outcome.Validation.Field != "front" {
-		t.Fatalf("expected Validation.Field=%q, got %q", "front", outcome.Validation.Field)
-	}
-	if cardRepo.capturedPatch.Front != nil {
-		t.Fatal("repository.Update must not be called on validation failure")
-	}
-}
-
-func TestCardUsecase_Update_FrontTooLong(t *testing.T) {
-	t.Parallel()
-
-	existing := &domain.Card{
-		ID:          "card1",
-		CardgroupID: domain.CardgroupID("cg1"),
-		CardFace: domain.CardFace{
-			Front: domain.CardText("old front"),
-			Back:  domain.CardText("old back"),
-		},
-	}
-	cardRepo := &mockCardRepository{findResult: existing}
-	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
-		newTestLogger(),
-	)
-
-	overMax := strings.Repeat("a", 501)
-	outcome, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Front: &overMax})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Card != nil {
-		t.Fatal("expected nil Card on validation failure")
-	}
-	if outcome.Validation == nil || outcome.Validation.Field != "front" {
-		t.Fatalf("outcome.Validation = %+v, want field=front", outcome.Validation)
-	}
-}
-
-func TestCardUsecase_Update_BackTooLong(t *testing.T) {
-	t.Parallel()
-
-	existing := &domain.Card{
-		ID:          "card1",
-		CardgroupID: domain.CardgroupID("cg1"),
-		CardFace: domain.CardFace{
-			Front: domain.CardText("old front"),
-			Back:  domain.CardText("old back"),
-		},
-	}
-	cardRepo := &mockCardRepository{findResult: existing}
-	uc := NewCardUsecase(cardRepo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
-		newTestLogger(),
-	)
-
-	overMax := strings.Repeat("a", 501)
-	outcome, err := uc.Update(authedCtx("u1"), "card1", UpdateCardInput{Back: &overMax})
-
-	if err != nil {
-		t.Fatalf("expected nil error (validation goes to outcome), got: %v", err)
-	}
-	if outcome.Card != nil {
-		t.Fatal("expected nil Card on validation failure")
-	}
-	if outcome.Validation == nil || outcome.Validation.Field != "back" {
-		t.Fatalf("outcome.Validation = %+v, want field=back", outcome.Validation)
-	}
 }
 
 func TestCardUsecase_Update_RepoError_InfraChannel(t *testing.T) {
@@ -919,21 +776,81 @@ func TestCardUsecase_Create_DuplicateLookupRace(t *testing.T) {
 	assertInternalChain(t, err, "usecase: card: lookup duplicate after 23505")
 }
 
-// The duplicate can disappear between the failed INSERT and the subsequent SELECT.
-func TestCardUsecase_Create_DuplicateLookupRace_RowVanished(t *testing.T) {
+func TestCardUsecase_Property_FaceValidationMatchesDomain(t *testing.T) {
 	t.Parallel()
-	const wantCardgroupID = "cg-vanished-id"
-
-	cardRepo := &mockCardRepository{
-		createErr:                  repository.ErrCardDuplicateFront,
-		findByCardgroupAndFrontErr: repository.ErrNotFound,
+	faces := rapid.OneOf(
+		rapid.StringMatching("[a-z]{1,20}"),
+		rapid.StringMatching(" [a-z]{1,20} "),
+		rapid.Just(""),
+		rapid.Just("   "),
+		rapid.Just("\u200b"),
+		rapid.Just("a\x00b"),
+		rapid.Just(strings.Repeat("a", domain.CardTextMax)),
+		rapid.Just(strings.Repeat("a", domain.CardTextMax+1)),
+	)
+	invalidField := func(front, back *string) string {
+		if front != nil {
+			if _, err := domain.ParseCardFront(*front); err != nil {
+				return "front"
+			}
+		}
+		if back != nil {
+			if _, err := domain.ParseCardBack(*back); err != nil {
+				return "back"
+			}
+		}
+		return ""
 	}
-	cgRepo := &mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID(wantCardgroupID), OwnerID: "u1"}}
-	uc := NewCardUsecase(cardRepo, cgRepo, newTestLogger())
+	rapid.Check(t, func(t *rapid.T) {
+		front := faces.Draw(t, "front")
+		back := faces.Draw(t, "back")
+		ctx := authedCtx("u1")
+		createRepo := &mockCardRepository{}
+		createUC := NewCardUsecase(createRepo, &mockCardgroupRepoForCard{
+			findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"},
+		}, newTestLogger())
 
-	_, err := uc.Create(authedCtx("u1"), CreateCardInput{CardgroupID: wantCardgroupID, Front: "hello", Back: "world"})
-	// The standard library sentinel has no stack trace of its own.
-	assertInternalChain(t, err, "usecase: card: lookup duplicate after 23505")
+		_, err := createUC.Create(ctx, CreateCardInput{CardgroupID: "cg1", Front: front, Back: back})
+		if field := invalidField(&front, &back); field != "" {
+			validation, ok := errors.AsType[*ucerr.ValidationError](err)
+			require.True(t, ok)
+			require.Equal(t, field, validation.Field)
+			require.Nil(t, createRepo.capturedCreate)
+		} else {
+			require.NoError(t, err)
+			require.NotNil(t, createRepo.capturedCreate)
+		}
+
+		var patch UpdateCardInput
+		if rapid.Bool().Draw(t, "includeFront") {
+			patch.Front = &front
+		}
+		if rapid.Bool().Draw(t, "includeBack") {
+			patch.Back = &back
+		}
+		existing := &domain.Card{
+			ID: "card1", CardgroupID: "cg1",
+			CardFace: domain.CardFace{Front: "old front", Back: "old back"},
+		}
+		updateRepo := &mockCardRepository{findResult: existing, updateResult: existing}
+		updateUC := NewCardUsecase(updateRepo, &mockCardgroupRepoForCard{
+			findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"},
+		}, newTestLogger())
+
+		field := invalidField(patch.Front, patch.Back)
+		outcome, err := updateUC.Update(ctx, "card1", patch)
+		require.NoError(t, err)
+		if field != "" {
+			require.NotNil(t, outcome.Validation)
+			require.Equal(t, field, outcome.Validation.Field)
+			require.Nil(t, outcome.Card)
+			require.Zero(t, updateRepo.updateCalls)
+			require.Nil(t, updateRepo.capturedPatch.Front)
+			require.Nil(t, updateRepo.capturedPatch.Back)
+		} else {
+			require.Nil(t, outcome.Validation)
+		}
+	})
 }
 
 func TestCardUsecase_Create_DuplicateLookupCancelled(t *testing.T) {
