@@ -76,13 +76,101 @@ func TestCardgroupUsecase_Create_TextLengthViolation_SurfacesAsValidationOutcome
 	}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Create(cgAuthedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
+	outcome, err := uc.Create(authedCtx("user-1"), CreateCardgroupInput{Name: "My Group"})
 
 	require.NoError(t, err)
 	require.Nil(t, outcome.Cardgroup)
 	require.NotNil(t, outcome.Validation)
 	assert.Equal(t, "name", outcome.Validation.Field)
 	assert.Contains(t, outcome.Validation.Message, "too long")
+}
+
+func TestMasterCardUsecase_Create_TextLengthViolation_BecomesValidationError(t *testing.T) {
+	t.Parallel()
+
+	mc := &mockMasterCardWriteRepo{createErr: &repository.TextLengthViolationError{
+		Constraint: "master_cards_back_length",
+		Field:      "back",
+	}}
+	uc := newMasterCardWriteUC(t, mc, true)
+
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	assertValidationError(t, err, "back", "back is too long")
+}
+
+func TestMasterCatalog_CreateMaster_TextLengthViolation_SurfacesAsValidationOutcome(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockMasterCatalogRepository{createErr: &repository.TextLengthViolationError{Constraint: "master_cardgroups_name_length", Field: "name"}}
+	uc := NewMasterCatalogAdminUsecase(nil, repo, newTestAdminGate(true))
+
+	out, err := uc.CreateMaster(authedCtx("admin1"), CreateMasterInput{Name: "My Deck"})
+	require.NoError(t, err)
+	require.NotNil(t, out.Validation)
+	require.Equal(t, "name", out.Validation.Field)
+	require.Equal(t, "name is too long", out.Validation.Message)
+}
+
+func TestMasterCatalog_UpdateMaster_TextLengthViolation_SurfacesAsValidationOutcome(t *testing.T) {
+	t.Parallel()
+
+	repo := &mockMasterCatalogRepository{
+		updateFn: func(string, repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
+			return nil, &repository.TextLengthViolationError{Constraint: "master_cardgroups_name_length", Field: "name"}
+		},
+	}
+	uc := NewMasterCatalogAdminUsecase(nil, repo, newTestAdminGate(true))
+
+	name := "Updated"
+	out, err := uc.UpdateMaster(authedCtx("admin1"), "id-1", UpdateMasterInput{Name: &name})
+	require.NoError(t, err)
+	require.NotNil(t, out.Validation)
+	require.Equal(t, "name", out.Validation.Field)
+	require.Equal(t, "name is too long", out.Validation.Message)
+}
+
+func TestMergeMasterIntoCardgroup_TextLengthViolation_BecomesValidationError(t *testing.T) {
+	t.Parallel()
+
+	const ownerID = "11111111-1111-7111-8111-111111111111"
+	const destID = "22222222-2222-7222-8222-222222222222"
+	const masterID = "master-id"
+
+	masterCards := []*domain.MasterCard{
+		masterCard("mc-1", masterID, "alpha", "first", 0),
+	}
+	destCG := mustCardgroup(t, destID, ownerID, "My Deck")
+
+	uc := NewMasterDeckUsecase(
+		&fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterID: masterCG(masterID, "Master")}},
+		&fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{masterID: masterCards}},
+		&fakeUserCardRepo{upsertErr: &repository.TextLengthViolationError{Constraint: "cards_back_length", Field: "back"}},
+		&fakeUserCG{byID: map[string]*domain.Cardgroup{destID: destCG}},
+		&mockAdminRoleTxReader{},
+		stubTxRunner,
+		newTestLogger(),
+	)
+
+	_, err := uc.MergeMasterIntoCardgroup(context.Background(), masterID, domain.CardgroupID(destID), domain.UserID(ownerID))
+	assertValidationError(t, err, "back", "back is too long")
+}
+
+func TestSeedForNewUser_TextLengthViolation_BecomesValidationError(t *testing.T) {
+	t.Parallel()
+
+	cg := &fakeMasterCGRepo{
+		byID:     map[string]*domain.MasterCardgroup{"m1": masterCG("m1", "Deck One")},
+		starters: []*domain.MasterCardgroup{masterCG("m1", "Deck One")},
+	}
+	card := &fakeMasterCardRepo{byMaster: map[string][]*domain.MasterCard{"m1": {masterCard("a1", "m1", "f", "b", 0)}}}
+	userCG := &fakeUserCG{createErr: &repository.TextLengthViolationError{
+		Constraint: "cardgroups_name_length",
+		Field:      "name",
+	}}
+	uc, _ := newSeedUsecase(t, cg, card, &fakeUserCardRepo{}, userCG)
+
+	_, err := uc.SeedForNewUser(context.Background(), "new-user")
+	assertValidationError(t, err, "name", "name is too long")
 }
 
 func TestCopyMasterToUser_TextLengthViolation_BecomesValidationError(t *testing.T) {
@@ -161,7 +249,7 @@ func TestCardgroupUsecase_Update_TextLengthViolation_SurfacesAsValidationOutcome
 	}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(cgAuthedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New Name")})
+	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New Name")})
 
 	require.NoError(t, err)
 	require.Nil(t, outcome.Cardgroup)

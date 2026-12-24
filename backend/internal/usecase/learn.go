@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"backend/internal/auth"
@@ -39,17 +38,12 @@ type learnUsecase struct {
 	userPrefs     UserPrefsForLearn
 	ordering      *service.OrderingPolicy
 	clock         Clock
-	defaultLimit  int
-	maxLimit      int
 }
 
 func NewLearnUsecase(
 	cardRepo CardRepoForLearn,
 	cardgroupRepo CardgroupRepoForLearn,
 	userPrefs UserPrefsForLearn,
-	ordering *service.OrderingPolicy,
-	defaultLimit, maxLimit int,
-	clock Clock,
 ) LearnUsecase {
 	if cardRepo == nil {
 		panic("usecase: learn: cardRepo must not be nil")
@@ -60,29 +54,12 @@ func NewLearnUsecase(
 	if userPrefs == nil {
 		panic("usecase: learn: userPrefs must not be nil")
 	}
-	if ordering == nil {
-		ordering = service.NewOrderingPolicy()
-	}
-	if clock == nil {
-		clock = systemClock{}
-	}
-	if defaultLimit <= 0 {
-		defaultLimit = defaultLearnNextDueLimit
-	}
-	if maxLimit <= 0 {
-		maxLimit = maxLearnNextDueLimit
-	}
-	if defaultLimit > maxLimit {
-		panic(fmt.Sprintf("usecase: learn: defaultLimit (%d) must not exceed maxLimit (%d)", defaultLimit, maxLimit))
-	}
 	return &learnUsecase{
 		cardRepo:      cardRepo,
 		cardgroupRepo: cardgroupRepo,
 		userPrefs:     userPrefs,
-		ordering:      ordering,
-		clock:         clock,
-		defaultLimit:  defaultLimit,
-		maxLimit:      maxLimit,
+		ordering:      service.NewOrderingPolicy(),
+		clock:         systemClock{},
 	}
 }
 
@@ -91,7 +68,7 @@ func (u *learnUsecase) authorizeCardgroupForLearn(ctx context.Context, cardgroup
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	if err := authorizeCardgroupOrBadInput(ctx, u.cardgroupRepo, domain.CardgroupID(cardgroupID), domain.UserID(user.Sub)); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(cardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
 		return nil, err
 	}
 	return user, nil
@@ -145,10 +122,10 @@ func (u *learnUsecase) PracticeTodaysCards(ctx context.Context, cardgroupID stri
 
 func (u *learnUsecase) clampLimit(limit int) int {
 	if limit <= 0 {
-		return u.defaultLimit
+		return defaultLearnNextDueLimit
 	}
-	if limit > u.maxLimit {
-		return u.maxLimit
+	if limit > maxLearnNextDueLimit {
+		return maxLearnNextDueLimit
 	}
 	return limit
 }
@@ -156,10 +133,10 @@ func (u *learnUsecase) clampLimit(limit int) int {
 // Practice targets the whole pool, so a page-sized default would cut the session short.
 func (u *learnUsecase) clampPracticeLimit(limit int) int {
 	if limit <= 0 {
-		return u.maxLimit
+		return maxLearnNextDueLimit
 	}
-	if limit > u.maxLimit {
-		return u.maxLimit
+	if limit > maxLearnNextDueLimit {
+		return maxLearnNextDueLimit
 	}
 	return limit
 }

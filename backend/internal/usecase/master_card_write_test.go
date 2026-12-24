@@ -149,6 +149,22 @@ func TestMasterCard_CreateMasterCard_Anonymous(t *testing.T) {
 	assertUnauthenticated(t, err)
 }
 
+func TestMasterCard_CreateMasterCard_StampsUTCInstant(t *testing.T) {
+	t.Parallel()
+
+	mc := &mockMasterCardWriteRepo{}
+	uc := newMasterCardWriteUC(t, mc, true).(*masterCardUsecase)
+	now := time.Date(2024, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+9", 9*60*60))
+	uc.clock = fixedClock{now: now}
+
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	require.NoError(t, err)
+	require.Len(t, mc.createCalls, 1)
+	createdAt := mc.createCalls[0].CreatedAt
+	require.True(t, createdAt.Equal(now), "expected instant %v, got %v", now, createdAt)
+	require.Same(t, time.UTC, createdAt.Location(), "expected UTC, got %v", createdAt.Location())
+}
+
 func TestMasterCard_CreateMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{}
@@ -238,13 +254,6 @@ func TestMasterCard_CreateMasterCard_EmptyGroupIDValidation(t *testing.T) {
 	assertValidationError(t, err, "masterCardgroupId", "")
 }
 
-func TestMasterCard_CreateMasterCard_FrontEmptyValidation(t *testing.T) {
-	t.Parallel()
-	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "   ", Back: "b"})
-	assertValidationError(t, err, "front", "")
-}
-
 func TestMasterCard_CreateMasterCard_BackTooLongValidation(t *testing.T) {
 	t.Parallel()
 	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
@@ -321,19 +330,6 @@ func TestMasterCard_UpdateMasterCard_EmptyFrontValidationVariant(t *testing.T) {
 	}
 	if mc.updateID != "" {
 		t.Fatalf("repo.Update must not be called on validation failure, got id %q", mc.updateID)
-	}
-}
-
-func TestMasterCard_UpdateMasterCard_BackTooLongValidationVariant(t *testing.T) {
-	t.Parallel()
-	uc := newMasterCardWriteUC(t, &mockMasterCardWriteRepo{}, true)
-	long := strings.Repeat("y", domain.CardTextMax+1)
-	out, err := uc.UpdateMasterCard(authedCtx("admin1"), "id-1", UpdateMasterCardInput{Back: &long})
-	if err != nil {
-		t.Fatalf("expected nil error (validation is data), got %v", err)
-	}
-	if out.Validation == nil || out.Validation.Field != "back" {
-		t.Fatalf("expected Validation on field 'back', got %+v", out.Validation)
 	}
 }
 
@@ -808,6 +804,9 @@ func TestMasterCard_ImportMasterCards_PropagatesCancelled(t *testing.T) {
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
 	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %v", err)
+	}
 }
 
 func TestMasterCard_ImportMasterCards_RepoErrorWrapped(t *testing.T) {

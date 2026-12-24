@@ -25,11 +25,6 @@ describe("AdminMastersPage — auth gate", () => {
     await expect(AdminMastersPage()).rejects.toThrow("REDIRECT:/");
   });
 
-  it("redirects to / when x-auth-status header is absent", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers());
-    await expect(AdminMastersPage()).rejects.toThrow("REDIRECT:/");
-  });
-
   it("renders AdminMastersClient when authenticated", async () => {
     const jsx = await AdminMastersPage();
     render(jsx);

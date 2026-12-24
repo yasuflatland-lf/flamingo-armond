@@ -2,6 +2,11 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useTranslations } from "next-intl";
+import {
+  masterDescriptionSchema,
+  masterNameSchema,
+  masterSortOrderSchema,
+} from "@/app/admin/masters/master-schema";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
@@ -9,7 +14,6 @@ import { DirtyStateBridge } from "@/lib/forms/dirty-state-bridge";
 import { FormField } from "@/lib/forms/form-field";
 import { submitFormHandler, wrapSubmit } from "@/lib/forms/submit-handler";
 import { trimLikeGo } from "@/schemas/go-text";
-import { masterDescriptionSchema, masterNameSchema, masterSortOrderSchema } from "@/schemas/master";
 import type { AdminMasterListItem } from "./admin-master-row";
 
 export type MasterFormValues = {

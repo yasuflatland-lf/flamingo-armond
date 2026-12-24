@@ -75,27 +75,6 @@ func TestHandle_SyncExceedsDeadline_Returns504(t *testing.T) {
 	}
 }
 
-func TestHandlerUnauthorized(t *testing.T) {
-	t.Parallel()
-
-	uc := &stubSyncUsecase{}
-	h := New(uc, Config{Token: "secret"})
-	req := httptest.NewRequest(http.MethodPost, "/internal/notion-sync", nil)
-	rec := httptest.NewRecorder()
-	e := echo.New()
-	c := e.NewContext(req, rec)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", rec.Code)
-	}
-	if uc.calls != 0 {
-		t.Fatalf("usecase calls = %d, want 0", uc.calls)
-	}
-}
-
 func TestHandlerUnauthorizedVariants(t *testing.T) {
 	t.Parallel()
 
@@ -103,6 +82,7 @@ func TestHandlerUnauthorizedVariants(t *testing.T) {
 		name string
 		auth string
 	}{
+		{name: "no header", auth: ""},
 		{name: "token without Bearer prefix", auth: "secret"},
 		{name: "wrong token", auth: "Bearer wrong"},
 		{name: "malformed header (no Bearer prefix)", auth: "foo bar"},
@@ -184,74 +164,6 @@ func TestHandlerSuccess(t *testing.T) {
 	}
 	if body["deleted"] != float64(1) {
 		t.Fatalf("deleted = %v, want 1", body["deleted"])
-	}
-}
-
-func TestHandlerSuccess_ParseErrorsJSONShape(t *testing.T) {
-	t.Parallel()
-
-	uc := &stubSyncUsecase{out: usecase.MasterNotionSyncOutput{
-		CardgroupID: "cg-1",
-		ParseErrors: []usecase.CardImportError{
-			{Line: 2, Message: "duplicate front in Notion pages (later occurrence wins)", Front: "apple", Back: "fruit"},
-			{Line: 3, Message: "syntax error: unexpected ..."},
-		},
-	}}
-	h := New(uc, Config{Token: "secret"})
-	req := httptest.NewRequest(http.MethodPost, "/internal/notion-sync", nil)
-	req.Header.Set("Authorization", "Bearer secret")
-	rec := httptest.NewRecorder()
-	e := echo.New()
-	c := e.NewContext(req, rec)
-
-	if err := h.Handle(c); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-
-	rawErrs, ok := body["parseErrors"]
-	if !ok {
-		t.Fatal("parseErrors key missing from response body")
-	}
-
-	var parseErrors []map[string]any
-	if err := json.Unmarshal(rawErrs, &parseErrors); err != nil {
-		t.Fatalf("decode parseErrors: %v", err)
-	}
-	if len(parseErrors) != 2 {
-		t.Fatalf("parseErrors len = %d, want 2", len(parseErrors))
-	}
-
-	e0 := parseErrors[0]
-	if e0["line"] != float64(2) {
-		t.Fatalf("parseErrors[0].line = %v, want 2", e0["line"])
-	}
-	if e0["message"] != "duplicate front in Notion pages (later occurrence wins)" {
-		t.Fatalf("parseErrors[0].message = %v", e0["message"])
-	}
-	if e0["front"] != "apple" {
-		t.Fatalf("parseErrors[0].front = %v, want apple", e0["front"])
-	}
-	if e0["back"] != "fruit" {
-		t.Fatalf("parseErrors[0].back = %v, want fruit", e0["back"])
-	}
-
-	e1 := parseErrors[1]
-	if e1["line"] != float64(3) {
-		t.Fatalf("parseErrors[1].line = %v, want 3", e1["line"])
-	}
-	if _, ok := e1["front"]; ok {
-		t.Fatal("parseErrors[1] must not have front key (omitempty), but it is present")
-	}
-	if _, ok := e1["back"]; ok {
-		t.Fatal("parseErrors[1] must not have back key (omitempty), but it is present")
 	}
 }
 

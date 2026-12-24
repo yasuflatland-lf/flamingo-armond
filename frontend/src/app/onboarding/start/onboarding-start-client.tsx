@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type CSSProperties, useState } from "react";
-import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
+import { OnboardingShell } from "@/app/onboarding/_components/onboarding-shell";
 import { BrandSplash } from "@/components/pwa/brand-splash";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";

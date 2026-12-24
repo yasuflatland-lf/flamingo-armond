@@ -35,57 +35,6 @@ func TestNewCard(t *testing.T) {
 	})
 }
 
-func TestCardBelongsToCardgroup(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name        string
-		card        Card
-		cardgroupID CardgroupID
-		want        bool
-	}{
-		{
-			name:        "matching cardgroup returns true",
-			card:        Card{CardgroupID: CardgroupID("cg-1")},
-			cardgroupID: CardgroupID("cg-1"),
-			want:        true,
-		},
-		{
-			name:        "empty cardgroupID returns false",
-			card:        Card{CardgroupID: CardgroupID("cg-1")},
-			cardgroupID: CardgroupID(""),
-			want:        false,
-		},
-		{
-			name:        "mismatched cardgroupID returns false",
-			card:        Card{CardgroupID: CardgroupID("cg-1")},
-			cardgroupID: CardgroupID("cg-2"),
-			want:        false,
-		},
-		{
-			name:        "both empty returns false",
-			card:        Card{CardgroupID: CardgroupID("")},
-			cardgroupID: CardgroupID(""),
-			want:        false,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			require.Equal(t, tc.want, tc.card.BelongsToCardgroup(tc.cardgroupID))
-		})
-	}
-}
-
-func TestCard_BelongsToCardgroup_TypedEmptyHandle(t *testing.T) {
-	t.Parallel()
-	c := Card{ID: "card-1", CardgroupID: CardgroupID("cg-1")}
-	require.True(t, c.BelongsToCardgroup(CardgroupID("cg-1")))
-	require.False(t, c.BelongsToCardgroup(CardgroupID("cg-2")))
-	require.False(t, c.BelongsToCardgroup(CardgroupID("")), "empty CardgroupID never matches")
-}
-
 func TestNewFSRSStateForNewCard(t *testing.T) {
 	t.Parallel()
 

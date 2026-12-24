@@ -19,14 +19,14 @@ import enMessages from "../../../../messages/en.json";
 import CardsNewClient from "./cards-new-client";
 
 type PickerSheetProps = React.ComponentProps<
-  typeof import("@/components/cardgroups/cardgroup-picker-sheet").default
+  typeof import("@/app/cards/new/_components/cardgroup-picker-sheet").default
 >;
 let capturedPickerProps: PickerSheetProps | null = null;
 
-vi.mock("@/components/cardgroups/cardgroup-picker-sheet", () => ({
+vi.mock("@/app/cards/new/_components/cardgroup-picker-sheet", () => ({
   default: (
     props: React.ComponentProps<
-      typeof import("@/components/cardgroups/cardgroup-picker-sheet").default
+      typeof import("@/app/cards/new/_components/cardgroup-picker-sheet").default
     >,
   ) => {
     capturedPickerProps = props;

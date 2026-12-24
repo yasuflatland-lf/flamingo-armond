@@ -140,7 +140,7 @@ func buildResolver(
 	cardgroupUC := usecase.NewCardgroupUsecase(repos.tx, repos.cardgroup, repos.userRole)
 	// Passing loader.UserPreferenceSource directly makes go-arch-lint infer a forbidden loader -> usecase dependency.
 	var learnPrefs usecase.UserPrefsForLearn = loader.UserPreferenceSource{}
-	learnUC := usecase.NewLearnUsecase(repos.card, repos.cardgroup, learnPrefs, service.NewOrderingPolicy(), 0, 0, nil)
+	learnUC := usecase.NewLearnUsecase(repos.card, repos.cardgroup, learnPrefs)
 	swipeUC := usecase.NewSwipeUsecase(repos.tx, repos.card, repos.cardgroup, repos.swipeRecord, service.NewFSRSScheduler(), repos.userCardFSRS, logger)
 	cardImportUC := usecase.NewCardImportUsecase(repos.cardgroup, repos.card, repos.tx)
 	adminUserUC := usecase.NewAdminUser(repos.tx, repos.user, repos.role, repos.userRole, adminGate)
@@ -167,7 +167,7 @@ func buildResolver(
 	masterCatalogImportUC := usecase.NewMasterCatalogImportUsecase(repos.masterCardgroup, masterDeckUC)
 	masterCatalogAdminUC := usecase.NewMasterCatalogAdminUsecase(repos.tx, repos.masterCardgroup, adminGate)
 	masterCardUC := usecase.NewMasterCardUsecase(repos.tx, repos.masterCard, repos.masterCardgroup, adminGate, logger)
-	statsUC := usecase.NewStats(repos.userCardFSRS, repos.swipeRecord, nil)
+	statsUC := usecase.NewStats(repos.userCardFSRS, repos.swipeRecord)
 
 	resolvers := resolver.NewResolver(userUC, cardgroupUC, cardUC, swipeUC, cardImportUC, adminUserUC, adminRoleUC, lastViewedCardgroupUC, updateLearnDisplayModeUC, updateNewCardRatioUC, learnUC, cefrUC, masterCatalogUC, masterCatalogImportUC, masterCatalogAdminUC, masterCardUC, statsUC)
 	return resolvers, pingHandler, notionSyncHandler, nil

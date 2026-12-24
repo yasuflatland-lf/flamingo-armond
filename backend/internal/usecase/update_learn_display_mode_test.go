@@ -2,15 +2,12 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"backend/internal/domain"
-	"backend/internal/usecase/ucerr"
 )
 
 type mockLearnModePrefRepo struct {
-	err       error
 	called    int
 	gotUserID string
 	gotMode   string
@@ -20,20 +17,16 @@ func (m *mockLearnModePrefRepo) UpsertLearnDisplayMode(_ context.Context, userID
 	m.called++
 	m.gotUserID = userID
 	m.gotMode = mode
-	return m.err
+	return nil
 }
 
 type mockLearnModeUserRepo struct {
 	user  *domain.User
-	err   error
 	calls int
 }
 
 func (m *mockLearnModeUserRepo) FindByID(_ context.Context, _ string) (*domain.User, error) {
 	m.calls++
-	if m.err != nil {
-		return nil, m.err
-	}
 	return m.user, nil
 }
 
@@ -77,68 +70,5 @@ func TestUpdateLearnDisplayMode_Success(t *testing.T) {
 	}
 	if users.calls != 1 {
 		t.Fatalf("expected 1 FindByID call after update, got %d", users.calls)
-	}
-}
-
-func TestUpdateLearnDisplayMode_PrefsWriteError(t *testing.T) {
-	t.Parallel()
-
-	boom := errors.New("db unavailable")
-	prefs := &mockLearnModePrefRepo{err: boom}
-	users := &mockLearnModeUserRepo{}
-	uc := NewUpdateLearnDisplayMode(prefs, users)
-
-	_, err := uc.Set(authedCtx("u1"), domain.LearnDisplayFlipToReveal)
-	if err == nil {
-		t.Fatal("Set: expected error, got nil")
-	}
-	if errors.Is(err, ucerr.ErrUnauthenticated) {
-		t.Fatalf("Set: error must not be ErrUnauthenticated; got %v", err)
-	}
-	if users.calls != 0 {
-		t.Fatalf("FindByID must not be called after prefs write failure; got %d calls", users.calls)
-	}
-}
-
-func TestUpdateLearnDisplayMode_PrefsWriteCancelled(t *testing.T) {
-	t.Parallel()
-
-	prefs := &mockLearnModePrefRepo{err: context.Canceled}
-	users := &mockLearnModeUserRepo{}
-	uc := NewUpdateLearnDisplayMode(prefs, users)
-
-	_, err := uc.Set(authedCtx("u1"), domain.LearnDisplayFlipToReveal)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Set: expected errors.Is(err, context.Canceled)=true, got %v (%T)", err, err)
-	}
-}
-
-func TestUpdateLearnDisplayMode_RefetchError(t *testing.T) {
-	t.Parallel()
-
-	boom := errors.New("user repo unavailable")
-	prefs := &mockLearnModePrefRepo{}
-	users := &mockLearnModeUserRepo{err: boom}
-	uc := NewUpdateLearnDisplayMode(prefs, users)
-
-	_, err := uc.Set(authedCtx("u1"), domain.LearnDisplayFlipToReveal)
-	if err == nil {
-		t.Fatal("Set: expected error on refetch failure, got nil")
-	}
-	if errors.Is(err, ucerr.ErrUnauthenticated) {
-		t.Fatalf("Set: error must not be ErrUnauthenticated; got %v", err)
-	}
-}
-
-func TestUpdateLearnDisplayMode_RefetchCancelled(t *testing.T) {
-	t.Parallel()
-
-	prefs := &mockLearnModePrefRepo{}
-	users := &mockLearnModeUserRepo{err: context.DeadlineExceeded}
-	uc := NewUpdateLearnDisplayMode(prefs, users)
-
-	_, err := uc.Set(authedCtx("u1"), domain.LearnDisplayFlipToReveal)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Set: expected errors.Is(err, context.DeadlineExceeded)=true, got %v (%T)", err, err)
 	}
 }

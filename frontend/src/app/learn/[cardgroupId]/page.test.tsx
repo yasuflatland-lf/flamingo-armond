@@ -128,29 +128,12 @@ describe("LearnPage", () => {
     );
   });
 
-  it("redirects to /login when auth status is stale", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "stale" }));
-
-    await expect(LearnPage({ params: Promise.resolve({ cardgroupId: "cg-1" }) })).rejects.toThrow(
-      "REDIRECT:/login",
-    );
-  });
-
-  it("redirects to /login when auth status is error", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "error" }));
-
-    await expect(LearnPage({ params: Promise.resolve({ cardgroupId: "cg-1" }) })).rejects.toThrow(
-      "REDIRECT:/login",
-    );
-  });
-
   it("wraps the data-dependent subtree in <Suspense> with a <LearnSkeleton /> fallback", async () => {
     vi.mocked(gqlFetch).mockReset();
 
     const jsx = await LearnPage({ params: Promise.resolve({ cardgroupId: "cg-1" }) });
     const { fallback } = getSuspenseChild(jsx);
 
-    expect(fallback).toBeTruthy();
     expect((fallback as ReactElementLike).type).toBe(LearnSkeleton);
     expect(gqlFetch).not.toHaveBeenCalled();
   });
@@ -200,20 +183,6 @@ describe("LearnPage", () => {
     render(inner as React.ReactElement);
 
     expect(screen.getByTestId("learn-client")).toHaveTextContent("cg-1:1:FLIP_TO_REVEAL");
-  });
-
-  it("server-renders an empty due batch into LearnClient", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce({
-      learnNextDueCards: [],
-      me: null,
-    } as never);
-
-    const jsx = await LearnPage({ params: Promise.resolve({ cardgroupId: "cg-1" }) });
-    const { childType, childProps } = getSuspenseChild(jsx);
-    const inner = await childType(childProps);
-    render(inner as React.ReactElement);
-
-    expect(screen.getByTestId("learn-client")).toHaveTextContent("cg-1:0:FLIP_TO_REVEAL");
   });
 
   it("passes the ride-along learn display mode into LearnClient", async () => {

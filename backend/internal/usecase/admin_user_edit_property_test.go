@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
@@ -307,25 +309,85 @@ func TestAdminUser_EditUser_Property_MatchesModel(t *testing.T) {
 
 const selfDeleteMessage = "cannot delete your own account from the admin panel; use deleteMyAccount"
 
-func TestAdminUser_DeleteUser_DifferentlySpelledOwnID(t *testing.T) {
-	t.Parallel()
-	const self = "0190a3c4-7d2e-7b1a-9c3f-4e5d6a7b8c9d"
-	for _, id := range []string{
-		strings.ToUpper(self),
-		strings.ReplaceAll(self, "-", ""),
-		"0190-a3c4-7d2e-7b1a-9c3f-4e5d-6a7b-8c9d",
-		"{0190a3c47d2e7b1a9c3f4e5d6a7b8c9d}",
-		"0190a3c47d2e-7b1a-9c3f-4e5d6a7b8c9d",
-		"{" + self + "}",
-	} {
-		t.Run(id, func(t *testing.T) {
-			db := newAdminEditDB(false, 1)
-			err := db.usecaseFor(self).DeleteUser(adminCallerCtx(self), id)
-			assertForbidden(t, err, selfDeleteMessage)
-			require.Zero(t, db.transactions)
-			require.Empty(t, db.writes)
-		})
+func drawPgSpelling(t *rapid.T, id uuid.UUID) string {
+	digits := hex.EncodeToString(id[:])
+	var spelling strings.Builder
+	for i := 0; i < len(digits); i += 4 {
+		group := digits[i : i+4]
+		if rapid.Bool().Draw(t, "uppercase") {
+			group = strings.ToUpper(group)
+		}
+		spelling.WriteString(group)
+		if i+4 < len(digits) && rapid.Bool().Draw(t, "hyphen") {
+			spelling.WriteByte('-')
+		}
 	}
+	if rapid.Bool().Draw(t, "braces") {
+		return "{" + spelling.String() + "}"
+	}
+	return spelling.String()
+}
+
+func TestParsePgUUID_Property_AcceptsEverySpelling(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		id := uuid.UUID(rapid.SliceOfN(rapid.Byte(), 16, 16).Draw(t, "id"))
+		spelling := drawPgSpelling(t, id)
+
+		got, ok := parsePgUUID(spelling)
+		require.True(t, ok)
+		require.Equal(t, id, got)
+		require.True(t, sameUserID(id.String(), spelling))
+
+		other := id
+		bit := rapid.IntRange(0, 127).Draw(t, "bit")
+		other[bit/8] ^= 1 << (bit % 8)
+		require.False(t, sameUserID(other.String(), spelling))
+	})
+}
+
+func TestAdminUser_SelfGuards_Property_AnySpellingOfOwnID(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(t *rapid.T) {
+		id := uuid.UUID(rapid.SliceOfN(rapid.Byte(), 16, 16).Draw(t, "id"))
+		self := id.String()
+		spelling := drawPgSpelling(t, id)
+		ctx := adminCallerCtx(self)
+
+		users := &mockAdminUserRepository{users: map[string]*domain.User{self: {ID: domain.UserID(self)}}}
+		auth := &adminAuthChecker{admins: map[string]bool{self: true}}
+		roles := &mockAdminRoleRepository{
+			roles: map[string]*domain.Role{
+				"r-general": {ID: "r-general", Name: "general"},
+			},
+		}
+		uc, _, _, userRoles := buildAdminUC(users, roles, nil, auth)
+		outcome, err := uc.EditUser(ctx, spelling, AdminEditUserInput{RoleIDs: []string{"r-general"}})
+		require.NoError(t, err)
+		require.Equal(t, AdminEditUserOutcome{CannotRevokeOwnAdmin: true}, outcome)
+		require.Zero(t, userRoles.setCalls)
+
+		roles = &mockAdminRoleRepository{
+			roles: map[string]*domain.Role{
+				"r-admin": {ID: "r-admin", Name: domain.AdminRoleName},
+			},
+		}
+		uc, _, _, userRoles = buildAdminUC(users, roles, nil, auth)
+		outcome, err = uc.EditUser(ctx, spelling, AdminEditUserInput{RoleIDs: []string{"r-unknown"}})
+		require.NoError(t, err)
+		require.Equal(t, AdminEditUserOutcome{
+			Validation: &InputValidationInfo{Field: "roleIds", Message: "role not found"},
+		}, outcome)
+		require.Zero(t, userRoles.setCalls)
+
+		db := newAdminEditDB(false, 1)
+		err = db.usecaseFor(self).DeleteUser(ctx, spelling)
+		forbidden, ok := errors.AsType[*ucerr.ForbiddenError](err)
+		require.True(t, ok)
+		require.Equal(t, selfDeleteMessage, forbidden.Message)
+		require.Zero(t, db.transactions)
+		require.Empty(t, db.writes)
+	})
 }
 
 func TestAdminUser_DeleteUser_Property_MatchesModel(t *testing.T) {

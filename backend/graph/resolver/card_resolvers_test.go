@@ -15,7 +15,6 @@ import (
 	"backend/graph/generated"
 	"backend/graph/resolver"
 	"backend/internal/domain"
-	"backend/internal/domain/service"
 	"backend/internal/loader"
 	"backend/internal/repository"
 	"backend/internal/usecase"
@@ -31,6 +30,7 @@ type cardMockRepo struct {
 	findPracticeLimit int
 
 	findByIDResult *domain.Card
+	updateCalled   bool
 	updateResult   *domain.Card
 }
 
@@ -63,6 +63,7 @@ func (m *cardMockRepo) FindByCardgroupAndFront(_ context.Context, _, _ string) (
 }
 func (m *cardMockRepo) Create(_ context.Context, _ *domain.Card) error { return nil }
 func (m *cardMockRepo) Update(_ context.Context, _ string, _ repository.CardUpdate) (*domain.Card, error) {
+	m.updateCalled = true
 	return m.updateResult, nil
 }
 func (m *cardMockRepo) Delete(_ context.Context, _ string) error { return nil }
@@ -111,15 +112,7 @@ func newCardSrv(
 }
 
 func newLearnSrv(cardRepo *cardMockRepo, cgRepo *cardMockCGRepo) *handler.Server {
-	learnUC := usecase.NewLearnUsecase(
-		cardRepo,
-		cgRepo,
-		learnUserPrefsStub{},
-		service.NewOrderingPolicy(),
-		20,
-		100,
-		nil,
-	)
+	learnUC := usecase.NewLearnUsecase(cardRepo, cgRepo, learnUserPrefsStub{})
 	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, learnUC, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
@@ -312,14 +305,6 @@ func TestResolver_CreateCard_DuplicateFront_ReturnsCardDuplicateFrontError(t *te
 	}
 }
 
-func newUpdateCardSrv(cardRepo usecase.CardRepository, cgRepo usecase.CardgroupRepositoryForCard) *handler.Server {
-	cardUC := usecase.NewCardUsecase(cardRepo, cgRepo, newDiscardLogger())
-	r := resolver.NewResolver(nil, nil, cardUC, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
-	srv.AddTransport(transport.POST{})
-	return srv
-}
-
 func updateCardMutation(id, front, back string) string {
 	b, _ := json.Marshal(map[string]any{
 		"query": `mutation($id: ID!, $input: UpdateCardInput!) {
@@ -351,7 +336,7 @@ func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	cgRepo := &cardMockCGRepo{
 		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
 	}
-	srv := newUpdateCardSrv(cardRepo, cgRepo)
+	srv := newCardSrv(cardRepo, cgRepo)
 
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
 
@@ -378,6 +363,24 @@ func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	}
 }
 
+func TestResolver_UpdateCard_NonOwner_NotFound(t *testing.T) {
+	t.Parallel()
+	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: "c-1", CardgroupID: "cg-1"}}
+	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
+	srv := newCardSrv(repo, groups)
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
+
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, map[string]any{
+		"updateCard": map[string]any{
+			"__typename": "InputValidationError",
+			"field":      "id",
+			"message":    "card not found",
+		},
+	}, resp["data"])
+	require.False(t, repo.updateCalled)
+}
+
 func TestResolver_UpdateCard_InputValidation(t *testing.T) {
 	t.Parallel()
 
@@ -387,7 +390,7 @@ func TestResolver_UpdateCard_InputValidation(t *testing.T) {
 	cgRepo := &cardMockCGRepo{
 		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
 	}
-	srv := newUpdateCardSrv(cardRepo, cgRepo)
+	srv := newCardSrv(cardRepo, cgRepo)
 
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "", "SomeBack"))
 

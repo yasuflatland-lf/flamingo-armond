@@ -9,6 +9,8 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 
+	"github.com/stretchr/testify/require"
+
 	"backend/graph/generated"
 	"backend/graph/resolver"
 	"backend/internal/cursor"
@@ -28,6 +30,7 @@ type mockCardgroupRepoForResolver struct {
 	countResult    int64
 	countErr       error
 
+	updateCalled bool
 	updateResult *domain.Cardgroup
 	updateErr    error
 }
@@ -63,6 +66,7 @@ func (m *mockCardgroupRepoForResolver) AcquireUserCardgroupLockTx(_ context.Cont
 }
 
 func (m *mockCardgroupRepoForResolver) Update(_ context.Context, _ string, _ repository.CardgroupUpdate) (*domain.Cardgroup, error) {
+	m.updateCalled = true
 	return m.updateResult, m.updateErr
 }
 
@@ -375,6 +379,23 @@ func TestResolver_UpdateCardgroup_HappyPath(t *testing.T) {
 	if cg["name"] != "NewName" {
 		t.Fatalf("expected cardgroup.name=NewName, got %v", cg["name"])
 	}
+}
+
+func TestResolver_UpdateCardgroup_NonOwner_NotFound(t *testing.T) {
+	t.Parallel()
+	repo := &mockCardgroupRepoForResolver{findByIDResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
+	srv := newCardgroupSrv(repo)
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardgroupMutation("cg-1", "NewName"))
+
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, map[string]any{
+		"updateCardgroup": map[string]any{
+			"__typename": "InputValidationError",
+			"field":      "id",
+			"message":    "cardgroup not found",
+		},
+	}, resp["data"])
+	require.False(t, repo.updateCalled)
 }
 
 func TestResolver_UpdateCardgroup_InputValidation(t *testing.T) {

@@ -15,10 +15,6 @@ type Card struct {
 	Position  int
 }
 
-func (c *Card) BelongsToCardgroup(cardgroupID CardgroupID) bool {
-	return cardgroupID != "" && c.CardgroupID == cardgroupID
-}
-
 func NewCard(cardgroupID CardgroupID, front, back string, position int, now time.Time) (*Card, error) {
 	face, err := NewCardFace(front, back)
 	if err != nil {
