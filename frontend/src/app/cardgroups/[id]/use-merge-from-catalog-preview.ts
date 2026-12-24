@@ -2,7 +2,7 @@
 
 import { useLazyQuery } from "@apollo/client/react";
 import { useCallback } from "react";
-import { classifyAndLogAuthOutcome } from "@/lib/apollo/errors";
+import { runTypedMutation } from "@/lib/apollo/run-typed-mutation";
 import { MergeMasterCardgroupPreviewQuery } from "./queries";
 import type { MergeFromCatalogOutcome } from "./use-merge-from-catalog";
 
@@ -13,45 +13,31 @@ export function useMergeFromCatalogPreview(targetCardgroupId: string) {
   });
 
   const previewMerge = useCallback(
-    async (masterCardgroupId: string): Promise<MergeFromCatalogOutcome> => {
-      try {
-        const result = await runPreview({
-          variables: { input: { masterCardgroupId, cardgroupId: targetCardgroupId } },
-        });
-        const payload = result.data?.mergeMasterCardgroupPreview;
-        const typename = payload?.__typename ?? null;
-        if (payload?.__typename === "MasterNotFoundError") {
-          return { status: "not_found" };
-        }
-        if (payload?.__typename === "MergeMasterCardgroupPreview") {
-          return {
-            status: "success",
-            addedCount: payload.addedCount,
-            updatedCount: payload.updatedCount,
-          };
-        }
-        if (result.error) {
-          return classifyAndLogAuthOutcome(
-            result.error,
-            "useMergeFromCatalogPreview",
-            "mergeMasterCardgroupPreview",
-            { targetCardgroupId },
-          );
-        }
-        console.warn("[useMergeFromCatalogPreview] unexpected preview payload", {
-          typename,
-          targetCardgroupId,
-        });
-        return { status: "rejected" };
-      } catch (err) {
-        return classifyAndLogAuthOutcome(
-          err,
-          "useMergeFromCatalogPreview",
-          "mergeMasterCardgroupPreview",
-          { targetCardgroupId },
-        );
-      }
-    },
+    (masterCardgroupId: string): Promise<MergeFromCatalogOutcome> =>
+      runTypedMutation({
+        scope: "useMergeFromCatalogPreview",
+        op: "mergeMasterCardgroupPreview",
+        extra: { targetCardgroupId },
+        run: async () => {
+          const result = await runPreview({
+            variables: { input: { masterCardgroupId, cardgroupId: targetCardgroupId } },
+          });
+          return { payload: result.data?.mergeMasterCardgroupPreview, error: result.error };
+        },
+        onPayload(payload): MergeFromCatalogOutcome | undefined {
+          if (payload.__typename === "MasterNotFoundError") {
+            return { status: "not_found" };
+          }
+          if (payload.__typename === "MergeMasterCardgroupPreview") {
+            return {
+              status: "success",
+              addedCount: payload.addedCount,
+              updatedCount: payload.updatedCount,
+            };
+          }
+        },
+        unexpected: { status: "rejected" },
+      }),
     [runPreview, targetCardgroupId],
   );
 
