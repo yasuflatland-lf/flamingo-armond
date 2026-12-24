@@ -12,7 +12,13 @@ const config = {
   },
   // perTest is the fastest analysis mode the Vitest runner supports.
   coverageAnalysis: "perTest",
-  mutate: ["src/lib/**/*.{ts,tsx}", "!src/lib/**/*.test.{ts,tsx}"],
+  mutate: [
+    "src/lib/**/*.{ts,tsx}",
+    "!src/lib/**/*.test.{ts,tsx}",
+    "src/features/cards/{card-mutation-outcomes,use-add-card-sheet,use-card-sheet-form,use-duplicate-overwrite,use-entity-card-add,use-entity-card-mutations}.ts",
+    "src/features/cardgroups/quota.ts",
+    "src/features/learn/{learn-day,ratio}.ts",
+  ],
   reporters: ["html", "clear-text", "progress"],
   htmlReporter: {
     fileName: "reports/mutation/index.html",

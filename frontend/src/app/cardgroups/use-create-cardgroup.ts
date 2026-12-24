@@ -3,13 +3,13 @@
 import { useMutation } from "@apollo/client/react";
 import { useCallback } from "react";
 import { prependMyCardgroupEdge } from "@/features/cardgroups/cache";
+import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/features/cardgroups/quota";
 import type {
   MutationOutcome,
   UnexpectedPayload,
   ValidationFailure,
 } from "@/lib/apollo/mutation-outcome";
 import { runTypedMutation } from "@/lib/apollo/run-typed-mutation";
-import { type CardgroupLimitReached, toCardgroupLimitReached } from "@/lib/cardgroups/quota";
 import { CreateCardgroupMutation } from "./queries";
 
 export type CreateCardgroupOutcome = MutationOutcome<

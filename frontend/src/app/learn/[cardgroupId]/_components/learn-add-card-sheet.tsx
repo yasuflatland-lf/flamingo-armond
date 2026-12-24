@@ -6,7 +6,7 @@ import { AddCardSheetContent } from "@/components/cards/add-card-sheet-content";
 import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
-import { useAddCardSheet } from "@/lib/cards/use-add-card-sheet";
+import { useAddCardSheet } from "@/features/cards/use-add-card-sheet";
 import { dispatchFlamingo, FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 
 export function LearnAddCardSheet({ cardgroupId }: { cardgroupId: string }) {

@@ -20,6 +20,6 @@ describe("optimistic response rule", () => {
   });
 
   it("finds the production sources", () => {
-    expect(productionSources).toContain("lib/cards/use-entity-card-mutations.ts");
+    expect(productionSources).toContain("features/cards/use-entity-card-mutations.ts");
   });
 });

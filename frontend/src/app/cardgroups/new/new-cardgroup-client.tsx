@@ -7,7 +7,7 @@ import { useCreateCardgroupForm } from "@/app/cardgroups/use-create-cardgroup-fo
 import { FlamingoMark } from "@/components/brand/flamingo-mark";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
+import { formatCardgroupLimit } from "@/features/cardgroups/quota";
 import { cardgroupEditPath, withCardgroupParam } from "@/lib/routes";
 
 interface NewCardgroupClientProps {

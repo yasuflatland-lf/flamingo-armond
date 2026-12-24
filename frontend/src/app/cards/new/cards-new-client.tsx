@@ -9,8 +9,8 @@ import { CardForm } from "@/components/cardgroups/card-form";
 import { DuplicateOverwriteDialog } from "@/components/cards/duplicate-overwrite-dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useAddCardMutations } from "@/features/cards/use-add-card-mutations";
+import { useDuplicateOverwrite } from "@/features/cards/use-duplicate-overwrite";
 import { useSetLastViewedCardgroup } from "@/features/learn/use-mark-last-viewed-cardgroup";
-import { useDuplicateOverwrite } from "@/lib/cards/use-duplicate-overwrite";
 import { cardgroupEditPath, newCardPath, RETURN_TO_PARAM } from "@/lib/routes";
 import { sanitizeReturnTo } from "@/lib/sanitize-return-to";
 
