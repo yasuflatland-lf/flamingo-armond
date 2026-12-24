@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCardUsecase_BulkDelete_EmptyIDs(t *testing.T) {
@@ -105,6 +106,26 @@ func TestCardUsecase_BulkDelete_DropsMalformedIDs(t *testing.T) {
 	if !strings.Contains(logged, "bulk delete: partial match") || !strings.Contains(logged, `"requested":3`) {
 		t.Fatalf("expected partial-match log against the original count of 3, got %q", logged)
 	}
+}
+
+func mixedBulkDeleteIDs() (ids, valid []string) {
+	valid = []string{uuid.NewString(), uuid.NewString()}
+	id := uuid.NewString()
+	ids = []string{valid[0], "urn:uuid:" + id, "{" + id + "}", strings.ReplaceAll(id, "-", ""), valid[1]}
+	return ids, valid
+}
+
+func TestCardUsecase_BulkDelete_DropsNonCanonicalUUIDForms(t *testing.T) {
+	t.Parallel()
+	repo := &mockCardRepository{deleteByIDsResult: 2}
+	uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{}, newTestLogger())
+	ids, valid := mixedBulkDeleteIDs()
+
+	n, err := uc.BulkDelete(authedCtx("u1"), ids)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), n)
+	require.Equal(t, 1, repo.deleteByIDsCalls)
+	require.Equal(t, valid, repo.capturedDeleteIDs)
 }
 
 func TestCardUsecase_BulkDelete_AllMalformedIDs(t *testing.T) {

@@ -249,6 +249,9 @@ func (u *cardUsecase) resolveCardCursor(after *PageCursor, ordering PageOrdering
 	if err := requireCursorOrdering(p, ordering, field); err != nil {
 		return nil, err
 	}
+	if !isCanonicalUUID(p.ID) {
+		return nil, ucerr.NewValidationError(field, "invalid cursor")
+	}
 	return &repository.CardCursor{ID: p.ID}, nil
 }
 
