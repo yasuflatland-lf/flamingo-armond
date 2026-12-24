@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -25,12 +26,17 @@ type mockAdminUserRepository struct {
 	lastUpdateTxID              string
 	lastUpdateTxExpectedVersion int64
 
+	cursorResult *repository.UserCursor
+	cursorErr    error
+	cursorCalls  int
+	lastCursorID string
+
 	listResult     []*domain.User
 	listTotal      int64
 	countFn        func(context.Context, *string) (int64, error)
 	listErr        error
 	listCalls      int
-	lastListAfter  *string
+	lastListAfter  *repository.UserCursor
 	lastListFirst  int
 	lastListSearch *string
 
@@ -65,9 +71,15 @@ func (m *mockAdminUserRepository) UpdateTxVersioned(_ context.Context, _ reposit
 	return repository.ErrNotFound
 }
 
+func (m *mockAdminUserRepository) FindCursor(_ context.Context, id string) (*repository.UserCursor, error) {
+	m.cursorCalls++
+	m.lastCursorID = id
+	return m.cursorResult, m.cursorErr
+}
+
 func (m *mockAdminUserRepository) ListPage(
 	_ context.Context,
-	after *string,
+	after *repository.UserCursor,
 	first int,
 	search *string,
 ) ([]*domain.User, error) {
@@ -364,7 +376,8 @@ func TestAdminUser_List_ForwardPage2(t *testing.T) {
 		{ID: domain.UserID("u-3")},
 		{ID: domain.UserID("u-4")},
 	}
-	users := &mockAdminUserRepository{listResult: page, listTotal: 10}
+	cursor := &repository.UserCursor{ID: "u-1", CreatedAt: time.Now().UTC()}
+	users := &mockAdminUserRepository{listResult: page, listTotal: 10, cursorResult: cursor}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
@@ -388,21 +401,49 @@ func TestAdminUser_List_ForwardPage2(t *testing.T) {
 	if users.lastListFirst != 3 {
 		t.Fatalf("repo first arg = %d, want 3 (2+1)", users.lastListFirst)
 	}
-	if users.lastListAfter == nil || *users.lastListAfter != "u-1" {
-		t.Fatalf("repo after arg = %v, want u-1", users.lastListAfter)
-	}
+	require.Equal(t, 1, users.cursorCalls)
+	require.Equal(t, "u-1", users.lastCursorID)
+	require.Equal(t, cursor, users.lastListAfter)
 }
 
 func TestAdminUser_List_BadCursor_After(t *testing.T) {
 	t.Parallel()
 
-	users := &mockAdminUserRepository{listErr: repository.ErrCursorNotFound}
+	users := &mockAdminUserRepository{cursorErr: repository.ErrNotFound}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
 
 	stale := "00000000-0000-0000-0000-000000000000"
 	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor(stale), nil)
 	assertValidationError(t, err, "after", "cursor not found")
+	require.Equal(t, 1, users.cursorCalls)
+	require.Equal(t, stale, users.lastCursorID)
+	require.Zero(t, users.listCalls)
+}
+
+func TestAdminUser_List_CursorLookupError_IsInternal(t *testing.T) {
+	t.Parallel()
+
+	users := &mockAdminUserRepository{cursorErr: errors.New("lookup failed")}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
+
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor("u-1"), nil)
+	assertInternalChain(t, err, "usecase: admin user: list: hydrate cursor")
+	require.ErrorIs(t, err, users.cursorErr)
+	require.Zero(t, users.listCalls)
+}
+
+func TestAdminUser_List_CursorLookupCancelled_PassesThroughUnwrapped(t *testing.T) {
+	t.Parallel()
+
+	users := &mockAdminUserRepository{cursorErr: context.Canceled}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
+
+	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), idCursor("u-1"), nil)
+	require.Same(t, context.Canceled, err)
+	require.Zero(t, users.listCalls)
 }
 
 func TestAdminUser_List_MalformedCursor_After(t *testing.T) {
@@ -415,6 +456,7 @@ func TestAdminUser_List_MalformedCursor_After(t *testing.T) {
 	after := &PageCursor{Malformed: true}
 	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), after, nil)
 	assertValidationError(t, err, "after", "invalid cursor")
+	require.Zero(t, users.cursorCalls)
 	if users.listCalls != 0 {
 		t.Fatalf("malformed cursor must be rejected before ListPage, got %d calls", users.listCalls)
 	}
@@ -431,6 +473,7 @@ func TestAdminUser_List_V2Cursor_Rejected(t *testing.T) {
 
 	_, err := uc.List(adminCallerCtx("admin-1"), intPtr(5), cur, nil)
 	assertValidationError(t, err, "after", "cursor does not match the requested ordering")
+	require.Zero(t, users.cursorCalls)
 	if users.listCalls != 0 {
 		t.Fatalf("v2 cursor must be rejected before ListPage, got %d calls", users.listCalls)
 	}
