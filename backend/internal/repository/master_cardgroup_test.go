@@ -201,39 +201,6 @@ func TestMasterCardgroupRepository_LockAndFindByNameTx_SerializesConcurrentFindO
 	requireSingleMasterName(t, name.String())
 }
 
-func TestMasterCardgroupRepository_Update_PartialPatch(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	m := newMasterCardgroupMinimal("Update Patch " + uuid.NewString())
-	createMasterCardgroupForTest(t, ctx, repo, m)
-
-	sortOrder := 5
-	var got *domain.MasterCardgroup
-	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		var err error
-		got, err = repo.UpdateTx(ctx, tx, m.ID, repository.MasterCardgroupUpdate{
-			SortOrder: &sortOrder,
-		})
-		return err
-	})
-	require.NoError(t, err)
-
-	require.Equal(t, 5, got.SortOrder)
-
-	require.Equal(t, m.Name.String(), got.Name.String())
-	require.Equal(t, m.Version, got.Version)
-	require.Equal(t, m.Status, got.Status)
-	require.Nil(t, got.Description.Ptr())
-	require.False(t, got.IsDefaultStarter)
-
-	refetched, err := repo.FindByID(ctx, m.ID)
-	require.NoError(t, err)
-	require.Equal(t, got.Status, refetched.Status)
-	require.Equal(t, got.SortOrder, refetched.SortOrder)
-}
-
 func TestMasterCardgroupRepository_Update_Property_ChangesOnlyGivenFields(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -268,19 +235,24 @@ func TestMasterCardgroupRepository_Update_Property_ChangesOnlyGivenFields(t *tes
 				want.IsDefaultStarter = isStarter
 			}
 
+			var updated *domain.MasterCardgroup
 			err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-				_, err := repo.UpdateTx(ctx, tx, before.ID, patch)
+				var err error
+				updated, err = repo.UpdateTx(ctx, tx, before.ID, patch)
 				return err
 			})
 			require.NoError(t, err)
-			got, err := repo.FindByID(ctx, before.ID)
+			stored, err := repo.FindByID(ctx, before.ID)
 			require.NoError(t, err)
-			require.Equal(t, want.Name, got.Name)
-			require.Equal(t, want.Description.Ptr(), got.Description.Ptr())
-			require.Equal(t, want.SortOrder, got.SortOrder)
-			require.Equal(t, want.IsDefaultStarter, got.IsDefaultStarter)
-			require.Equal(t, want.Status, got.Status)
-			require.Equal(t, want.Version, got.Version)
+			for _, got := range []*domain.MasterCardgroup{updated, stored} {
+				require.NotNil(t, got)
+				require.Equal(t, want.Name, got.Name)
+				require.Equal(t, want.Description.Ptr(), got.Description.Ptr())
+				require.Equal(t, want.SortOrder, got.SortOrder)
+				require.Equal(t, want.IsDefaultStarter, got.IsDefaultStarter)
+				require.Equal(t, want.Status, got.Status)
+				require.Equal(t, want.Version, got.Version)
+			}
 		})
 	}
 }

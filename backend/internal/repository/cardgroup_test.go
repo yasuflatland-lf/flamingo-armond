@@ -26,7 +26,7 @@ func newCardgroup(ownerID, name string) *domain.Cardgroup {
 	}
 }
 
-func TestCardgroupRepository_FindByIDs_AllFound(t *testing.T) {
+func TestCardgroupRepository_FindByIDs_PartialMissing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
@@ -34,34 +34,16 @@ func TestCardgroupRepository_FindByIDs_AllFound(t *testing.T) {
 
 	cg1 := newCardgroup(ownerID, "A")
 	cg2 := newCardgroup(ownerID, "B")
-	cg3 := newCardgroup(ownerID, "C")
 	seedCardgroup(t, ctx, cg1)
 	seedCardgroup(t, ctx, cg2)
-	seedCardgroup(t, ctx, cg3)
-
-	got, err := repo.FindByIDs(ctx, []string{string(cg1.ID), string(cg2.ID), string(cg3.ID)})
-	require.NoError(t, err)
-	require.Len(t, got, 3)
-	require.NotNil(t, got[string(cg1.ID)])
-	require.NotNil(t, got[string(cg2.ID)])
-	require.NotNil(t, got[string(cg3.ID)])
-}
-
-func TestCardgroupRepository_FindByIDs_PartialMissing(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	cg := newCardgroup(ownerID, "Exists")
-	seedCardgroup(t, ctx, cg)
 
 	missing := uuid.NewString()
-	got, err := repo.FindByIDs(ctx, []string{string(cg.ID), missing})
+	got, err := repo.FindByIDs(ctx, []string{string(cg1.ID), missing, string(cg2.ID)})
 	require.NoError(t, err)
-	require.Len(t, got, 1)
-	require.NotNil(t, got[string(cg.ID)])
-	require.Nil(t, got[missing])
+	require.Len(t, got, 2)
+	require.NotNil(t, got[string(cg1.ID)])
+	require.NotNil(t, got[string(cg2.ID)])
+	require.NotContains(t, got, missing)
 }
 
 func TestCardgroupRepository_Update_NameOnly(t *testing.T) {

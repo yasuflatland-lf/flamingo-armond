@@ -31,10 +31,10 @@ func TestMain(m *testing.M) {
 
 // Both test packages share TestMain. Without Docker, DB-backed tests would dereference a nil testDB.
 const dockerFreeTests = "^(TestBulkStatementChunk_|TestClassify|TestConstraintClassifiers_|TestCursorWhere_|" +
-	"TestClampPageSize_|TestSearchLikePattern_|TestEmptyIDs_|TestDomainRejectsOverCapEmoji|TestEscapeLikePattern|TestFindRolesByIDs_|TestIncompressibleFront_|" +
+	"TestClampPageSize_|TestSearchLikePattern_|TestEmptyIDs_|TestEscapeLikePattern|TestFindRolesByIDs_|TestIncompressibleFront_|" +
 	"TestCursorSpec_|TestPageSortKey_|TestPgInvalidTextRepresentation|" +
 	"TestMasterCardgroupToDomain_|TestOrderClause_|TestPgConstraintViolation|" +
-	"TestNewTxRunner_NilDB_ReturnsNil|TestNewTxRunner_NonNilDB_ReturnsRunner|" +
+	"TestNewTxRunner_NilDB_ReturnsNil|" +
 	"TestRefetchAfterUpdate|TestTextLengthViolationError_|" +
 	"TestToDomainUserPreference_|TestUserCardFSRSToDomain_|TestZWJEmojiAtGraphemeCap_)"
 
@@ -462,6 +462,9 @@ func TestUpdate_EmptyPatchReturnsCurrentRow(t *testing.T) {
 	if after.ID != before.ID {
 		t.Errorf("ID mismatch")
 	}
+	if after.Version != before.Version {
+		t.Errorf("empty patch changed version from %d to %d", before.Version, after.Version)
+	}
 }
 
 func TestUpdateTxVersioned_EmptyPatchIncrementsVersion(t *testing.T) {
@@ -587,21 +590,6 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 	}
 	if reread.Version != 2 {
 		t.Fatalf("re-read Version = %d, want 2", reread.Version)
-	}
-}
-
-func TestUserRepository_Update_EmptyPatch_KeepsVersion(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	id := insertAuthUser(t, ctx)
-	repo := repository.NewUserRepository(testDB.GORM)
-
-	got, err := repo.Update(ctx, id, repository.UserUpdate{})
-	if err != nil {
-		t.Fatalf("Update (empty patch): %v", err)
-	}
-	if got.Version != 0 {
-		t.Fatalf("Version after empty patch = %d, want 0", got.Version)
 	}
 }
 

@@ -16,9 +16,6 @@ func TestUserRoleRepository_CountAdmins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CountAdmins (before assign): unexpected error: %v", err)
 	}
-	if n < 0 {
-		t.Errorf("CountAdmins: want >= 0, got %d", n)
-	}
 
 	adminID := roleIDByName(t, ctx, "admin")
 	userID := insertAuthUser(t, ctx)

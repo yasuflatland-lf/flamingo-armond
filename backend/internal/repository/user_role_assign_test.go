@@ -247,21 +247,6 @@ func TestRoleRepository_ListAll_NameAscOrder(t *testing.T) {
 	}
 }
 
-// The shared database always contains seed roles, so this test cannot cover an empty table.
-func TestRoleRepository_ListAll_EmptySliceNotNil(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewRoleRepository(testDB.GORM)
-
-	roles, err := repo.ListAll(ctx)
-	if err != nil {
-		t.Fatalf("ListAll: %v", err)
-	}
-	if roles == nil {
-		t.Fatal("ListAll returned nil; want non-nil slice (empty or populated)")
-	}
-}
-
 func TestUserRoleRepository_ListByUserIDs_MultipleUsers_NameAsc(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

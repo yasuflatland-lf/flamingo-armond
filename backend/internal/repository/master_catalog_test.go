@@ -2,7 +2,6 @@ package repository_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 
@@ -129,24 +128,15 @@ func TestCatalogVisibility_SQLMatchesDomainRule(t *testing.T) {
 			})
 		}
 	}
-}
 
-func TestMasterCardgroupRepository_FindPublishedPage_DraftNeverLeaks(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	pub := insertCatalogVisibleMCG(t, ctx, "Pub "+base, 1)
-	draft := insertDraftMCG(t, ctx, "Draft "+base)
-
-	page, err := repo.FindPublishedPage(ctx, nil, repository.PageCap, nil)
-	require.NoError(t, err)
-
-	ours := filterCatalogByIDs(page, []string{pub.ID, draft.ID})
-	ids := catalogIDs(ours)
-	require.Contains(t, ids, pub.ID, "published row must be returned")
-	require.NotContains(t, ids, draft.ID, "draft row must NOT be returned")
+	missing := uuid.NewString()
+	_, err := repo.FindPublishedByID(ctx, missing)
+	require.ErrorIs(t, err, repository.ErrNotFound)
+	tx := testDB.GORM.WithContext(ctx).Begin()
+	require.NoError(t, tx.Error)
+	defer tx.Rollback()
+	_, err = repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), missing)
+	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 
 func TestMasterCardgroupRepository_FindPublishedPage_CardCount(t *testing.T) {
@@ -169,128 +159,6 @@ func TestMasterCardgroupRepository_FindPublishedPage_CardCount(t *testing.T) {
 	}
 	require.Equal(t, int64(3), counts[threeCards.ID], "deck with 3 cards reports cardCount=3")
 	require.Equal(t, int64(1), counts[oneCard.ID], "deck with 1 card reports cardCount=1")
-}
-
-// The page and count use separate queries, so inconsistent filters can leave the last item unreachable.
-func TestMasterCardgroupRepository_FindPublishedPage_EmptyDeckExcludedFromPageAndTotal(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	withCards := insertCatalogVisibleMCG(t, ctx, "VisibleDeck "+base, 1)
-	empty := insertPublishedMCG(t, ctx, "EmptyDeck "+base, 2)
-
-	// The UUID isolates these rows from parallel tests in the shared database.
-	search := base
-	page, err := repo.FindPublishedPage(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-	total, err := repo.CountPublished(ctx, &search)
-	require.NoError(t, err)
-
-	require.Equal(t, []string{withCards.ID}, catalogIDs(page),
-		"published deck with zero cards must not appear in the catalog page")
-	require.Equal(t, int64(1), total,
-		"totalCount must exclude the empty deck too, so it matches the returned rows")
-	require.Equal(t, int64(len(page)), total,
-		"page length and totalCount must agree for a single-page result")
-
-	insertMasterCards(t, ctx, empty.ID, 1)
-
-	page, err = repo.FindPublishedPage(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-	total, err = repo.CountPublished(ctx, &search)
-	require.NoError(t, err)
-	require.Equal(t, []string{withCards.ID, empty.ID}, catalogIDs(page),
-		"restoring a card makes the deck visible again (self-healing)")
-	require.Equal(t, int64(2), total,
-		"totalCount recovers together with the page")
-}
-
-func TestMasterCardgroupRepository_FindPublishedPage_TotalExcludesDraft(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	insertCatalogVisibleMCG(t, ctx, "CountPub "+base, 1)
-	insertDraftMCG(t, ctx, "CountDraft "+base)
-
-	// The name search isolates these rows from other tests in the shared database.
-	search := "CountPub " + base
-	_, err := repo.FindPublishedPage(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-	total, err := repo.CountPublished(ctx, &search)
-	require.NoError(t, err)
-	require.Equal(t, int64(1), total, "only the published row matching the search counts")
-}
-
-func TestMasterCardgroupRepository_FindPublishedByID(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	pub := insertCatalogVisibleMCG(t, ctx, "FindPub "+base, 1)
-	draft := insertDraftMCG(t, ctx, "FindDraft "+base)
-
-	got, err := repo.FindPublishedByID(ctx, pub.ID)
-	require.NoError(t, err)
-	require.Equal(t, pub.ID, got.ID)
-
-	_, err = repo.FindPublishedByID(ctx, draft.ID)
-	require.True(t, errors.Is(err, repository.ErrNotFound),
-		"draft id must return ErrNotFound (not part of the public catalog)")
-
-	_, err = repo.FindPublishedByID(ctx, uuid.NewString())
-	require.True(t, errors.Is(err, repository.ErrNotFound),
-		"absent id must return ErrNotFound")
-}
-
-func TestMasterCardgroupRepository_FindPublishedByID_EmptyDeckNotFound(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	empty := insertPublishedMCG(t, ctx, "FindEmpty "+uuid.NewString(), 1)
-
-	_, err := repo.FindPublishedByID(ctx, empty.ID)
-	require.True(t, errors.Is(err, repository.ErrNotFound),
-		"published deck with zero cards must return ErrNotFound")
-
-	insertMasterCards(t, ctx, empty.ID, 1)
-
-	got, err := repo.FindPublishedByID(ctx, empty.ID)
-	require.NoError(t, err, "restoring a card makes the deck resolvable again")
-	require.Equal(t, empty.ID, got.ID)
-}
-
-func TestMasterCardgroupRepository_FindPublishedByIDTx_MatchesPooledVisibility(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	pub := insertCatalogVisibleMCG(t, ctx, "FindPubTx "+base, 1)
-	draft := insertDraftMCG(t, ctx, "FindDraftTx "+base)
-	empty := insertPublishedMCG(t, ctx, "FindEmptyTx "+base, 2)
-
-	tx := testDB.GORM.WithContext(ctx).Begin()
-	require.NoError(t, tx.Error)
-	defer tx.Rollback()
-
-	got, err := repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), pub.ID)
-	require.NoError(t, err)
-	require.Equal(t, pub.ID, got.ID)
-
-	_, err = repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), draft.ID)
-	require.True(t, errors.Is(err, repository.ErrNotFound), "draft id must return ErrNotFound")
-
-	_, err = repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), empty.ID)
-	require.True(t, errors.Is(err, repository.ErrNotFound), "published card-less deck must return ErrNotFound")
-
-	_, err = repo.FindPublishedByIDTx(ctx, repository.NewTxForTest(tx), uuid.NewString())
-	require.True(t, errors.Is(err, repository.ErrNotFound), "absent id must return ErrNotFound")
 }
 
 // FOR SHARE prevents unpublishing during an import while allowing concurrent imports of the same deck.
