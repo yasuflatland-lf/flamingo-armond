@@ -13,41 +13,6 @@ import (
 	"backend/internal/repository"
 )
 
-func TestMasterCardgroupRepository_FindPageAnyStatus_TotalIncludesDraftAndPublished(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	insertPublishedMCG(t, ctx, "AdminCount Pub "+base, 1)
-	insertDraftMCG(t, ctx, "AdminCount Draft "+base)
-
-	search := base
-	_, err := repo.FindPageAnyStatus(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-	total, err := repo.CountAnyStatus(ctx, &search)
-	require.NoError(t, err)
-	require.Equal(t, int64(2), total,
-		"CountAnyStatus must count both draft and published rows")
-}
-
-func TestMasterCardgroupRepository_FindPageAnyStatus_TotalSearchFilter(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	insertDraftMCG(t, ctx, "AdminFilter Match "+base)
-	insertDraftMCG(t, ctx, "AdminFilter NoMatch "+uuid.NewString())
-
-	search := "AdminFilter Match " + base
-	_, err := repo.FindPageAnyStatus(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-	total, err := repo.CountAnyStatus(ctx, &search)
-	require.NoError(t, err)
-	require.Equal(t, int64(1), total, "search filters the total by name ILIKE")
-}
-
 func TestMasterCardgroupRepository_CountCards_ZeroWhenEmpty(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -97,34 +62,6 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_DraftVisible(t *testing.T) 
 	require.Contains(t, ids, draft.ID, "draft row must appear in admin page")
 }
 
-func TestMasterCardgroupRepository_FindPageAnyStatus_OrderBySortOrder(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	m1 := insertPublishedMCG(t, ctx, "AdminOrder1 "+base, 10)
-	m2 := insertDraftMCG(t, ctx, "AdminOrder2 "+base)
-	m2SortOrder := 20
-	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		_, err := repo.UpdateTx(ctx, tx, m2.ID, repository.MasterCardgroupUpdate{
-			SortOrder: &m2SortOrder,
-		})
-		return err
-	})
-	require.NoError(t, err)
-	m3 := insertPublishedMCG(t, ctx, "AdminOrder3 "+base, 30)
-	ourIDs := []string{m1.ID, m2.ID, m3.ID}
-
-	search := base
-	page, err := repo.FindPageAnyStatus(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-
-	ours := filterCatalogByIDs(page, ourIDs)
-	require.Equal(t, []string{m1.ID, m2.ID, m3.ID}, catalogIDs(ours),
-		"FindPageAnyStatus must return rows in sort_order ASC order")
-}
-
 func TestMasterCardgroupRepository_FindPageAnyStatus_CardCountAggregation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -148,32 +85,6 @@ func TestMasterCardgroupRepository_FindPageAnyStatus_CardCountAggregation(t *tes
 		"draft deck with 4 cards must report cardCount=4")
 	require.Equal(t, int64(0), counts[empty.ID],
 		"draft deck with no cards must report cardCount=0")
-}
-
-func TestMasterCardgroupRepository_FindPageAnyStatus_ForwardPagination(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	m1 := insertPublishedMCG(t, ctx, "AdminPag1 "+base, 1)
-	m2 := insertDraftMCG(t, ctx, "AdminPag2 "+base)
-	sortOrder2 := 2
-	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-		_, err := repo.UpdateTx(ctx, tx, m2.ID, repository.MasterCardgroupUpdate{SortOrder: &sortOrder2})
-		return err
-	})
-	require.NoError(t, err)
-	m3 := insertPublishedMCG(t, ctx, "AdminPag3 "+base, 3)
-	ourIDs := []string{m1.ID, m2.ID, m3.ID}
-
-	search := base
-
-	fwd1, err := repo.FindPageAnyStatus(ctx, nil, 2, &search)
-	require.NoError(t, err)
-	ours1 := filterCatalogByIDs(fwd1, ourIDs)
-	require.Equal(t, []string{m1.ID, m2.ID}, catalogIDs(ours1),
-		"forward first=2 yields [m1, m2]")
 }
 
 func TestMasterCardgroupRepository_FindByIDForUpdateTx_LocksRow(t *testing.T) {

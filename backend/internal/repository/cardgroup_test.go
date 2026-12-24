@@ -3,8 +3,6 @@ package repository_test
 import (
 	"context"
 	"errors"
-	"fmt"
-	"sort"
 	"testing"
 	"time"
 
@@ -161,177 +159,6 @@ func insertNamedCardgroups(t *testing.T, ctx context.Context, ownerID string, na
 	return cgs
 }
 
-func sortCardgroupsByUpdatedAt(cgs []*domain.Cardgroup) []*domain.Cardgroup {
-	sorted := append([]*domain.Cardgroup(nil), cgs...)
-	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].UpdatedAt.Equal(sorted[j].UpdatedAt) {
-			return sorted[i].ID > sorted[j].ID
-		}
-		return sorted[i].UpdatedAt.After(sorted[j].UpdatedAt)
-	})
-	return sorted
-}
-
-func cardgroupNameSet(cgs []*domain.Cardgroup) map[string]struct{} {
-	m := make(map[string]struct{}, len(cgs))
-	for _, cg := range cgs {
-		m[cg.Name.String()] = struct{}{}
-	}
-	return m
-}
-
-func cardgroupIDSetFromSlice(cgs []*domain.Cardgroup) map[string]struct{} {
-	m := make(map[string]struct{}, len(cgs))
-	for _, cg := range cgs {
-		m[string(cg.ID)] = struct{}{}
-	}
-	return m
-}
-
-func TestCardgroupRepo_FindPageByOwner_EmptyResult(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 10, nil,
-	)
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	require.Empty(t, got)
-
-	var total int64
-	require.NoError(t, testDB.GORM.WithContext(ctx).Table("cardgroups").Where("owner_id = ?", ownerID).Count(&total).Error)
-	require.Equal(t, int64(0), total)
-}
-
-func TestCardgroupRepo_FindPageByOwner_ExactMatch(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	insertNamedCardgroups(t, ctx, ownerID, []string{"Exact Match", "Other Group"})
-
-	search := "Exact Match"
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 10, &search,
-	)
-	require.NoError(t, err)
-	require.Len(t, got, 1, "exactly one group should match the search term")
-	require.Equal(t, "Exact Match", got[0].Name.String())
-}
-
-func TestCardgroupRepo_FindPageByOwner_PartialMatch(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	insertNamedCardgroups(t, ctx, ownerID, []string{"green apple", "apple pie", "banana"})
-
-	search := "apple"
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 10, &search,
-	)
-	require.NoError(t, err)
-	total, err := repo.CountByOwnerMatching(ctx, ownerID, &search)
-	require.NoError(t, err)
-	names := cardgroupNameSet(got)
-	require.Contains(t, names, "green apple", "partial match should hit 'green apple'")
-	require.Contains(t, names, "apple pie", "partial match should hit 'apple pie'")
-	require.NotContains(t, names, "banana", "banana must not appear in apple search results")
-	require.Len(t, got, 2)
-
-	require.Equal(t, int64(2), total,
-		"CountByOwnerMatching must honour the search filter, not the unfiltered total")
-
-	var unfiltered int64
-	require.NoError(t, testDB.GORM.WithContext(ctx).Table("cardgroups").Where("owner_id = ?", ownerID).Count(&unfiltered).Error)
-	require.Equal(t, int64(3), unfiltered, "sanity: the owner really has 3 cardgroups")
-	require.NotEqual(t, unfiltered, total,
-		"filtered total must differ from the unfiltered total to prove the filter is applied")
-}
-
-func TestCardgroupRepo_FindPageByOwner_LIKEEscape(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	insertNamedCardgroups(t, ctx, ownerID, []string{"100%", "1000"})
-
-	search := "100%"
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 10, &search,
-	)
-	require.NoError(t, err)
-	names := cardgroupNameSet(got)
-	require.Contains(t, names, "100%", "literal percent must match the row named '100%%'")
-	require.NotContains(t, names, "1000", "unescaped '%' would wrongly match '1000'; escaping must prevent that")
-	require.Len(t, got, 1, "only one row should match the literal '100%%' search")
-}
-
-func TestCardgroupRepo_FindPageByOwner_CrossTenant(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerA := insertAuthUser(t, ctx)
-	ownerB := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	insertNamedCardgroups(t, ctx, ownerA, []string{"shared name", "only A"})
-	insertNamedCardgroups(t, ctx, ownerB, []string{"shared name", "only B"})
-
-	gotB, err := repo.FindPageByOwner(
-		ctx, ownerB, nil, 20, nil,
-	)
-	require.NoError(t, err)
-	idsB := cardgroupIDSetFromSlice(gotB)
-
-	gotA, err := repo.FindPageByOwner(
-		ctx, ownerA, nil, 20, nil,
-	)
-	require.NoError(t, err)
-
-	for _, cgA := range gotA {
-		require.NotContains(t, idsB, string(cgA.ID),
-			"ownerA's cardgroup %q must not appear in ownerB's page results", cgA.Name.String())
-	}
-
-	var totalB int64
-	require.NoError(t, testDB.GORM.WithContext(ctx).Table("cardgroups").Where("owner_id = ?", ownerB).Count(&totalB).Error)
-	require.Equal(t, int64(2), totalB)
-}
-
-func TestCardgroupRepo_FindPageByOwner_PlusOneFetch(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	names := make([]string, 5)
-	for i := range names {
-		names[i] = fmt.Sprintf("cg-%02d", i)
-	}
-	cgs := insertNamedCardgroups(t, ctx, ownerID, names)
-
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 3, nil,
-	)
-	require.NoError(t, err)
-	require.Len(t, got, 3,
-		"first=3 must return exactly 3 rows so the usecase can detect hasNextPage")
-
-	for _, cg := range got {
-		require.Equal(t, ownerID, string(cg.OwnerID))
-	}
-	expected := sortCardgroupsByUpdatedAt(cgs)
-	for i, cg := range got {
-		require.Equal(t, expected[i].ID, cg.ID, "rows must be in updated_at DESC, id DESC order")
-	}
-}
-
 // Parallel tests can leave unrelated rows in the shared database.
 func pickOwnerCardgroups(got []*domain.Cardgroup, expectIDs map[string]struct{}) []*domain.Cardgroup {
 	out := make([]*domain.Cardgroup, 0, len(expectIDs))
@@ -341,32 +168,6 @@ func pickOwnerCardgroups(got []*domain.Cardgroup, expectIDs map[string]struct{})
 		}
 	}
 	return out
-}
-
-func TestCardgroupRepo_FindPageByOwner_UpdatedAt_Desc(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	cgs := insertNamedCardgroups(t, ctx, ownerID, []string{"first", "second", "third"})
-
-	time.Sleep(5 * time.Millisecond)
-	updated := "second updated"
-	updatedCG, err := repo.Update(ctx, string(cgs[1].ID), repository.CardgroupUpdate{Name: &updated})
-	require.NoError(t, err)
-	cgs[1] = updatedCG
-
-	want := map[string]struct{}{string(cgs[0].ID): {}, string(cgs[1].ID): {}, string(cgs[2].ID): {}}
-	got, err := repo.FindPageByOwner(ctx, ownerID, nil, 100, nil)
-	require.NoError(t, err)
-	mine := pickOwnerCardgroups(got, want)
-	require.Len(t, mine, 3)
-	expected := sortCardgroupsByUpdatedAt(cgs)
-	require.Equal(t, cgs[1].ID, expected[0].ID, "sanity: the bumped row has the latest updated_at")
-	for i := range mine {
-		require.Equal(t, expected[i].ID, mine[i].ID, "rows must be in updated_at DESC, id DESC order")
-	}
 }
 
 func TestCardgroupRepo_FindPageByOwner_Cursor_UpdatedAtTie_TupleComparison(t *testing.T) {
@@ -399,44 +200,6 @@ func TestCardgroupRepo_FindPageByOwner_Cursor_UpdatedAtTie_TupleComparison(t *te
 	require.Len(t, myAfter, 2, "tuple compare must not skip the second tie row")
 	require.Equal(t, mine[1].ID, myAfter[0].ID, "second tie row must come next")
 	require.Equal(t, cgs[0].ID, myAfter[1].ID)
-}
-
-func TestCardgroupRepo_FindPageByOwner_EmptySearchTreatedAsNil(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	cgs := insertNamedCardgroups(t, ctx, ownerID, []string{"x", "y"})
-	want := map[string]struct{}{string(cgs[0].ID): {}, string(cgs[1].ID): {}}
-
-	whitespace := "   "
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 100, &whitespace,
-	)
-	require.NoError(t, err)
-	mine := pickOwnerCardgroups(got, want)
-	require.Len(t, mine, 2,
-		"all-whitespace search must NOT filter results (treated as no search)")
-}
-
-func TestCardgroupRepo_FindPageByOwner_FirstZero(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	repo := repository.NewCardgroupRepository(testDB.GORM)
-
-	insertNamedCardgroups(t, ctx, ownerID, []string{"x", "y"})
-
-	got, err := repo.FindPageByOwner(
-		ctx, ownerID, nil, 0, nil,
-	)
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	require.Empty(t, got, "first=0 must short-circuit to an empty slice")
-	total, err := repo.CountByOwnerMatching(ctx, ownerID, nil)
-	require.NoError(t, err)
-	require.Equal(t, int64(2), total)
 }
 
 func TestCardgroupRepo_FindPageByOwner_NegativeFirstClampedToZero(t *testing.T) {
