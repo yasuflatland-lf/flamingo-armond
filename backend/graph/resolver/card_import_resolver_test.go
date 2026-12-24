@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/99designs/gqlgen/graphql/handler"
@@ -80,16 +81,18 @@ func TestValidateCardImport_AuthenticatedHappyPath(t *testing.T) {
 }
 
 type mockCardImportUsecase struct {
-	returnOut  usecase.ImportCardsOutput
-	validateIn usecase.ValidateCardImportInput
+	returnOut     usecase.ImportCardsOutput
+	importPayload usecase.ImportText
+	validateInput usecase.ValidateCardImportInput
 }
 
-func (m *mockCardImportUsecase) Import(_ context.Context, _ usecase.ImportCardsInput) (usecase.ImportCardsOutput, error) {
+func (m *mockCardImportUsecase) Import(_ context.Context, in usecase.ImportCardsInput) (usecase.ImportCardsOutput, error) {
+	m.importPayload = in.Payload
 	return m.returnOut, nil
 }
 
 func (m *mockCardImportUsecase) Validate(_ context.Context, in usecase.ValidateCardImportInput) (usecase.ValidateCardImportOutcome, error) {
-	m.validateIn = in
+	m.validateInput = in
 	return usecase.ValidateCardImportOutcome{}, nil
 }
 
@@ -102,6 +105,37 @@ func newImportCardsSrv(cardImportUC usecase.CardImportUsecase) *handler.Server {
 
 func importCardsMutation(cardgroupID, payload string) string {
 	return `{"query":"mutation { importCards(input: { cardgroupId: \"` + cardgroupID + `\", payload: \"` + payload + `\" }) { inserted updated errors { line message kind } } }"}`
+}
+
+func TestCardImport_AnonymousForwardsEmptyPayload(t *testing.T) {
+	t.Parallel()
+	mock := &mockCardImportUsecase{
+		importPayload: usecase.ImportText{Text: "unset"},
+		validateInput: usecase.ValidateCardImportInput{Payload: usecase.ImportText{Text: "unset"}},
+	}
+	srv := newImportCardsSrv(mock)
+	const payload = "YXBwbGUgZnJ1aXQ="
+	resp := gqlRequest(t, srv, t.Context(), importCardsMutation("cg-1", payload))
+	require.NotContains(t, resp, "errors")
+	assert.Equal(t, usecase.ImportText{}, mock.importPayload)
+
+	resp = gqlRequest(t, srv, t.Context(), validateCardImportQuery(payload))
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, usecase.ImportText{}, mock.validateInput.Payload)
+}
+
+func TestCardImport_ForwardsMalformedPayload(t *testing.T) {
+	t.Parallel()
+	mock := &mockCardImportUsecase{}
+	srv := newImportCardsSrv(mock)
+	ctx := authedCtx("u1")
+	resp := gqlRequest(t, srv, ctx, importCardsMutation("cg-1", "not base64!"))
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, usecase.ImportText{Malformed: true}, mock.importPayload)
+
+	resp = gqlRequest(t, srv, ctx, validateCardImportQuery("not base64!"))
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, usecase.ImportText{Malformed: true}, mock.validateInput.Payload)
 }
 
 func TestImportCards_ResolverHappyPath(t *testing.T) {
@@ -119,6 +153,7 @@ func TestImportCards_ResolverHappyPath(t *testing.T) {
 	srv := newImportCardsSrv(mock)
 	payload := base64.StdEncoding.EncodeToString([]byte("apple fruit"))
 	resp := gqlRequest(t, srv, authedCtx("u1"), importCardsMutation("cg-1", payload))
+	require.Equal(t, usecase.ImportText{Text: "apple fruit"}, mock.importPayload)
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected top-level errors: %v", resp["errors"])
@@ -203,7 +238,10 @@ func TestValidateCardImport_PassesTarget(t *testing.T) {
 		query := strings.Replace(validateCardImportQuery("YQ=="), "payload:", tc.arg+" payload:", 1)
 		resp := gqlRequest(t, newImportCardsSrv(mock), authedCtx("u1"), query)
 		require.NotContains(t, resp, "errors")
-		require.Equal(t, usecase.ValidateCardImportInput{Payload: "YQ==", Target: tc.want}, mock.validateIn)
+		require.Equal(t, usecase.ValidateCardImportInput{
+			Payload: usecase.ImportText{Text: "a"},
+			Target:  tc.want,
+		}, mock.validateInput)
 	}
 }
 

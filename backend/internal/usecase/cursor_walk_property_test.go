@@ -9,7 +9,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 )
 
@@ -75,10 +74,10 @@ func (w walkCase) check(t *rapid.T, got []string) {
 
 func walkAll[T any](
 	t *rapid.T, w walkCase,
-	fetch func(after *string) (*Connection[T], []string),
+	fetch func(after *PageCursor) (*Connection[T], []string),
 	edit func(index, value int),
 ) []string {
-	var after *string
+	var after *PageCursor
 	var ids []string
 	// A single edit can cause at most one extra visit.
 	for page := 1; page <= len(w.rows)+1; page++ {
@@ -98,13 +97,7 @@ func walkAll[T any](
 			}
 			return ids
 		}
-		next := cursor.EncodeV2(cursor.Payload{
-			ID:        out.EndCur,
-			OrderBy:   out.Ordering.OrderBy,
-			Direction: out.Ordering.Direction,
-			OrderKey:  out.OrderKeys[out.EndCur],
-		})
-		after = &next
+		after = orderedCursor(out.EndCur, out.Ordering, out.OrderKeys[out.EndCur])
 		if page == w.editAfter {
 			edit(w.index, w.newValue)
 		}
@@ -123,7 +116,7 @@ func TestCursorWalk_Property_CardgroupsVisitUneditedRowsOnce(t *testing.T) {
 			repo.rows = append(repo.rows, &domain.Cardgroup{ID: domain.CardgroupID(row.id), OwnerID: "u1", UpdatedAt: at(row.value)})
 		}
 		uc := newWalkUsecase(repo)
-		got := walkAll(t, w, func(after *string) (*Connection[*domain.Cardgroup], []string) {
+		got := walkAll(t, w, func(after *PageCursor) (*Connection[*domain.Cardgroup], []string) {
 			out, err := uc.ListCardgroupsByOwnerConnection(cgAuthedCtx("u1"), CardgroupConnectionInput{First: &w.first, After: after})
 			if err != nil {
 				t.Fatal(err)
@@ -149,7 +142,7 @@ func TestCursorWalk_Property_MasterCardsVisitUneditedRowsOnce(t *testing.T) {
 				if listing == "public" {
 					list, ctx = uc.ListPublicMasterCards, authedCtx("u1")
 				}
-				got := walkAll(t, w, func(after *string) (*Connection[*domain.MasterCard], []string) {
+				got := walkAll(t, w, func(after *PageCursor) (*Connection[*domain.MasterCard], []string) {
 					out, err := list(ctx, MasterCardConnectionInput{MasterCardgroupID: mcWalkDeckID, First: &w.first, After: after})
 					if err != nil {
 						t.Fatal(err)
@@ -166,19 +159,19 @@ func TestCursorWalk_LegacyCursorStillPages(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, after string
-		fetch       func(*testing.T, *string) []string
+		fetch       func(*testing.T, *PageCursor) []string
 		want        []string
 	}{
-		{"cardgroups", "cg-b", func(t *testing.T, after *string) []string {
+		{"cardgroups", "cg-b", func(t *testing.T, after *PageCursor) []string {
 			return walkIDs(fetchWalkPage(t, newWalkUsecase(newCursorWalkFixture()), after))
 		}, []string{"cg-c", "cg-d"}},
-		{"master cards", "mc-b", func(t *testing.T, after *string) []string {
+		{"master cards", "mc-b", func(t *testing.T, after *PageCursor) []string {
 			return mcWalkIDs(mcFetchWalkPage(t, newMasterCardWalkUsecase(newMasterCardWalkFixture()), after))
 		}, []string{"mc-c", "mc-d"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			after := tc.after
-			if got := tc.fetch(t, &after); !slices.Equal(got, tc.want) {
+			if got := tc.fetch(t, idCursor(after)); !slices.Equal(got, tc.want) {
 				t.Fatalf("page after %q = %v, want %v", after, got, tc.want)
 			}
 		})

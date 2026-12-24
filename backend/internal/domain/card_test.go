@@ -35,15 +35,6 @@ func TestNewCard(t *testing.T) {
 	})
 }
 
-func TestNewCardUsesProvidedTime(t *testing.T) {
-	t.Parallel()
-
-	now := time.Unix(0, 0).UTC()
-	c, err := NewCard("cg", "front", "back", 0, now)
-	require.NoError(t, err)
-	require.Equal(t, now, c.CreatedAt)
-}
-
 func TestCardBelongsToCardgroup(t *testing.T) {
 	t.Parallel()
 

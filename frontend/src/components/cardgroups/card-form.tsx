@@ -43,6 +43,7 @@ export function CardForm({
 }: CardFormProps) {
   const t = useTranslations("Cards");
   const { bannerOf } = useBackendErrorText();
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const resolvedLabel = submitLabel ?? (mode === "create" ? t("add") : tCommon("save"));
   const schema = cardSchema;
@@ -76,7 +77,11 @@ export function CardForm({
             className="space-y-1"
             autoFocus={mode === "create"}
             backendError={
-              validationError?.field === "front" ? validationError.message : fieldErrors.front
+              validationError?.field === "front"
+                ? validationError.message
+                : fieldErrors.front
+                  ? tValidation("rejected")
+                  : undefined
             }
           />
         )}
@@ -90,7 +95,11 @@ export function CardForm({
             idOverride={`${idPrefix}${field.name}-field`}
             className="space-y-1"
             backendError={
-              validationError?.field === "back" ? validationError.message : fieldErrors.back
+              validationError?.field === "back"
+                ? validationError.message
+                : fieldErrors.back
+                  ? tValidation("rejected")
+                  : undefined
             }
           />
         )}

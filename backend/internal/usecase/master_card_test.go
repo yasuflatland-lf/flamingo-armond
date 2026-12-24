@@ -8,7 +8,6 @@ import (
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
 
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 )
@@ -238,10 +237,10 @@ func TestMasterCard_ListMasterCards_AfterWithoutFirst(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := cursor.Encode("mc-1")
+	after := idCursor("mc-1")
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
-		After:             &after,
+		After:             after,
 	})
 	assertValidationError(t, err, "after", "after requires first")
 	if len(mc.findPageCalls) != 0 || len(mc.findByIDCalls) != 0 {
@@ -319,8 +318,8 @@ func TestMasterCard_ListMasterCards_ReturnsEdgesAndCursors(t *testing.T) {
 	if out.EndCur != "b" {
 		t.Fatalf("EndCur: want raw id %q, got %q", "b", out.EndCur)
 	}
-	if out.StartCur == cursor.Encode("a") || out.EndCur == cursor.Encode("b") {
-		t.Fatalf("cursors must not be cursor.Encode(...)-encoded; got StartCur=%q EndCur=%q", out.StartCur, out.EndCur)
+	if out.StartCur != out.Items[0].ID || out.EndCur != out.Items[1].ID {
+		t.Fatalf("cursors must not be encoded; got StartCur=%q EndCur=%q", out.StartCur, out.EndCur)
 	}
 }
 
@@ -409,11 +408,11 @@ func TestMasterCard_ListMasterCards_CursorHydratesPosition(t *testing.T) {
 		findByIDFn: func(string) (*domain.MasterCard, error) { return cursorCard, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := cursor.Encode("cur-1")
+	after := idCursor("cur-1")
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
-		After:             &after,
+		After:             after,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -437,25 +436,24 @@ func TestMasterCard_ListMasterCards_CursorCrossGroupRejected(t *testing.T) {
 		findByIDFn: func(string) (*domain.MasterCard, error) { return foreign, nil },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := cursor.Encode("foreign-1")
+	after := idCursor("foreign-1")
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
-		After:             &after,
+		After:             after,
 	})
 	assertValidationError(t, err, "after", "")
 }
 
-// A bare ID would bypass cursor decoding, so this fixture needs the v1 envelope.
 func TestMasterCard_ListMasterCards_CursorCorruptRejected(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardReadRepo{}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := "v1:!!!not-valid-base64!!!"
+	after := &PageCursor{Malformed: true}
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
-		After:             &after,
+		After:             after,
 	})
 	assertValidationError(t, err, "after", "invalid cursor")
 	if len(mc.findByIDCalls) != 0 {
@@ -470,11 +468,11 @@ func TestMasterCard_ListMasterCards_CursorHydrationInfraErrorWrapped(t *testing.
 		findByIDFn: func(string) (*domain.MasterCard, error) { return nil, boom },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := cursor.Encode("cur-x")
+	after := idCursor("cur-x")
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
-		After:             &after,
+		After:             after,
 	})
 	assertInternalChain(t, err, "usecase: master card: resolve cursor")
 }
@@ -498,11 +496,11 @@ func TestMasterCard_ListMasterCards_CursorHydration_PropagatesCancelled(t *testi
 		findByIDFn: func(string) (*domain.MasterCard, error) { return nil, context.Canceled },
 	}
 	uc := newMasterCardUC(t, mc, &mockMasterCardgroupReadRepo{}, true)
-	after := cursor.Encode("cur-1")
+	after := idCursor("cur-1")
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: "id-1",
 		First:             intPtr(5),
-		After:             &after,
+		After:             after,
 	})
 
 	assertCancelled(t, err)

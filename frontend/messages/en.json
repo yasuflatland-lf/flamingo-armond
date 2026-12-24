@@ -385,7 +385,18 @@
     "masterOptions": "Deck options",
     "changePublishState": "Change publish state (current: {state})"
   },
+  "Validation": {
+    "required": "This field is required.",
+    "tooLong": "Use {max} characters or fewer.",
+    "unsavable": "This contains a character that cannot be saved.",
+    "reserved": "This name is reserved. Choose another one.",
+    "roleNameChars": "Use only letters, digits, '_' and '-'.",
+    "sortOrderRange": "Enter a whole number between {min} and {max}.",
+    "invalid": "This value is not valid.",
+    "rejected": "This value was not accepted. Check it and try again."
+  },
   "Admin": {
+    "cannotRevokeOwnAdmin": "You cannot remove the admin role from your own account.",
     "searchPlaceholder": "Search users...",
     "searchLabel": "Search users",
     "noUsersFound": "No users found.",

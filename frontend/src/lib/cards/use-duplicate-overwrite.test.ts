@@ -54,14 +54,14 @@ describe("useDuplicateOverwrite", () => {
   it.each<{ outcome: CardMutationOutcome; message: string }>([
     {
       outcome: { status: "validation", field: "back", message: "Invalid back" },
-      message: "Invalid back",
+      message: fallback,
     },
     {
       outcome: {
         status: "rejected",
         error: new CombinedGraphQLErrors({ errors: [bannerError, backError] }),
       },
-      message: "Back is too long",
+      message: enMessages.Validation.rejected,
     },
     {
       outcome: { status: "rejected", error: new CombinedGraphQLErrors({ errors: [bannerError] }) },
@@ -84,6 +84,8 @@ describe("useDuplicateOverwrite", () => {
         overwriteError: message,
         overwriting: false,
       });
+      expect(result.current.overwriteError).not.toBe("Invalid back");
+      expect(result.current.overwriteError).not.toBe(backError.message);
       expect(onOverwritten).not.toHaveBeenCalled();
     },
   );
