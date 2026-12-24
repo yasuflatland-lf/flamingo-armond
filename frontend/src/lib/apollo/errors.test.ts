@@ -12,6 +12,12 @@ import {
   TARGET_ID_FIELDS,
 } from "./errors";
 
+const copy = {
+  forbidden: "You do not have permission.",
+  unauthenticated: "Your session expired.",
+  fallback: "Something went wrong.",
+};
+
 type BackendError = { message: string; extensions?: Record<string, unknown> };
 
 function makeCombinedError(errors: BackendError[]): CombinedGraphQLErrors {
@@ -135,6 +141,37 @@ describe("backend error laws (property)", () => {
     );
   });
 
+  it("maps the auth kind to the mutation banner copy and the catch outcome, and warns only when there is none", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      fc.assert(
+        fc.property(graphQLErrorsArb, (errors) => {
+          warn.mockClear();
+          const codes = errors.map((e) => e.extensions?.code);
+          const kind = codes.includes("UNAUTHENTICATED")
+            ? "unauthenticated"
+            : codes.includes("FORBIDDEN")
+              ? "forbidden"
+              : undefined;
+          const err = makeCombinedError(errors);
+          expect(mutationAuthBanner(err, copy)).toBe(copy[kind ?? "fallback"]);
+          expect(classifyAndLogAuthOutcome(err, "useScope", "doThing")).toEqual(
+            kind ? { status: "auth", kind } : { status: "rejected" },
+          );
+          expect(warn).toHaveBeenCalledTimes(kind ? 0 : 1);
+        }),
+        {
+          examples: [
+            [[{ message: "Forbidden", extensions: { code: "FORBIDDEN" } }]],
+            [[{ message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } }]],
+          ],
+        },
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("classifies an empty error list as other", () => {
     expect(classifyBackendError(makeCombinedError([]))).toBe("other");
   });
@@ -158,31 +195,6 @@ describe("errors that are not GraphQL responses", () => {
 });
 
 describe("mutationAuthBanner", () => {
-  const copy = {
-    forbidden: "You do not have permission.",
-    unauthenticated: "Your session expired.",
-    fallback: "Something went wrong.",
-  };
-
-  it("returns the forbidden copy for a FORBIDDEN error", () => {
-    const err = makeCombinedError([{ message: "Forbidden", extensions: { code: "FORBIDDEN" } }]);
-    expect(mutationAuthBanner(err, copy)).toBe(copy.forbidden);
-  });
-
-  it("returns the unauthenticated copy for an UNAUTHENTICATED error", () => {
-    const err = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    expect(mutationAuthBanner(err, copy)).toBe(copy.unauthenticated);
-  });
-
-  it("returns the fallback copy for any other GraphQL error", () => {
-    const err = makeCombinedError([
-      { message: "Invalid input", extensions: { code: "BAD_USER_INPUT" } },
-    ]);
-    expect(mutationAuthBanner(err, copy)).toBe(copy.fallback);
-  });
-
   it("returns the fallback copy for a network error", () => {
     expect(mutationAuthBanner(new Error("Network request failed"), copy)).toBe(copy.fallback);
   });
@@ -191,28 +203,6 @@ describe("mutationAuthBanner", () => {
 describe("classifyAndLogAuthOutcome", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it("returns an auth outcome with kind forbidden for a FORBIDDEN error without warning", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const err = makeCombinedError([{ message: "Forbidden", extensions: { code: "FORBIDDEN" } }]);
-    expect(classifyAndLogAuthOutcome(err, "useScope", "doThing")).toEqual({
-      status: "auth",
-      kind: "forbidden",
-    });
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("returns an auth outcome with kind unauthenticated for an UNAUTHENTICATED error without warning", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const err = makeCombinedError([
-      { message: "Not authenticated", extensions: { code: "UNAUTHENTICATED" } },
-    ]);
-    expect(classifyAndLogAuthOutcome(err, "useScope", "doThing")).toEqual({
-      status: "auth",
-      kind: "unauthenticated",
-    });
-    expect(warn).not.toHaveBeenCalled();
   });
 
   it("returns a rejected outcome and warns with the scoped prefix for a non-auth GraphQL error", () => {
