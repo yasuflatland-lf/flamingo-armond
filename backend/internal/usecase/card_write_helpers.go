@@ -119,12 +119,15 @@ func bulkDeleteCards(
 	return deleted, nil
 }
 
-// A malformed UUID cannot match a row, but PostgreSQL would abort the batch with SQLSTATE 22P02.
-// Domain IDs are opaque and have no parser (domain/id_types.go).
+func isCanonicalUUID(id string) bool {
+	return len(id) == 36 && uuid.Validate(id) == nil
+}
+
+// PostgreSQL aborts the whole batch with SQLSTATE 22P02 on any id it cannot read as uuid, including urn:uuid: forms.
 func filterParseableIDs(ids []string) []string {
 	valid := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if uuid.Validate(id) == nil {
+		if isCanonicalUUID(id) {
 			valid = append(valid, id)
 		}
 	}

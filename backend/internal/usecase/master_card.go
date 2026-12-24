@@ -29,7 +29,7 @@ var masterCardOrdering = cursorOrderingOf(repository.MasterCardPageOrder)
 type MasterCardConnectionInput struct {
 	MasterCardgroupID string
 	First             *int
-	After             *string
+	After             *PageCursor
 	Search            *string
 }
 
@@ -117,7 +117,7 @@ type UpdateMasterCardOutcome struct {
 
 type ImportMasterCardsInput struct {
 	MasterCardgroupID string
-	Payload           string
+	Payload           ImportText
 }
 
 type ImportMasterCardsOutput struct {
@@ -402,11 +402,11 @@ func applyMasterCardOrderKey(c *repository.MasterCardCursor, key string) error {
 // Even a self-contained v2 cursor must stay within the requested deck.
 func (u *masterCardUsecase) resolveMasterCardCursor(
 	ctx context.Context,
-	cursorStr *string,
+	after *PageCursor,
 	masterCardgroupID string,
 	field string,
 ) (*repository.MasterCardCursor, error) {
-	return resolveHydratedCursor(ctx, cursorStr, field, cursorHydration[*domain.MasterCard, repository.MasterCardCursor]{
+	return resolveHydratedCursor(ctx, after, field, cursorHydration[*domain.MasterCard, repository.MasterCardCursor]{
 		ordering: masterCardOrdering,
 		find:     u.masterCardRepo.FindByID,
 		inScope: func(card *domain.MasterCard) bool {

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"backend/graph/model"
+	"backend/internal/auth"
 	"backend/internal/domain"
 	"backend/internal/usecase"
 )
@@ -109,6 +110,16 @@ func TestAdminDeleteMasterCards_Success(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c"}, stub.gotBulkIDs)
 }
 
+func TestAdminImportMasterCards_AnonymousForwardsEmptyPayload(t *testing.T) {
+	t.Parallel()
+	stub := &stubMasterCardUC{}
+	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
+	_, err := mr.AdminImportMasterCards(t.Context(), model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "cGF5bG9hZA=="})
+	require.NoError(t, err)
+	require.Equal(t, "m1", stub.gotImportInput.MasterCardgroupID)
+	require.Equal(t, usecase.ImportText{}, stub.gotImportInput.Payload)
+}
+
 func TestAdminImportMasterCards_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{importOut: usecase.ImportMasterCardsOutput{
@@ -120,14 +131,25 @@ func TestAdminImportMasterCards_Success(t *testing.T) {
 	}}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
-	payload, err := mr.AdminImportMasterCards(context.Background(), model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "cGF5bG9hZA=="})
+	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "admin"})
+	payload, err := mr.AdminImportMasterCards(ctx, model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "cGF5bG9hZA=="})
 	require.NoError(t, err)
 	require.NotNil(t, payload)
 	assert.Equal(t, "m1", stub.gotImportInput.MasterCardgroupID)
-	assert.Equal(t, "cGF5bG9hZA==", stub.gotImportInput.Payload)
+	assert.Equal(t, usecase.ImportText{Text: "payload"}, stub.gotImportInput.Payload)
 	assert.Equal(t, 2, payload.Inserted)
 	assert.Equal(t, 1, payload.Updated)
 	require.Len(t, payload.Errors, 1)
 	assert.Equal(t, 3, payload.Errors[0].Line)
 	assert.Equal(t, model.CardImportErrorKindFrontOnly, payload.Errors[0].Kind)
+}
+
+func TestAdminImportMasterCards_ForwardsMalformedPayload(t *testing.T) {
+	t.Parallel()
+	stub := &stubMasterCardUC{}
+	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
+	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "admin"})
+	_, err := mr.AdminImportMasterCards(ctx, model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "not base64!"})
+	require.NoError(t, err)
+	require.Equal(t, usecase.ImportText{Malformed: true}, stub.gotImportInput.Payload)
 }

@@ -1,11 +1,27 @@
 package resolver
 
 import (
+	"context"
+	"encoding/base64"
+
 	"github.com/rotisserie/eris"
 
 	"backend/graph/model"
+	"backend/internal/auth"
 	"backend/internal/usecase"
 )
+
+func decodeImportPayload(ctx context.Context, raw string) usecase.ImportText {
+	caller := auth.UserFrom(ctx)
+	if caller == nil || caller.Sub == "" || raw == "" {
+		return usecase.ImportText{}
+	}
+	decoded, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return usecase.ImportText{Malformed: true}
+	}
+	return usecase.ImportText{Text: string(decoded)}
+}
 
 func toCardImportErrorKindModel(k usecase.CardImportErrorKind) (model.CardImportErrorKind, error) {
 	switch k {

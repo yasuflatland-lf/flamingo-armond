@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"backend/internal/auth"
-	"backend/internal/cursor"
 	"backend/internal/domain"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
@@ -288,8 +287,8 @@ func TestListPublishedConnection_AfterWithoutFirst(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	after := cursor.Encode("m1")
-	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{After: &after})
+	after := idCursor("m1")
+	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{After: after})
 	assertValidationError(t, err, "after", "after requires first")
 	if len(repo.findPageCalls) != 0 {
 		t.Fatalf("page query must not run, got %d calls", len(repo.findPageCalls))
@@ -305,8 +304,8 @@ func TestListAdminConnection_AfterWithoutFirst(t *testing.T) {
 	}
 	uc := newMasterCatalogUsecasesForTest(nil, repo, &mockCopyMasterToUserUC{}, newTestAdminGate(true))
 
-	after := cursor.Encode("m1")
-	_, err := uc.ListAdminConnection(authedCtx("admin1"), MasterCatalogConnectionInput{After: &after})
+	after := idCursor("m1")
+	_, err := uc.ListAdminConnection(authedCtx("admin1"), MasterCatalogConnectionInput{After: after})
 	assertValidationError(t, err, "after", "after requires first")
 	if len(repo.findAdminCalls) != 0 {
 		t.Fatalf("page query must not run, got %d calls", len(repo.findAdminCalls))
@@ -444,7 +443,7 @@ func TestListAdminConnection_SearchTrimmed(t *testing.T) {
 
 func TestListPublishedConnection_CursorRejectsDraftViaPublishedScope(t *testing.T) {
 	t.Parallel()
-	cur := cursor.Encode("draft-id")
+	cur := idCursor("draft-id")
 	repo := &mockMasterCatalogRepository{
 		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return &domain.MasterCardgroup{ID: id, Name: domain.CardgroupName("Draft"), Status: domain.MasterStatusDraft}, nil
@@ -457,7 +456,7 @@ func TestListPublishedConnection_CursorRejectsDraftViaPublishedScope(t *testing.
 
 	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{
 		First: intPtr(2),
-		After: &cur,
+		After: cur,
 	})
 	var ve *ucerr.ValidationError
 	if !errors.As(err, &ve) {
@@ -470,7 +469,7 @@ func TestListPublishedConnection_CursorRejectsDraftViaPublishedScope(t *testing.
 
 func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 	t.Parallel()
-	cur := cursor.Encode("draft-id")
+	cur := idCursor("draft-id")
 	repo := &mockMasterCatalogRepository{
 		findPageAnyStatusTotal: 1,
 		findPageAnyStatus:      []*repository.MasterCatalogItem{catalogItem("x", 1)},
@@ -485,7 +484,7 @@ func TestListAdminConnection_CursorAcceptsDraftViaFindByID(t *testing.T) {
 
 	_, err := uc.ListAdminConnection(authedCtx("admin1"), MasterCatalogConnectionInput{
 		First: intPtr(2),
-		After: &cur,
+		After: cur,
 	})
 	if err != nil {
 		t.Fatalf("admin cursor must hydrate a draft via FindByID, got %v", err)
@@ -1159,12 +1158,7 @@ func TestPreviewMergeMaster_HappyPathDelegatesToDeckUC(t *testing.T) {
 func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 	t.Parallel()
 
-	cur := cursor.EncodeV2(cursor.Payload{
-		ID:        "cur-1",
-		OrderBy:   "sort_order",
-		Direction: string(repository.SortAsc),
-		OrderKey:  "7",
-	})
+	cur := orderedCursor("cur-1", PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
 	repo := &mockMasterCatalogRepository{
 		findPublishedByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			mcg := catalogItem(id, 0).Cardgroup
@@ -1176,7 +1170,7 @@ func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 
 	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{
 		First: intPtr(2),
-		After: &cur,
+		After: cur,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1200,12 +1194,7 @@ func TestListPublishedConnection_V2Cursor_UsesEmbeddedOrderKey(t *testing.T) {
 func TestListPublishedConnection_V2Cursor_DraftScopeStillEnforced(t *testing.T) {
 	t.Parallel()
 
-	cur := cursor.EncodeV2(cursor.Payload{
-		ID:        "draft-id",
-		OrderBy:   "sort_order",
-		Direction: string(repository.SortAsc),
-		OrderKey:  "7",
-	})
+	cur := orderedCursor("draft-id", PageOrdering{OrderBy: "sort_order", Direction: string(repository.SortAsc)}, "7")
 	repo := &mockMasterCatalogRepository{
 		findByIDFn: func(id string) (*domain.MasterCardgroup, error) {
 			return masterCardgroup(id), nil
@@ -1218,7 +1207,7 @@ func TestListPublishedConnection_V2Cursor_DraftScopeStillEnforced(t *testing.T) 
 
 	_, err := uc.ListPublishedConnection(authedCtx("u1"), MasterCatalogConnectionInput{
 		First: intPtr(2),
-		After: &cur,
+		After: cur,
 	})
 	assertValidationError(t, err, "after", "cursor not found")
 }

@@ -70,7 +70,6 @@ deps:
   usecase:
     mayDependOn:
       - auth
-      - cursor
       - domain
       - domain_service
       - logging

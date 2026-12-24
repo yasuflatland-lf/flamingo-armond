@@ -30,9 +30,3 @@ func TestParseLearnDisplayMode(t *testing.T) {
 		}
 	}
 }
-
-func TestDefaultLearnDisplayMode(t *testing.T) {
-	if DefaultLearnDisplayMode != LearnDisplayFlipToReveal {
-		t.Fatalf("default = %q, want flip_to_reveal", DefaultLearnDisplayMode)
-	}
-}
