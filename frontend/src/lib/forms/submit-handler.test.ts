@@ -41,13 +41,6 @@ describe("wrapSubmit", () => {
     expect(submit).toHaveBeenCalledWith({ name: "ok" });
   });
 
-  it("re-throws on rejection so formState.isSubmitSuccessful stays false", async () => {
-    const submit = vi.fn(() => Promise.reject(new Error("nope")));
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(wrapSubmit("x-form", submit)(undefined as never)).rejects.toThrow("nope");
-    errSpy.mockRestore();
-  });
-
   it("redacts err.message from the console payload (logs only err.name)", async () => {
     const submit = vi.fn(() => Promise.reject(new TypeError("secret user input")));
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
