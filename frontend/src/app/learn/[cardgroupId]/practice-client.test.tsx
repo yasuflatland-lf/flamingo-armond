@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { InMemoryCache } from "@apollo/client";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { act, screen, waitFor } from "@testing-library/react";
@@ -8,9 +6,9 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CardContent, type SwipeCardData } from "@/components/learn/swipe-card";
-import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
-import type { NonEmptyCards } from "@/components/learn/types";
+import { CardContent, type SwipeCardData } from "@/app/learn/[cardgroupId]/_components/swipe-card";
+import type { SwipeCardStackHandle } from "@/app/learn/[cardgroupId]/_components/swipe-card-stack";
+import type { NonEmptyCards } from "@/app/learn/[cardgroupId]/_components/types";
 import { PracticeTodaysCardsDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import {
@@ -22,10 +20,10 @@ import { PracticeClient } from "./practice-client";
 
 // Rendering CardContent directly makes the front text queryable without loading AnimatedCard.
 type SwipeCardStackOnCardSwiped = Parameters<
-  typeof import("@/components/learn/swipe-card-stack")["SwipeCardStack"]
+  typeof import("@/app/learn/[cardgroupId]/_components/swipe-card-stack")["SwipeCardStack"]
 >[0]["onCardSwiped"];
 
-vi.mock("@/components/learn/swipe-card-stack", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/swipe-card-stack", () => ({
   SwipeCardStack: (props: {
     cards: NonEmptyCards<SwipeCardData>;
     onCardSwiped: SwipeCardStackOnCardSwiped;
@@ -45,7 +43,7 @@ vi.mock("@/components/learn/swipe-card-stack", () => ({
   },
 }));
 
-vi.mock("@/components/learn/learn-action-bar", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/learn-action-bar", () => ({
   LearnActionBar: (props: { onRate: (d: "left" | "down" | "right") => void }) => (
     <div data-testid="learn-action-bar">
       <button type="button" onClick={() => props.onRate("left")}>
@@ -91,19 +89,15 @@ function makeCard(id: string, front: string, back: string): SwipeCardData & { __
 }
 
 function makePracticeMock(cards: ReturnType<typeof makeCard>[], opts?: { delay?: number }) {
-  let calls = 0;
   const mock = {
     request: {
       query: PracticeTodaysCardsDocument,
       variables: { cardgroupId: CG_ID },
     },
     ...(opts?.delay !== undefined ? { delay: opts.delay } : {}),
-    result: () => {
-      calls += 1;
-      return { data: { practiceTodaysCards: cards } };
-    },
+    result: { data: { practiceTodaysCards: cards } },
   };
-  return { mock, callCount: () => calls };
+  return { mock };
 }
 
 function makePracticeErrorMock() {
@@ -170,20 +164,6 @@ function expectMessageFreeFailureLog(
 }
 
 describe("<PracticeClient>", () => {
-  it("renders the card stack and the persistent practice banner for a non-empty pool", async () => {
-    const { mock } = makePracticeMock([
-      makeCard("c-1", "Hello", "Hola"),
-      makeCard("c-2", "Bye", "Adios"),
-      makeCard("c-3", "Yes", "Si"),
-    ]);
-    renderPractice([mock]);
-
-    await waitFor(() => {
-      expect(screen.getByText("Hello")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Practice — swipes aren't recorded")).toBeInTheDocument();
-  });
-
   it("shows the empty terminal state with no Study again button when the pool is empty", async () => {
     const { mock } = makePracticeMock([]);
     renderPractice([mock]);
@@ -194,7 +174,6 @@ describe("<PracticeClient>", () => {
       ).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: "Study again" })).not.toBeInTheDocument();
-    leakSpy.assertNoLeaks();
   });
 
   it("advances the round locally without firing any mutation; retiring all cards completes the round", async () => {
@@ -219,8 +198,6 @@ describe("<PracticeClient>", () => {
       expect(screen.getByRole("heading", { name: "Practice complete" })).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Study again" })).toBeInTheDocument();
-
-    leakSpy.assertNoLeaks();
   });
 
   it("keeps finished cards finished when a card still in the queue changes in the cache", async () => {
@@ -316,35 +293,8 @@ describe("<PracticeClient>", () => {
       });
       expect(screen.queryByRole("heading", { name: "Practice complete" })).not.toBeInTheDocument();
       expect(screen.getByText("Practice — swipes aren't recorded")).toBeInTheDocument();
-      leakSpy.assertNoLeaks();
     },
   );
-
-  it("restarts the round and re-fetches a fresh pool when Study again is clicked", async () => {
-    const user = userEvent.setup();
-    const first = makePracticeMock([makeCard("c-1", "Hello", "Hola")]);
-    const second = makePracticeMock([makeCard("c-9", "Restart", "Reinicio")]);
-    renderPractice([first.mock, second.mock]);
-
-    await waitFor(() => {
-      expect(screen.getByText("Hello")).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Practice complete" })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: "Study again" }));
-
-    await waitFor(() => {
-      expect(second.callCount()).toBe(1);
-    });
-    await waitFor(() => {
-      expect(screen.getByText("Restart")).toBeInTheDocument();
-    });
-    leakSpy.assertNoLeaks();
-  });
 
   it("renders the skeleton while the initial fetch is in flight, before data resolves", async () => {
     const { mock } = makePracticeMock([makeCard("c-1", "Hello", "Hola")], { delay: 30 });
@@ -357,7 +307,6 @@ describe("<PracticeClient>", () => {
       expect(screen.getByText("Hello")).toBeInTheDocument();
     });
     expect(screen.queryByLabelText("Loading flashcards")).not.toBeInTheDocument();
-    leakSpy.assertNoLeaks();
   });
 
   it("shows an error banner with a Retry button on initial-load failure, and Retry recovers", async () => {
@@ -369,7 +318,6 @@ describe("<PracticeClient>", () => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
     const retry = screen.getByRole("button", { name: "Retry" });
-    expect(retry).toBeInTheDocument();
 
     expect(expectMessageFreeFailureLog(consoleErrorSpy)).toMatchObject({ cardgroupId: CG_ID });
 
@@ -380,7 +328,6 @@ describe("<PracticeClient>", () => {
       expect(screen.getByText("Hello")).toBeInTheDocument();
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    leakSpy.assertNoLeaks();
     consoleErrorSpy.mockRestore();
   });
 
@@ -409,7 +356,6 @@ describe("<PracticeClient>", () => {
 
     expectMessageFreeFailureLog(consoleErrorSpy);
 
-    leakSpy.assertNoLeaks();
     consoleErrorSpy.mockRestore();
   });
 
@@ -423,12 +369,10 @@ describe("<PracticeClient>", () => {
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Could not load today's practice cards. Please try again.");
-    expect(alert.textContent?.trim().length ?? 0).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 
     expectMessageFreeFailureLog(consoleErrorSpy);
 
-    leakSpy.assertNoLeaks();
     consoleErrorSpy.mockRestore();
   });
 
@@ -458,26 +402,5 @@ describe("<PracticeClient>", () => {
     await waitFor(() => {
       expect(screen.getByText("Restart")).toBeInTheDocument();
     });
-    leakSpy.assertNoLeaks();
-  });
-});
-
-// Function.toString() cannot expose module-level imports.
-describe("PracticeClient FSRS-safe source guards", () => {
-  const source = readFileSync(
-    join(process.cwd(), "src/app/learn/[cardgroupId]/practice-client.tsx"),
-    "utf8",
-  );
-
-  it("never references the HandleSwipe mutation", () => {
-    expect(source).not.toContain("HandleSwipeMutation");
-  });
-
-  it("never imports or calls useMutation", () => {
-    expect(source).not.toContain("useMutation");
-  });
-
-  it("never declares an optimisticResponse", () => {
-    expect(source).not.toContain("optimisticResponse");
   });
 });

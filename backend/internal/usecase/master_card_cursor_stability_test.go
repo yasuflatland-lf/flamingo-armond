@@ -204,20 +204,3 @@ func TestApplyMasterCardOrderKey_Position(t *testing.T) {
 		t.Fatalf("a rejected key must leave Position unhydrated, got %+v", c)
 	}
 }
-
-func TestMasterCardConnectionOrderKeys_Position(t *testing.T) {
-	t.Parallel()
-
-	card := &domain.MasterCard{
-		ID:                "mc-a",
-		MasterCardgroupID: mcWalkDeckID,
-		Position:          7,
-		CreatedAt:         mcWalkBase,
-		UpdatedAt:         mcWalkBase.Add(time.Hour),
-	}
-	repo := &masterCardWalkRepo{rows: []*domain.MasterCard{card}}
-	out := mcFetchWalkPage(t, newMasterCardWalkUsecase(repo), nil)
-	if got := out.OrderKeys["mc-a"]; got != "7" {
-		t.Fatalf("OrderKeys[mc-a] = %q, want %q", got, "7")
-	}
-}

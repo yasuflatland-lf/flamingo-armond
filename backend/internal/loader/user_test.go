@@ -17,33 +17,20 @@ import (
 )
 
 type countingRepo struct {
-	findByID            func(ctx context.Context, id string) (*domain.User, error)
-	update              func(ctx context.Context, id string, patch repository.UserUpdate) (*domain.User, error)
+	repository.UserRepository
 	lastSignInByUserIDs func(ctx context.Context, ids []string) (map[string]*time.Time, error)
 }
 
-type emptyUserRoleRepoStub struct{}
+func (r *countingRepo) LastSignInByUserIDs(ctx context.Context, ids []string) (map[string]*time.Time, error) {
+	return r.lastSignInByUserIDs(ctx, ids)
+}
 
-func (emptyUserRoleRepoStub) HasRole(_ context.Context, _ string, _ domain.RoleName) (bool, error) {
-	panic("emptyUserRoleRepoStub.HasRole not expected")
+type emptyUserRoleRepoStub struct {
+	repository.UserRoleRepository
 }
-func (emptyUserRoleRepoStub) HasRoleTx(_ context.Context, _ repository.Tx, _ string, _ domain.RoleName) (bool, error) {
-	panic("emptyUserRoleRepoStub.HasRoleTx not expected")
-}
-func (emptyUserRoleRepoStub) SetUserRolesTx(_ context.Context, _ repository.Tx, _ string, _ []string) error {
-	panic("emptyUserRoleRepoStub.SetUserRolesTx not expected")
-}
+
 func (emptyUserRoleRepoStub) ListByUserIDs(_ context.Context, _ []string) (map[string][]*domain.Role, error) {
 	return map[string][]*domain.Role{}, nil
-}
-func (emptyUserRoleRepoStub) CountAdmins(_ context.Context) (int64, error) {
-	panic("emptyUserRoleRepoStub.CountAdmins not expected")
-}
-func (emptyUserRoleRepoStub) CountAdminsTx(_ context.Context, _ repository.Tx) (int64, error) {
-	panic("emptyUserRoleRepoStub.CountAdminsTx not expected")
-}
-func (emptyUserRoleRepoStub) AcquireAdminRoleLockTx(_ context.Context, _ repository.Tx) error {
-	panic("emptyUserRoleRepoStub.AcquireAdminRoleLockTx not expected")
 }
 
 func emptyUserRoleRepo() repository.UserRoleRepository {
@@ -51,50 +38,14 @@ func emptyUserRoleRepo() repository.UserRoleRepository {
 }
 
 type countingCardgroupRepo struct {
+	repository.CardgroupRepository
 	findByIDs func(ctx context.Context, ids []string) (map[string]*domain.Cardgroup, error)
 }
 
-type countingCardRepo struct {
-	findByIDs func(ctx context.Context, ids []string) (map[string]*domain.Card, error)
-}
-
-func (r *countingCardgroupRepo) FindByID(_ context.Context, _ string) (*domain.Cardgroup, error) {
-	panic("countingCardgroupRepo.FindByID not configured")
-}
 func (r *countingCardgroupRepo) FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Cardgroup, error) {
-	if r.findByIDs == nil {
-		panic("countingCardgroupRepo.FindByIDs not configured")
-	}
 	return r.findByIDs(ctx, ids)
 }
-func (r *countingCardgroupRepo) CreateTx(_ context.Context, _ repository.Tx, _ *domain.Cardgroup) error {
-	panic("countingCardgroupRepo.CreateTx not configured")
-}
-func (r *countingCardgroupRepo) CountByOwnerTx(_ context.Context, _ repository.Tx, _ string) (int64, error) {
-	panic("countingCardgroupRepo.CountByOwnerTx not configured")
-}
-func (r *countingCardgroupRepo) AcquireUserCardgroupLockTx(_ context.Context, _ repository.Tx, _ string) error {
-	panic("countingCardgroupRepo.AcquireUserCardgroupLockTx not configured")
-}
-func (r *countingCardgroupRepo) Update(_ context.Context, _ string, _ repository.CardgroupUpdate) (*domain.Cardgroup, error) {
-	panic("countingCardgroupRepo.Update not configured")
-}
-func (r *countingCardgroupRepo) Delete(_ context.Context, _ string) error {
-	panic("countingCardgroupRepo.Delete not configured")
-}
-func (r *countingCardgroupRepo) FindPageByOwner(
-	_ context.Context,
-	_ string,
-	_ *repository.CardgroupCursor,
-	_ int,
-	_ *string,
-) ([]*domain.Cardgroup, error) {
-	panic("countingCardgroupRepo.FindPageByOwner not configured")
-}
 
-func (r *countingCardgroupRepo) CountByOwnerMatching(ctx context.Context, ownerID string, search *string) (int64, error) {
-	panic("unexpected count")
-}
 func emptyCardgroupRepo() *countingCardgroupRepo {
 	return &countingCardgroupRepo{
 		findByIDs: func(_ context.Context, _ []string) (map[string]*domain.Cardgroup, error) {
@@ -103,57 +54,13 @@ func emptyCardgroupRepo() *countingCardgroupRepo {
 	}
 }
 
-func (r *countingCardRepo) FindByID(_ context.Context, _ string) (*domain.Card, error) {
-	panic("countingCardRepo.FindByID not configured")
+type countingCardRepo struct {
+	repository.CardReadRepository
+	findByIDs func(ctx context.Context, ids []string) (map[string]*domain.Card, error)
 }
-func (r *countingCardRepo) LockSwipeTargetTx(_ context.Context, _ repository.Tx, _ string, _ domain.CardgroupID, _ domain.UserID) (repository.SwipeTarget, error) {
-	panic("countingCardRepo.LockSwipeTargetTx not configured")
-}
+
 func (r *countingCardRepo) FindByIDs(ctx context.Context, ids []string) (map[string]*domain.Card, error) {
-	if r.findByIDs == nil {
-		panic("countingCardRepo.FindByIDs not configured")
-	}
 	return r.findByIDs(ctx, ids)
-}
-func (r *countingCardRepo) FindPageByCardgroup(
-	_ context.Context, _ string,
-	_ *repository.CardCursor,
-	_ int,
-	_ *string,
-) ([]*domain.Card, error) {
-	panic("countingCardRepo.FindPageByCardgroup not configured")
-}
-
-func (r *countingCardRepo) CountByCardgroup(ctx context.Context, cardgroupID string, search *string) (int64, error) {
-	panic("unexpected count")
-}
-func (r *countingCardRepo) Create(_ context.Context, _ *domain.Card) error {
-	panic("countingCardRepo.Create not configured")
-}
-func (r *countingCardRepo) Update(_ context.Context, _ string, _ repository.CardUpdate) (*domain.Card, error) {
-	panic("countingCardRepo.Update not configured")
-}
-func (r *countingCardRepo) Delete(_ context.Context, _ string) error {
-	panic("countingCardRepo.Delete not configured")
-}
-func (r *countingCardRepo) DeleteByIDs(_ context.Context, _ string, _ []string) (int64, error) {
-	panic("countingCardRepo.DeleteByIDs not configured")
-}
-func (r *countingCardRepo) UpsertManyTx(_ context.Context, _ repository.Tx, _ []*domain.Card) (repository.UpsertManyTxResult, error) {
-	panic("countingCardRepo.UpsertManyTx not configured")
-}
-
-func (r *countingCardRepo) UpsertManyKeepPositionTx(_ context.Context, _ repository.Tx, _ []*domain.Card) (repository.UpsertManyTxResult, error) {
-	panic("countingCardRepo.UpsertManyKeepPositionTx not configured")
-}
-func (r *countingCardRepo) FoldFrontCaseToTx(_ context.Context, _ repository.Tx, _ string, _ []string) (int64, error) {
-	panic("countingCardRepo.FoldFrontCaseToTx not configured")
-}
-func (r *countingCardRepo) FindByCardgroupAndFront(_ context.Context, _, _ string) (*domain.Card, error) {
-	panic("countingCardRepo.FindByCardgroupAndFront not configured")
-}
-func (r *countingCardRepo) CountMatchingFrontsFold(_ context.Context, _ string, _ []string) (int64, error) {
-	panic("countingCardRepo.CountMatchingFrontsFold not configured")
 }
 
 func emptyCardRepo() *countingCardRepo {
@@ -164,81 +71,13 @@ func emptyCardRepo() *countingCardRepo {
 	}
 }
 
-func (r *countingRepo) FindByID(ctx context.Context, id string) (*domain.User, error) {
-	if r.findByID == nil {
-		panic("countingRepo.FindByID not configured")
-	}
-	return r.findByID(ctx, id)
-}
-
-func (r *countingRepo) Update(ctx context.Context, id string, patch repository.UserUpdate) (*domain.User, error) {
-	if r.update == nil {
-		panic("countingRepo.Update not configured")
-	}
-	return r.update(ctx, id, patch)
-}
-
-func (r *countingRepo) UpdateTxVersioned(_ context.Context, _ repository.Tx, _ string, _ repository.UserUpdate, _ int64) error {
-	panic("countingRepo.UpdateTxVersioned not configured")
-}
-
-func (r *countingRepo) FindCursor(_ context.Context, _ string) (*repository.UserCursor, error) {
-	panic("countingRepo.FindCursor not configured")
-}
-
-func (r *countingRepo) ListPage(
-	_ context.Context,
-	_ *repository.UserCursor,
-	_ int,
-	_ *string,
-) ([]*domain.User, error) {
-	panic("countingRepo.ListPage not configured")
-}
-
-func (r *countingRepo) CountMatching(ctx context.Context, search *string) (int64, error) {
-	panic("unexpected count")
-}
-
-func (r *countingRepo) DeleteAuthUserTx(_ context.Context, _ repository.Tx, _ string) error {
-	panic("countingRepo.DeleteAuthUserTx not configured")
-}
-
-func (r *countingRepo) AuthUserExists(_ context.Context, _ string) (bool, error) {
-	panic("countingRepo.AuthUserExists not configured")
-}
-
-func (r *countingRepo) LastSignInByUserIDs(ctx context.Context, ids []string) (map[string]*time.Time, error) {
-	if r.lastSignInByUserIDs == nil {
-		panic("countingRepo.LastSignInByUserIDs not configured")
-	}
-	return r.lastSignInByUserIDs(ctx, ids)
-}
-
-func (r *countingRepo) SetLastViewedCardgroup(_ context.Context, _, _ string) error {
-	panic("countingRepo.SetLastViewedCardgroup not configured")
-}
-
 type countingUserPreferenceRepo struct {
+	repository.UserPreferenceRepository
 	findByUserIDs func(ctx context.Context, userIDs []string) ([]*domain.UserPreference, error)
 }
 
 func (r *countingUserPreferenceRepo) FindByUserIDs(ctx context.Context, userIDs []string) ([]*domain.UserPreference, error) {
-	if r.findByUserIDs == nil {
-		panic("countingUserPreferenceRepo.FindByUserIDs not configured")
-	}
 	return r.findByUserIDs(ctx, userIDs)
-}
-
-func (r *countingUserPreferenceRepo) UpsertLastViewedCardgroup(_ context.Context, _ domain.UserID, _ domain.CardgroupID) error {
-	panic("countingUserPreferenceRepo.UpsertLastViewedCardgroup not configured")
-}
-
-func (r *countingUserPreferenceRepo) UpsertLearnDisplayMode(_ context.Context, _, _ string) error {
-	panic("countingUserPreferenceRepo.UpsertLearnDisplayMode not configured")
-}
-
-func (r *countingUserPreferenceRepo) UpsertNewCardRatio(_ context.Context, _ string, _, _ int) error {
-	panic("countingUserPreferenceRepo.UpsertNewCardRatio not configured")
 }
 
 func emptyUserPreferenceRepo() *countingUserPreferenceRepo {
@@ -247,6 +86,18 @@ func emptyUserPreferenceRepo() *countingUserPreferenceRepo {
 			return []*domain.UserPreference{}, nil
 		},
 	}
+}
+
+type countingUserCardFSRSRepo struct {
+	findByUserAndCardIDs func(ctx context.Context, userID string, ids []string) (map[string]*domain.UserCardFSRS, error)
+}
+
+func (r *countingUserCardFSRSRepo) FindByUserAndCardIDs(ctx context.Context, userID string, ids []string) (map[string]*domain.UserCardFSRS, error) {
+	return r.findByUserAndCardIDs(ctx, userID, ids)
+}
+
+func emptyUserRepo() *countingRepo {
+	return &countingRepo{}
 }
 
 func TestMiddleware_For_Roundtrip(t *testing.T) {

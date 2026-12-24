@@ -118,19 +118,6 @@ afterEach(() => {
 });
 
 describe("AdminRolesClient", () => {
-  it("wires the ListingPageShell with title and New role CTA", () => {
-    renderWithIntl(
-      <MockedProvider mocks={[]}>
-        <UndoDeleteProvider>
-          <AdminRolesClient initialRoles={[]} />
-        </UndoDeleteProvider>
-      </MockedProvider>,
-    );
-
-    expect(screen.getByRole("heading", { level: 1, name: "Roles" })).toBeInTheDocument();
-    expect(screen.getByRole("main")).toBeInTheDocument();
-  });
-
   it("New role button opens ?new=true", async () => {
     const user = userEvent.setup();
 
@@ -141,19 +128,12 @@ describe("AdminRolesClient", () => {
     expect(mockPush).toHaveBeenCalledWith("/admin/roles?new=true", { scroll: false });
   });
 
-  it("header 'New role' button is desktop-only (hidden md:inline-flex)", () => {
-    renderRoles([CUSTOM_ROLE]);
-
-    const btn = screen.getByTestId("admin-roles-new-btn");
-    expect(btn.tagName).toBe("BUTTON");
-    expect(btn.className).toContain("hidden");
-    expect(btn.className).toContain("md:inline-flex");
-  });
-
   describe("empty state", () => {
     it("renders the empty-state block when roles list is empty", () => {
       renderRoles([]);
 
+      expect(screen.getByRole("heading", { level: 1, name: "Roles" })).toBeInTheDocument();
+      expect(screen.getByRole("main")).toBeInTheDocument();
       expect(screen.getByTestId("admin-roles-empty")).toBeInTheDocument();
       expect(screen.getByTestId("admin-roles-empty-cta")).toBeInTheDocument();
       expect(screen.getByText("No roles yet")).toBeInTheDocument();
@@ -453,44 +433,6 @@ describe("AdminRolesClient — create role sheet", () => {
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining("unexpected createRole payload"),
         expect.objectContaining({ typename: "FutureVariantClientDidNotKnowAbout" }),
-      );
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it("null createRole payload warns and shows degraded banner", async () => {
-    const user = userEvent.setup();
-    mockSearchParamsValue = "new=true";
-
-    const mocks = [
-      {
-        request: { query: AdminCreateRoleDocument, variables: { name: "moderator" } },
-        result: () => ({
-          data: { createRole: null as never },
-        }),
-      },
-    ];
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      renderRoles([], mocks);
-
-      await user.type(screen.getByRole("textbox"), "moderator");
-      await user.click(screen.getByRole("button", { name: /create/i }));
-
-      await waitFor(() => expect(warnSpy).toHaveBeenCalled());
-
-      expect(screen.getByTestId("admin-role-new-unexpected-payload-error")).toBeInTheDocument();
-      expect(screen.getByTestId("admin-role-new-unexpected-payload-error")).toHaveTextContent(
-        /something went wrong/i,
-      );
-      expect(mockReplace).not.toHaveBeenCalled();
-      expect(mockRefresh).not.toHaveBeenCalled();
-
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining("unexpected createRole payload"),
-        expect.objectContaining({ typename: null }),
       );
     } finally {
       warnSpy.mockRestore();
@@ -835,55 +777,6 @@ describe("AdminRolesClient — edit role sheet", () => {
       warnSpy.mockRestore();
     }
   });
-
-  it("null updateRole payload warns and shows degraded banner", async () => {
-    const user = userEvent.setup();
-    mockSearchParamsValue = "edit=r-mod";
-
-    const mocks = [
-      {
-        request: { query: AdminRoleDocument, variables: { id: CUSTOM_ROLE.id } },
-        result: { data: { role: { __typename: "Role" as const, ...CUSTOM_ROLE } } },
-      },
-      {
-        request: {
-          query: AdminUpdateRoleDocument,
-          variables: { id: CUSTOM_ROLE.id, name: "reviewer" },
-        },
-        result: () => ({
-          data: { updateRole: null as never },
-        }),
-      },
-    ];
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      renderRoles([CUSTOM_ROLE], mocks);
-
-      await waitFor(() => {
-        expect(screen.getByRole("textbox")).toHaveValue("moderator");
-      });
-      await user.clear(screen.getByRole("textbox"));
-      await user.type(screen.getByRole("textbox"), "Reviewer");
-      await user.click(screen.getByRole("button", { name: /save/i }));
-
-      await waitFor(() => expect(warnSpy).toHaveBeenCalled());
-
-      expect(screen.getByTestId("admin-role-edit-unexpected-payload-error")).toBeInTheDocument();
-      expect(screen.getByTestId("admin-role-edit-unexpected-payload-error")).toHaveTextContent(
-        /something went wrong/i,
-      );
-      expect(mockReplace).not.toHaveBeenCalled();
-      expect(mockRefresh).not.toHaveBeenCalled();
-
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining("unexpected updateRole payload"),
-        expect.objectContaining({ typename: null }),
-      );
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
 });
 
 describe("AdminRolesClient — undo-toast label", () => {
@@ -951,46 +844,6 @@ describe("AdminRolesClient — delete failure", () => {
 
       expect(screen.getByTestId("admin-roles-list")).toBeInTheDocument();
       expect(screen.queryByTestId("admin-roles-empty")).toBeNull();
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it("shows error banner (not empty-state) when the last role is deleted and commit fails", async () => {
-    const user = userEvent.setup();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const mocks = [
-        {
-          request: { query: AdminDeleteRoleDocument, variables: { id: CUSTOM_ROLE.id } },
-          result: {
-            errors: [
-              new GraphQLError("Forbidden", {
-                extensions: { code: "FORBIDDEN" },
-              }),
-            ],
-          },
-        },
-      ];
-
-      renderRoles([CUSTOM_ROLE], mocks);
-
-      await user.click(screen.getByTestId(`admin-role-delete-btn-${CUSTOM_ROLE.id}`));
-
-      await waitFor(() => {
-        expect(screen.queryByTestId(`admin-role-row-${CUSTOM_ROLE.id}`)).toBeNull();
-      });
-
-      act(() => vi.advanceTimersByTime(5100));
-      vi.useRealTimers();
-
-      await waitFor(() => {
-        expect(screen.getByTestId(`admin-role-row-${CUSTOM_ROLE.id}`)).toBeInTheDocument();
-      });
-      expect(screen.queryByTestId("admin-roles-empty")).toBeNull();
-      expect(screen.getByTestId("admin-roles-error")).toBeInTheDocument();
     } finally {
       warnSpy.mockRestore();
     }

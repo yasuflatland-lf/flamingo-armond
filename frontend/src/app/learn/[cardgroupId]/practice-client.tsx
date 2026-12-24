@@ -3,9 +3,13 @@
 import { useQuery } from "@apollo/client/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AllCaughtUp } from "@/components/learn/all-caught-up";
-import { SwipeSession } from "@/components/learn/swipe-session";
-import { hasCards, RATING_META, type SwipeDirection } from "@/components/learn/types";
+import { AllCaughtUp } from "@/app/learn/[cardgroupId]/_components/all-caught-up";
+import { SwipeSession } from "@/app/learn/[cardgroupId]/_components/swipe-session";
+import {
+  hasCards,
+  RATING_META,
+  type SwipeDirection,
+} from "@/app/learn/[cardgroupId]/_components/types";
 import { AuthErrorBanner } from "@/components/ui/auth-error-banner";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";

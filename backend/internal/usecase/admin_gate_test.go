@@ -54,6 +54,7 @@ func TestAdminGateRequire(t *testing.T) {
 		stubFn       func(ctx context.Context, userID string) (bool, error)
 		callerPrefix string
 		wantErrKind  wantErr
+		wantSame     error
 		wantCallerID string
 	}{
 		{
@@ -94,6 +95,7 @@ func TestAdminGateRequire(t *testing.T) {
 			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, context.Canceled },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantContextCanceled,
+			wantSame:     context.Canceled,
 		},
 		{
 			name:         "context_deadline",
@@ -101,6 +103,7 @@ func TestAdminGateRequire(t *testing.T) {
 			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, context.DeadlineExceeded },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantContextDeadline,
+			wantSame:     context.DeadlineExceeded,
 		},
 		{
 			name:         "isadmin_returns_unauthenticated",
@@ -108,6 +111,7 @@ func TestAdminGateRequire(t *testing.T) {
 			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, ucerr.ErrUnauthenticated },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantUnauthenticated,
+			wantSame:     ucerr.ErrUnauthenticated,
 		},
 		{
 			name:         "isadmin_returns_forbidden",
@@ -115,6 +119,7 @@ func TestAdminGateRequire(t *testing.T) {
 			stubFn:       func(_ context.Context, _ string) (bool, error) { return false, downstreamForbidden },
 			callerPrefix: callerPfx,
 			wantErrKind:  wantForbidden,
+			wantSame:     downstreamForbidden,
 		},
 		{
 			name:         "isadmin_returns_infra_error",
@@ -163,19 +168,11 @@ func TestAdminGateRequire(t *testing.T) {
 				require.NotNil(t, unpacked.ErrExternal, "expected an external (non-eris) root in chain")
 				require.Empty(t, callerID)
 			}
+			if tc.wantSame != nil && err != tc.wantSame {
+				t.Fatalf("expected the injected error %T: %v, got %T: %v", tc.wantSame, tc.wantSame, err, err)
+			}
 		})
 	}
-
-	t.Run("isadmin_returns_forbidden_same_instance", func(t *testing.T) {
-		t.Parallel()
-		stub := &stubAdminGateChecker{
-			fn: func(_ context.Context, _ string) (bool, error) { return false, downstreamForbidden },
-		}
-		gate := NewAdminGate(stub, testAdminReader{stub})
-		_, err := gate.Require(authedCtx("user-1"), callerPfx)
-		require.ErrorIs(t, err, downstreamForbidden,
-			"pass-through ForbiddenError must be the same instance — no additional wrap")
-	})
 }
 
 type callerTxStub struct {

@@ -59,6 +59,13 @@ describe("requestIdLink", () => {
     expect(requestId).toMatch(UUID_V7_REGEX);
   });
 
+  it("replaces an empty X-Request-ID with a fresh id", async () => {
+    const spy = captureContext();
+    await runQuery(spy.client, { headers: { "X-Request-ID": "" } });
+
+    expect(spy.ctx.headers?.["X-Request-ID"]).toMatch(UUID_V7_REGEX);
+  });
+
   it("preserves X-Request-ID when already set (exact case)", async () => {
     const spy = captureContext();
     await runQuery(spy.client, { headers: { "X-Request-ID": "preset-abc" } });
