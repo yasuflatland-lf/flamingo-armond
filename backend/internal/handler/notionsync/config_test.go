@@ -2,8 +2,11 @@ package notionsync
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 )
 
 var notionEnvAllVars = map[string]string{
@@ -47,54 +50,6 @@ func TestOptionalConfigFromEnv(t *testing.T) {
 		wantPageIDs := []string{"page-1", "page-2", "page-3"}
 		if !reflect.DeepEqual(cfg.HandlerConfig.PageIDs, wantPageIDs) {
 			t.Errorf("PageIDs = %v, want %v", cfg.HandlerConfig.PageIDs, wantPageIDs)
-		}
-	})
-
-	t.Run("NOTION_TOKEN only unset: missing == [NOTION_TOKEN], err nil", func(t *testing.T) {
-		setNotionEnv(t, map[string]string{"NOTION_TOKEN": ""})
-		cfg, missing, err := OptionalConfigFromEnv()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		want := []string{"NOTION_TOKEN"}
-		if !reflect.DeepEqual(missing, want) {
-			t.Errorf("missing = %v, want %v", missing, want)
-		}
-		if cfg.NotionToken != "" || cfg.HandlerConfig.Token != "" {
-			t.Errorf("cfg = %+v, want zero value", cfg)
-		}
-	})
-
-	t.Run("all five vars unset: missing in fixed order, err nil", func(t *testing.T) {
-		for _, k := range varOrder {
-			t.Setenv(k, "")
-		}
-		cfg, missing, err := OptionalConfigFromEnv()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		want := []string{
-			"NOTION_TOKEN",
-			"NOTION_PAGE_IDS",
-			"NOTION_MASTER_CARDGROUP_NAME",
-			"NOTION_SYNC_TOKEN",
-		}
-		if !reflect.DeepEqual(missing, want) {
-			t.Errorf("missing = %v, want %v", missing, want)
-		}
-		if cfg.NotionToken != "" || cfg.HandlerConfig.Token != "" {
-			t.Errorf("cfg = %+v, want zero value", cfg)
-		}
-	})
-
-	t.Run("whitespace-only NOTION_MASTER_CARDGROUP_NAME treated as missing", func(t *testing.T) {
-		setNotionEnv(t, map[string]string{"NOTION_MASTER_CARDGROUP_NAME": "  "})
-		_, missing, err := OptionalConfigFromEnv()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if len(missing) != 1 || missing[0] != "NOTION_MASTER_CARDGROUP_NAME" {
-			t.Errorf("missing = %v, want [NOTION_MASTER_CARDGROUP_NAME]", missing)
 		}
 	})
 
@@ -156,45 +111,53 @@ func TestOptionalConfigFromEnv(t *testing.T) {
 	})
 }
 
-func TestSplitCSV(t *testing.T) {
-	cases := []struct {
-		name  string
-		input string
-		want  []string
-	}{
-		{
-			name:  "empty string",
-			input: "",
-			want:  []string{},
-		},
-		{
-			name:  "single value",
-			input: "page-1",
-			want:  []string{"page-1"},
-		},
-		{
-			name:  "multiple values with mixed whitespace",
-			input: " a , b,c ,  d  ",
-			want:  []string{"a", "b", "c", "d"},
-		},
-		{
-			name:  "all-empty segments",
-			input: ",,,",
-			want:  []string{},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := splitCSV(tc.input)
-			if len(got) != len(tc.want) {
-				t.Fatalf("splitCSV(%q) = %v (len %d), want %v (len %d)",
-					tc.input, got, len(got), tc.want, len(tc.want))
+func TestOptionalConfigFromEnv_MissingListsBlankVariablesInOrder(t *testing.T) {
+	names := []string{"NOTION_TOKEN", "NOTION_PAGE_IDS", "NOTION_MASTER_CARDGROUP_NAME", "NOTION_SYNC_TOKEN"}
+	states := []string{"value", " \t ", ""}
+	for combination := range 3 * 3 * 3 * 3 {
+		index := combination
+		var want []string
+		values := make(map[string]string)
+		for _, name := range names {
+			state := index % len(states)
+			index /= len(states)
+			values[name] = states[state]
+			if state != 0 {
+				want = append(want, name)
 			}
-			for i, w := range tc.want {
-				if got[i] != w {
-					t.Errorf("splitCSV(%q)[%d] = %q, want %q", tc.input, i, got[i], w)
-				}
-			}
-		})
+		}
+		setNotionEnv(t, values)
+		cfg, missing, err := OptionalConfigFromEnv()
+		if err != nil {
+			t.Fatalf("env %q: unexpected error: %v", values, err)
+		}
+		if !slices.Equal(missing, want) {
+			t.Fatalf("env %q: missing = %v, want %v", values, missing, want)
+		}
+		if len(missing) > 0 && !reflect.DeepEqual(cfg, EnvConfig{}) {
+			t.Fatalf("env %q: cfg = %+v, want zero value", values, cfg)
+		}
 	}
+}
+
+func TestSplitCSV_Property_ReturnsWordsInOrder(t *testing.T) {
+	t.Parallel()
+	words := rapid.SliceOfN(rapid.StringMatching("[a-z0-9-]{1,8}"), 0, 6)
+	whitespace := rapid.StringMatching("[ \t]{0,3}")
+	rapid.Check(t, func(t *rapid.T) {
+		want := words.Draw(t, "words")
+		var parts []string
+		for i := range len(want) + 1 {
+			for range rapid.IntRange(0, 2).Draw(t, "empty segments") {
+				parts = append(parts, "")
+			}
+			if i < len(want) {
+				parts = append(parts, whitespace.Draw(t, "before")+want[i]+whitespace.Draw(t, "after"))
+			}
+		}
+		input := strings.Join(parts, ",")
+		if got := splitCSV(input); !slices.Equal(got, want) {
+			t.Fatalf("splitCSV(%q) = %q, want %q", input, got, want)
+		}
+	})
 }

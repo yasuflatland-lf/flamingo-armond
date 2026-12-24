@@ -4,7 +4,7 @@ import { useForm } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
-import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
+import { OnboardingShell } from "@/app/onboarding/_components/onboarding-shell";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { useUpdateProfileSubmit } from "@/features/profile/use-update-profile-submit";

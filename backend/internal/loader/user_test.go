@@ -182,9 +182,13 @@ func (r *countingRepo) UpdateTxVersioned(_ context.Context, _ repository.Tx, _ s
 	panic("countingRepo.UpdateTxVersioned not configured")
 }
 
+func (r *countingRepo) FindCursor(_ context.Context, _ string) (*repository.UserCursor, error) {
+	panic("countingRepo.FindCursor not configured")
+}
+
 func (r *countingRepo) ListPage(
 	_ context.Context,
-	_ *string,
+	_ *repository.UserCursor,
 	_ int,
 	_ *string,
 ) ([]*domain.User, error) {

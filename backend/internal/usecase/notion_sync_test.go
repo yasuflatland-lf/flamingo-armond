@@ -73,14 +73,16 @@ type mockMasterCardRepo struct {
 	listErr        error
 	deleteErr      error
 
-	upserted       []*domain.MasterCard
-	deletedFronts  []string
-	upsertTx       repository.Tx
-	onUpsert       func()
-	upsertCalls    int
-	listCalls      int
-	deleteCalls    int
-	deleteAffected int64
+	upserted          []*domain.MasterCard
+	deletedFronts     []string
+	upsertTx          repository.Tx
+	onUpsert          func()
+	upsertCalls       int
+	listCalls         int
+	deleteCalls       int
+	deleteAffected    int64
+	listCardgroupID   string
+	deleteCardgroupID string
 }
 
 func (m *mockMasterCardRepo) UpsertManyTx(_ context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
@@ -99,16 +101,18 @@ func (m *mockMasterCardRepo) UpsertManyTx(_ context.Context, tx repository.Tx, c
 	return m.upsertResult, nil
 }
 
-func (m *mockMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, _ string) ([]string, error) {
+func (m *mockMasterCardRepo) ListFrontsByMasterCardgroupTx(_ context.Context, _ repository.Tx, id string) ([]string, error) {
 	m.listCalls++
+	m.listCardgroupID = id
 	if m.listErr != nil {
 		return nil, m.listErr
 	}
 	return append([]string(nil), m.existingFronts...), nil
 }
 
-func (m *mockMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context, _ repository.Tx, _ string, fronts []string) (int64, error) {
+func (m *mockMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Context, _ repository.Tx, id string, fronts []string) (int64, error) {
 	m.deleteCalls++
+	m.deleteCardgroupID = id
 	m.deletedFronts = append([]string(nil), fronts...)
 	if m.deleteErr != nil {
 		return 0, m.deleteErr
@@ -241,6 +245,12 @@ func TestMasterNotionSyncUsecase_DiffMerge(t *testing.T) {
 	}
 	if cards.upserted[0].MasterCardgroupID != "mcg-target" {
 		t.Fatalf("upserted master cardgroup = %q, want mcg-target", cards.upserted[0].MasterCardgroupID)
+	}
+	if cards.listCardgroupID != "mcg-target" {
+		t.Fatalf("ListFrontsByMasterCardgroupTx ID = %q, want mcg-target", cards.listCardgroupID)
+	}
+	if cards.deleteCardgroupID != "mcg-target" {
+		t.Fatalf("DeleteByMasterCardgroupAndFrontsTx ID = %q, want mcg-target", cards.deleteCardgroupID)
 	}
 	if len(cards.deletedFronts) != 1 || cards.deletedFronts[0] != "stale" {
 		t.Fatalf("deleted fronts = %v, want [stale]", cards.deletedFronts)

@@ -355,7 +355,10 @@ describe("<DisplayModeSection> error handling and no-op guard", () => {
     consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  it("reverts the toggle and shows an inline error when the mutation rejects", async () => {
+  it.each([
+    ["UNAUTHENTICATED", "not signed in", /.+/],
+    ["FORBIDDEN", "not allowed", /permission/i],
+  ] as const)("reverts the toggle and shows an inline error on %s", async (code, message, text) => {
     const user = userEvent.setup();
     const mocks = [
       {
@@ -364,7 +367,7 @@ describe("<DisplayModeSection> error handling and no-op guard", () => {
           variables: { mode: "ALWAYS_VISIBLE" },
         },
         result: {
-          errors: [new GraphQLError("not signed in", { extensions: { code: "UNAUTHENTICATED" } })],
+          errors: [new GraphQLError(message, { extensions: { code } })],
         },
       },
     ];
@@ -390,51 +393,11 @@ describe("<DisplayModeSection> error handling and no-op guard", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toBe(screen.getByTestId("display-mode-error"));
-    expect(alert).toHaveTextContent(/.+/);
+    expect(alert).toHaveTextContent(text);
 
     expect(consoleWarnSpy).toHaveBeenCalledWith(
       "[profile] updateLearnDisplayMode rejected",
-      expect.objectContaining({ codes: expect.arrayContaining(["UNAUTHENTICATED"]) }),
-    );
-  });
-
-  it("reverts the toggle and shows the permission-denied error on FORBIDDEN", async () => {
-    const user = userEvent.setup();
-    const mocks = [
-      {
-        request: {
-          query: UpdateLearnDisplayModeDocument,
-          variables: { mode: "ALWAYS_VISIBLE" },
-        },
-        result: {
-          errors: [new GraphQLError("not allowed", { extensions: { code: "FORBIDDEN" } })],
-        },
-      },
-    ];
-
-    renderWithIntl(
-      <MockedProvider mocks={mocks}>
-        <DisplayModeSection initialMode="FLIP_TO_REVEAL" />
-      </MockedProvider>,
-    );
-
-    const flipOption = screen.getByTestId("display-mode-flip-to-reveal");
-    const alwaysVisibleOption = screen.getByTestId("display-mode-always-visible");
-
-    await user.click(alwaysVisibleOption);
-
-    await waitFor(() => {
-      expect(flipOption).toHaveAttribute("aria-pressed", "true");
-      expect(alwaysVisibleOption).toHaveAttribute("aria-pressed", "false");
-    });
-
-    const alert = await screen.findByRole("alert");
-    expect(alert).toBe(screen.getByTestId("display-mode-error"));
-    expect(alert).toHaveTextContent(/permission/i);
-
-    expect(consoleWarnSpy).toHaveBeenCalledWith(
-      "[profile] updateLearnDisplayMode rejected",
-      expect.objectContaining({ codes: expect.arrayContaining(["FORBIDDEN"]) }),
+      expect.objectContaining({ codes: expect.arrayContaining([code]) }),
     );
   });
 
