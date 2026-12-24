@@ -33,20 +33,32 @@ function makeCombinedError(
 }
 
 describe("liftGraphQLCodes", () => {
-  test("returns extension codes from a CombinedGraphQLErrors, skipping entries without a code", () => {
-    const err = makeCombinedError([
-      { message: "Not allowed", extensions: { code: "FORBIDDEN" } },
-      { message: "Floating message", extensions: {} },
-    ]);
-    expect(liftGraphQLCodes(err)).toEqual(["FORBIDDEN"]);
-  });
-
-  test("returns multiple codes preserving order", () => {
-    const err = makeCombinedError([
-      { message: "Session expired", extensions: { code: "UNAUTHENTICATED" } },
-      { message: "Not allowed", extensions: { code: "FORBIDDEN" } },
-    ]);
-    expect(liftGraphQLCodes(err)).toEqual(["UNAUTHENTICATED", "FORBIDDEN"]);
+  test("returns exactly the string codes in their original order (property)", () => {
+    const errorsArb = fc.array(
+      fc.record({
+        message: fc.constant("m"),
+        extensions: fc.option(
+          fc.record({
+            code: fc.constantFrom(
+              "UNAUTHENTICATED",
+              "FORBIDDEN",
+              "BAD_USER_INPUT",
+              "INTERNAL",
+              500,
+              undefined,
+            ),
+          }),
+          { nil: undefined },
+        ),
+      }),
+      { minLength: 1, maxLength: 4 },
+    );
+    fc.assert(
+      fc.property(errorsArb, (errors) => {
+        const codes = errors.map((e) => e.extensions?.code).filter((c) => typeof c === "string");
+        expect(liftGraphQLCodes(makeCombinedError(errors))).toEqual(codes);
+      }),
+    );
   });
 
   test("returns empty array for a non-CombinedGraphQLErrors (plain) Error", () => {
@@ -68,14 +80,6 @@ describe("liftGraphQLCodes", () => {
   test("returns empty array for a primitive (string / number)", () => {
     expect(liftGraphQLCodes("oops")).toEqual([]);
     expect(liftGraphQLCodes(42)).toEqual([]);
-  });
-
-  test("ignores non-string extensions.code values", () => {
-    const err = makeCombinedError([
-      { message: "Bad code", extensions: { code: 500 } },
-      { message: "Good code", extensions: { code: "INTERNAL" } },
-    ]);
-    expect(liftGraphQLCodes(err)).toEqual(["INTERNAL"]);
   });
 });
 
@@ -153,10 +157,44 @@ describe("redirectIfAuthError", () => {
     vi.clearAllMocks();
   });
 
-  test("redirects to the supplied target on UNAUTHENTICATED", () => {
-    const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
-    expect(() => redirectIfAuthError(err, "/login")).toThrow(`${REDIRECT_PREFIX}/login`);
-    expect(redirect).toHaveBeenCalledWith("/login");
+  test("redirects to the caller's target exactly when the errors carry UNAUTHENTICATED, or FORBIDDEN with the forbidden option set and no DISPLAY_NAME_REQUIRED (property)", () => {
+    fc.assert(
+      fc.property(
+        payloadArb,
+        fc.constantFrom(undefined, false, true),
+        fc.constantFrom("/login", "/", "/cardgroups"),
+        (errors, forbidden, target) => {
+          vi.mocked(redirect).mockClear();
+          const codes = errors.map((e) => e?.extensions?.code);
+          const destination = codes.includes("UNAUTHENTICATED")
+            ? target
+            : codes.includes("DISPLAY_NAME_REQUIRED")
+              ? "/onboarding"
+              : forbidden === true && codes.includes("FORBIDDEN")
+                ? target
+                : undefined;
+          const err = makeErr(errors);
+          const run = () =>
+            forbidden === undefined
+              ? redirectIfAuthError(err, target)
+              : redirectIfAuthError(err, target, { forbidden });
+          if (destination === undefined) {
+            expect(run).not.toThrow();
+            expect(redirect).not.toHaveBeenCalled();
+          } else {
+            expect(run).toThrow(`${REDIRECT_PREFIX}${destination}`);
+            expect(redirect).toHaveBeenCalledExactlyOnceWith(destination);
+          }
+        },
+      ),
+      {
+        examples: [
+          [[{ extensions: { code: "FORBIDDEN" } }], true, "/"],
+          [[{ extensions: { code: "FORBIDDEN" } }], false, "/"],
+          [[{ extensions: { code: "FORBIDDEN" } }], undefined, "/login"],
+        ],
+      },
+    );
   });
 
   test.each(["/login", "/"])(
@@ -188,50 +226,8 @@ describe("redirectIfAuthError", () => {
     expect(redirect).toHaveBeenCalledWith("/login");
   });
 
-  test("uses the caller-supplied target rather than a hard-coded /login", () => {
-    const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
-    expect(() => redirectIfAuthError(err, "/")).toThrow(`${REDIRECT_PREFIX}/`);
-    expect(redirect).toHaveBeenCalledWith("/");
-  });
-
-  test("returns without redirecting when the error carries no auth code", () => {
-    const err = makeErr([{ extensions: { code: "INTERNAL" } }]);
-    expect(() => redirectIfAuthError(err, "/login")).not.toThrow();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
   test("returns without redirecting for a non-GraphQL (transport) error", () => {
     expect(() => redirectIfAuthError(new Error("network down"), "/login")).not.toThrow();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
-  test("ignores FORBIDDEN by default so the ordinary surfaces do not swallow it", () => {
-    const err = makeErr([{ extensions: { code: "FORBIDDEN" } }]);
-    expect(() => redirectIfAuthError(err, "/login")).not.toThrow();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
-  test("folds FORBIDDEN into the same redirect when the forbidden option is set", () => {
-    const err = makeErr([{ extensions: { code: "FORBIDDEN" } }]);
-    expect(() => redirectIfAuthError(err, "/", { forbidden: true })).toThrow(`${REDIRECT_PREFIX}/`);
-    expect(redirect).toHaveBeenCalledWith("/");
-  });
-
-  test("still redirects on UNAUTHENTICATED when the forbidden option is set", () => {
-    const err = makeErr([{ extensions: { code: "UNAUTHENTICATED" } }]);
-    expect(() => redirectIfAuthError(err, "/", { forbidden: true })).toThrow(`${REDIRECT_PREFIX}/`);
-    expect(redirect).toHaveBeenCalledWith("/");
-  });
-
-  test("does not redirect on an unrelated code even with the forbidden option set", () => {
-    const err = makeErr([{ extensions: { code: "BAD_USER_INPUT" } }]);
-    expect(() => redirectIfAuthError(err, "/", { forbidden: true })).not.toThrow();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
-  test("an explicit forbidden: false behaves like the default", () => {
-    const err = makeErr([{ extensions: { code: "FORBIDDEN" } }]);
-    expect(() => redirectIfAuthError(err, "/", { forbidden: false })).not.toThrow();
     expect(redirect).not.toHaveBeenCalled();
   });
 });
