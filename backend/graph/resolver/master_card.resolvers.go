@@ -122,7 +122,7 @@ func (r *queryResolver) AdminMasterCardsConnection(ctx context.Context, masterCa
 	out, err := r.MasterCardUC.ListMasterCards(ctx, usecase.MasterCardConnectionInput{
 		MasterCardgroupID: masterCardgroupID,
 		First:             first,
-		After:             after,
+		After:             decodePageCursor(after),
 		Search:            search,
 	})
 	if err != nil {
@@ -136,7 +136,7 @@ func (r *queryResolver) MasterCardsConnection(ctx context.Context, masterCardgro
 	out, err := r.MasterCardUC.ListPublicMasterCards(ctx, usecase.MasterCardConnectionInput{
 		MasterCardgroupID: masterCardgroupID,
 		First:             first,
-		After:             after,
+		After:             decodePageCursor(after),
 		Search:            search,
 	})
 	if err != nil {
