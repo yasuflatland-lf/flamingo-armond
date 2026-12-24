@@ -159,7 +159,7 @@ func TestLearnUsecaseNextDueCardsAuthAndCardgroupErrors(t *testing.T) {
 			fixedClock{now: now},
 		)
 		_, err := uc.NextDueCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
-		assertUnauthenticated(t, err)
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 	})
 }
 
@@ -430,7 +430,7 @@ func TestLearnUsecasePracticeTodaysCardsAuthAndCardgroupErrors(t *testing.T) {
 			now,
 		)
 		_, err := uc.PracticeTodaysCards(authedCtx("u-1"), "cg-1", learnIntPtr(5))
-		assertUnauthenticated(t, err)
+		assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 	})
 
 	t.Run("cardgroup repo infra error", func(t *testing.T) {

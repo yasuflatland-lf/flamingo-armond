@@ -1052,7 +1052,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_AddsAndUpdates(t *testing.T)
 	require.Equal(t, []string{"fold", "upsert"}, user.writeEvents)
 }
 
-func TestMasterDeckUsecase_MergeMasterIntoCardgroup_NotOwned_Unauthenticated(t *testing.T) {
+func TestMasterDeckUsecase_MergeMasterIntoCardgroup_NotOwned_NotFound(t *testing.T) {
 	t.Parallel()
 	const ownerID = "11111111-1111-7111-8111-111111111111"
 	const otherID = "99999999-9999-7999-8999-999999999999"
@@ -1067,7 +1067,7 @@ func TestMasterDeckUsecase_MergeMasterIntoCardgroup_NotOwned_Unauthenticated(t *
 	)
 
 	_, err := uc.MergeMasterIntoCardgroup(context.Background(), "master-id", domain.CardgroupID(destID), domain.UserID(ownerID))
-	require.ErrorIs(t, err, ucerr.ErrUnauthenticated)
+	assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 }
 
 // A pooled read would release the FOR SHARE lock before the write, a race that final-state assertions miss.

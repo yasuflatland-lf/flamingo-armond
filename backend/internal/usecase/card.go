@@ -105,7 +105,7 @@ func (u *cardUsecase) Create(ctx context.Context, in CreateCardInput) (CreateCar
 	if err := requireCallerSub(user); err != nil {
 		return CreateCardOutcome{}, err
 	}
-	if err := authorizeCardgroupOrBadInput(ctx, u.cardgroupRepo, domain.CardgroupID(in.CardgroupID), domain.UserID(user.Sub)); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(in.CardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
 		return CreateCardOutcome{}, err
 	}
 
@@ -140,21 +140,29 @@ func (u *cardUsecase) Create(ctx context.Context, in CreateCardInput) (CreateCar
 	return CreateCardOutcome{Card: card}, nil
 }
 
-// Distinguishing missing cards from foreign cards would expose other users’ card IDs.
+func (u *cardUsecase) findOwnedCard(ctx context.Context, id string, userID domain.UserID, operation string) (*domain.Card, error) {
+	card, err := u.cardRepo.FindByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, cardNotFound("id")
+		}
+		return nil, wrapInfraErr(err, operation+": find by id")
+	}
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, card.CardgroupID, userID, cardNotFound("id")); err != nil {
+		return nil, err
+	}
+	return card, nil
+}
+
 func (u *cardUsecase) Update(ctx context.Context, id string, in UpdateCardInput) (UpdateCardOutcome, error) {
 	user := auth.UserFrom(ctx)
 	if err := requireCallerSub(user); err != nil {
 		return UpdateCardOutcome{}, err
 	}
-	existing, err := u.cardRepo.FindByID(ctx, id)
+	existing, err := u.findOwnedCard(ctx, id, domain.UserID(user.Sub), "usecase: card: update")
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return UpdateCardOutcome{}, ucerr.ErrUnauthenticated
-		}
-		return UpdateCardOutcome{}, wrapInfraErr(err, "usecase: card: update: find by id")
-	}
-	if err := authorizeCardgroupOrUnauthenticated(ctx, u.cardgroupRepo, existing.CardgroupID, domain.UserID(user.Sub)); err != nil {
-		return UpdateCardOutcome{}, err
+		info, err := liftValidationErr(err)
+		return UpdateCardOutcome{Validation: info}, err
 	}
 
 	frontPatch, backPatch, info, err := stageCardFacePatch(existing, in.Front, in.Back, "usecase: card")
@@ -172,20 +180,12 @@ func (u *cardUsecase) Update(ctx context.Context, id string, in UpdateCardInput)
 	return UpdateCardOutcome{Card: updated}, nil
 }
 
-// Distinguishing missing cards from foreign cards would expose other users’ card IDs.
 func (u *cardUsecase) Delete(ctx context.Context, id string) error {
 	user := auth.UserFrom(ctx)
 	if err := requireCallerSub(user); err != nil {
 		return err
 	}
-	card, err := u.cardRepo.FindByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return ucerr.ErrUnauthenticated
-		}
-		return wrapInfraErr(err, "usecase: card: delete: find by id")
-	}
-	if err := authorizeCardgroupOrUnauthenticated(ctx, u.cardgroupRepo, card.CardgroupID, domain.UserID(user.Sub)); err != nil {
+	if _, err := u.findOwnedCard(ctx, id, domain.UserID(user.Sub), "usecase: card: delete"); err != nil {
 		return err
 	}
 	if err := u.cardRepo.Delete(ctx, id); err != nil {
@@ -201,7 +201,7 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 	if err := requireCallerSub(user); err != nil {
 		return nil, err
 	}
-	if err := authorizeCardgroupOrBadInput(ctx, u.cardgroupRepo, domain.CardgroupID(in.CardgroupID), domain.UserID(user.Sub)); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.cardgroupRepo, domain.CardgroupID(in.CardgroupID), domain.UserID(user.Sub), cardgroupNotFound("cardgroupId")); err != nil {
 		return nil, err
 	}
 
