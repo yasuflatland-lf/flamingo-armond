@@ -2,15 +2,7 @@ import { createTranslator } from "next-intl";
 import { expect, it } from "vitest";
 import enMessages from "../../../messages/en.json";
 import jaMessages from "../../../messages/ja.json";
-import { formatCardgroupLimit, toCardgroupLimitReached } from "./quota";
-
-it("builds the quota outcome from the mutation payload", () => {
-  expect(toCardgroupLimitReached({ limit: 5, current: 5 })).toEqual({
-    status: "limit_reached",
-    limit: 5,
-    current: 5,
-  });
-});
+import { formatCardgroupLimit } from "./quota";
 
 it.each([
   { locale: "en", messages: enMessages },

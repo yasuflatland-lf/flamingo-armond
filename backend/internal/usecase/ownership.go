@@ -13,45 +13,42 @@ type CardgroupOwnershipFinder interface {
 	FindByID(ctx context.Context, id string) (*domain.Cardgroup, error)
 }
 
+// The same error for a missing and a foreign cardgroup keeps existence private.
 func findOwnedCardgroup(
 	ctx context.Context,
 	repo CardgroupOwnershipFinder,
 	id domain.CardgroupID,
 	userID domain.UserID,
-	notFoundErr error,
+	notFound error,
 ) (*domain.Cardgroup, error) {
 	cg, err := repo.FindByID(ctx, string(id))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return nil, notFoundErr
+			return nil, notFound
 		}
 		return nil, wrapInfraErr(err, "usecase: authorize cardgroup: find by id")
 	}
 	if !cg.IsOwnedBy(userID) {
-		return nil, ucerr.ErrUnauthenticated
+		return nil, notFound
 	}
 	return cg, nil
 }
 
-// Distinct errors expose cardgroup existence, so hiding it relies on UUIDv7's 62 random bits.
-func authorizeCardgroupOrBadInput(
+func authorizeOwnedCardgroup(
 	ctx context.Context,
 	repo CardgroupOwnershipFinder,
 	id domain.CardgroupID,
 	userID domain.UserID,
+	notFound error,
 ) error {
-	_, err := findOwnedCardgroup(ctx, repo, id, userID,
-		ucerr.NewValidationError("cardgroupId", "cardgroup not found"))
+	_, err := findOwnedCardgroup(ctx, repo, id, userID, notFound)
 	return err
 }
 
-// After upstream validation, a stale ID must not reveal another user's cardgroup.
-func authorizeCardgroupOrUnauthenticated(
-	ctx context.Context,
-	repo CardgroupOwnershipFinder,
-	id domain.CardgroupID,
-	userID domain.UserID,
-) error {
-	_, err := findOwnedCardgroup(ctx, repo, id, userID, ucerr.ErrUnauthenticated)
-	return err
+func cardgroupNotFound(field string) error {
+	return ucerr.NewValidationError(field, "cardgroup not found")
+}
+
+func cardNotFound(field string) error {
+	return ucerr.NewValidationError(field, "card not found")
 }

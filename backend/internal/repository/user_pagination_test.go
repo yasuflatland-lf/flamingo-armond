@@ -2,7 +2,6 @@ package repository_test
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"testing"
 	"time"
@@ -126,8 +125,9 @@ func TestUserPagination_ForwardPageTwo(t *testing.T) {
 	require.Equal(t, want[0], string(page1[0].ID))
 	require.Equal(t, want[1], string(page1[1].ID))
 
-	cursor := string(page1[1].ID)
-	page2, err := repo.ListPage(ctx, &cursor, 2, ptrStr(tag))
+	cursor, err := repo.FindCursor(ctx, string(page1[1].ID))
+	require.NoError(t, err)
+	page2, err := repo.ListPage(ctx, cursor, 2, ptrStr(tag))
 	require.NoError(t, err)
 	require.Len(t, page2, 2)
 	require.Equal(t, want[2], string(page2[0].ID))
@@ -206,28 +206,33 @@ func TestUserPagination_SearchEscapesPercentLiteral(t *testing.T) {
 	require.Equal(t, marker+"100%legit", string(*got[0].DisplayName))
 }
 
-func TestUserPagination_CursorNotFound(t *testing.T) {
+func TestUserRepository_FindCursor_ReturnsCreatedAt(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
+	ctx := t.Context()
 	repo := repository.NewUserRepository(testDB.GORM)
+	createdAt := time.Now().UTC().Truncate(time.Microsecond)
+	id := insertUserAt(t, ctx, createdAt)
 
-	missing := uuid.NewString()
-	_, err := repo.ListPage(ctx, &missing, 5, nil)
-	require.Error(t, err)
-	require.True(t, errors.Is(err, repository.ErrCursorNotFound),
-		"expected ErrCursorNotFound, got %v", err)
+	cursor, err := repo.FindCursor(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, id, cursor.ID)
+	require.True(t, cursor.CreatedAt.Equal(createdAt))
 }
 
-func TestUserPagination_MalformedCursorID(t *testing.T) {
+func TestUserRepository_FindCursor_NotFound(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	malformed := "not-a-uuid"
-	_, err := repo.ListPage(ctx, &malformed, 5, nil)
-	require.Error(t, err)
-	require.True(t, errors.Is(err, repository.ErrCursorNotFound),
-		"expected ErrCursorNotFound, got %v", err)
+	_, err := repo.FindCursor(t.Context(), uuid.NewString())
+	require.ErrorIs(t, err, repository.ErrNotFound)
+}
+
+func TestUserRepository_FindCursor_MalformedID_IsNotFound(t *testing.T) {
+	t.Parallel()
+	repo := repository.NewUserRepository(testDB.GORM)
+
+	_, err := repo.FindCursor(t.Context(), "not-a-uuid")
+	require.ErrorIs(t, err, repository.ErrNotFound)
 }
 
 func TestUserPagination_PageCapAllowsMaxPlusOne(t *testing.T) {
@@ -278,13 +283,15 @@ func TestUserPagination_ZeroPageReturnsTotal(t *testing.T) {
 	require.Equal(t, int64(5), total)
 }
 
-func TestUserPagination_NegativeFirst(t *testing.T) {
+func TestUserPagination_NegativeFirstClampedToZero(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	_, err := repo.ListPage(ctx, nil, -1, nil)
-	require.Error(t, err)
+	users, err := repo.ListPage(ctx, nil, -1, nil)
+	require.NoError(t, err)
+	require.NotNil(t, users)
+	require.Empty(t, users)
 }
 
 func TestUserPagination_BlankSearchTreatedAsNoFilter(t *testing.T) {
