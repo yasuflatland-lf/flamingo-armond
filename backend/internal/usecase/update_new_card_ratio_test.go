@@ -11,6 +11,7 @@ import (
 )
 
 type mockNewCardRatioPrefRepo struct {
+	err       error
 	called    int
 	gotUserID string
 	gotNum    int
@@ -22,7 +23,7 @@ func (m *mockNewCardRatioPrefRepo) UpsertNewCardRatio(_ context.Context, userID 
 	m.gotUserID = userID
 	m.gotNum = num
 	m.gotDen = den
-	return nil
+	return m.err
 }
 
 type mockNewCardRatioUserRepo struct {
@@ -85,6 +86,23 @@ func TestUpdateNewCardRatio_Success(t *testing.T) {
 	if users.calls != 1 {
 		t.Fatalf("expected 1 FindByID call after update, got %d", users.calls)
 	}
+}
+
+func TestUpdateNewCardRatio_PrefsWriteError(t *testing.T) {
+	t.Parallel()
+
+	writeErr := errors.New("db down")
+	prefs := &mockNewCardRatioPrefRepo{err: writeErr}
+	users := &mockNewCardRatioUserRepo{}
+	uc := NewUpdateNewCardRatio(prefs, users)
+
+	_, err := uc.Set(authedCtx("u1"), 3, 5)
+	if !errors.Is(err, writeErr) {
+		t.Fatalf("Set: expected error wrapping %v, got %v", writeErr, err)
+	}
+	assertInternalChain(t, err, "usecase: update new card ratio")
+	require.Zero(t, users.calls)
+	require.Equal(t, 1, prefs.called)
 }
 
 func TestUpdateNewCardRatio_InvalidRatio_FieldAttribution(t *testing.T) {

@@ -2,12 +2,16 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/domain"
 )
 
 type mockLearnModePrefRepo struct {
+	err       error
 	called    int
 	gotUserID string
 	gotMode   string
@@ -17,7 +21,7 @@ func (m *mockLearnModePrefRepo) UpsertLearnDisplayMode(_ context.Context, userID
 	m.called++
 	m.gotUserID = userID
 	m.gotMode = mode
-	return nil
+	return m.err
 }
 
 type mockLearnModeUserRepo struct {
@@ -71,4 +75,21 @@ func TestUpdateLearnDisplayMode_Success(t *testing.T) {
 	if users.calls != 1 {
 		t.Fatalf("expected 1 FindByID call after update, got %d", users.calls)
 	}
+}
+
+func TestUpdateLearnDisplayMode_PrefsWriteError(t *testing.T) {
+	t.Parallel()
+
+	writeErr := errors.New("db down")
+	prefs := &mockLearnModePrefRepo{err: writeErr}
+	users := &mockLearnModeUserRepo{}
+	uc := NewUpdateLearnDisplayMode(prefs, users)
+
+	_, err := uc.Set(authedCtx("u1"), domain.LearnDisplayFlipToReveal)
+	if !errors.Is(err, writeErr) {
+		t.Fatalf("Set: expected error wrapping %v, got %v", writeErr, err)
+	}
+	assertInternalChain(t, err, "usecase: update learn display mode")
+	require.Zero(t, users.calls)
+	require.Equal(t, 1, prefs.called)
 }
