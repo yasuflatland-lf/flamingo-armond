@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { RatingTone } from "@/components/learn/types";
+import type { RatingTone } from "@/app/learn/[cardgroupId]/_components/types";
 import { advancePracticeQueue, refreshPracticeQueue } from "./practice-queue";
 
 type Card = { id: string; front: string };

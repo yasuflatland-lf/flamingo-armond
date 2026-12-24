@@ -6,9 +6,9 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CardContent, type SwipeCardData } from "@/components/learn/swipe-card";
-import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
-import type { NonEmptyCards } from "@/components/learn/types";
+import { CardContent, type SwipeCardData } from "@/app/learn/[cardgroupId]/_components/swipe-card";
+import type { SwipeCardStackHandle } from "@/app/learn/[cardgroupId]/_components/swipe-card-stack";
+import type { NonEmptyCards } from "@/app/learn/[cardgroupId]/_components/types";
 import { PracticeTodaysCardsDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import {
@@ -20,10 +20,10 @@ import { PracticeClient } from "./practice-client";
 
 // Rendering CardContent directly makes the front text queryable without loading AnimatedCard.
 type SwipeCardStackOnCardSwiped = Parameters<
-  typeof import("@/components/learn/swipe-card-stack")["SwipeCardStack"]
+  typeof import("@/app/learn/[cardgroupId]/_components/swipe-card-stack")["SwipeCardStack"]
 >[0]["onCardSwiped"];
 
-vi.mock("@/components/learn/swipe-card-stack", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/swipe-card-stack", () => ({
   SwipeCardStack: (props: {
     cards: NonEmptyCards<SwipeCardData>;
     onCardSwiped: SwipeCardStackOnCardSwiped;
@@ -43,7 +43,7 @@ vi.mock("@/components/learn/swipe-card-stack", () => ({
   },
 }));
 
-vi.mock("@/components/learn/learn-action-bar", () => ({
+vi.mock("@/app/learn/[cardgroupId]/_components/learn-action-bar", () => ({
   LearnActionBar: (props: { onRate: (d: "left" | "down" | "right") => void }) => (
     <div data-testid="learn-action-bar">
       <button type="button" onClick={() => props.onRate("left")}>

@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
-import jaMessages from "../../../messages/ja.json";
+import jaMessages from "../../../../../messages/ja.json";
 import { SwipeDirectionOverlay } from "./swipe-direction-overlay";
 
 describe("SwipeDirectionOverlay — localized labels (ja locale)", () => {

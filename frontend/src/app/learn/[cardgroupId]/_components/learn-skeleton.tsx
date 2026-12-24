@@ -1,4 +1,4 @@
-import { SWIPE_SESSION_GRID_CLASS } from "@/components/learn/swipe-session";
+import { SWIPE_SESSION_GRID_CLASS } from "@/app/learn/[cardgroupId]/_components/swipe-session";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // Match SwipeSession to prevent layout shifts when streamed content arrives.
