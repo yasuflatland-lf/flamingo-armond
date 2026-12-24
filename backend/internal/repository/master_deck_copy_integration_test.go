@@ -139,7 +139,7 @@ func TestCopyMasterToUser_Integration_CopiesDeckWithNoFSRSState(t *testing.T) {
 		"the copy primitive writes no per-user FSRS rows")
 }
 
-func TestCopyMasterToUser_Integration_RollsBackOnMissingMaster(t *testing.T) {
+func TestCopyMasterToUser_Integration_MissingMasterCreatesNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	ownerID := insertAuthUser(t, ctx)
