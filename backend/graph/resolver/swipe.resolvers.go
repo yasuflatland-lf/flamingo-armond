@@ -7,7 +7,6 @@ package resolver
 
 import (
 	"backend/graph/model"
-	"backend/internal/domain"
 	"backend/internal/gqlerr"
 	"backend/internal/usecase"
 	"context"
@@ -22,7 +21,7 @@ import (
 func (r *mutationResolver) HandleSwipe(ctx context.Context, input model.HandleSwipeInput) (model.HandleSwipeResult, error) {
 	outcome, err := r.SwipeUC.HandleSwipe(ctx, usecase.HandleSwipeInput{
 		CardID:      input.CardID,
-		CardgroupID: domain.CardgroupID(input.CardgroupID),
+		CardgroupID: input.CardgroupID,
 		Rating:      input.Rating,
 	})
 	if err != nil {

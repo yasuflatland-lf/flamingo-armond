@@ -49,12 +49,14 @@ func (u *lastViewedCardgroupUsecase) Set(ctx context.Context, cardgroupID string
 		return SetLastViewedCardgroupOutcome{}, err
 	}
 
-	if err := u.prefs.UpsertLastViewedCardgroup(ctx, domain.UserID(caller.Sub), domain.CardgroupID(cardgroupID)); err != nil {
+	groupID, ok := domain.ParseID[domain.CardgroupID](cardgroupID)
+	if !ok {
+		return lastViewedCardgroupNotFound(), nil
+	}
+	if err := u.prefs.UpsertLastViewedCardgroup(ctx, domain.UserID(caller.Sub), groupID); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrCardgroupNotFound):
-			return SetLastViewedCardgroupOutcome{
-				Validation: NewInputValidationInfo("cardgroupId", "cardgroup not found or not owned"),
-			}, nil
+			return lastViewedCardgroupNotFound(), nil
 		case isContextDone(err):
 			return SetLastViewedCardgroupOutcome{}, err
 		default:
@@ -68,4 +70,10 @@ func (u *lastViewedCardgroupUsecase) Set(ctx context.Context, cardgroupID string
 		return SetLastViewedCardgroupOutcome{}, err
 	}
 	return SetLastViewedCardgroupOutcome{User: user}, nil
+}
+
+func lastViewedCardgroupNotFound() SetLastViewedCardgroupOutcome {
+	return SetLastViewedCardgroupOutcome{
+		Validation: NewInputValidationInfo("cardgroupId", "cardgroup not found or not owned"),
+	}
 }
