@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"backend/internal/usecase/ucerr"
 )
@@ -79,6 +80,15 @@ func TestResolveRelayPage_InvalidComboSkipsClamp(t *testing.T) {
 	}
 	if clampCalled {
 		t.Fatal("want clamp NOT called when validation fails")
+	}
+}
+
+func TestEncodeTimeOrderKey_NormalizesToUTC(t *testing.T) {
+	t.Parallel()
+
+	value := time.Date(2024, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+9", 9*60*60))
+	if got := encodeTimeOrderKey(value); got != "2024-01-01T18:04:05Z" {
+		t.Fatalf("encodeTimeOrderKey = %q, want 2024-01-01T18:04:05Z", got)
 	}
 }
 
