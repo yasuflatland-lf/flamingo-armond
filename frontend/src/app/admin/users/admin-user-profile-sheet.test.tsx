@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminEditUserDocument } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../../messages/en.json";
 import type { AdminRoleView } from "../roles/queries";
 import { AdminUserProfileSheet } from "./admin-user-profile-sheet";
 import type { AdminUserProfileView } from "./queries";
@@ -122,7 +123,7 @@ describe("AdminUserProfileSheet", () => {
     await user.clear(screen.getByLabelText(/display name/i));
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    expect(await screen.findByText("Display name is required")).toBeInTheDocument();
+    expect(await screen.findByText(enMessages.Validation.required)).toBeInTheDocument();
   });
 
   it("saves a roles-only change for a user without a display name", async () => {
@@ -144,7 +145,7 @@ describe("AdminUserProfileSheet", () => {
     await waitFor(() => {
       expect(onSaved).toHaveBeenCalledTimes(1);
     });
-    expect(screen.queryByText("Display name is required")).not.toBeInTheDocument();
+    expect(screen.queryByText(enMessages.Validation.required)).not.toBeInTheDocument();
     expect(variables).toHaveBeenCalledTimes(1);
     expect(variables.mock.calls[0]?.[0]).toStrictEqual({
       id: "u-1",
@@ -229,7 +230,7 @@ describe("AdminUserProfileSheet", () => {
     await user.type(screen.getByLabelText(/display name/i), "admin");
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    expect(await screen.findByText("Display name is reserved")).toBeInTheDocument();
+    expect(await screen.findByText(enMessages.Validation.reserved)).toBeInTheDocument();
     expect(variables).not.toHaveBeenCalled();
   });
 
@@ -241,7 +242,7 @@ describe("AdminUserProfileSheet", () => {
     await user.type(screen.getByLabelText(/display name/i), "admin");
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
-    expect(await screen.findByText("Display name is reserved")).toBeInTheDocument();
+    expect(await screen.findByText(enMessages.Validation.reserved)).toBeInTheDocument();
   });
 
   it("profile-only dirty save sends one adminEditUser mutation with final roles", async () => {
@@ -537,7 +538,7 @@ describe("AdminUserProfileSheet", () => {
     });
   });
 
-  it("InputValidationError renders the server message", async () => {
+  it("InputValidationError renders the rejected copy, not the server message", async () => {
     const user = userEvent.setup();
     const mocks = [
       {
@@ -570,7 +571,8 @@ describe("AdminUserProfileSheet", () => {
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("display name is taken");
+      expect(screen.getByRole("alert")).toHaveTextContent(enMessages.Validation.rejected);
+      expect(screen.queryByText("display name is taken")).not.toBeInTheDocument();
     });
   });
 
@@ -603,7 +605,8 @@ describe("AdminUserProfileSheet", () => {
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("Cannot revoke your own admin role");
+      expect(screen.getByRole("alert")).toHaveTextContent(enMessages.Admin.cannotRevokeOwnAdmin);
+      expect(screen.queryByText("Cannot revoke your own admin role")).not.toBeInTheDocument();
     });
   });
 

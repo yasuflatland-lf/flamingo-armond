@@ -35,7 +35,7 @@ func oneWordProcess(t *testing.T, wantCalled bool) func(string) ([]textdic.Parse
 
 type importPayloadCase struct {
 	name       string
-	payload    string
+	payload    ImportText
 	validation string
 	overCap    bool
 	process    func(string) ([]textdic.ParsedWord, []textdic.ValidationError)
@@ -43,17 +43,18 @@ type importPayloadCase struct {
 
 func importPayloadCases(t *testing.T) []importPayloadCase {
 	t.Helper()
-	line := b64("apple " + jpRunes(3))
+	line := ImportText{Text: "apple " + jpRunes(3)}
 	return []importPayloadCase{
-		{name: "empty", validation: "payload must not be empty"},
-		{name: "invalid base64", payload: "!", validation: "payload must be standard base64-encoded text"},
-		{name: "at byte cap", payload: b64(atCapPayload()), process: oneWordProcess(t, true)},
-		{name: "over byte cap", payload: b64(overCapPayload()), overCap: true},
+		{name: "empty", payload: ImportText{}, validation: "payload must not be empty"},
+		{name: "invalid base64", payload: ImportText{Malformed: true}, validation: "payload must be standard base64-encoded text"},
+		{name: "malformed takes precedence over empty", payload: ImportText{Malformed: true}, validation: "payload must be standard base64-encoded text"},
+		{name: "at byte cap", payload: ImportText{Text: atCapPayload()}, process: oneWordProcess(t, true)},
+		{name: "over byte cap", payload: ImportText{Text: overCapPayload()}, overCap: true},
 		{name: "default parser", payload: line, process: textdic.Process},
 	}
 }
 
-func TestDecodeAndParseImportPayload(t *testing.T) {
+func TestParseImportText(t *testing.T) {
 	t.Parallel()
 	for _, tc := range importPayloadCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,7 +66,7 @@ func TestDecodeAndParseImportPayload(t *testing.T) {
 					return nil, nil
 				}
 			}
-			words, parseErrs, v, err := decodeAndParseImportPayload(tc.payload, process)
+			words, parseErrs, v, err := parseImportText(tc.payload, process)
 			if tc.overCap {
 				require.NoError(t, err)
 				require.Equal(t, &capViolation{Line: 0, Field: "payload", Message: oversizeMessage()}, v)
@@ -125,7 +126,7 @@ func TestPlanCardImport_DuplicateWarningMessageBound(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			const droppedCount = 4
-			payload := b64(strings.Repeat(tc.front+"\t"+droppedBack+"\n", droppedCount) + tc.front + "\t" + tc.back)
+			payload := ImportText{Text: strings.Repeat(tc.front+"\t"+droppedBack+"\n", droppedCount) + tc.front + "\t" + tc.back}
 			plan, rejection, err := planCardImport(payload, textdic.Process, identityKey)
 			require.NoError(t, err)
 			require.Nil(t, rejection)
@@ -152,7 +153,7 @@ func TestCardImportUsecase_Import_OverSizePayloadIsTopLevelValidationError(t *te
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 	uc.processCardImport = oneWordProcess(t, false)
 
-	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: b64(overCapPayload())})
+	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: ImportText{Text: overCapPayload()}})
 
 	assertValidationError(t, err, "payload", oversizeMessage())
 	require.Zero(t, *txCalls, "over-size payload must not open a transaction")
@@ -166,7 +167,7 @@ func TestMasterCard_ImportMasterCards_OverSizePayloadIsTopLevelValidationError(t
 	tx, txCalls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, oneWordProcess(t, false))
 
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64(overCapPayload())})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: overCapPayload()}})
 
 	assertValidationError(t, err, "payload", oversizeMessage())
 	require.Zero(t, *txCalls, "over-size payload must not open a transaction")
@@ -181,7 +182,7 @@ func TestCardImportUsecase_Import_PayloadExactlyAtByteCapIsAccepted(t *testing.T
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 	uc.processCardImport = oneWordProcess(t, true)
 
-	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: b64(atCapPayload())})
+	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: ImportText{Text: atCapPayload()}})
 
 	require.NoError(t, err)
 	require.Equal(t, int64(1), out.Inserted)
@@ -195,7 +196,7 @@ func TestMasterCard_ImportMasterCards_PayloadExactlyAtByteCapIsAccepted(t *testi
 	tx, txCalls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, oneWordProcess(t, true))
 
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64(atCapPayload())})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: atCapPayload()}})
 
 	require.NoError(t, err)
 	require.Equal(t, int64(1), out.Inserted)
@@ -208,7 +209,7 @@ func TestCardImportUsecase_Validate_OverSizePayloadIsHardLineZero(t *testing.T) 
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), nil, nil)
 	uc.processCardImport = oneWordProcess(t, false)
 
-	out, err := uc.Validate(authedCtx("user-1"), learnerPreview(b64(overCapPayload())))
+	out, err := uc.Validate(authedCtx("user-1"), learnerPreview(ImportText{Text: overCapPayload()}))
 
 	require.NoError(t, err)
 	require.False(t, out.Valid)
@@ -229,7 +230,7 @@ func TestMasterCard_ImportMasterCards_BuildsRowsFromValidatedVOs(t *testing.T) {
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: b64("ignored")})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
 
 	require.NoError(t, err)
 	require.Len(t, mc.upsertCaptured, 1)

@@ -88,7 +88,7 @@ var cardOrdering = cursorOrderingOf(repository.CardPageOrder)
 type CardConnectionInput struct {
 	CardgroupID string
 	First       *int
-	After       *string
+	After       *PageCursor
 	Search      *string
 }
 
@@ -238,8 +238,8 @@ func (u *cardUsecase) ListCardsByCardgroupConnection(
 }
 
 // ID ordering needs no lookup because the page query scopes the cursor to the authorized cardgroup.
-func (u *cardUsecase) resolveCardCursor(cursorStr *string, ordering PageOrdering, field string) (*repository.CardCursor, error) {
-	p, present, err := decodeCursorOrBadInput(cursorStr, field)
+func (u *cardUsecase) resolveCardCursor(after *PageCursor, ordering PageOrdering, field string) (*repository.CardCursor, error) {
+	p, present, err := requirePageCursor(after, field)
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +248,9 @@ func (u *cardUsecase) resolveCardCursor(cursorStr *string, ordering PageOrdering
 	}
 	if err := requireCursorOrdering(p, ordering, field); err != nil {
 		return nil, err
+	}
+	if !isCanonicalUUID(p.ID) {
+		return nil, ucerr.NewValidationError(field, "invalid cursor")
 	}
 	return &repository.CardCursor{ID: p.ID}, nil
 }

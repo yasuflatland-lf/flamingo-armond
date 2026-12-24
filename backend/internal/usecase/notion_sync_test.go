@@ -35,24 +35,35 @@ func (s *stubNotionFetcher) FetchPages(_ context.Context, ids []string) ([]notio
 }
 
 type mockMasterCardgroupRepo struct {
-	cg    *domain.MasterCardgroup
-	err   error
-	calls int
-	name  string
-	now   time.Time
+	cg          *domain.MasterCardgroup
+	err         error
+	calls       int
+	name        domain.CardgroupName
+	lookupTx    repository.Tx
+	createCalls int
+	createTx    repository.Tx
+	created     *domain.MasterCardgroup
+	createErr   error
 }
 
-func (m *mockMasterCardgroupRepo) EnsureByName(_ context.Context, name string, now time.Time) (*domain.MasterCardgroup, error) {
+func (m *mockMasterCardgroupRepo) LockAndFindByNameTx(_ context.Context, tx repository.Tx, name domain.CardgroupName) (*domain.MasterCardgroup, error) {
 	m.calls++
 	m.name = name
-	m.now = now
+	m.lookupTx = tx
 	if m.err != nil {
 		return nil, m.err
 	}
 	if m.cg == nil {
-		m.cg = &domain.MasterCardgroup{ID: "mcg-created", Name: domain.CardgroupName(name)}
+		return nil, repository.ErrNotFound
 	}
 	return m.cg, nil
+}
+
+func (m *mockMasterCardgroupRepo) CreateTx(_ context.Context, tx repository.Tx, deck *domain.MasterCardgroup) error {
+	m.createCalls++
+	m.createTx = tx
+	m.created = deck
+	return m.createErr
 }
 
 type mockMasterCardRepo struct {
@@ -64,14 +75,20 @@ type mockMasterCardRepo struct {
 
 	upserted       []*domain.MasterCard
 	deletedFronts  []string
+	upsertTx       repository.Tx
+	onUpsert       func()
 	upsertCalls    int
 	listCalls      int
 	deleteCalls    int
 	deleteAffected int64
 }
 
-func (m *mockMasterCardRepo) UpsertManyTx(_ context.Context, _ repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
+func (m *mockMasterCardRepo) UpsertManyTx(_ context.Context, tx repository.Tx, cards []*domain.MasterCard) (repository.UpsertManyTxResult, error) {
 	m.upsertCalls++
+	m.upsertTx = tx
+	if m.onUpsert != nil {
+		m.onUpsert()
+	}
 	for _, card := range cards {
 		clone := *card
 		m.upserted = append(m.upserted, &clone)
@@ -102,6 +119,55 @@ func (m *mockMasterCardRepo) DeleteByMasterCardgroupAndFrontsTx(_ context.Contex
 	return int64(len(fronts)), nil
 }
 
+func TestMasterNotionSyncUsecase_FirstSync_CreatesDraftDeckInsidePersistTx(t *testing.T) {
+	t.Parallel()
+	fetcher := &stubNotionFetcher{pages: []notion.Page{{ID: "A", Text: "apple " + uniqueBack(1)}}}
+	groups := &mockMasterCardgroupRepo{}
+	cards := &mockMasterCardRepo{onUpsert: func() {
+		require.Equal(t, 1, groups.createCalls, "CreateTx must precede UpsertManyTx")
+	}}
+	tx, calls := dictTxRunner()
+	uc := NewMasterNotionSyncUsecase(fetcher, groups, cards, tx, newTestLogger())
+
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A"}, MasterCardgroupName: "English"})
+	require.NoError(t, err)
+	require.Equal(t, 1, *calls)
+	require.Equal(t, 1, groups.calls)
+	require.Equal(t, 1, groups.createCalls)
+	require.Equal(t, 1, cards.upsertCalls)
+	require.NotNil(t, groups.lookupTx)
+	require.Same(t, groups.lookupTx, groups.createTx)
+	require.Same(t, groups.createTx, cards.upsertTx)
+	deck := groups.created
+	require.NotNil(t, deck)
+	require.NotEmpty(t, deck.ID)
+	require.Equal(t, deck.ID, out.CardgroupID)
+	require.Equal(t, "English", deck.Name.String())
+	require.Equal(t, domain.MasterStatusDraft, deck.Status)
+	require.Nil(t, deck.Description.Ptr())
+	require.False(t, deck.IsDefaultStarter)
+	require.Zero(t, deck.SortOrder)
+	require.Equal(t, 1, deck.Version)
+	require.Len(t, cards.upserted, 1)
+	require.Equal(t, deck.ID, cards.upserted[0].MasterCardgroupID)
+}
+
+func TestMasterNotionSyncUsecase_ExistingDeck_DoesNotCreate(t *testing.T) {
+	t.Parallel()
+	fetcher := &stubNotionFetcher{pages: []notion.Page{{ID: "A", Text: "apple " + uniqueBack(1)}}}
+	groups := &mockMasterCardgroupRepo{cg: &domain.MasterCardgroup{ID: "mcg-target"}}
+	cards := &mockMasterCardRepo{}
+	tx, _ := dictTxRunner()
+	uc := NewMasterNotionSyncUsecase(fetcher, groups, cards, tx, newTestLogger())
+
+	out, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A"}, MasterCardgroupName: "English"})
+	require.NoError(t, err)
+	require.Zero(t, groups.createCalls)
+	require.Equal(t, groups.cg.ID, out.CardgroupID)
+	require.Len(t, cards.upserted, 1)
+	require.Equal(t, groups.cg.ID, cards.upserted[0].MasterCardgroupID)
+}
+
 func TestMasterNotionSyncUsecase_UsesOneInstant(t *testing.T) {
 	t.Parallel()
 	fetcher := &stubNotionFetcher{pages: []notion.Page{
@@ -122,10 +188,11 @@ func TestMasterNotionSyncUsecase_UsesOneInstant(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(2), out.Inserted)
 	require.Equal(t, 1, cardgroups.calls)
-	require.Equal(t, now.UTC(), cardgroups.now)
+	require.NotNil(t, cardgroups.created)
+	require.Equal(t, now.UTC(), cardgroups.created.CreatedAt)
 	require.Len(t, cards.upserted, 2)
 	for _, card := range cards.upserted {
-		require.Equal(t, now.UTC(), card.CreatedAt)
+		require.Equal(t, cardgroups.created.CreatedAt, card.CreatedAt)
 	}
 	require.Equal(t, now.Add(time.Second), clock.now)
 }
@@ -164,7 +231,7 @@ func TestMasterNotionSyncUsecase_DiffMerge(t *testing.T) {
 		t.Fatalf("Parsed len = %d, want 2", len(out.Parsed))
 	}
 	if cardgroups.name != "English" {
-		t.Fatalf("EnsureByName name = %q, want English", cardgroups.name)
+		t.Fatalf("LockAndFindByNameTx name = %q, want English", cardgroups.name)
 	}
 	if len(fetcher.ids) != 1 || fetcher.ids[0] != "page-1" {
 		t.Fatalf("fetch ids = %v, want [page-1]", fetcher.ids)
@@ -225,7 +292,7 @@ func TestMasterNotionSyncUsecase_DuplicateFrontLastWins(t *testing.T) {
 		t.Fatalf("upserted[0].Position = %d, want 1", cards.upserted[0].Position)
 	}
 	if cardgroups.calls != 1 {
-		t.Fatalf("EnsureByName calls = %d, want 1", cardgroups.calls)
+		t.Fatalf("LockAndFindByNameTx calls = %d, want 1", cardgroups.calls)
 	}
 	if cards.upsertCalls != 1 {
 		t.Fatalf("upsertCalls = %d, want 1", cards.upsertCalls)
@@ -355,7 +422,7 @@ func TestMasterNotionSyncUsecase_SoftParseFailure(t *testing.T) {
 	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageNoCards}}, out.KeptPages)
 	require.Len(t, out.ParseErrors, 1)
 	if cardgroups.calls != 0 {
-		t.Fatalf("EnsureByName calls = %d, want 0 (persistence must be skipped)", cardgroups.calls)
+		t.Fatalf("LockAndFindByNameTx calls = %d, want 0 (persistence must be skipped)", cardgroups.calls)
 	}
 	if cards.upsertCalls != 0 || *txCalls != 0 {
 		t.Fatalf("persistence ran: upserts=%d tx=%d, want all zero", cards.upsertCalls, *txCalls)
@@ -381,7 +448,7 @@ func TestMasterNotionSyncUsecase_MixedSkipAndLexerErrorIsNotSkipOnly(t *testing.
 	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageNoCards}}, out.KeptPages)
 	require.Len(t, out.ParseErrors, 2)
 	if cardgroups.calls != 0 {
-		t.Fatalf("EnsureByName calls = %d, want 0 (persistence must be skipped)", cardgroups.calls)
+		t.Fatalf("LockAndFindByNameTx calls = %d, want 0 (persistence must be skipped)", cardgroups.calls)
 	}
 	if cards.upsertCalls != 0 || cards.listCalls != 0 || cards.deleteCalls != 0 {
 		t.Fatalf("card repo calls (upsert=%d list=%d delete=%d), want all zero",
@@ -611,14 +678,16 @@ func TestMasterNotionSyncUsecase_NoValidCardsAcrossPages(t *testing.T) {
 	out, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A", "B"}, MasterCardgroupName: "English"})
 	require.NoError(t, err)
 	require.Equal(t, 1, groups.calls)
-	require.Equal(t, groups.cg.ID, out.CardgroupID)
+	require.Empty(t, out.CardgroupID)
 	require.Equal(t, []NotionKeptPage{
 		{PageID: "B", Reason: NotionKeptPageNoCards},
 		{PageID: "A", Reason: NotionKeptPageAllRowsRejected},
 	}, out.KeptPages)
 	require.Len(t, out.ParseErrors, 1)
 	require.Equal(t, CardImportErrKindFrontOnly, out.ParseErrors[0].Kind)
-	require.Zero(t, *calls)
+	require.Equal(t, 1, *calls)
+	require.Zero(t, groups.createCalls)
+	require.Empty(t, out.Parsed)
 	require.Zero(t, cards.upsertCalls)
 	require.Zero(t, cards.listCalls)
 	require.Zero(t, cards.deleteCalls)
@@ -794,7 +863,7 @@ func TestMasterNotionSyncUsecase_LoneFrontDoesNotOverwriteExistingBack(t *testin
 			cards.upsertCalls, cards.listCalls, cards.deleteCalls, *txCalls)
 	}
 	if cardgroups.calls != 0 {
-		t.Fatalf("EnsureByName calls = %d, want 0 (skip-only sync must not create or mutate cardgroups)", cardgroups.calls)
+		t.Fatalf("LockAndFindByNameTx calls = %d, want 0 (skip-only sync must not create or mutate cardgroups)", cardgroups.calls)
 	}
 }
 
@@ -839,7 +908,7 @@ func TestMasterNotionSyncUsecase_PersistError(t *testing.T) {
 	}
 }
 
-func TestMasterNotionSyncUsecase_CardgroupEnsureError(t *testing.T) {
+func TestMasterNotionSyncUsecase_CardgroupLookupError(t *testing.T) {
 	t.Parallel()
 
 	dbErr := errors.New("db error")
@@ -864,13 +933,28 @@ func TestMasterNotionSyncUsecase_CardgroupEnsureError(t *testing.T) {
 	if !strings.Contains(err.Error(), "db error") {
 		t.Fatalf("err.Error() = %q, want it to contain \"db error\"", err.Error())
 	}
-	if *txCalls != 0 {
-		t.Fatalf("tx calls = %d, want 0 (tx must not be entered on EnsureByName failure)", *txCalls)
-	}
+	require.Equal(t, 1, *txCalls)
+	require.Zero(t, cardgroups.createCalls)
 	if cards.upsertCalls != 0 || cards.listCalls != 0 || cards.deleteCalls != 0 {
 		t.Fatalf("card repo calls (upsert=%d list=%d delete=%d), want all zero",
 			cards.upsertCalls, cards.listCalls, cards.deleteCalls)
 	}
+}
+
+func TestMasterNotionSyncUsecase_CreateDeckError(t *testing.T) {
+	t.Parallel()
+	dbErr := errors.New("create failed")
+	fetcher := &stubNotionFetcher{pages: []notion.Page{{ID: "A", Text: "apple " + uniqueBack(1)}}}
+	groups := &mockMasterCardgroupRepo{createErr: dbErr}
+	cards := &mockMasterCardRepo{}
+	tx, _ := dictTxRunner()
+	uc := NewMasterNotionSyncUsecase(fetcher, groups, cards, tx, newTestLogger())
+
+	_, err := uc.Sync(context.Background(), SyncToMasterInput{PageIDs: []string{"A"}, MasterCardgroupName: "English"})
+	require.ErrorIs(t, err, ErrNotionSyncPersist)
+	require.ErrorIs(t, err, dbErr)
+	require.Equal(t, 1, groups.createCalls)
+	require.Zero(t, cards.upsertCalls)
 }
 
 func TestMasterNotionSyncUsecase_ListFrontsError(t *testing.T) {
@@ -952,6 +1036,7 @@ func assertNoCardWarning(t *testing.T, logs []byte, count int) {
 		if rec["msg"] == "notion sync: no card to persist, official cards kept" {
 			require.Equal(t, "WARN", rec["level"])
 			require.Equal(t, float64(count), rec["kept_pages"])
+			require.NotContains(t, rec, "cardgroup_id")
 			warnings++
 		}
 	}
@@ -1107,7 +1192,7 @@ func TestMasterNotionSyncUsecase_OverCapRejected(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNotionSyncInvalidInput (over-cap payload)", err)
 	}
 	if cardgroups.calls != 0 {
-		t.Fatalf("EnsureByName calls = %d, want 0 (cap gate precedes persistence)", cardgroups.calls)
+		t.Fatalf("LockAndFindByNameTx calls = %d, want 0 (cap gate precedes persistence)", cardgroups.calls)
 	}
 	if cards.upsertCalls != 0 || cards.listCalls != 0 || cards.deleteCalls != 0 {
 		t.Fatalf("card repo calls (upsert=%d list=%d delete=%d), want all zero",
@@ -1161,41 +1246,54 @@ func TestMasterNotionSyncUsecase_AllRowsFailDomainValidation(t *testing.T) {
 	t.Parallel()
 
 	overLongBack := jpRunes(domain.CardTextMax + 1)
-	fetcher := &stubNotionFetcher{pages: []notion.Page{
-		{ID: "page-1", Text: "apple " + overLongBack + "\nbanana " + overLongBack + "\n"},
-	}}
-	cardgroups := &mockMasterCardgroupRepo{cg: &domain.MasterCardgroup{ID: "mcg-target"}}
-	cards := &mockMasterCardRepo{existingFronts: []string{"apple", "banana"}}
-	tx, txCalls := dictTxRunner()
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, logger)
+	for _, tc := range []struct {
+		name   string
+		deck   *domain.MasterCardgroup
+		wantID string
+	}{
+		{name: "existing deck", deck: &domain.MasterCardgroup{ID: "mcg-target"}, wantID: "mcg-target"},
+		{name: "missing deck"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fetcher := &stubNotionFetcher{pages: []notion.Page{
+				{ID: "page-1", Text: "apple " + overLongBack + "\nbanana " + overLongBack + "\n"},
+			}}
+			cardgroups := &mockMasterCardgroupRepo{cg: tc.deck}
+			cards := &mockMasterCardRepo{existingFronts: []string{"apple", "banana"}}
+			tx, txCalls := dictTxRunner()
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			uc := NewMasterNotionSyncUsecase(fetcher, cardgroups, cards, tx, logger)
 
-	out, err := uc.Sync(context.Background(), SyncToMasterInput{
-		PageIDs:             []string{"page-1"},
-		MasterCardgroupName: "English",
-	})
-	require.NoError(t, err)
-	require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageAllRowsRejected}}, out.KeptPages)
-	require.Equal(t, 1, cardgroups.calls)
-	require.Equal(t, "mcg-target", out.CardgroupID)
-	require.Empty(t, out.ParseErrors)
-	assertNoCardWarning(t, buf.Bytes(), 1)
-	if cards.upsertCalls != 0 || cards.listCalls != 0 || cards.deleteCalls != 0 || *txCalls != 0 {
-		t.Fatalf("persistence ran: upserts=%d list=%d deletes=%d tx=%d, want all zero",
-			cards.upsertCalls, cards.listCalls, cards.deleteCalls, *txCalls)
-	}
-	if len(cards.deletedFronts) != 0 {
-		t.Fatalf("deletedFronts = %v, want none (existing master cards must survive)", cards.deletedFronts)
-	}
-	warnCount := 0
-	for _, rec := range decodeJSONRecords(t, buf.Bytes()) {
-		if rec["msg"] == "notion sync: skipping invalid master card row" {
-			warnCount++
-		}
-	}
-	if warnCount != 2 {
-		t.Fatalf("per-row skip warns = %d, want 2 (log output:\n%s)", warnCount, buf.String())
+			out, err := uc.Sync(context.Background(), SyncToMasterInput{
+				PageIDs:             []string{"page-1"},
+				MasterCardgroupName: "English",
+			})
+			require.NoError(t, err)
+			require.Equal(t, []NotionKeptPage{{PageID: "page-1", Reason: NotionKeptPageAllRowsRejected}}, out.KeptPages)
+			require.Equal(t, 1, cardgroups.calls)
+			require.Equal(t, tc.wantID, out.CardgroupID)
+			require.Empty(t, out.ParseErrors)
+			assertNoCardWarning(t, buf.Bytes(), 1)
+			require.Equal(t, 1, *txCalls)
+			require.Zero(t, cardgroups.createCalls)
+			require.Zero(t, cards.upsertCalls)
+			require.Zero(t, cards.listCalls)
+			require.Zero(t, cards.deleteCalls)
+			if len(cards.deletedFronts) != 0 {
+				t.Fatalf("deletedFronts = %v, want none (existing master cards must survive)", cards.deletedFronts)
+			}
+			warnCount := 0
+			for _, rec := range decodeJSONRecords(t, buf.Bytes()) {
+				if rec["msg"] == "notion sync: skipping invalid master card row" {
+					require.Equal(t, "WARN", rec["level"])
+					warnCount++
+				}
+			}
+			if warnCount != 2 {
+				t.Fatalf("per-row skip warns = %d, want 2 (log output:\n%s)", warnCount, buf.String())
+			}
+		})
 	}
 }
 

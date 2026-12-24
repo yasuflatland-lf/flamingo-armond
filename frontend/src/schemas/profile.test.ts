@@ -1,26 +1,24 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { assertBoundedTextLaw, boundedTextExamples, paddedText } from "@/test/text-arbitraries";
+import { fieldIssue } from "./field-issue";
 import { BIO_MAX, DISPLAY_NAME_MAX } from "./limits";
 import { updateProfileSchema } from "./profile";
 
 describe("updateProfileSchema", () => {
   it("rejects a reserved name after normalization", () => {
-    expect(() => updateProfileSchema.parse({ displayName: "\uFF21d\u200Bmin" })).toThrow(
-      "Display name is reserved",
-    );
+    const result = updateProfileSchema.safeParse({ displayName: "\uFF21d\u200Bmin" });
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("reserved"));
   });
 
   it("rejects NUL in displayName", () => {
-    expect(() => updateProfileSchema.parse({ displayName: "a\0b" })).toThrow(
-      "Display name contains a character that cannot be saved",
-    );
+    const result = updateProfileSchema.safeParse({ displayName: "a\0b" });
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("unsavable"));
   });
 
   it("rejects NUL in bio", () => {
-    expect(() => updateProfileSchema.parse({ displayName: "Alice", bio: "a\0b" })).toThrow(
-      "Bio contains a character that cannot be saved",
-    );
+    const result = updateProfileSchema.safeParse({ displayName: "Alice", bio: "a\0b" });
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("unsavable"));
   });
 
   it(`displayName: accepts 1..${DISPLAY_NAME_MAX} graphemes after Go TrimSpace and outputs the trimmed name (property)`, () => {
@@ -29,8 +27,7 @@ describe("updateProfileSchema", () => {
       (d: { displayName: string }) => d.displayName,
       {
         max: DISPLAY_NAME_MAX,
-        required: "Display name is required",
-        tooLong: `Display name must be ${DISPLAY_NAME_MAX} characters or fewer`,
+        required: true,
       },
     );
   });
@@ -42,9 +39,7 @@ describe("updateProfileSchema", () => {
         return graphemes <= BIO_MAX
           ? r.success && r.data.bio === raw
           : !r.success &&
-              r.error.issues.some(
-                (i) => i.message === `Bio must be ${BIO_MAX} characters or fewer`,
-              );
+              r.error.issues.some((i) => i.message === fieldIssue("tooLong", { max: BIO_MAX }));
       }),
       { examples: boundedTextExamples(BIO_MAX) },
     );
@@ -84,21 +79,20 @@ describe("updateProfileSchema", () => {
     const result = updateProfileSchema.safeParse({ displayName: "\u0085" });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain("Display name is required");
+      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("required"));
     }
   });
 
   it("requires visible text for a display name of only U+FEFF", () => {
-    expect(() => updateProfileSchema.parse({ displayName: "\uFEFF" })).toThrow(
-      "Display name is required",
-    );
+    const result = updateProfileSchema.safeParse({ displayName: "\uFEFF" });
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("required"));
   });
 
   it("rejects a reserved displayName (exact)", () => {
     const result = updateProfileSchema.safeParse({ displayName: "admin" });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain("Display name is reserved");
+      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("reserved"));
     }
   });
 
@@ -106,7 +100,7 @@ describe("updateProfileSchema", () => {
     const result = updateProfileSchema.safeParse({ displayName: "Admin" });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain("Display name is reserved");
+      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("reserved"));
     }
   });
 
@@ -115,7 +109,7 @@ describe("updateProfileSchema", () => {
       const result = updateProfileSchema.safeParse({ displayName });
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues.map((i) => i.message)).toContain("Display name is reserved");
+        expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("reserved"));
       }
     }
   });
@@ -124,7 +118,7 @@ describe("updateProfileSchema", () => {
     const result = updateProfileSchema.safeParse({ displayName: "  root  " });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain("Display name is reserved");
+      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("reserved"));
     }
   });
 

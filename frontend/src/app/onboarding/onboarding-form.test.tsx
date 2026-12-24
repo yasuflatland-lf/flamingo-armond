@@ -74,7 +74,7 @@ describe("<OnboardingForm>", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/display name is required/i)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.required)).toBeInTheDocument();
     });
     expect(mutationCalled).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
@@ -140,7 +140,8 @@ describe("<OnboardingForm>", () => {
     await user.type(displayNameInput, "Alice");
     await user.click(screen.getByRole("button", { name: /continue/i }));
 
-    const errorEl = await screen.findByText("displayName must be 1-50 characters");
+    const errorEl = await screen.findByText(enMessages.Validation.rejected);
+    expect(screen.queryByText("displayName must be 1-50 characters")).not.toBeInTheDocument();
     expect(errorEl).toBeInTheDocument();
   });
 

@@ -338,8 +338,9 @@ describe("AdminRolesClient — create role sheet", () => {
       expect(screen.getByTestId("admin-role-new-validation-error")).toBeInTheDocument();
     });
     expect(screen.getByTestId("admin-role-new-validation-error")).toHaveTextContent(
-      "role name already exists",
+      enMessages.Validation.rejected,
     );
+    expect(screen.queryByText("role name already exists")).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockRefresh).not.toHaveBeenCalled();
   });
@@ -674,8 +675,9 @@ describe("AdminRolesClient — edit role sheet", () => {
       expect(screen.getByTestId("admin-role-edit-validation-error")).toBeInTheDocument();
     });
     expect(screen.getByTestId("admin-role-edit-validation-error")).toHaveTextContent(
-      "role name already exists",
+      enMessages.Validation.rejected,
     );
+    expect(screen.queryByText("role name already exists")).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: /edit role/i })).toBeInTheDocument();
@@ -727,8 +729,9 @@ describe("AdminRolesClient — edit role sheet", () => {
       expect(screen.getByTestId("admin-role-edit-system-role-error")).toBeInTheDocument();
     });
     expect(screen.getByTestId("admin-role-edit-system-role-error")).toHaveTextContent(
-      'cannot rename system role "admin"',
+      enMessages.Admin.systemRoleBanner,
     );
+    expect(screen.queryByText('cannot rename system role "admin"')).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockRefresh).not.toHaveBeenCalled();
   });

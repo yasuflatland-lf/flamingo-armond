@@ -78,6 +78,7 @@ export function AdminUserProfileSheet({
   onDelete,
 }: Props) {
   const t = useTranslations("Admin");
+  const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const [saveError, setSaveError] = useState("");
   const [stagedRoleIds, setStagedRoleIds] = useState<Set<string>>(() => new Set());
@@ -119,8 +120,10 @@ export function AdminUserProfileSheet({
             onSaved();
             return;
           case "InputValidationError":
+            setSaveError(tValidation("rejected"));
+            return;
           case "CannotRevokeOwnAdminRoleError":
-            setSaveError(payload.message);
+            setSaveError(t("cannotRevokeOwnAdmin"));
             return;
           case "ConcurrentUpdateError":
             setSaveError(t("concurrentError"));

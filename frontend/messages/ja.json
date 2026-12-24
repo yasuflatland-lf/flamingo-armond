@@ -385,7 +385,18 @@
     "masterOptions": "デッキ操作",
     "changePublishState": "公開状態を変更（現在: {state}）"
   },
+  "Validation": {
+    "required": "入力してください。",
+    "tooLong": "{max}文字以内で入力してください。",
+    "unsavable": "保存できない文字が含まれています。",
+    "reserved": "この名前は使えません。別の名前にしてください。",
+    "roleNameChars": "英数字、「_」、「-」だけが使えます。",
+    "sortOrderRange": "{min}から{max}までの整数を入力してください。",
+    "invalid": "入力内容が正しくありません。",
+    "rejected": "この内容は受け付けられませんでした。入力を確認して、もう一度お試しください。"
+  },
   "Admin": {
+    "cannotRevokeOwnAdmin": "自分のアカウントから管理者ロールを外すことはできません。",
     "searchPlaceholder": "ユーザーを検索...",
     "searchLabel": "ユーザーを検索",
     "noUsersFound": "ユーザーが見つかりません。",

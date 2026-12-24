@@ -262,7 +262,7 @@ func (p probeCardImportUsecase) Validate(context.Context, usecase.ValidateCardIm
 
 type probeAdminUserUsecase struct{ err error }
 
-func (p probeAdminUserUsecase) List(context.Context, *int, *string, *string) (*usecase.Connection[*domain.User], error) {
+func (p probeAdminUserUsecase) List(context.Context, *int, *usecase.PageCursor, *string) (*usecase.Connection[*domain.User], error) {
 	return nil, p.err
 }
 

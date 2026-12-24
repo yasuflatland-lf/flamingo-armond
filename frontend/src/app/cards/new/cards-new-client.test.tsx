@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { InMemoryCache } from "@apollo/client";
 import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
@@ -14,6 +15,7 @@ import {
 } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
 import { installApolloMockLeakSpy } from "../../../../__tests__/utils/mock-apollo-paginated";
+import enMessages from "../../../../messages/en.json";
 import CardsNewClient from "./cards-new-client";
 
 type PickerSheetProps = React.ComponentProps<
@@ -720,13 +722,14 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     await user.click(confirmBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(backValidatorMessage)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Validation.rejected)).toBeInTheDocument();
+      expect(screen.queryByText(backValidatorMessage)).not.toBeInTheDocument();
     });
     expect(screen.getByText("Card already exists")).toBeInTheDocument();
     expect(screen.queryByText("Overwrite failed. Please try again.")).not.toBeInTheDocument();
   });
 
-  it("overwrite returns InputValidationError union variant — dialog stays open with server message", async () => {
+  it("overwrite returns InputValidationError union variant — dialog stays open with the overwrite failure copy", async () => {
     const validationMessage = "back must not be empty";
     renderClient({
       mocks: [
@@ -763,13 +766,13 @@ describe("<CardsNewClient> — duplicate-front overwrite flow", () => {
     await user.click(confirmBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(validationMessage)).toBeInTheDocument();
+      expect(screen.getByText(enMessages.Cards.overwriteFailed)).toBeInTheDocument();
+      expect(screen.queryByText(validationMessage)).not.toBeInTheDocument();
     });
     expect(screen.getByText("Card already exists")).toBeInTheDocument();
     expect(screen.getByText("existing back text")).toBeInTheDocument();
     expect(screen.getByText("new back text")).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.queryByText("Overwrite failed. Please try again.")).not.toBeInTheDocument();
   });
 });
 

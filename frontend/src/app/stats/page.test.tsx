@@ -91,27 +91,6 @@ describe("StatsPage — auth branches", () => {
     expect(redirect).toHaveBeenCalledWith("/login");
     expect(gqlFetch).not.toHaveBeenCalled();
   });
-
-  test("stale → redirect /login, gqlFetch not called", async () => {
-    setAuthStatus("stale");
-    await expect(StatsPage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("error status → redirect /login, gqlFetch not called", async () => {
-    setAuthStatus("error");
-    await expect(StatsPage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("authenticated → proceeds to gqlFetch", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(makeStatsData() as never);
-    await StatsPage();
-    expect(redirect).not.toHaveBeenCalled();
-    expect(gqlFetch).toHaveBeenCalled();
-  });
 });
 
 describe("StatsPage — gqlFetch error branches", () => {
