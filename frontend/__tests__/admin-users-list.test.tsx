@@ -6,7 +6,12 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { AdminUsersClient } from "@/app/admin/users/admin-users-client";
-import { AdminRolesDocument, AdminUsersDocument } from "@/generated/graphql";
+import {
+  AdminRolesDocument,
+  type AdminUserFieldsFragment,
+  AdminUsersDocument,
+  type AdminUsersQuery,
+} from "@/generated/graphql";
 import { LIST_PAGE_SIZE } from "@/lib/pagination/page-size";
 import { renderWithIntl } from "@/test/render-with-intl";
 
@@ -54,20 +59,8 @@ vi.mock("next/image", () => ({
   ),
 }));
 
-type UserNode = {
-  __typename: "User";
-  id: string;
-  displayName: string;
-  bio: null;
-  avatarUrl: null;
-  lastSignInAt: null;
-};
-
-type UserEdge = {
-  __typename: "UserEdge";
-  cursor: string;
-  node: UserNode;
-};
+type UserNode = AdminUserFieldsFragment;
+type UserEdge = AdminUsersQuery["users"]["edges"][number];
 
 const ADMIN_ROLES_MOCK = {
   request: { query: AdminRolesDocument, variables: {} },
@@ -97,19 +90,7 @@ function makeEdge(user: UserNode): UserEdge {
   };
 }
 
-function makeConnection(
-  users: UserNode[],
-  hasNextPage: boolean,
-): {
-  __typename: "UserConnection";
-  edges: UserEdge[];
-  pageInfo: {
-    __typename: "PageInfo";
-    hasNextPage: boolean;
-    endCursor: string | null;
-  };
-  totalCount: number;
-} {
+function makeConnection(users: UserNode[], hasNextPage: boolean): AdminUsersQuery["users"] {
   return {
     __typename: "UserConnection",
     edges: users.map(makeEdge),

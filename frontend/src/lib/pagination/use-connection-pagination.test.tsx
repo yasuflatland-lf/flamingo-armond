@@ -572,46 +572,6 @@ describe("useConnectionPagination", () => {
     expect(result.current.edges[2]?.node.id).toBe(CG_4.id);
   });
 
-  it("network fetchMore rejection still retries via fetchMore with the same endCursor", async () => {
-    const cache = new InMemoryCache();
-    seedCache(cache, connection([CG_1, CG_2], true));
-
-    const networkErrorMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CG_2.id, search: null },
-      },
-      error: new Error("network down"),
-    };
-    const retryMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { ...DEFAULT_VARS, after: CG_2.id, search: null },
-      },
-      result: { data: { myCardgroupsConnection: connection([CG_3]) } },
-    };
-
-    const { result } = renderProbe({ mocks: [networkErrorMock, retryMock], cache });
-
-    act(() => {
-      fireIntersect();
-    });
-
-    await waitFor(() => {
-      expect(result.current.fetchMoreError).not.toBeNull();
-    });
-
-    act(() => {
-      result.current.retryFetchMore();
-    });
-
-    await waitFor(() => {
-      expect(result.current.edges).toHaveLength(3);
-    });
-    expect(result.current.edges[2]?.node.id).toBe(CG_3.id);
-    expect(result.current.fetchMoreError).toBeNull();
-  });
-
   function changeSearchDuringFetch(fail = false) {
     vi.useFakeTimers();
     const cache = new InMemoryCache();

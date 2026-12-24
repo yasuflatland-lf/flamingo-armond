@@ -1,12 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  DIRECTION_LOCK_PX,
-  evaluateSwipeGesture,
-  HORIZONTAL_COMMIT_PX,
-  HORIZONTAL_COMMIT_VX,
-  HORIZONTAL_FLICK_MIN_PX,
-} from "./gesture-evaluation";
+import { evaluateSwipeGesture } from "./gesture-evaluation";
+
+// Pinned on purpose: changing a threshold must fail these tests.
+const DIRECTION_LOCK_PX = 14;
+const HORIZONTAL_COMMIT_PX = 160;
+const HORIZONTAL_COMMIT_VX = 0.9;
+const HORIZONTAL_FLICK_MIN_PX = 40;
 
 const base = {
   active: true,

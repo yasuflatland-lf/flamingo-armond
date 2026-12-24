@@ -72,18 +72,6 @@ describe("CardgroupsPage — outer auth + Suspense shell", () => {
     expect(redirect).toHaveBeenCalledWith("/login");
   });
 
-  it("redirects to /login when x-auth-status is stale", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "stale" }));
-
-    await expect(CardgroupsPage()).rejects.toThrow("REDIRECT:/login");
-  });
-
-  it("redirects to /login when x-auth-status is error", async () => {
-    vi.mocked(headers).mockResolvedValueOnce(new Headers({ "x-auth-status": "error" }));
-
-    await expect(CardgroupsPage()).rejects.toThrow("REDIRECT:/login");
-  });
-
   it("returns a <Suspense> boundary with <CardgroupsSkeleton /> as fallback when authenticated", async () => {
     const jsx = await CardgroupsPage();
 

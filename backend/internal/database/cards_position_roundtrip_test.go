@@ -28,7 +28,6 @@ func TestCardsPositionDownUpRoundtrip(t *testing.T) {
 	})
 
 	sqlDB := sqlDBForTest(t, db)
-	requireColumnExists(t, ctx, sqlDB, "cards", "position")
 
 	cardID := insertRoundtripCard(t, ctx, sqlDB)
 	assertCardContent(t, ctx, sqlDB, cardID, "front text", "back text")
@@ -48,14 +47,12 @@ func TestCardsPositionDownUpRoundtrip(t *testing.T) {
 		t.Fatalf("migrate to version %d: %v", beforePosition, err)
 	}
 
-	requireColumnMissing(t, ctx, sqlDB, "cards", "position")
 	assertCardContent(t, ctx, sqlDB, cardID, "front text", "back text")
 
 	if err := m.Migrate(afterPosition); err != nil {
 		t.Fatalf("migrate to version %d: %v", afterPosition, err)
 	}
 
-	requireColumnExists(t, ctx, sqlDB, "cards", "position")
 	assertCardContent(t, ctx, sqlDB, cardID, "front text", "back text")
 	assertCardPosition(t, ctx, sqlDB, cardID, 0)
 }

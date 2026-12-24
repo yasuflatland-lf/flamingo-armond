@@ -32,12 +32,6 @@ describe("<CardgroupForm>", () => {
     expect(screen.getByDisplayValue("My Group")).toBeInTheDocument();
   });
 
-  it("shows empty input when defaultValues.name is empty", () => {
-    renderForm({ defaultValues: { name: "" } });
-    const input = screen.getByRole("textbox");
-    expect(input).toHaveValue("");
-  });
-
   it("submitting empty name shows inline required error", async () => {
     const user = userEvent.setup();
     renderForm({ defaultValues: { name: "" } });

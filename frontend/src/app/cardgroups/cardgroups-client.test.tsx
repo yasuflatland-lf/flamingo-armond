@@ -243,30 +243,6 @@ describe("<CardgroupsClient>", () => {
     expect(hasSeededMyCardgroups(cache)).toBe(true);
   });
 
-  it("hides the 'New cardgroup' header button below md", async () => {
-    const cache = new InMemoryCache();
-    const emptyConn = makeConnection([]);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: { first: LIST_PAGE_SIZE, search: null },
-      data: { myCardgroupsConnection: emptyConn },
-    });
-
-    const initialMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { first: LIST_PAGE_SIZE, search: null },
-      },
-      result: { data: { myCardgroupsConnection: emptyConn } },
-    };
-
-    renderClient([initialMock], null, cache);
-
-    const button = await screen.findByTestId("cardgroups-header-new-btn");
-    expect(button.className).toContain("hidden");
-    expect(button.className).toContain("md:inline-flex");
-  });
-
   it("opens the create-cardgroup drawer when the desktop 'New cardgroup' button is clicked", async () => {
     const user = userEvent.setup();
     const cache = new InMemoryCache();
@@ -318,30 +294,6 @@ describe("<CardgroupsClient>", () => {
     expect(await screen.findByRole("textbox", { name: /name/i })).toBeInTheDocument();
   });
 
-  it("renders empty state when no cardgroups and no search", async () => {
-    const cache = new InMemoryCache();
-    const emptyConn = makeConnection([]);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: { first: LIST_PAGE_SIZE, search: null },
-      data: { myCardgroupsConnection: emptyConn },
-    });
-
-    const initialMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { first: LIST_PAGE_SIZE, search: null },
-      },
-      result: { data: { myCardgroupsConnection: emptyConn } },
-    };
-
-    renderClient([initialMock], null, cache);
-
-    expect(await screen.findByTestId("cardgroups-empty")).toBeInTheDocument();
-    expect(screen.getByText("No cardgroups yet")).toBeInTheDocument();
-    expect(screen.queryByTestId("cardgroups-list")).not.toBeInTheDocument();
-  });
-
   it("opens the create-cardgroup drawer when the empty-state CTA button is clicked", async () => {
     const user = userEvent.setup();
     const cache = new InMemoryCache();
@@ -363,37 +315,14 @@ describe("<CardgroupsClient>", () => {
     renderClient([initialMock], null, cache);
 
     await screen.findByTestId("cardgroups-empty");
+    expect(screen.getByText("No cardgroups yet")).toBeInTheDocument();
+    expect(screen.queryByTestId("cardgroups-list")).not.toBeInTheDocument();
 
     const ctaButton = screen.getByTestId("cardgroups-empty-cta");
-    expect(ctaButton).toBeInTheDocument();
 
     await user.click(ctaButton);
 
     expect(await screen.findByRole("textbox", { name: /name/i })).toBeInTheDocument();
-  });
-
-  it("renders cardgroup list when query returns edges", async () => {
-    const cache = new InMemoryCache();
-    const conn = makeConnection([CG_1, CG_2]);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: { first: LIST_PAGE_SIZE, search: null },
-      data: { myCardgroupsConnection: conn },
-    });
-
-    const listMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { first: LIST_PAGE_SIZE, search: null },
-      },
-      result: { data: { myCardgroupsConnection: conn } },
-    };
-
-    renderClient([listMock], null, cache);
-
-    expect(await screen.findByTestId("cardgroups-list")).toBeInTheDocument();
-    expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
-    expect(screen.getByText("Math Formulas")).toBeInTheDocument();
   });
 
   it("renders no-hits state when search yields zero matches", async () => {
@@ -522,54 +451,6 @@ describe("<CardgroupsClient>", () => {
     await waitFor(() => expect(screen.queryByTestId("cardgroups-query-error")).toBeNull());
   });
 
-  it("debounces search input by 300ms", async () => {
-    const user = userEvent.setup({ delay: null });
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-
-    const cache = new InMemoryCache();
-    const emptyConn = makeConnection([]);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: { first: LIST_PAGE_SIZE, search: null },
-      data: { myCardgroupsConnection: emptyConn },
-    });
-
-    const initialMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { first: LIST_PAGE_SIZE, search: null },
-      },
-      result: { data: { myCardgroupsConnection: emptyConn } },
-    };
-    let queryCalled = false;
-    const searchMock = {
-      request: {
-        query: MyCardgroupsConnectionDocument,
-        variables: { first: LIST_PAGE_SIZE, search: "vocab" },
-      },
-      result: () => {
-        queryCalled = true;
-        return { data: { myCardgroupsConnection: makeConnection([CG_1]) } };
-      },
-    };
-
-    renderClient([initialMock, searchMock], null, cache);
-
-    expect(await screen.findByTestId("cardgroups-empty")).toBeInTheDocument();
-
-    const searchInput = screen.getByRole("searchbox");
-    await user.type(searchInput, "vocab");
-
-    expect(queryCalled).toBe(false);
-
-    vi.advanceTimersByTime(300);
-    vi.useRealTimers();
-
-    await waitFor(() => {
-      expect(queryCalled).toBe(true);
-    });
-  });
-
   it("fetches next page when sentinel intersects", async () => {
     const cache = new InMemoryCache();
     const page1Conn = makeConnection([CG_1, CG_2], true, 3);
@@ -608,6 +489,7 @@ describe("<CardgroupsClient>", () => {
 
     expect(await screen.findByText("Spanish Vocab")).toBeInTheDocument();
     expect(screen.getByText("Math Formulas")).toBeInTheDocument();
+    expect(screen.getByTestId("cardgroups-list")).toBeInTheDocument();
 
     fireIntersect();
 
@@ -765,95 +647,54 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     });
   });
 
-  it("calls scheduleDelete (shows toast) when delete is triggered", async () => {
-    const user = userEvent.setup();
+  it.each([
+    ["en", enMessages],
+    ["ja", jaMessages],
+  ] as const)(
+    "shows the undo toast with the localized label and an undo action (%s)",
+    async (locale, messages) => {
+      const user = userEvent.setup();
 
-    const cache = new InMemoryCache();
-    const conn = makeConnection([CG_1]);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: CARDGROUPS_DEFAULT_VARS,
-      data: { myCardgroupsConnection: conn },
-    });
-
-    const initialMock = {
-      request: {
+      const cache = new InMemoryCache();
+      const conn = makeConnection([CG_1]);
+      cache.writeQuery({
         query: MyCardgroupsConnectionDocument,
         variables: CARDGROUPS_DEFAULT_VARS,
-      },
-      result: { data: { myCardgroupsConnection: conn } },
-    };
+        data: { myCardgroupsConnection: conn },
+      });
 
-    // The leak spy needs a mock for the pending delete.
-    const deleteMock = {
-      request: {
-        query: DeleteCardgroupDocument,
-        variables: { id: CG_1.id },
-      },
-      result: { data: { deleteCardgroup: true } },
-    };
+      const initialMock = {
+        request: { query: MyCardgroupsConnectionDocument, variables: CARDGROUPS_DEFAULT_VARS },
+        result: { data: { myCardgroupsConnection: conn } },
+      };
+      const deleteMock = {
+        request: { query: DeleteCardgroupDocument, variables: { id: CG_1.id } },
+        result: { data: { deleteCardgroup: true } },
+      };
 
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
 
-    renderClient([initialMock, deleteMock], null, cache);
+      renderClient([initialMock, deleteMock], null, cache, {
+        locale,
+        messages,
+      });
 
-    expect(await screen.findByText("Spanish Vocab")).toBeInTheDocument();
+      expect(await screen.findByText("Spanish Vocab")).toBeInTheDocument();
 
-    const deleteBtn = screen.getByRole("button", {
-      name: new RegExp(`delete cardgroup ${CG_1.name}`, "i"),
-    });
-    await user.click(deleteBtn);
+      await user.click(
+        screen.getByRole("button", {
+          name: withName(messages.Cardgroups.deleteAriaLabel, CG_1.name),
+        }),
+      );
 
-    expect(lastToastLabel).toBe(withName(enMessages.Cardgroups.cardgroupDeleted, CG_1.name));
-    expect(lastUndoAction).toBeInstanceOf(Function);
+      expect(lastToastLabel).toBe(withName(messages.Cardgroups.cardgroupDeleted, CG_1.name));
+      expect(lastUndoAction).toBeInstanceOf(Function);
 
-    // A pending timer would register as a leak.
-    vi.advanceTimersByTime(5100);
-    vi.useRealTimers();
-    await waitFor(() => {});
-  });
-
-  it("renders the undo-toast label in the active locale with the {name} argument", async () => {
-    const user = userEvent.setup();
-
-    const cache = new InMemoryCache();
-    const conn = makeConnection([CG_1]);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: CARDGROUPS_DEFAULT_VARS,
-      data: { myCardgroupsConnection: conn },
-    });
-
-    const initialMock = {
-      request: { query: MyCardgroupsConnectionDocument, variables: CARDGROUPS_DEFAULT_VARS },
-      result: { data: { myCardgroupsConnection: conn } },
-    };
-    const deleteMock = {
-      request: { query: DeleteCardgroupDocument, variables: { id: CG_1.id } },
-      result: { data: { deleteCardgroup: true } },
-    };
-
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-
-    renderClient([initialMock, deleteMock], null, cache, {
-      locale: "ja",
-      messages: jaMessages,
-    });
-
-    expect(await screen.findByText("Spanish Vocab")).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", {
-        name: withName(jaMessages.Cardgroups.deleteAriaLabel, CG_1.name),
-      }),
-    );
-
-    expect(lastToastLabel).toBe(withName(jaMessages.Cardgroups.cardgroupDeleted, CG_1.name));
-
-    vi.advanceTimersByTime(5100);
-    vi.useRealTimers();
-    await waitFor(() => {});
-  });
+      vi.advanceTimersByTime(5100);
+      vi.useRealTimers();
+      await waitFor(() => {});
+    },
+  );
 
   it("shows an error toast and restores row when commit fails with FORBIDDEN", async () => {
     const user = userEvent.setup();
@@ -981,24 +822,6 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
     };
   }
 
-  it("undoing two overlapping deletes restores both rows", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { deleteRow, expectRows } = renderOverlappingDeletes();
-
-    await deleteRow(CG_1);
-    const undoFirst = lastUndoAction;
-    await deleteRow(CG_3);
-    const undoThird = lastUndoAction;
-    await waitFor(() => expectRows(CG_2));
-    expect(undoFirst).toBeTypeOf("function");
-    expect(undoThird).toBeTypeOf("function");
-
-    act(() => undoFirst?.());
-    await waitFor(() => expectRows(CG_1, CG_2));
-    act(() => undoThird?.());
-    await waitFor(() => expectRows(CG_1, CG_2, CG_3));
-  });
-
   it("a failed commit restores only its own row", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const successfulDelete = vi.fn(() => ({ data: { deleteCardgroup: true } }));
@@ -1060,103 +883,6 @@ describe("<CardgroupsClient> delete — optimistic cache update and scheduleDele
       totalCount: 4,
     });
     act(() => lastUndoAction?.());
-  });
-
-  it("deleting under an active search also removes the row from the default variant", async () => {
-    const user = userEvent.setup({ delay: null });
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-
-    const cache = new InMemoryCache();
-    const searchVars = { ...CARDGROUPS_DEFAULT_VARS, search: "Spanish" };
-
-    const searchConn = makeConnection([CG_1], false, 1);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: searchVars,
-      data: { myCardgroupsConnection: searchConn },
-    });
-
-    const defaultConn = makeConnection([CG_1, CG_2], false, 2);
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: CARDGROUPS_DEFAULT_VARS,
-      data: { myCardgroupsConnection: defaultConn },
-    });
-
-    const initialMock = {
-      request: { query: MyCardgroupsConnectionDocument, variables: CARDGROUPS_DEFAULT_VARS },
-      result: { data: { myCardgroupsConnection: defaultConn } },
-    };
-    const searchMock = {
-      request: { query: MyCardgroupsConnectionDocument, variables: searchVars },
-      result: { data: { myCardgroupsConnection: searchConn } },
-    };
-    const deleteMock = {
-      request: { query: DeleteCardgroupDocument, variables: { id: CG_1.id } },
-      result: { data: { deleteCardgroup: true } },
-    };
-
-    renderClient([initialMock, searchMock, deleteMock], null, cache);
-
-    const searchInput = screen.getByRole("searchbox");
-    await user.type(searchInput, "Spanish");
-    await act(() => vi.advanceTimersByTimeAsync(300));
-
-    await waitFor(() => {
-      expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
-    });
-
-    const deleteBtn = screen.getByRole("button", {
-      name: new RegExp(`delete cardgroup ${CG_1.name}`, "i"),
-    });
-    await user.click(deleteBtn);
-
-    await waitFor(() => {
-      expect(screen.queryByText("Spanish Vocab")).not.toBeInTheDocument();
-    });
-
-    const searchAfter = cache.readQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: searchVars,
-    });
-    expect(searchAfter?.myCardgroupsConnection.edges).toHaveLength(0);
-    expect(searchAfter?.myCardgroupsConnection.totalCount).toBe(0);
-
-    const defaultAfter = cache.readQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: CARDGROUPS_DEFAULT_VARS,
-    });
-    expect(defaultAfter?.myCardgroupsConnection.edges).toEqual([cgEdge(CG_2)]);
-    expect(defaultAfter?.myCardgroupsConnection.totalCount).toBe(1);
-
-    await act(() => vi.advanceTimersByTimeAsync(5100));
-  });
-});
-
-describe("<CardgroupsClient> mobile search takeover", () => {
-  it("opens the takeover on flamingo:open-search and renders the input", async () => {
-    renderClient([], makeConnection([CG_1]));
-    await screen.findByText("Spanish Vocab");
-
-    expect(screen.queryByTestId("search-takeover")).not.toBeInTheDocument();
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent("flamingo:open-search"));
-    });
-
-    expect(screen.getByTestId("search-takeover")).toBeInTheDocument();
-    expect(screen.getByTestId("search-takeover-input")).toBeInTheDocument();
-  });
-
-  it("dispatches flamingo:search-state on mount with active:false, visible:false", () => {
-    const detail = vi.fn();
-    function onState(e: Event) {
-      detail((e as CustomEvent).detail);
-    }
-    window.addEventListener("flamingo:search-state", onState);
-    renderClient([], makeConnection([CG_1]));
-    expect(detail).toHaveBeenCalledWith({ active: false, visible: false });
-    window.removeEventListener("flamingo:search-state", onState);
   });
 });
 

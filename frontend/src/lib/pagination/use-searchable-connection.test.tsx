@@ -263,6 +263,7 @@ describe("useSearchableConnection with a seed", () => {
     expect(result.current.queryError).toBeUndefined();
     expect(result.current.networkStatus).toBe(NetworkStatus.ready);
     expect(result.current.edges).toEqual(serverPage.edges);
+    expect(result.current.queryVariables).toEqual(cardsConfig.defaultVars);
   });
 
   it("requests the first page when the seed connection is null", async () => {
@@ -286,26 +287,11 @@ describe("useSearchableConnection with a seed", () => {
     expect(result.current.edges).toEqual(serverPage.edges);
   });
 
-  it("renders seeded edges before the query resolves and exposes queryVariables", () => {
-    const { result } = renderCards();
-    expect(result.current.edges).toHaveLength(1);
-    expect(result.current.queryVariables).toEqual(cardsConfig.defaultVars);
-  });
-
   it("treats a null seed connection as an empty page", () => {
     const { result } = renderCards({ connection: null });
     expect(result.current.edges).toEqual([]);
     expect(result.current.totalCount).toBe(0);
     expect(result.current.pageInfo.hasNextPage).toBe(false);
-  });
-
-  it("reads edges out of the config's connection field once the query resolves", async () => {
-    const { result } = renderCards({ connection: null });
-    await waitFor(() => {
-      expect(result.current.edges).toHaveLength(1);
-      expect(result.current.totalCount).toBe(1);
-    });
-    expect(result.current.edges[0]?.node.id).toBe("c-1");
   });
 
   it("keeps queryVariables.search in sync with a non-null search query", async () => {

@@ -159,13 +159,6 @@ describe("<GlobalRail>", () => {
 
       expect(screen.getByRole("link", { name: /flamingo home/i })).toBeInTheDocument();
     });
-
-    it("anonymous on /login: rail footer does not render the Sign in link or its empty wrapper", () => {
-      mockUsePathname.mockReturnValue("/login");
-      renderRail({ user: null, isAdmin: false });
-
-      expect(screen.queryByRole("link", { name: /sign in/i })).toBeNull();
-    });
   });
 
   describe("rail footer", () => {

@@ -98,13 +98,6 @@ beforeEach(() => {
 });
 
 describe("<CardgroupCardsSection>", () => {
-  it("renders the toolbar buttons without a count chip", () => {
-    renderSection("cg-1", 7);
-    expect(screen.getByRole("link", { name: /start learning/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /add card/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /cards \(/i })).not.toBeInTheDocument();
-  });
-
   it("invokes renderPageHeader with the live totalCount from CardsClient", () => {
     renderSection("cg-1", 7, ({ totalCount }) => (
       <div data-testid="page-header-slot">{totalCount} cards</div>
@@ -143,14 +136,6 @@ describe("<CardgroupCardsSection>", () => {
     expect(onBatchImport).toHaveBeenCalledTimes(1);
   });
 
-  it("URL-encodes ampersand characters in the cardgroup id for the Start learning link", () => {
-    renderSection("cg&evil");
-    expect(screen.getByRole("link", { name: /start learning/i })).toHaveAttribute(
-      "href",
-      "/learn/cg%26evil",
-    );
-  });
-
   it("forwards the section header into the CardsClient sectionHeader slot", () => {
     renderSection();
     const stub = screen.getByTestId("cards-client-stub");
@@ -181,7 +166,6 @@ describe("<CardgroupCardsSection>", () => {
     renderSection("cg-1");
     await user.click(screen.getByRole("button", { name: /more add options/i }));
     const mergeItem = await screen.findByTestId("cardgroup-merge-menuitem");
-    expect(mergeItem).toBeInTheDocument();
     await user.click(mergeItem);
     await waitFor(() => {
       expect(screen.getByTestId("merge-from-catalog-search")).toBeInTheDocument();

@@ -183,6 +183,12 @@ describe("useDeleteCardgroup", () => {
     ],
     [
       new GraphQLError("Invalid ID", { extensions: { code: "BAD_USER_INPUT", field: "id" } }),
+      enMessages.Errors.notFound,
+    ],
+    [
+      new GraphQLError("Invalid payload", {
+        extensions: { code: "BAD_USER_INPUT", field: "payload" },
+      }),
       enMessages.Cardgroups.deleteReloadError,
     ],
   ])(

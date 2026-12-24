@@ -3,7 +3,6 @@ package usecase
 import (
 	"cmp"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -37,21 +36,26 @@ type cardImportPipeline[R any] struct {
 	translateTxErr func(error) error
 }
 
-func decodeAndParseImportPayload(
-	payload string,
+// ImportText is the decoded import text. Malformed marks a payload the transport could not decode.
+type ImportText struct {
+	Text      string
+	Malformed bool
+}
+
+func parseImportText(
+	text ImportText,
 	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError),
 ) (words []textdic.ParsedWord, parseErrs []textdic.ValidationError, sizeViolation *capViolation, err error) {
-	if payload == "" {
-		return nil, nil, nil, ucerr.NewValidationError("payload", "payload must not be empty")
-	}
-	decoded, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
+	if text.Malformed {
 		return nil, nil, nil, ucerr.NewValidationError("payload", "payload must be standard base64-encoded text")
 	}
-	if v := validateImportPayloadSize(len(decoded)); v != nil {
+	if text.Text == "" {
+		return nil, nil, nil, ucerr.NewValidationError("payload", "payload must not be empty")
+	}
+	if v := validateImportPayloadSize(len(text.Text)); v != nil {
 		return nil, nil, v, nil
 	}
-	words, parseErrs = process(string(decoded))
+	words, parseErrs = process(text.Text)
 	return words, parseErrs, nil, nil
 }
 
@@ -66,11 +70,11 @@ type importPlan struct {
 }
 
 func planCardImport(
-	payload string,
+	text ImportText,
 	process func(string) ([]textdic.ParsedWord, []textdic.ValidationError),
 	dedupeKey func(string) string,
 ) (plan importPlan, rejection *capViolation, err error) {
-	words, diagnostics, rejection, err := decodeAndParseImportPayload(payload, process)
+	words, diagnostics, rejection, err := parseImportText(text, process)
 	if err != nil || rejection != nil {
 		return importPlan{}, rejection, err
 	}
@@ -110,8 +114,8 @@ func planCardImport(
 	return importPlan{rows: kept, warnings: warnings}, nil, nil
 }
 
-func runCardImport[R any](ctx context.Context, payload string, p cardImportPipeline[R]) (cardImportResult, error) {
-	plan, rejection, err := planCardImport(payload, p.process, p.dedupeKey)
+func runCardImport[R any](ctx context.Context, text ImportText, p cardImportPipeline[R]) (cardImportResult, error) {
+	plan, rejection, err := planCardImport(text, p.process, p.dedupeKey)
 	if err != nil {
 		return cardImportResult{}, err
 	}

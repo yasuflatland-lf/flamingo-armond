@@ -67,7 +67,7 @@ function serializeDirective(
   return `${name} ${normalized.join(" ")}`;
 }
 
-export function serializeCsp(directives: CspDirectiveMap): string {
+function serializeCsp(directives: CspDirectiveMap): string {
   const orderedNames = [
     ...DIRECTIVE_ORDER.filter((name) => name in directives),
     ...Object.keys(directives)

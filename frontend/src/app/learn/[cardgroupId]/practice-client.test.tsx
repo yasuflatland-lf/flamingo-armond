@@ -125,7 +125,7 @@ function makePracticeFieldErrorMock() {
     result: {
       errors: [
         new GraphQLError("cardgroup not found", {
-          extensions: { code: "BAD_USER_INPUT", field: "cardgroupId" },
+          extensions: { code: "BAD_USER_INPUT", field: "payload" },
         }),
       ],
     },

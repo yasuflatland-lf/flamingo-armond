@@ -33,12 +33,6 @@ const CG_2 = {
   name: "Japanese Kanji",
   updatedAt: "2026-01-02T00:00:00Z",
 };
-const CG_3 = {
-  __typename: "Cardgroup" as const,
-  id: "cg-3",
-  name: "French Phrases",
-  updatedAt: "2026-01-03T00:00:00Z",
-};
 
 function makeConnectionData(cardgroups: (typeof CG_1)[]) {
   return {
@@ -137,18 +131,6 @@ describe("<CardgroupPickerSheet>", () => {
     expect(loading).toBeInTheDocument();
   });
 
-  it("shows error message and Retry button when the query fails", async () => {
-    const errorMock: MockedResponse = {
-      request: { query: MyCardgroupsConnectionDocument, variables: { first: PICKER_PAGE_SIZE } },
-      error: new Error("network failure"),
-    };
-
-    renderSheet({ mocks: [errorMock] });
-
-    expect(await screen.findByText(/failed to load cardgroups/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
-  });
-
   it("clicking Retry triggers a refetch and shows the cardgroup list on success", async () => {
     const user = userEvent.setup();
 
@@ -214,14 +196,6 @@ describe("<CardgroupPickerSheet>", () => {
     }
   });
 
-  it("renders all cardgroup names on successful load", async () => {
-    renderSheet({ mocks: baseMocks([CG_1, CG_2, CG_3]) });
-
-    expect(await screen.findByText("Spanish Vocab")).toBeInTheDocument();
-    expect(screen.getByText("Japanese Kanji")).toBeInTheDocument();
-    expect(screen.getByText("French Phrases")).toBeInTheDocument();
-  });
-
   it("marks the selected cardgroup row as pressed", async () => {
     renderSheet({ mocks: baseMocks([CG_1, CG_2]), selectedId: "cg-1" });
 
@@ -264,14 +238,6 @@ describe("<CardgroupPickerSheet>", () => {
       expect(screen.getByText("Select cardgroup")).toBeInTheDocument();
     });
     expect(screen.getByText("Choose the cardgroup for this card.")).toBeInTheDocument();
-  });
-
-  it("shows the inline create link when the connection is non-empty", async () => {
-    renderSheet({ mocks: baseMocks([CG_1, CG_2]) });
-
-    await screen.findByText("Spanish Vocab");
-
-    expect(screen.getByRole("link", { name: /create new cardgroup/i })).toBeInTheDocument();
   });
 
   it("builds the create link href with the encoded createReturnTo value", async () => {

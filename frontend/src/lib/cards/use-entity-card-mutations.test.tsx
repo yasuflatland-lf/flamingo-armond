@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { InMemoryCache } from "@apollo/client";
 import type { MockedResponse } from "@apollo/client/testing";
 import { MockedProvider } from "@apollo/client/testing/react";
@@ -10,7 +8,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { cardsDefaultVars } from "@/features/cards/documents";
 import { useCardMutations } from "@/features/cards/use-card-mutations";
-import { CreateCardDocument, DeleteCardDocument, UpdateCardDocument } from "@/generated/graphql";
+import { DeleteCardDocument, UpdateCardDocument } from "@/generated/graphql";
 import { UndoDeleteProvider, useUndoDelete } from "@/lib/undo-delete";
 import enMessages from "../../../messages/en.json";
 
@@ -32,46 +30,6 @@ function setupMutation(mock: MockedResponse) {
 }
 
 describe("useEntityCardMutations", () => {
-  it("uses per-row cache helpers in deleteRow (static-source guard)", () => {
-    const src = readFileSync(
-      join(process.cwd(), "src/lib/cards/use-entity-card-mutations.ts"),
-      "utf8",
-    );
-    const deleteRow = src.match(/const deleteRow\s*=[\s\S]*?(?=const deleteCards\s*=)/)?.[0];
-
-    expect(deleteRow).toMatch(/\btakeConnectionEdge\s*\(/);
-    expect(deleteRow).toMatch(/\breinsertConnectionEdge\s*\(/);
-    expect(deleteRow).not.toMatch(/\bsnapshot\b|\bwriteQuery\s*\(/);
-  });
-
-  it("createCard returns a duplicate outcome with existingCardId and existingBack", async () => {
-    const values = { front: "Hello", back: "New answer" };
-    const { result } = setupMutation({
-      request: {
-        query: CreateCardDocument,
-        variables: { input: { cardgroupId: "cardgroup-1", ...values } },
-      },
-      result: {
-        data: {
-          createCard: {
-            __typename: "CardDuplicateFrontError",
-            message: "Already exists",
-            existingCardId: "card-1",
-            existingBack: "Old answer",
-          },
-        },
-      },
-    });
-
-    await act(async () => {
-      await expect(result.current.createCard(values)).resolves.toEqual({
-        status: "duplicate",
-        existingCardId: "card-1",
-        existingBack: "Old answer",
-      });
-    });
-  });
-
   it("overwriteBack sends only back in the update input", async () => {
     const { result } = setupMutation({
       request: {

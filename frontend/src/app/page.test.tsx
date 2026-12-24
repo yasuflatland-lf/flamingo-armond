@@ -20,6 +20,7 @@ vi.mock("@/lib/apollo/server", () => ({
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import HomePage from "@/app/page";
+import type { MeWithLastViewedQuery } from "@/generated/graphql";
 import { gqlFetch } from "@/lib/apollo/server";
 
 let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -35,49 +36,16 @@ afterEach(() => {
 });
 
 describe("HomePage (root redirect)", () => {
-  test("redirects to /login when unauthenticated (x-auth-status: anonymous)", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "anonymous" }));
+  test.each(["anonymous", "stale", "error"])(
+    "redirects to /login when x-auth-status is %s",
+    async (status) => {
+      vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": status }));
 
-    await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("redirects to /login when stale session (x-auth-status: stale)", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "stale" }));
-
-    await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("redirects to /login when auth error (x-auth-status: error)", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "error" }));
-
-    await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
-    expect(redirect).toHaveBeenCalledWith("/login");
-    expect(gqlFetch).not.toHaveBeenCalled();
-  });
-
-  test("proceeds when authenticated (x-auth-status: authenticated)", async () => {
-    vi.mocked(headers).mockResolvedValue(new Headers({ "x-auth-status": "authenticated" }));
-    vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: "Alice", lastViewedCardgroup: { id: "cg-42" } },
-      myCardgroupsConnection: {
-        __typename: "CardgroupConnection",
-        totalCount: 1,
-        edges: [],
-        pageInfo: {
-          __typename: "PageInfo",
-          hasNextPage: false,
-          endCursor: null,
-        },
-      },
-    } as never);
-
-    await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/learn/cg-42`);
-    expect(gqlFetch).toHaveBeenCalled();
-  });
+      await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/login`);
+      expect(redirect).toHaveBeenCalledWith("/login");
+      expect(gqlFetch).not.toHaveBeenCalled();
+    },
+  );
 
   test("UNAUTHENTICATED from gqlFetch redirects to /login", async () => {
     vi.mocked(gqlFetch).mockRejectedValueOnce(
@@ -98,18 +66,14 @@ describe("HomePage (root redirect)", () => {
 
   test("user with lastViewedCardgroup is redirected to /learn/{id}", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: "Alice", lastViewedCardgroup: { id: "cg-42" } },
-      myCardgroupsConnection: {
-        __typename: "CardgroupConnection",
-        totalCount: 1,
-        edges: [],
-        pageInfo: {
-          __typename: "PageInfo",
-          hasNextPage: false,
-          endCursor: null,
-        },
+      me: {
+        __typename: "User",
+        id: "u-1",
+        displayName: "Alice",
+        lastViewedCardgroup: { __typename: "Cardgroup", id: "cg-42" },
       },
-    } as never);
+      myCardgroupsConnection: { __typename: "CardgroupConnection", totalCount: 1 },
+    } satisfies MeWithLastViewedQuery);
 
     await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/learn/cg-42`);
     expect(redirect).toHaveBeenCalledWith("/learn/cg-42");
@@ -117,18 +81,9 @@ describe("HomePage (root redirect)", () => {
 
   test("user with no lastViewedCardgroup but >=1 myCardgroupsConnection.totalCount → /cardgroups", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: "Alice", lastViewedCardgroup: null },
-      myCardgroupsConnection: {
-        __typename: "CardgroupConnection",
-        totalCount: 1,
-        edges: [],
-        pageInfo: {
-          __typename: "PageInfo",
-          hasNextPage: false,
-          endCursor: null,
-        },
-      },
-    } as never);
+      me: { __typename: "User", id: "u-1", displayName: "Alice", lastViewedCardgroup: null },
+      myCardgroupsConnection: { __typename: "CardgroupConnection", totalCount: 1 },
+    } satisfies MeWithLastViewedQuery);
 
     await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/cardgroups`);
     expect(redirect).toHaveBeenCalledWith("/cardgroups");
@@ -136,18 +91,9 @@ describe("HomePage (root redirect)", () => {
 
   test("user with displayName: null (not onboarded) → /onboarding", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: null, lastViewedCardgroup: null },
-      myCardgroupsConnection: {
-        __typename: "CardgroupConnection",
-        totalCount: 0,
-        edges: [],
-        pageInfo: {
-          __typename: "PageInfo",
-          hasNextPage: false,
-          endCursor: null,
-        },
-      },
-    } as never);
+      me: { __typename: "User", id: "u-1", displayName: null, lastViewedCardgroup: null },
+      myCardgroupsConnection: { __typename: "CardgroupConnection", totalCount: 0 },
+    } satisfies MeWithLastViewedQuery);
 
     await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/onboarding`);
     expect(redirect).toHaveBeenCalledWith("/onboarding");
@@ -155,9 +101,11 @@ describe("HomePage (root redirect)", () => {
 
   test("throws when myCardgroupsConnection is null in the GraphQL response", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: "Alice", lastViewedCardgroup: null },
+      me: { __typename: "User", id: "u-1", displayName: "Alice", lastViewedCardgroup: null },
       myCardgroupsConnection: null,
-    } as never);
+    } satisfies Omit<MeWithLastViewedQuery, "myCardgroupsConnection"> & {
+      myCardgroupsConnection: null;
+    });
 
     await expect(HomePage()).rejects.toThrow(
       /myCardgroupsConnection missing from root redirect data/,
@@ -167,18 +115,9 @@ describe("HomePage (root redirect)", () => {
 
   test("onboarded user with no lastViewed and no cardgroups → /onboarding/start", async () => {
     vi.mocked(gqlFetch).mockResolvedValueOnce({
-      me: { id: "u-1", displayName: "Alice", lastViewedCardgroup: null },
-      myCardgroupsConnection: {
-        __typename: "CardgroupConnection",
-        totalCount: 0,
-        edges: [],
-        pageInfo: {
-          __typename: "PageInfo",
-          hasNextPage: false,
-          endCursor: null,
-        },
-      },
-    } as never);
+      me: { __typename: "User", id: "u-1", displayName: "Alice", lastViewedCardgroup: null },
+      myCardgroupsConnection: { __typename: "CardgroupConnection", totalCount: 0 },
+    } satisfies MeWithLastViewedQuery);
 
     await expect(HomePage()).rejects.toThrow(`${REDIRECT_PREFIX}/onboarding/start`);
     expect(redirect).toHaveBeenCalledWith("/onboarding/start");

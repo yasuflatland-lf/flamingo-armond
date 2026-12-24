@@ -27,20 +27,19 @@ vi.mock("next/link", () => ({
 
 import { NextIntlClientProvider } from "next-intl";
 import { CardsClient } from "@/app/cardgroups/[id]/edit/cards/cards-client";
-import { CardsByCardgroupConnectionDocument, DeleteCardsDocument } from "@/generated/graphql";
+import {
+  CardsByCardgroupConnectionDocument,
+  type CardsByCardgroupConnectionQuery,
+  DeleteCardsDocument,
+} from "@/generated/graphql";
 import { UndoDeleteProvider } from "@/lib/undo-delete";
 import enMessages from "../messages/en.json";
 
 const CG_ID = "cg-bulk-1";
 const PAGE_SIZE = 20;
 
-type Card = {
-  __typename: "Card";
-  id: string;
-  front: string;
-  back: string;
-  cardgroupId: string;
-};
+type CardConnection = CardsByCardgroupConnectionQuery["cardsByCardgroupConnection"];
+type Card = CardConnection["edges"][number]["node"];
 
 function makeCard(i: number): Card {
   return {
@@ -60,7 +59,7 @@ function makeEdge(card: Card) {
   };
 }
 
-function makeConnection(cards: Card[], hasNextPage = false) {
+function makeConnection(cards: Card[], hasNextPage = false): CardConnection {
   return {
     __typename: "CardConnection" as const,
     edges: cards.map(makeEdge),
@@ -137,7 +136,6 @@ describe("CardsClient — bulk delete", () => {
     await user.click(cb2);
 
     const bar = screen.getByTestId("cards-bulk-action-bar");
-    expect(bar).toBeInTheDocument();
     expect(bar).toHaveTextContent("2 selected");
   });
 
@@ -154,23 +152,6 @@ describe("CardsClient — bulk delete", () => {
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByText("Delete 2 cards?")).toBeInTheDocument();
     expect(screen.getByText("This action cannot be undone.")).toBeInTheDocument();
-  });
-
-  it("renders the bulk-delete trigger as a ghost while the confirm stays filled", async () => {
-    const user = userEvent.setup();
-    const cards = [makeCard(1), makeCard(2)];
-    renderCardsClient(cards, []);
-
-    await user.click(screen.getByTestId("card-select-c-1"));
-    await user.click(screen.getByTestId("card-select-c-2"));
-
-    const trigger = screen.getByTestId("cards-bulk-delete-button");
-    expect(trigger).not.toHaveClass("bg-destructive");
-    expect(trigger).toHaveClass("text-destructive");
-
-    await user.click(trigger);
-    await screen.findByRole("alertdialog");
-    expect(screen.getByTestId("cards-bulk-confirm")).toHaveClass("bg-destructive");
   });
 
   it("fires the mutation on confirm; rows disappear and totalCount decrements", async () => {
@@ -317,8 +298,7 @@ describe("CardsClient — bulk delete", () => {
     await screen.findByRole("alertdialog");
     await user.click(screen.getByTestId("cards-bulk-confirm"));
 
-    const banner = await screen.findByTestId("cards-bulk-delete-error");
-    expect(banner).toBeInTheDocument();
+    await screen.findByTestId("cards-bulk-delete-error");
 
     await waitFor(() => {
       expect(screen.getByTestId("cards-bulk-action-bar")).toHaveTextContent("2 selected");

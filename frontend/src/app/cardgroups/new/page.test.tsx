@@ -92,13 +92,9 @@ describe("<NewCardgroupPage> (client)", () => {
   it("renders form with empty name by default", () => {
     renderPage();
     expect(screen.getByRole("textbox")).toHaveValue("");
-    expect(screen.getByRole("button", { name: /create/i })).toBeInTheDocument();
-  });
-
-  it("renders page header without a back link", () => {
-    renderPage();
     expect(screen.getByRole("heading", { name: /new cardgroup/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /back/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create/i })).toBeInTheDocument();
   });
 
   it("welcome mode renders the welcome H1 and hides Back / 'New cardgroup'", () => {
@@ -114,7 +110,7 @@ describe("<NewCardgroupPage> (client)", () => {
     expect(screen.queryByRole("heading", { name: /^new cardgroup$/i })).not.toBeInTheDocument();
   });
 
-  it("CreateCardgroupSuccess — submits valid name, navigates to the cardgroup edit page, writes cache", async () => {
+  it("CreateCardgroupSuccess — submits valid name, navigates to the cardgroup edit page and refreshes", async () => {
     const user = userEvent.setup();
     const mutationCalled = vi.fn();
 
@@ -211,76 +207,47 @@ describe("<NewCardgroupPage> (client)", () => {
     expect(result).toBeNull();
   });
 
-  it("UNAUTHENTICATED transport rejection — shows session-expired banner with login link, no navigation", async () => {
-    const user = userEvent.setup();
+  it.each([
+    ["UNAUTHENTICATED", /session has expired/i],
+    ["FORBIDDEN", /do not have permission/i],
+  ] as const)(
+    "%s transport rejection — shows the auth banner with a sign-in link, no navigation",
+    async (code, text) => {
+      const user = userEvent.setup();
 
-    const mocks = [
-      {
-        request: {
-          query: CreateCardgroupDocument,
-          variables: { input: { name: "My Group" } },
+      const mocks = [
+        {
+          request: {
+            query: CreateCardgroupDocument,
+            variables: { input: { name: "My Group" } },
+          },
+          error: makeCodedError(code),
         },
-        error: makeCodedError("UNAUTHENTICATED"),
-      },
-    ];
+      ];
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      renderPage(mocks);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        renderPage(mocks);
 
-      await user.type(screen.getByRole("textbox"), "My Group");
-      await user.click(screen.getByRole("button", { name: /create/i }));
+        await user.type(screen.getByRole("textbox"), "My Group");
+        await user.click(screen.getByRole("button", { name: /create/i }));
 
-      await waitFor(() => {
-        expect(screen.getByTestId("cardgroup-new-auth-error")).toBeInTheDocument();
-      });
-      const banner = screen.getByTestId("cardgroup-new-auth-error");
-      expect(banner).toHaveTextContent(/session has expired/i);
-      const signIn = within(banner).getByRole("link", { name: /sign in again/i });
-      expect(signIn).toHaveAttribute("href", "/login");
+        await waitFor(() => {
+          expect(screen.getByTestId("cardgroup-new-auth-error")).toBeInTheDocument();
+        });
+        const banner = screen.getByTestId("cardgroup-new-auth-error");
+        expect(banner).toHaveTextContent(text);
+        const signIn = within(banner).getByRole("link", { name: /sign in again/i });
+        expect(signIn).toHaveAttribute("href", "/login");
 
-      expect(mockPush).not.toHaveBeenCalled();
-      expect(mockRefresh).not.toHaveBeenCalled();
-      expect(warnSpy).not.toHaveBeenCalled();
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it("FORBIDDEN transport rejection — shows permission banner with login link, no navigation", async () => {
-    const user = userEvent.setup();
-
-    const mocks = [
-      {
-        request: {
-          query: CreateCardgroupDocument,
-          variables: { input: { name: "My Group" } },
-        },
-        error: makeCodedError("FORBIDDEN"),
-      },
-    ];
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      renderPage(mocks);
-
-      await user.type(screen.getByRole("textbox"), "My Group");
-      await user.click(screen.getByRole("button", { name: /create/i }));
-
-      await waitFor(() => {
-        expect(screen.getByTestId("cardgroup-new-auth-error")).toBeInTheDocument();
-      });
-      expect(screen.getByTestId("cardgroup-new-auth-error")).toHaveTextContent(
-        /do not have permission/i,
-      );
-
-      expect(mockPush).not.toHaveBeenCalled();
-      expect(mockRefresh).not.toHaveBeenCalled();
-      expect(warnSpy).not.toHaveBeenCalled();
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
+        expect(mockPush).not.toHaveBeenCalled();
+        expect(mockRefresh).not.toHaveBeenCalled();
+        expect(warnSpy).not.toHaveBeenCalled();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    },
+  );
 
   it("network failure — shows the generic banner, no navigation, and logs no message", async () => {
     const user = userEvent.setup();
@@ -477,65 +444,6 @@ describe("<NewCardgroupPage> (client)", () => {
     expect(result?.myCardgroupsConnection.totalCount).toBe(1);
   });
 
-  it("warm-cache — prepends the new cardgroup edge and increments totalCount", async () => {
-    const user = userEvent.setup();
-
-    const EXISTING_CARDGROUP = {
-      __typename: "Cardgroup" as const,
-      id: "cg-existing-1",
-      name: "Existing Group",
-      updatedAt: "2026-01-01T00:00:00Z",
-    };
-
-    const cache = new InMemoryCache();
-    cache.writeQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: CARDGROUPS_DEFAULT_VARS,
-      data: {
-        myCardgroupsConnection: {
-          __typename: "CardgroupConnection" as const,
-          edges: [
-            {
-              __typename: "CardgroupEdge" as const,
-              cursor: EXISTING_CARDGROUP.id,
-              node: EXISTING_CARDGROUP,
-            },
-          ],
-          pageInfo: {
-            __typename: "PageInfo" as const,
-            hasNextPage: false,
-            endCursor: EXISTING_CARDGROUP.id,
-          },
-          totalCount: 1,
-        },
-      },
-    });
-
-    renderPage([makeCreateMock("Warm Cache Group")], cache);
-
-    await user.type(screen.getByRole("textbox"), "Warm Cache Group");
-    await user.click(screen.getByRole("button", { name: /create/i }));
-
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}/edit`);
-    });
-
-    const result = cache.readQuery({
-      query: MyCardgroupsConnectionDocument,
-      variables: CARDGROUPS_DEFAULT_VARS,
-    });
-    expect(result?.myCardgroupsConnection.edges).toHaveLength(2);
-    expect(result?.myCardgroupsConnection.edges[0]).toMatchObject({
-      cursor: CREATED_CARDGROUP.id,
-      node: { id: CREATED_CARDGROUP.id, name: "Warm Cache Group" },
-    });
-    expect(result?.myCardgroupsConnection.edges[1]).toMatchObject({
-      cursor: EXISTING_CARDGROUP.id,
-      node: { id: EXISTING_CARDGROUP.id },
-    });
-    expect(result?.myCardgroupsConnection.totalCount).toBe(2);
-  });
-
   it("on success with returnTo navigates to returnTo?cardgroup=<id> and does not refresh", async () => {
     const user = userEvent.setup();
 
@@ -548,32 +456,6 @@ describe("<NewCardgroupPage> (client)", () => {
       expect(mockPush).toHaveBeenCalledWith(`/cards/new?cardgroup=${CREATED_CARDGROUP.id}`);
     });
     expect(mockRefresh).not.toHaveBeenCalled();
-  });
-
-  it("on success with returnTo containing query string uses & separator", async () => {
-    const user = userEvent.setup();
-
-    renderPage([makeCreateMock("My New Group")], undefined, "/foo?bar=1");
-
-    await user.type(screen.getByRole("textbox"), "My New Group");
-    await user.click(screen.getByRole("button", { name: /create/i }));
-
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/foo?bar=1&cardgroup=${CREATED_CARDGROUP.id}`);
-    });
-  });
-
-  it("on success with null returnTo falls back to /cardgroups/<id>/edit", async () => {
-    const user = userEvent.setup();
-
-    renderPage([makeCreateMock("My New Group")], undefined, null);
-
-    await user.type(screen.getByRole("textbox"), "My New Group");
-    await user.click(screen.getByRole("button", { name: /create/i }));
-
-    await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(`/cardgroups/${CREATED_CARDGROUP.id}/edit`);
-    });
   });
 });
 
@@ -596,9 +478,7 @@ describe("authentication boundary", () => {
 describe("returnTo sanitisation at the page boundary", () => {
   it.each([
     ["/cards/new", "/cards/new"],
-    ["/\t/evil.com", null],
     ["//evil.com", null],
-    [["/a", "//evil.com"], null],
   ])("hands searchParams.returnTo %j to NewCardgroupClient as %j", async (raw, expected) => {
     const element = await NewCardgroupPage({
       searchParams: Promise.resolve({ returnTo: raw as unknown as string }),

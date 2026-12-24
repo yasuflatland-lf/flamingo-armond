@@ -40,7 +40,7 @@ export function isDisplayNameRequiredGraphQLError(err: unknown): boolean {
   );
 }
 
-export function isForbiddenGraphQLError(err: unknown): boolean {
+function isForbiddenGraphQLError(err: unknown): boolean {
   return parseGqlErrors(err)?.some((e) => e?.extensions?.code === "FORBIDDEN") ?? false;
 }
 

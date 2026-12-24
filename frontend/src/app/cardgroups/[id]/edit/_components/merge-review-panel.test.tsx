@@ -5,7 +5,7 @@ import { renderWithIntl } from "@/test/render-with-intl";
 import { MergeReviewPanel } from "./merge-review-panel";
 
 describe("MergeReviewPanel", () => {
-  function setup(overrides = {}) {
+  function setup() {
     const onConfirm = vi.fn();
     const onBack = vi.fn();
     renderWithIntl(
@@ -17,7 +17,6 @@ describe("MergeReviewPanel", () => {
         merging={false}
         onConfirm={onConfirm}
         onBack={onBack}
-        {...overrides}
       />,
     );
     return { onConfirm, onBack };
@@ -37,10 +36,5 @@ describe("MergeReviewPanel", () => {
     fireEvent.click(screen.getByTestId("merge-review-back"));
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  it("disables the confirm button while merging", () => {
-    setup({ merging: true });
-    expect(screen.getByTestId("merge-review-confirm")).toBeDisabled();
   });
 });

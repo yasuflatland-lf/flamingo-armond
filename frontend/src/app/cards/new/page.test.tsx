@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -211,93 +212,73 @@ describe("CardsNewPage — cardgroup resolution", () => {
     expect(props.myCardgroups).toHaveLength(2);
   });
 
-  test("branch 1 ownership-fail: ?cardgroup not owned → falls through to branch 2 (lastViewed)", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(
-      makeBootstrapData({
-        myCardgroups: [{ id: "cg-1", name: "Group A" }],
-        lastViewedId: "cg-1",
-      }) as never,
-    );
+  test("resolves the deck from ?cardgroup, then the last viewed deck, then the picker, else redirects (property)", async () => {
+    const id = fc.constantFrom("a", "b", "c", "d");
+    const owned = fc.uniqueArray(id, { maxLength: 4 });
+    const param = fc.option(fc.oneof(id, fc.constant("")), { nil: undefined });
+    const lastViewed = fc.option(id, { nil: null });
 
-    const jsx = await CardsNewContent({ cardgroupParam: "evil-id" });
-    const props = (
-      jsx as { props: { initialCardgroupId: string | null; forcePickerOpen: boolean } }
-    ).props;
-
-    expect(props.initialCardgroupId).toBe("cg-1");
-    expect(props.forcePickerOpen).toBe(false);
-  });
-
-  test("branch 2: no ?cardgroup, lastViewedCardgroup in myCardgroups → use lastViewed id", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(
-      makeBootstrapData({
-        myCardgroups: [{ id: "cg-1", name: "Group A" }],
-        lastViewedId: "cg-1",
-      }) as never,
-    );
-
-    const jsx = await CardsNewContent({ cardgroupParam: undefined });
-    const props = (
-      jsx as { props: { initialCardgroupId: string | null; forcePickerOpen: boolean } }
-    ).props;
-
-    expect(props.initialCardgroupId).toBe("cg-1");
-    expect(props.forcePickerOpen).toBe(false);
-  });
-
-  test("branch 2 lastViewed not owned: falls through to branch 3", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(
-      makeBootstrapData({
-        myCardgroups: [{ id: "cg-1", name: "Group A" }],
-        lastViewedId: "cg-other",
-      }) as never,
-    );
-
-    const jsx = await CardsNewContent({ cardgroupParam: undefined });
-    const props = (
-      jsx as { props: { initialCardgroupId: string | null; forcePickerOpen: boolean } }
-    ).props;
-
-    expect(props.initialCardgroupId).toBeNull();
-    expect(props.forcePickerOpen).toBe(true);
-  });
-
-  test("branch 3: no ?cardgroup, no lastViewed, myCardgroups non-empty → null + forcePickerOpen", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(
-      makeBootstrapData({
-        myCardgroups: [{ id: "cg-1", name: "Group A" }],
-        lastViewedId: null,
-      }) as never,
-    );
-
-    const jsx = await CardsNewContent({ cardgroupParam: undefined });
-    const props = (
-      jsx as {
-        props: {
-          initialCardgroupId: string | null;
-          forcePickerOpen: boolean;
-          myCardgroups: Cardgroup[];
-        };
+    function expectedResolution(
+      owned: string[],
+      param: string | undefined,
+      lastViewed: string | null,
+    ) {
+      if (param && owned.includes(param)) {
+        return { initialCardgroupId: param, forcePickerOpen: false };
       }
-    ).props;
+      if (lastViewed !== null && owned.includes(lastViewed)) {
+        return { initialCardgroupId: lastViewed, forcePickerOpen: false };
+      }
+      if (owned.length > 0) {
+        return { initialCardgroupId: null, forcePickerOpen: true };
+      }
+      return "redirect";
+    }
 
-    expect(props.initialCardgroupId).toBeNull();
-    expect(props.forcePickerOpen).toBe(true);
-    expect(props.myCardgroups).toHaveLength(1);
-  });
+    await fc.assert(
+      fc.asyncProperty(owned, param, lastViewed, async (owned, param, lastViewed) => {
+        vi.mocked(redirect).mockClear();
+        vi.mocked(gqlFetch).mockReset();
+        vi.mocked(gqlFetch).mockResolvedValueOnce(
+          makeBootstrapData({
+            myCardgroups: owned.map((id) => ({ id, name: id })),
+            lastViewedId: lastViewed,
+          }) as never,
+        );
 
-  test("branch 4: no cardgroups at all → redirect /cardgroups/new?welcome=1", async () => {
-    vi.mocked(gqlFetch).mockResolvedValueOnce(
-      makeBootstrapData({
-        myCardgroups: [],
-        lastViewedId: null,
-      }) as never,
+        const expected = expectedResolution(owned, param, lastViewed);
+        const result = CardsNewContent({ cardgroupParam: param });
+        if (expected === "redirect") {
+          await expect(result).rejects.toThrow(`${REDIRECT_PREFIX}/cardgroups/new?welcome=1`);
+          expect(redirect).toHaveBeenCalledWith("/cardgroups/new?welcome=1");
+          return;
+        }
+
+        const jsx = await result;
+        const props = (
+          jsx as {
+            props: {
+              initialCardgroupId: string | null;
+              forcePickerOpen: boolean;
+              myCardgroups: Cardgroup[];
+            };
+          }
+        ).props;
+
+        expect(props.initialCardgroupId).toBe(expected.initialCardgroupId);
+        expect(props.forcePickerOpen).toBe(expected.forcePickerOpen);
+        expect(props.myCardgroups).toHaveLength(owned.length);
+      }),
+      {
+        examples: [
+          [["a", "b"], "b", "a"],
+          [["a"], "c", "a"],
+          [["a"], undefined, "a"],
+          [["a"], undefined, "b"],
+          [["a"], undefined, null],
+          [[], undefined, null],
+        ],
+      },
     );
-
-    await expect(CardsNewContent({ cardgroupParam: undefined })).rejects.toThrow(
-      `${REDIRECT_PREFIX}/cardgroups/new?welcome=1`,
-    );
-
-    expect(redirect).toHaveBeenCalledWith("/cardgroups/new?welcome=1");
   });
 });
