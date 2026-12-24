@@ -336,6 +336,7 @@ describe("SwipeCardStack — triggerSwipe via imperative ref", () => {
     });
 
     expect(screen.getByText("Easy")).toBeInTheDocument();
+    expect(Number(screen.getByText("Easy").style.opacity)).toBe(1);
     expect(onCardSwiped).not.toHaveBeenCalled();
 
     act(() => {
