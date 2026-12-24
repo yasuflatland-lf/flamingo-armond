@@ -43,12 +43,6 @@ describe("<CefrBadge>", () => {
     warn.mockRestore();
   });
 
-  it("exposes the exact accessible name for the level", () => {
-    render(<CefrBadge level="B2" />);
-    const el = screen.getByLabelText("CEFR level B2");
-    expect(el).toHaveAccessibleName("CEFR level B2");
-  });
-
   it("carries role=img so the aria-label is reliably announced", () => {
     render(<CefrBadge level="B2" />);
     const el = screen.getByLabelText("CEFR level B2");

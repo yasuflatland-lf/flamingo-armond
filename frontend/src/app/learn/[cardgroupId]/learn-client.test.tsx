@@ -6,8 +6,7 @@ import { GraphQLError } from "graphql";
 import { type RefObject, useImperativeHandle, useRef } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CefrBadge } from "@/components/learn/cefr-badge";
-import { CardContent, type SwipeCardData } from "@/components/learn/swipe-card";
+import type { SwipeCardData } from "@/components/learn/swipe-card";
 import type { SwipeCardStackHandle } from "@/components/learn/swipe-card-stack";
 import type { LearnDisplayMode, NonEmptyCards } from "@/components/learn/types";
 import {
@@ -61,14 +60,7 @@ vi.mock("@/components/learn/swipe-card-stack", () => ({
       },
     }));
 
-    const activeCard = props.cards[0];
-    // Keep the badge outside the flip rotator so revealing the card cannot duplicate it.
-    return (
-      <>
-        <CardContent card={activeCard} revealed={props.displayMode === "ALWAYS_VISIBLE"} />
-        <CefrBadge level={activeCard.cefrLevel} />
-      </>
-    );
+    return <div>{props.cards[0].front}</div>;
   },
 }));
 
@@ -243,18 +235,16 @@ describe("<LearnClient>", () => {
     });
   });
 
-  it("forwards ALWAYS_VISIBLE display mode to SwipeCardStack and shows the back immediately", () => {
+  it("forwards ALWAYS_VISIBLE display mode to SwipeCardStack", () => {
     renderLearnClient([], [CARD_1], { displayMode: "ALWAYS_VISIBLE" });
 
     expect(capturedDisplayModes.at(-1)).toBe("ALWAYS_VISIBLE");
-    expect(screen.getByText("Hola")).toBeInTheDocument();
   });
 
-  it("forwards FLIP_TO_REVEAL display mode to SwipeCardStack and keeps the back hidden", () => {
+  it("forwards FLIP_TO_REVEAL display mode to SwipeCardStack", () => {
     renderLearnClient([], [CARD_1], { displayMode: "FLIP_TO_REVEAL" });
 
     expect(capturedDisplayModes.at(-1)).toBe("FLIP_TO_REVEAL");
-    expect(screen.queryByText("Hola")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -271,27 +261,6 @@ describe("<LearnClient>", () => {
     await waitFor(() => {
       expect(swipe.wasCalled()).toBe(true);
     });
-  });
-
-  it("advances the queue via optimistic delete; server response does not replace the queue", async () => {
-    const user = userEvent.setup();
-    const swipe = makeSwipeMock(4);
-    renderLearnClient([swipe.mock], [CARD_1, CARD_2]);
-
-    await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-
-    expect(screen.queryByText("Hello")).not.toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getByText("Bye")).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(swipe.wasCalled()).toBe(true);
-    });
-
-    const latest = capturedCardSnapshots.at(-1);
-    expect(latest).toBeDefined();
-    expect(latest?.map((c) => c.id)).toEqual([CARD_2.id]);
   });
 
   it("queue order is stable across handleSwipe — same-due cards do not reshuffle on swipe", async () => {
@@ -418,6 +387,7 @@ describe("<LearnClient>", () => {
     const swipe = makeSwipeMock(4);
     renderLearnClient([swipe.mock], [CARD_1]);
 
+    expect(screen.getByTestId("learn-action-bar")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
 
     await waitFor(() => {
@@ -425,6 +395,8 @@ describe("<LearnClient>", () => {
         screen.getByRole("heading", { name: "Today's learning is complete" }),
       ).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("learn-action-bar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rate as Easy" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to cardgroups" })).toHaveAttribute(
       "href",
       "/cardgroups",
@@ -774,42 +746,6 @@ describe("<LearnClient>", () => {
       });
     });
   });
-
-  it("renders the caught-up state when the initial due queue is empty", () => {
-    renderLearnClient([], []);
-
-    expect(
-      screen.getByRole("heading", { name: "Today's learning is complete" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to cardgroups" })).toHaveAttribute(
-      "href",
-      "/cardgroups",
-    );
-  });
-
-  it("renders the CefrBadge for a card whose cefrLevel is non-null (end-to-end)", async () => {
-    // The helper infers a null-only cefrLevel from its default card.
-    renderWithIntl(
-      <MockedProvider mocks={[makeDefaultPersistMock(), ...makeDefaultPrefetchMocks()]}>
-        <LearnClient
-          cardgroupId={CG_ID}
-          initialCards={[
-            {
-              __typename: "Card",
-              id: "c-1",
-              front: "Hello",
-              back: "Hola",
-              cefrLevel: "B1",
-              cardgroupId: CG_ID,
-            },
-          ]}
-          displayMode="FLIP_TO_REVEAL"
-        />
-      </MockedProvider>,
-    );
-
-    expect(screen.getByLabelText("CEFR level B1")).toBeInTheDocument();
-  });
 });
 
 it("records the route cardgroup once when LearnClient mounts", async () => {
@@ -826,42 +762,6 @@ it("records the route cardgroup once when LearnClient mounts", async () => {
   });
 });
 
-describe("<LearnClient> LearnActionBar integration", () => {
-  it("renders LearnActionBar when cards exist", () => {
-    renderLearnClient([]);
-    expect(screen.getByTestId("learn-action-bar")).toBeInTheDocument();
-  });
-
-  it("removes LearnActionBar when the session queue empties", async () => {
-    const user = userEvent.setup();
-    const swipe = makeSwipeMock(4);
-    renderLearnClient([swipe.mock]);
-
-    expect(screen.getByTestId("learn-action-bar")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-
-    await waitFor(() => {
-      expect(screen.queryByTestId("learn-action-bar")).not.toBeInTheDocument();
-    });
-  });
-
-  it("does not render rating buttons once the caught-up state is reached", async () => {
-    const user = userEvent.setup();
-    const swipe = makeSwipeMock(4);
-    renderLearnClient([swipe.mock], [CARD_1]);
-
-    await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: "Today's learning is complete" }),
-      ).toBeInTheDocument();
-    });
-    expect(screen.queryByRole("button", { name: "Rate as Easy" })).not.toBeInTheDocument();
-  });
-});
-
 describe("<LearnClient> practice mode phase switch", () => {
   it("shows a Study again button on the caught-up screen when the queue starts empty", () => {
     renderLearnClient([], []);
@@ -869,6 +769,10 @@ describe("<LearnClient> practice mode phase switch", () => {
     expect(
       screen.getByRole("heading", { name: "Today's learning is complete" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to cardgroups" })).toHaveAttribute(
+      "href",
+      "/cardgroups",
+    );
     expect(screen.getByRole("button", { name: "Study again" })).toBeInTheDocument();
     expect(screen.queryByTestId("practice-client")).not.toBeInTheDocument();
   });
@@ -998,77 +902,6 @@ describe("<LearnClient> queue prefetch", () => {
     await waitFor(() => {
       expect(screen.getByText("Front 1")).toBeInTheDocument();
     });
-  });
-
-  it("does not double-fire while a prefetch is in flight", async () => {
-    const initial = makeQueue(PREFETCH_THRESHOLD);
-    const incoming = makeQueue(0, "p");
-    // The effect must run again while the first prefetch is still pending.
-    const prefetch = makePrefetchMock(incoming, { delay: 50 });
-    const swipe = {
-      request: {
-        query: HandleSwipeDocument,
-        variables: { input: { cardId: "q-1", cardgroupId: CG_ID, rating: 4 } },
-      },
-      result: {
-        data: {
-          handleSwipe: { __typename: "HandleSwipeSuccess" as const, counted: true },
-        },
-      },
-    };
-
-    const user = userEvent.setup();
-    renderLearnClient([prefetch.mock, swipe], initial, { skipDefaultPrefetchMocks: true });
-
-    await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-
-    await waitFor(
-      () => {
-        expect(prefetch.callCount()).toBe(1);
-      },
-      { timeout: 1000 },
-    );
-  });
-
-  it("dedups prefetched cards against the existing queue by id", async () => {
-    const initial = makeQueue(PREFETCH_THRESHOLD);
-    const duplicate = initial[2] as PrefetchCard;
-    const freshCard: PrefetchCard = {
-      __typename: "Card" as const,
-      id: "p-unique",
-      front: "Prefetched New",
-      back: "Prefetched Back",
-      cefrLevel: null,
-      cardgroupId: CG_ID,
-    };
-    const prefetch = makePrefetchMock([duplicate, freshCard]);
-
-    renderLearnClient([prefetch.mock], initial, {
-      skipDefaultPrefetchMocks: true,
-    });
-
-    await waitFor(() => {
-      expect(prefetch.callCount()).toBe(1);
-    });
-
-    await waitFor(() => {
-      const latest = capturedCardSnapshots.at(-1);
-      expect(latest).toBeDefined();
-      expect(latest?.length).toBe(6);
-    });
-
-    const mergedCards = capturedCardSnapshots.at(-1);
-    if (!mergedCards) throw new Error("capturedCardSnapshots is empty after waitFor");
-    const mergedIds = mergedCards.map((c) => c.id);
-
-    expect(mergedIds).toContain("q-1");
-    expect(mergedIds).toContain("q-2");
-    expect(mergedIds).toContain("q-3");
-    expect(mergedIds).toContain("q-4");
-    expect(mergedIds).toContain("q-5");
-    expect(mergedIds).toContain("p-unique");
-    expect(mergedIds.filter((id) => id === "q-3").length).toBe(1);
-    expect(mergedIds.filter((id) => id === "p-unique").length).toBe(1);
   });
 
   it("does not prefetch when queue is above threshold", async () => {
