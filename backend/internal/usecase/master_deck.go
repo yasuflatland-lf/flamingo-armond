@@ -251,7 +251,7 @@ func (u *masterDeckUsecase) copyMasterToUserTx(ctx context.Context, tx repositor
 func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 	ctx context.Context, masterID string, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
 ) (*MergeMasterResult, error) {
-	if err := authorizeCardgroupOrBadInput(ctx, u.userCG, destCardgroupID, ownerID); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFound("cardgroupId")); err != nil {
 		return nil, err
 	}
 
@@ -317,7 +317,7 @@ func (u *masterDeckUsecase) MergeMasterIntoCardgroup(
 func (u *masterDeckUsecase) PreviewMergeMasterIntoCardgroup(
 	ctx context.Context, masterID string, destCardgroupID domain.CardgroupID, ownerID domain.UserID,
 ) (PreviewMergeResult, error) {
-	if err := authorizeCardgroupOrBadInput(ctx, u.userCG, destCardgroupID, ownerID); err != nil {
+	if err := authorizeOwnedCardgroup(ctx, u.userCG, destCardgroupID, ownerID, cardgroupNotFound("cardgroupId")); err != nil {
 		return PreviewMergeResult{}, err
 	}
 
