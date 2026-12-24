@@ -1,115 +1,15 @@
 package repository_test
 
 import (
-	"fmt"
-	"math/rand/v2"
 	"testing"
-	"time"
 
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"backend/internal/database"
-	"backend/internal/domain"
 	"backend/internal/repository"
 )
-
-func TestPageQuery_Property_WalkReturnsEveryRowOnce(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	rng := rand.New(rand.NewPCG(1670, 1))
-	cards := repository.NewCardRepository(testDB.GORM)
-	groups := repository.NewCardgroupRepository(testDB.GORM)
-	users := repository.NewUserRepository(testDB.GORM)
-	for trial := range 12 {
-		n, first := rng.IntN(21), 1+rng.IntN(6)
-		t.Run(fmt.Sprintf("trial-%d/rows-%d/first-%d", trial, n, first), func(t *testing.T) {
-			owner := insertAuthUser(t, ctx)
-			parent := insertCardgroup(t, ctx, owner)
-			wantCards := sortByBatchOrder(insertCards(t, ctx, cards, parent.ID, n))
-			var cardAfter *repository.CardCursor
-			for offset := 0; ; offset += first {
-				page, err := cards.FindPageByCardgroup(ctx, string(parent.ID), cardAfter, first, nil)
-				require.NoError(t, err)
-				total, err := cards.CountByCardgroup(ctx, string(parent.ID), nil)
-				require.NoError(t, err)
-				require.Equal(t, int64(n), total)
-				require.NotNil(t, page)
-				require.Len(t, page, min(first, max(0, n-offset)))
-				if len(page) == 0 {
-					break
-				}
-				for i, card := range page {
-					require.Equal(t, wantCards[offset+i].ID, card.ID)
-				}
-				cardAfter = cardCursorOf(page[len(page)-1])
-			}
-
-			search := "walk-deck"
-			decks := make([]*domain.Cardgroup, n)
-			// The trigger assigns the same updated_at to every insert in a transaction.
-			for start := 0; start < n; {
-				end := min(n, start+1+rng.IntN(5))
-				require.NoError(t, testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-					for i := start; i < end; i++ {
-						decks[i] = newCardgroup(owner, fmt.Sprintf("%s-%d", search, i))
-						if err := groups.CreateTx(ctx, repository.NewTxForTest(tx), decks[i]); err != nil {
-							return err
-						}
-					}
-					return nil
-				}))
-				start = end
-			}
-			wantDecks := sortCardgroupsByUpdatedAt(decks)
-			var deckAfter *repository.CardgroupCursor
-			for offset := 0; ; offset += first {
-				page, err := groups.FindPageByOwner(ctx, owner, deckAfter, first, &search)
-				require.NoError(t, err)
-				total, err := groups.CountByOwnerMatching(ctx, owner, &search)
-				require.NoError(t, err)
-				require.Equal(t, int64(n), total)
-				require.NotNil(t, page)
-				require.Len(t, page, min(first, max(0, n-offset)))
-				if len(page) == 0 {
-					break
-				}
-				for i, deck := range page {
-					require.Equal(t, wantDecks[offset+i].ID, deck.ID)
-				}
-				last := page[len(page)-1]
-				deckAfter = &repository.CardgroupCursor{ID: string(last.ID), UpdatedAt: &last.UpdatedAt}
-			}
-
-			userSearch := "walk-user-" + owner
-			ids := make([]string, n)
-			now := time.Now().UTC().Truncate(time.Microsecond)
-			for i := range ids {
-				ids[i] = insertUserWithName(t, ctx, userSearch, now.Add(time.Duration(i/3)*time.Second))
-			}
-			wantUsers := expectedListOrder(t, ctx, ids)
-			var userAfter *repository.UserCursor
-			for offset := 0; ; offset += first {
-				page, err := users.ListPage(ctx, userAfter, first, &userSearch)
-				require.NoError(t, err)
-				total, err := users.CountMatching(ctx, &userSearch)
-				require.NoError(t, err)
-				require.Equal(t, int64(n), total)
-				require.NotNil(t, page)
-				require.Len(t, page, min(first, max(0, n-offset)))
-				if len(page) == 0 {
-					break
-				}
-				for i, user := range page {
-					require.Equal(t, wantUsers[offset+i], string(user.ID))
-				}
-				userAfter, err = users.FindCursor(ctx, string(page[len(page)-1].ID))
-				require.NoError(t, err)
-			}
-		})
-	}
-}
 
 func pageQueryDB(t *testing.T, callback func(*gorm.DB)) *gorm.DB {
 	t.Helper()

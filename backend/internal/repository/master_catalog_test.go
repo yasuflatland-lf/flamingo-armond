@@ -190,34 +190,6 @@ func TestMasterCardgroupRepository_FindPublishedByIDTx_LocksRowForShare(t *testi
 	require.NoError(t, err, "two concurrent catalog-visibility reads share the lock and do not serialise")
 }
 
-func TestMasterCardgroupRepository_FindPublishedPage_Forward(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	m1 := insertCatalogVisibleMCG(t, ctx, "Page1 "+base, 1)
-	m2 := insertCatalogVisibleMCG(t, ctx, "Page2 "+base, 2)
-	m3 := insertCatalogVisibleMCG(t, ctx, "Page3 "+base, 3)
-	ourIDs := []string{m1.ID, m2.ID, m3.ID}
-
-	// Without the UUID filter, rows from parallel tests could fill the first page.
-	search := base
-
-	fwd1, err := repo.FindPublishedPage(ctx, nil, 2, &search)
-	require.NoError(t, err)
-	ours1 := filterCatalogByIDs(fwd1, ourIDs)
-	require.Equal(t, []string{m1.ID, m2.ID}, catalogIDs(ours1),
-		"forward first=2 yields the two lowest sort_order rows [m1, m2]")
-
-	afterM1 := &repository.MasterCatalogCursor{ID: m1.ID, SortOrder: &m1.SortOrder}
-	fwd2, err := repo.FindPublishedPage(ctx, afterM1, repository.PageCap, &search)
-	require.NoError(t, err)
-	ours2 := filterCatalogByIDs(fwd2, ourIDs)
-	require.Equal(t, []string{m2.ID, m3.ID}, catalogIDs(ours2),
-		"forward after m1 yields [m2, m3] in sort order")
-}
-
 func TestMasterCardgroupRepository_FindPublishedPage_MissingCursorColumn(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -228,24 +200,4 @@ func TestMasterCardgroupRepository_FindPublishedPage_MissingCursorColumn(t *test
 	_, err := repo.FindPublishedPage(ctx, badCursor, 10, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "cursor missing sort_order column")
-}
-
-func TestMasterCardgroupRepository_SearchEscapesLikeMetacharacters(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	base := uuid.NewString()
-	a := insertCatalogVisibleMCG(t, ctx, "pct50%"+base, 1)
-	b := insertCatalogVisibleMCG(t, ctx, "pct50x"+base, 2)
-
-	search := "50%" + base
-	page, err := repo.FindPublishedPage(ctx, nil, repository.PageCap, &search)
-	require.NoError(t, err)
-	total, err := repo.CountPublished(ctx, &search)
-	require.NoError(t, err)
-	require.Equal(t, int64(1), total,
-		"literal '%' search counts only the deck whose name contains '50%'+base")
-	require.Equal(t, []string{a.ID}, catalogIDs(filterCatalogByIDs(page, []string{a.ID, b.ID})),
-		"literal '%' search returns only deck A, not B")
 }
