@@ -47,6 +47,10 @@ describe("resolveLocale", () => {
     expect(resolveLocale("", "en")).toBe("en");
   });
 
+  it("accepts whitespace before the q parameter", () => {
+    expect(resolveLocale(null, "ja ;q=0.9, en;q=0.1")).toBe("ja");
+  });
+
   it("falls back to the default when neither cookie nor header matches", () => {
     expect(resolveLocale(undefined, undefined)).toBe("en");
     expect(resolveLocale("xx", "fr")).toBe("en");
