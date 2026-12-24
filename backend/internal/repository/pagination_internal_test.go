@@ -22,7 +22,7 @@ func TestCursorSpec_IDDirection(t *testing.T) {
 	}{
 		{"default ASC", SortAsc, false, "created_at ASC, id ASC", "(created_at > ? OR (created_at = ? AND id > ?))"},
 		{"default DESC", SortDesc, false, "created_at DESC, id DESC", "(created_at < ? OR (created_at = ? AND id < ?))"},
-		{"user spec id ASC override", SortDesc, true, "created_at DESC, id ASC", "(created_at < ? OR (created_at = ? AND id > ?))"},
+		{"user spec id ASC override", UserPageOrder.Direction, true, "created_at DESC, id ASC", "(created_at < ? OR (created_at = ? AND id > ?))"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -31,7 +31,7 @@ func TestCursorSpec_IDDirection(t *testing.T) {
 				fieldValue: func() (any, error) { return now, nil },
 			}
 			if c.userSpec {
-				spec = userCursorSpec(gormUser{ID: "uid", CreatedAt: now})
+				spec = userCursorSpec(&UserCursor{ID: "uid", CreatedAt: now})
 			}
 			require.Equal(t, c.wantOrder, buildOrderClause(spec, c.dir))
 			clause, args, err := buildCursorWhere(spec, c.dir, "uid")

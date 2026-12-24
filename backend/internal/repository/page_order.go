@@ -27,6 +27,8 @@ var (
 	CardgroupPageOrder     = PageOrder{Key: SortByUpdatedAt, Direction: SortDesc}
 	MasterCardPageOrder    = PageOrder{Key: SortByPosition, Direction: SortAsc}
 	MasterCatalogPageOrder = PageOrder{Key: SortBySortOrder, Direction: SortAsc}
+	// The ID breaks timestamp ties so pagination stays deterministic.
+	UserPageOrder = PageOrder{Key: SortByCreatedAt, Direction: SortDesc, IDDirection: SortAsc}
 )
 
 func (k PageSortKey) column() string {

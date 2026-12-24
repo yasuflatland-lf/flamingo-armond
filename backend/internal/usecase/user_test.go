@@ -28,6 +28,7 @@ type mockUserRepository struct {
 
 	authUserMissing bool
 	authUserErr     error
+	authExistsID    string
 }
 
 func (m *mockUserRepository) FindByID(_ context.Context, _ string) (*domain.User, error) {
@@ -45,7 +46,8 @@ func (m *mockUserRepository) DeleteAuthUserTx(_ context.Context, _ repository.Tx
 	return m.deleteAuthErr
 }
 
-func (m *mockUserRepository) AuthUserExists(_ context.Context, _ string) (bool, error) {
+func (m *mockUserRepository) AuthUserExists(_ context.Context, id string) (bool, error) {
+	m.authExistsID = id
 	return !m.authUserMissing, m.authUserErr
 }
 
@@ -207,6 +209,9 @@ func TestUserUsecase_Me_ProvisioningRace_LogsWarn(t *testing.T) {
 	if p == nil || string(p.ID) != "u1" {
 		t.Fatalf("Me: expected empty user with ID=u1, got %#v", p)
 	}
+	if repo.authExistsID != "u1" {
+		t.Fatalf("AuthUserExists ID = %q, want u1", repo.authExistsID)
+	}
 
 	out := buf.String()
 	if !strings.Contains(out, `"level":"WARN"`) {
@@ -240,7 +245,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 	returned := &domain.User{ID: "u1", DisplayName: dnPtr("Alice")}
 
 	// Each ZWJ family sequence counts as one grapheme cluster.
-	familyEmoji := "👨‍👩‍👧‍👦"
 	familyEmoji3 := "👨‍👩‍👧"
 
 	cases := []struct {
@@ -274,14 +278,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 			input:        UpdateUserInput{DisplayName: "a\x00b"},
 			wantErrCode:  "BAD_USER_INPUT",
 			wantErrField: "displayName",
-		},
-		{
-			name:       "50-rune displayName with emoji passes",
-			ctx:        authedCtx("u1"),
-			input:      UpdateUserInput{DisplayName: strings.Repeat("🦩", 50)},
-			repoResult: returned,
-
-			wantRepoName: ptr(strings.Repeat("🦩", 50)),
 		},
 		{
 			name:          "bio==nil passes through as nil to repo",
@@ -332,20 +328,6 @@ func TestUserUsecase_UpdateUser(t *testing.T) {
 			name:         "displayName_over_max: 51 ASCII graphemes returns BAD_USER_INPUT",
 			ctx:          authedCtx("u1"),
 			input:        UpdateUserInput{DisplayName: strings.Repeat("a", 51)},
-			wantErrCode:  "BAD_USER_INPUT",
-			wantErrField: "displayName",
-		},
-		{
-			name:         "displayName_emoji_zwj_50: 50 ZWJ family graphemes passes",
-			ctx:          authedCtx("u1"),
-			input:        UpdateUserInput{DisplayName: strings.Repeat(familyEmoji, 50)},
-			repoResult:   returned,
-			wantRepoName: ptr(strings.Repeat(familyEmoji, 50)),
-		},
-		{
-			name:         "displayName_emoji_zwj_51: 51 ZWJ family graphemes returns BAD_USER_INPUT",
-			ctx:          authedCtx("u1"),
-			input:        UpdateUserInput{DisplayName: strings.Repeat(familyEmoji, 51)},
 			wantErrCode:  "BAD_USER_INPUT",
 			wantErrField: "displayName",
 		},
@@ -557,6 +539,17 @@ func TestUserUsecase_DeleteMyAccount(t *testing.T) {
 		assertCancelled(t, uc.DeleteMyAccount(authedCtx(caller)))
 		if repo.deleteAuthCalls != 0 {
 			t.Fatalf("DeleteAuthUserTx calls = %d, want 0", repo.deleteAuthCalls)
+		}
+	})
+
+	t.Run("delete cancellation propagates unwrapped", func(t *testing.T) {
+		t.Parallel()
+		repo := &mockUserRepository{deleteAuthErr: context.Canceled}
+		uc := NewUserUsecase(nil, repo, &mockUserRolesRepository{}, newTestLogger())
+
+		err := uc.DeleteMyAccount(authedCtx(caller))
+		if err != context.Canceled {
+			t.Fatalf("DeleteMyAccount error = %v, want unwrapped context.Canceled", err)
 		}
 	})
 

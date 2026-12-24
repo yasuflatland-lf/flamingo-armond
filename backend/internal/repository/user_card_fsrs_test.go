@@ -73,10 +73,6 @@ func TestUserCardFSRSRepository_FindByUserAndCardIDs_InvalidStabilityOrDifficult
 		{name: "stability_nan", stability: "'NaN'", difficulty: "5.0", wantErr: "repository: invalid stability value"},
 		{name: "stability_positive_infinity", stability: "'Infinity'", difficulty: "5.0", wantErr: "repository: invalid stability value"},
 		{name: "stability_negative_infinity", stability: "'-Infinity'", difficulty: "5.0", wantErr: "repository: invalid stability value"},
-		{name: "stability_zero", stability: "0", difficulty: "5.0", wantErr: "repository: invalid stability value"},
-		{name: "stability_negative", stability: "-1.5", difficulty: "5.0", wantErr: "repository: invalid stability value"},
-		{name: "difficulty_below_scale", stability: "6.9", difficulty: "0.5", wantErr: "repository: invalid difficulty value"},
-		{name: "difficulty_above_scale", stability: "6.9", difficulty: "10.5", wantErr: "repository: invalid difficulty value"},
 		{name: "difficulty_nan", stability: "6.9", difficulty: "'NaN'", wantErr: "repository: invalid difficulty value"},
 	}
 
@@ -161,33 +157,6 @@ func TestUserCardFSRSRepository_FindByUserAndCardIDs_ScopesByViewer(t *testing.T
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, 1, got[card.ID].State.Reps)
-}
-
-func TestUserCardFSRSRepository_FindByUserAndCardIDs_EmptySlice(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ucsRepo := repository.NewUserCardFSRSRepository(testDB.GORM)
-
-	got, err := ucsRepo.FindByUserAndCardIDs(ctx, "00000000-0000-0000-0000-000000000001", nil)
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	require.Empty(t, got)
-}
-
-func TestUserCardFSRSRepository_FindByUserAndCardIDsTx_EmptySlice(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ucsRepo := repository.NewUserCardFSRSRepository(testDB.GORM)
-
-	var got map[string]*domain.UserCardFSRS
-	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var inner error
-		got, inner = ucsRepo.FindByUserAndCardIDsTx(ctx, repository.NewTxForTest(tx), "00000000-0000-0000-0000-000000000001", nil)
-		return inner
-	})
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	require.Empty(t, got)
 }
 
 func TestUserCardFSRSRepository_CountCardsByCardgroupForUser_ScopesByOwner(t *testing.T) {

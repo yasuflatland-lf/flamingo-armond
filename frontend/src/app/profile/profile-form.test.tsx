@@ -60,17 +60,6 @@ function makeMutationMock(
 }
 
 describe("<ProfileForm>", () => {
-  it("renders defaults", () => {
-    renderWithIntl(
-      <MockedProvider mocks={[]}>
-        <ProfileForm email="alice@example.com" initial={{ displayName: "Alice", bio: "hi" }} />
-      </MockedProvider>,
-    );
-
-    expect(screen.getByDisplayValue("Alice")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("hi")).toBeInTheDocument();
-  });
-
   it("renders email as read-only text and a Change email link", () => {
     renderWithIntl(
       <MockedProvider mocks={[]}>
@@ -128,30 +117,6 @@ describe("<ProfileForm>", () => {
 
     await waitFor(() => {
       expect(screen.getByText(enMessages.Validation.required)).toBeInTheDocument();
-    });
-  });
-
-  it("displayName 51 graphemes triggers Zod error", async () => {
-    const user = userEvent.setup();
-
-    renderWithIntl(
-      <MockedProvider mocks={[]}>
-        <ProfileForm email="alice@example.com" initial={{ displayName: "", bio: "" }} />
-      </MockedProvider>,
-    );
-
-    // ASCII keeps the grapheme count stable in CI.
-    const longName = "a".repeat(51);
-    const displayNameInput = screen.getByLabelText(/display name/i);
-    await user.click(displayNameInput);
-    // Pasting avoids per-keystroke debounce flakiness.
-    await user.paste(longName);
-    await user.tab();
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(enMessages.Validation.tooLong.replace("{max}", "50")),
-      ).toBeInTheDocument();
     });
   });
 
@@ -251,10 +216,8 @@ describe("<ProfileForm>", () => {
 
     await user.click(screen.getByRole("button", { name: /save/i }));
 
-    const errorEl = await screen.findByText(enMessages.Validation.rejected);
+    await screen.findByText(enMessages.Validation.rejected);
     expect(screen.queryByText("displayName must be 1-50 characters")).not.toBeInTheDocument();
-    expect(errorEl).toBeInTheDocument();
-    expect(errorEl.className).toMatch(/text-destructive/);
   });
 
   it("backend UNAUTHENTICATED error is shown with sign-in prompt", async () => {

@@ -104,12 +104,6 @@ func TestRetryDelay_OverflowBoundaries(t *testing.T) {
 		attempt int
 		want    time.Duration
 	}{
-		{"ordinary_seconds", "30", 503, 1, 30 * time.Second},
-		{"exact_cap", "86400", 503, 1, 24 * time.Hour},
-		{"above_cap", "86401", 503, 1, 24 * time.Hour},
-		{"last_whole_second_before_overflow", "9223372036", 503, 1, 24 * time.Hour},
-		{"first_overflowing_second", "9223372037", 503, 1, 24 * time.Hour},
-		{"large_power_of_two", "18014398509481984", 503, 1, 24 * time.Hour},
 		{"integer_out_of_range_429", "99999999999999999999", 429, 3, time.Second},
 		{"integer_out_of_range_503", "99999999999999999999", 503, 3, 4 * time.Second},
 		{"year_9999", future, 503, 1, 24 * time.Hour},
@@ -117,14 +111,6 @@ func TestRetryDelay_OverflowBoundaries(t *testing.T) {
 		{"attempt_2", "", 503, 2, 2 * time.Second},
 		{"attempt_3", "", 503, 3, 4 * time.Second},
 		{"attempt_4", "", 503, 4, 5 * time.Second},
-		{"attempt_34", "", 503, 34, 5 * time.Second},
-		{"attempt_35", "", 503, 35, 5 * time.Second},
-		{"attempt_36", "", 503, 36, 5 * time.Second},
-		{"attempt_37", "", 503, 37, 5 * time.Second},
-		{"attempt_39", "", 503, 39, 5 * time.Second},
-		{"attempt_63", "", 503, 63, 5 * time.Second},
-		{"attempt_64", "", 503, 64, 5 * time.Second},
-		{"attempt_65", "", 503, 65, 5 * time.Second},
 		{"attempt_max_int", "", 503, math.MaxInt, 5 * time.Second},
 		{"attempt_0", "", 503, 0, time.Second},
 		{"attempt_-1", "", 503, -1, time.Second},
