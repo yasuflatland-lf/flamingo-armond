@@ -99,8 +99,8 @@ extend type Mutation {
   maximum number of cardgroups.
   """
   createCardgroup(input: NewCardgroupInput!): CreateCardgroupResult!
-  """Update a cardgroup. Non-owners receive UNAUTHENTICATED."""
+  """Update a cardgroup. A cardgroup that does not exist and a cardgroup the caller does not own both return InputValidationError (field "id")."""
   updateCardgroup(id: ID!, input: UpdateCardgroupInput!): UpdateCardgroupResult!
-  """Delete a cardgroup. Non-owners receive UNAUTHENTICATED."""
+  """Delete a cardgroup. A cardgroup that does not exist and a cardgroup the caller does not own both return BAD_USER_INPUT (field "id")."""
   deleteCardgroup(id: ID!): Boolean!
 }

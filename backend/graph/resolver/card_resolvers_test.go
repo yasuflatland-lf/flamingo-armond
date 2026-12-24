@@ -31,6 +31,7 @@ type cardMockRepo struct {
 	findPracticeLimit int
 
 	findByIDResult *domain.Card
+	updateCalled   bool
 	updateResult   *domain.Card
 }
 
@@ -63,6 +64,7 @@ func (m *cardMockRepo) FindByCardgroupAndFront(_ context.Context, _, _ string) (
 }
 func (m *cardMockRepo) Create(_ context.Context, _ *domain.Card) error { return nil }
 func (m *cardMockRepo) Update(_ context.Context, _ string, _ repository.CardUpdate) (*domain.Card, error) {
+	m.updateCalled = true
 	return m.updateResult, nil
 }
 func (m *cardMockRepo) Delete(_ context.Context, _ string) error { return nil }
@@ -368,6 +370,24 @@ func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	if card["front"] != "NewFront" {
 		t.Fatalf("expected card.front=NewFront, got %v", card["front"])
 	}
+}
+
+func TestResolver_UpdateCard_NonOwner_NotFound(t *testing.T) {
+	t.Parallel()
+	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: "c-1", CardgroupID: "cg-1"}}
+	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
+	srv := newUpdateCardSrv(repo, groups)
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
+
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, map[string]any{
+		"updateCard": map[string]any{
+			"__typename": "InputValidationError",
+			"field":      "id",
+			"message":    "card not found",
+		},
+	}, resp["data"])
+	require.False(t, repo.updateCalled)
 }
 
 func TestResolver_UpdateCard_InputValidation(t *testing.T) {
