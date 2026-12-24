@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { fieldIssue } from "./field-issue";
-import { hasVisibleText, isStorableText, trimLikeGo } from "./go-text";
-import { graphemeCount } from "./grapheme";
-import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
+import { fieldIssue } from "@/schemas/field-issue";
+import { hasVisibleText, isStorableText, trimLikeGo } from "@/schemas/go-text";
+import { graphemeCount } from "@/schemas/grapheme";
+import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "@/schemas/limits";
 
 // TanStack Form requires a Standard Schema with string input for this field.
 export const masterNameSchema = z
