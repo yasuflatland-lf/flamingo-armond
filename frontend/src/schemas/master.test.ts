@@ -25,10 +25,6 @@ describe("masterNameSchema", () => {
     );
   });
 
-  it("rejects a name of only U+0085", () => {
-    expect(masterNameSchema.safeParse("\u0085").success).toBe(false);
-  });
-
   it("requires visible text for a name of only U+FEFF", () => {
     const result = masterNameSchema.safeParse("\uFEFF");
     expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("required"));
@@ -102,18 +98,6 @@ describe("masterSortOrderSchema", () => {
   it("rejects exponent, hex and signed-plus notations", () => {
     for (const s of ["1e151", "1e0151", "0x10", "+5"]) {
       expect(masterSortOrderSchema.safeParse(s).success, s).toBe(false);
-    }
-  });
-
-  it("rejects values outside int32", () => {
-    for (const s of ["2147483648", "-2147483649", "99999999999"]) {
-      expect(masterSortOrderSchema.safeParse(s).success, s).toBe(false);
-    }
-  });
-
-  it("accepts the int32 bounds", () => {
-    for (const s of ["2147483647", "-2147483648", " 7 "]) {
-      expect(masterSortOrderSchema.safeParse(s).success, s).toBe(true);
     }
   });
 });

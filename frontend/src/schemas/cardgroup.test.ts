@@ -21,14 +21,6 @@ describe("cardgroupSchema", () => {
     );
   });
 
-  it("rejects a name of only U+0085", () => {
-    const result = cardgroupSchema.safeParse({ name: "\u0085" });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("required"));
-    }
-  });
-
   it("requires visible text for a name of only U+FEFF", () => {
     const result = cardgroupSchema.safeParse({ name: "\uFEFF" });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("required"));

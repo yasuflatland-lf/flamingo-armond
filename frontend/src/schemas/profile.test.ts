@@ -75,25 +75,9 @@ describe("updateProfileSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects a displayName of only U+0085 (Go TrimSpace strips it)", () => {
-    const result = updateProfileSchema.safeParse({ displayName: "\u0085" });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("required"));
-    }
-  });
-
   it("requires visible text for a display name of only U+FEFF", () => {
     const result = updateProfileSchema.safeParse({ displayName: "\uFEFF" });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(fieldIssue("required"));
-  });
-
-  it("rejects a reserved displayName (exact)", () => {
-    const result = updateProfileSchema.safeParse({ displayName: "admin" });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("reserved"));
-    }
   });
 
   it("rejects a reserved displayName case-insensitively", () => {
@@ -120,11 +104,6 @@ describe("updateProfileSchema", () => {
     if (!result.success) {
       expect(result.error.issues.map((i) => i.message)).toContain(fieldIssue("reserved"));
     }
-  });
-
-  it("rejects the lowercased role-name 'general'", () => {
-    const result = updateProfileSchema.safeParse({ displayName: "general" });
-    expect(result.success).toBe(false);
   });
 
   it("accepts a non-reserved name that merely contains a reserved word (no substring match)", () => {

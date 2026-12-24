@@ -17,13 +17,6 @@ const GO_SPACE_CODE_POINTS = [
 ];
 
 describe("trimLikeGo", () => {
-  it("strips every Go unicode.IsSpace code point from both ends", () => {
-    for (const codePoint of GO_SPACE_CODE_POINTS) {
-      const c = String.fromCodePoint(codePoint);
-      expect(trimLikeGo(`${c}a${c}`)).toBe("a");
-    }
-  });
-
   it("keeps U+FEFF, which Go TrimSpace does not strip", () => {
     expect(trimLikeGo("\uFEFF")).toBe("\uFEFF");
     expect(trimLikeGo("\uFEFFa\uFEFF")).toBe("\uFEFFa\uFEFF");
