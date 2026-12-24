@@ -12,6 +12,7 @@ import (
 
 	"backend/internal/domain"
 	"backend/internal/repository"
+	"backend/internal/usecase/ucerr"
 )
 
 type mockAdminUserRepository struct {
@@ -857,6 +858,19 @@ func TestAdminUser_IsAdminInternalError(t *testing.T) {
 	assertInternalChain(t, err, "usecase: admin user: check admin")
 }
 
+func TestAdminUser_Get_RepoError_Wrapped(t *testing.T) {
+	t.Parallel()
+
+	users := &mockAdminUserRepository{findErr: errors.New("db down")}
+	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
+	uc, _, _, _ := buildAdminUC(users, nil, nil, authChk)
+
+	got, err := uc.Get(adminCallerCtx("admin-1"), "u-target")
+	require.Nil(t, got)
+	assertInternalChain(t, err, "usecase: admin user get")
+	require.ErrorIs(t, err, users.findErr)
+}
+
 func TestAdminUser_Get_Cancelled(t *testing.T) {
 	t.Parallel()
 
@@ -866,6 +880,9 @@ func TestAdminUser_Get_Cancelled(t *testing.T) {
 
 	_, err := uc.Get(adminCallerCtx("admin-1"), "u-target")
 	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %T: %v", err, err)
+	}
 }
 
 func assertAdminEditUserOutcomeXOR(t *testing.T, outcome AdminEditUserOutcome) {
@@ -917,6 +934,8 @@ func TestAdminUser_EditUser_CallerDemotedBeforeLock_Forbidden(t *testing.T) {
 				t.Errorf("update=%d set=%d, want no writes", users.updateTxCalls, userRoles.setCalls)
 			}
 			assertForbidden(t, err, "admin only")
+			_, ok := err.(*ucerr.ForbiddenError)
+			require.True(t, ok, "expected unwrapped *ucerr.ForbiddenError, got %T", err)
 		})
 	}
 }

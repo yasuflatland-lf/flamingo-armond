@@ -57,7 +57,9 @@ func TestCardUsecase_BulkDelete_AllOwn(t *testing.T) {
 		deleteByIDsResult: 3,
 	}
 	cgRepo := &mockCardgroupRepoForCard{}
-	uc := &cardUsecase{cardRepo: cardRepo, cardgroupRepo: cgRepo, logger: newTestLogger()}
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	uc := &cardUsecase{cardRepo: cardRepo, cardgroupRepo: cgRepo, logger: logger}
 
 	n, err := uc.BulkDelete(authedCtx("u1"), []string{uuid.NewString(), uuid.NewString(), uuid.NewString()})
 	if err != nil {
@@ -75,6 +77,7 @@ func TestCardUsecase_BulkDelete_AllOwn(t *testing.T) {
 	if len(cardRepo.capturedDeleteIDs) != 3 {
 		t.Fatalf("expected 3 ids passed to DeleteByIDs, got %d", len(cardRepo.capturedDeleteIDs))
 	}
+	require.NotContains(t, buf.String(), "bulk delete: partial match")
 }
 
 func TestCardUsecase_BulkDelete_DropsMalformedIDs(t *testing.T) {
@@ -179,6 +182,20 @@ func TestCardUsecase_BulkDelete_RepoCancelled_PassesThroughUnwrapped(t *testing.
 	}
 }
 
+func TestCardUsecase_BulkDelete_ExactlyAtCap(t *testing.T) {
+	t.Parallel()
+	ids := make([]string, maxBulkDelete)
+	for i := range ids {
+		ids[i] = uuid.NewString()
+	}
+	cardRepo := &mockCardRepository{deleteByIDsResult: maxBulkDelete}
+	uc := &cardUsecase{cardRepo: cardRepo, cardgroupRepo: &mockCardgroupRepoForCard{}, logger: newTestLogger()}
+
+	_, err := uc.BulkDelete(authedCtx("u1"), ids)
+	require.NoError(t, err)
+	require.Len(t, cardRepo.capturedDeleteIDs, maxBulkDelete)
+}
+
 func TestCardUsecase_BulkDelete_RejectsTooManyIDs(t *testing.T) {
 	t.Parallel()
 	ids := make([]string, maxBulkDelete+1)
@@ -190,7 +207,7 @@ func TestCardUsecase_BulkDelete_RejectsTooManyIDs(t *testing.T) {
 	uc := &cardUsecase{cardRepo: cardRepo, cardgroupRepo: cgRepo, logger: newTestLogger()}
 
 	_, err := uc.BulkDelete(authedCtx("u1"), ids)
-	assertValidationError(t, err, "ids", "")
+	assertValidationError(t, err, "ids", fmt.Sprintf("at most %d ids per call", maxBulkDelete))
 	if cardRepo.deleteByIDsCalls != 0 {
 		t.Fatalf("expected 0 DeleteByIDs invocations, got %d", cardRepo.deleteByIDsCalls)
 	}

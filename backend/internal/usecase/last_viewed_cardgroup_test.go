@@ -145,6 +145,9 @@ func TestLastViewedCardgroup_ContextCancelled_Cancelled(t *testing.T) {
 
 	_, err := uc.Set(authedCtx("u-1"), "cg-1")
 	assertCancelled(t, err)
+	if err != context.Canceled {
+		t.Fatalf("expected unwrapped context.Canceled, got %T: %v", err, err)
+	}
 }
 
 func TestLastViewedCardgroup_RefetchUserMissing_Internal(t *testing.T) {
