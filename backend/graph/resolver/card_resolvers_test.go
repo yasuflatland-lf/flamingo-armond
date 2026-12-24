@@ -376,7 +376,7 @@ func TestResolver_UpdateCard_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: "c-1", CardgroupID: "cg-1"}}
 	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
-	srv := newUpdateCardSrv(repo, groups)
+	srv := newCardSrv(repo, groups)
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
 
 	require.NotContains(t, resp, "errors")
