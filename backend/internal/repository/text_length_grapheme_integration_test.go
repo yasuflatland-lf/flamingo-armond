@@ -43,7 +43,7 @@ func TestCardRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 	require.Equal(t, capText, got.Back.String())
 
 	newFront := maxGraphemeText(domain.CardTextMax-1) + "a"
-	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: &newFront})
+	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: new(domain.CardText(newFront))})
 	require.NoError(t, err)
 	require.Equal(t, newFront, updated.Front.String())
 }
@@ -67,12 +67,12 @@ func TestCardRepository_IndicConjunctAtGraphemeCap_RoundTrips(t *testing.T) {
 
 	// Changing both fields exposes updates that silently skip either one.
 	shortText := "short"
-	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: &shortText, Back: &shortText})
+	updated, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: new(domain.CardText(shortText)), Back: new(domain.CardText(shortText))})
 	require.NoError(t, err)
 	require.Equal(t, shortText, updated.Front.String())
 	require.Equal(t, shortText, updated.Back.String())
 
-	updated, err = repo.Update(ctx, card.ID, repository.CardUpdate{Front: &capText, Back: &capText})
+	updated, err = repo.Update(ctx, card.ID, repository.CardUpdate{Front: new(domain.CardText(capText)), Back: new(domain.CardText(capText))})
 	require.NoError(t, err)
 	require.Equal(t, capText, updated.Front.String())
 	require.Equal(t, capText, updated.Back.String())
@@ -93,7 +93,7 @@ func TestCardgroupRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 	require.Equal(t, capName, got.Name.String())
 
 	newName := maxGraphemeText(domain.CardgroupNameMax-1) + "a"
-	updated, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: &newName})
+	updated, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: new(domain.CardgroupName(newName))})
 	require.NoError(t, err)
 	require.Equal(t, newName, updated.Name.String())
 }
@@ -128,7 +128,7 @@ func TestCardgroupRepository_Update_CheckViolation_ClassifiesAsTextLengthError(t
 	cg := newCardgroup(ownerID, "Within Bounds")
 	seedCardgroup(t, ctx, cg)
 
-	_, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: &overBound})
+	_, err := repo.Update(ctx, cg.ID, repository.CardgroupUpdate{Name: new(domain.CardgroupName(overBound))})
 	require.Error(t, err)
 	var updated *repository.TextLengthViolationError
 	require.ErrorAs(t, err, &updated)
@@ -205,7 +205,7 @@ func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
 			constraint: "cards_back_length",
 			field:      "back",
 			write: func() error {
-				_, err := cardRepo.Update(ctx, card.ID, repository.CardUpdate{Back: &back})
+				_, err := cardRepo.Update(ctx, card.ID, repository.CardUpdate{Back: new(domain.CardText(back))})
 				return err
 			},
 		},
@@ -225,7 +225,7 @@ func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
 			field:      "back",
 			write: func() error {
 				return runTx(ctx, func(tx repository.Tx) error {
-					_, err := masterCardRepo.UpdateTx(ctx, tx, masterCard.ID, repository.MasterCardUpdate{Back: &back})
+					_, err := masterCardRepo.UpdateTx(ctx, tx, masterCard.ID, repository.MasterCardUpdate{Back: new(domain.CardText(back))})
 					return err
 				})
 			},
@@ -259,7 +259,7 @@ func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
 			field:      "name",
 			write: func() error {
 				return runTx(ctx, func(tx repository.Tx) error {
-					_, err := masterCardgroupRepo.UpdateTx(ctx, tx, masterGroup.ID, repository.MasterCardgroupUpdate{Name: &name})
+					_, err := masterCardgroupRepo.UpdateTx(ctx, tx, masterGroup.ID, repository.MasterCardgroupUpdate{Name: new(domain.CardgroupName(name))})
 					return err
 				})
 			},
@@ -355,7 +355,7 @@ func TestFrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
 			write: func(t *testing.T, ctx context.Context, front string) error {
 				card := newCard(group.ID, uuid.NewString(), "back")
 				require.NoError(t, cards.Create(ctx, card))
-				_, err := cards.Update(ctx, card.ID, repository.CardUpdate{Front: &front})
+				_, err := cards.Update(ctx, card.ID, repository.CardUpdate{Front: new(domain.CardText(front))})
 				return err
 			},
 		},
@@ -385,7 +385,7 @@ func TestFrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
 				card := newMasterCard(string(masterGroup.ID), uuid.NewString(), "back", 0)
 				createMasterCardForTest(t, ctx, masterCards, card)
 				return runTx(ctx, func(tx repository.Tx) error {
-					_, err := masterCards.UpdateTx(ctx, tx, card.ID, repository.MasterCardUpdate{Front: &front})
+					_, err := masterCards.UpdateTx(ctx, tx, card.ID, repository.MasterCardUpdate{Front: new(domain.CardText(front))})
 					return err
 				})
 			},

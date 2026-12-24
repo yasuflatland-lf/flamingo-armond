@@ -212,7 +212,7 @@ func TestMasterCardgroupRepository_Update_Property_ChangesOnlyGivenFields(t *tes
 			before.Status = domain.MasterStatusDraft
 			createMasterCardgroupForTest(t, ctx, repo, before)
 
-			name := "Updated " + uuid.NewString()
+			name := domain.CardgroupName("Updated " + uuid.NewString())
 			description := "Updated description"
 			sortOrder := 0
 			isStarter := false
@@ -220,10 +220,10 @@ func TestMasterCardgroupRepository_Update_Property_ChangesOnlyGivenFields(t *tes
 			want := *before
 			if mask&1 != 0 {
 				patch.Name = &name
-				want.Name = domain.CardgroupName(name)
+				want.Name = name
 			}
 			if mask&2 != 0 {
-				patch.Description = &description
+				patch.Description = domain.DescriptionFromPtr(&description)
 				want.Description = domain.DescriptionFromPtr(&description)
 			}
 			if mask&4 != 0 {

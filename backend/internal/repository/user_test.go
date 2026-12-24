@@ -252,12 +252,12 @@ func TestUpdate_Success_DisplayNameOnly(t *testing.T) {
 	// The trigger needs a later now() than the created_at default.
 	time.Sleep(5 * time.Millisecond)
 
-	name := "Alice"
+	name := domain.DisplayName("Alice")
 	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &name})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got.DisplayName == nil || string(*got.DisplayName) != name {
+	if got.DisplayName == nil || *got.DisplayName != name {
 		t.Fatalf("DisplayName: got %v, want %q", got.DisplayName, name)
 	}
 	if p := got.Bio.Ptr(); p != nil {
@@ -281,13 +281,13 @@ func TestUpdate_PartialBioOnly(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	name := "Bob"
+	name := domain.DisplayName("Bob")
 	if _, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &name}); err != nil {
 		t.Fatalf("seed Update: %v", err)
 	}
 
 	bio := "hello world"
-	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{Bio: &bio})
+	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{Bio: domain.BioFromPtr(&bio)})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -296,7 +296,7 @@ func TestUpdate_PartialBioOnly(t *testing.T) {
 	} else if *p != bio {
 		t.Fatalf("Bio: got %q, want %q", *p, bio)
 	}
-	if got.DisplayName == nil || string(*got.DisplayName) != name {
+	if got.DisplayName == nil || *got.DisplayName != name {
 		t.Fatalf("DisplayName should remain %q, got %v", name, got.DisplayName)
 	}
 }
@@ -305,7 +305,7 @@ func TestUpdate_NotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	repo := repository.NewUserRepository(testDB.GORM)
-	name := "nobody"
+	name := domain.DisplayName("nobody")
 	_, err := repo.Update(ctx, domain.UserID(uuid.NewString()), repository.UserUpdate{DisplayName: &name})
 	if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
@@ -318,12 +318,12 @@ func TestUpdate_EmptyStringClearsField(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	name := "x"
+	name := domain.DisplayName("x")
 	if _, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &name}); err != nil {
 		t.Fatalf("seed Update: %v", err)
 	}
 
-	empty := ""
+	empty := domain.DisplayName("")
 	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &empty})
 	if err != nil {
 		t.Fatalf("Update (clear): %v", err)
@@ -331,7 +331,7 @@ func TestUpdate_EmptyStringClearsField(t *testing.T) {
 	if got.DisplayName == nil {
 		t.Fatalf("DisplayName should be non-nil empty string, got nil")
 	}
-	if string(*got.DisplayName) != "" {
+	if *got.DisplayName != "" {
 		t.Fatalf("DisplayName: got %q, want empty", *got.DisplayName)
 	}
 }
@@ -514,7 +514,7 @@ func TestUpdateTxVersioned_StaleVersionReturnsConcurrentUpdate(t *testing.T) {
 	id := insertAuthUser(t, ctx)
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	firstName := "first"
+	firstName := domain.DisplayName("first")
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{DisplayName: &firstName}, 0)
 	})
@@ -522,7 +522,7 @@ func TestUpdateTxVersioned_StaleVersionReturnsConcurrentUpdate(t *testing.T) {
 		t.Fatalf("UpdateTxVersioned (first): %v", err)
 	}
 
-	staleName := "stale"
+	staleName := domain.DisplayName("stale")
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{DisplayName: &staleName}, 0)
 	})
@@ -537,7 +537,7 @@ func TestUpdateTxVersioned_StaleVersionReturnsConcurrentUpdate(t *testing.T) {
 	if got.Version != 1 {
 		t.Fatalf("Version after stale update = %d, want 1", got.Version)
 	}
-	if got.DisplayName == nil || string(*got.DisplayName) != firstName {
+	if got.DisplayName == nil || *got.DisplayName != firstName {
 		t.Fatalf("DisplayName after stale update = %v, want %q", got.DisplayName, firstName)
 	}
 }
@@ -547,7 +547,7 @@ func TestUpdateTxVersioned_NotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repository.NewUserRepository(testDB.GORM)
 
-	name := "nobody"
+	name := domain.DisplayName("nobody")
 	missing := uuid.NewString()
 	err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(missing), repository.UserUpdate{DisplayName: &name}, 0)
@@ -571,7 +571,7 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 		t.Fatalf("initial Version = %d, want 0", before.Version)
 	}
 
-	first := "first"
+	first := domain.DisplayName("first")
 	got, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &first})
 	if err != nil {
 		t.Fatalf("Update (first): %v", err)
@@ -580,7 +580,7 @@ func TestUserRepository_Update_BumpsVersion(t *testing.T) {
 		t.Fatalf("Version after first Update = %d, want 1", got.Version)
 	}
 
-	second := "second"
+	second := domain.DisplayName("second")
 	got, err = repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &second})
 	if err != nil {
 		t.Fatalf("Update (second): %v", err)
@@ -612,12 +612,12 @@ func TestUserRepository_SelfUpdateInvalidatesStaleAdminVersion(t *testing.T) {
 		t.Fatalf("initial Version = %d, want 0", before.Version)
 	}
 
-	self := "self"
+	self := domain.DisplayName("self")
 	if _, err := repo.Update(ctx, domain.UserID(id), repository.UserUpdate{DisplayName: &self}); err != nil {
 		t.Fatalf("Update (self): %v", err)
 	}
 
-	stale := "admin-stale"
+	stale := domain.DisplayName("admin-stale")
 	err = testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return repo.UpdateTxVersioned(ctx, repository.NewTxForTest(tx), domain.UserID(id), repository.UserUpdate{DisplayName: &stale}, before.Version)
 	})
@@ -629,7 +629,7 @@ func TestUserRepository_SelfUpdateInvalidatesStaleAdminVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindByID (after): %v", err)
 	}
-	if got.DisplayName == nil || string(*got.DisplayName) != self {
+	if got.DisplayName == nil || *got.DisplayName != self {
 		t.Fatalf("DisplayName = %v, want %q", got.DisplayName, self)
 	}
 	if got.Version != 1 {

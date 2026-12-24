@@ -52,8 +52,8 @@ type gormCard struct {
 func (gormCard) TableName() string { return "cards" }
 
 type CardUpdate struct {
-	Front *string
-	Back  *string
+	Front *domain.CardText
+	Back  *domain.CardText
 }
 
 type SwipeTarget struct {
@@ -212,10 +212,10 @@ func (r *cardRepo) CountMatchingFrontsFold(ctx context.Context, cardgroupID doma
 func (r *cardRepo) Update(ctx context.Context, id domain.CardID, patch CardUpdate) (*domain.Card, error) {
 	updates := map[string]any{}
 	if patch.Front != nil {
-		updates["front"] = *patch.Front
+		updates["front"] = string(*patch.Front)
 	}
 	if patch.Back != nil {
-		updates["back"] = *patch.Back
+		updates["back"] = string(*patch.Back)
 	}
 	if len(updates) == 0 {
 		return r.FindByID(ctx, id)

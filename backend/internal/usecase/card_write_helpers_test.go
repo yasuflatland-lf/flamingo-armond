@@ -115,13 +115,13 @@ func TestStageCardFacePatch(t *testing.T) {
 	for _, tc := range []struct {
 		name                string
 		front, back         *string
-		wantFront, wantBack *string
+		wantFront, wantBack *domain.CardText
 		field, messagePart  string
 	}{
 		{name: "both omitted"},
-		{name: "front only", front: &front, wantFront: new("new front")},
-		{name: "back only", back: &back, wantBack: new("new back")},
-		{name: "both", front: &front, back: &back, wantFront: new("new front"), wantBack: new("new back")},
+		{name: "front only", front: &front, wantFront: new(domain.CardText("new front"))},
+		{name: "back only", back: &back, wantBack: new(domain.CardText("new back"))},
+		{name: "both", front: &front, back: &back, wantFront: new(domain.CardText("new front")), wantBack: new(domain.CardText("new back"))},
 		{name: "both invalid", front: &blank, back: &tooLong, field: "front"},
 		{name: "front too long skips valid back", front: &tooLong, back: &back, field: "front", messagePart: strconv.Itoa(domain.CardTextMax)},
 		{name: "back required", back: &blank, field: "back"},
@@ -143,10 +143,10 @@ func TestStageCardFacePatch(t *testing.T) {
 				}
 				wantFront, wantBack := "old front", "old back"
 				if tc.wantFront != nil {
-					wantFront = *tc.wantFront
+					wantFront = tc.wantFront.String()
 				}
 				if tc.wantBack != nil {
-					wantBack = *tc.wantBack
+					wantBack = tc.wantBack.String()
 				}
 				require.Equal(t, wantFront, frontText.String())
 				require.Equal(t, wantBack, backText.String())

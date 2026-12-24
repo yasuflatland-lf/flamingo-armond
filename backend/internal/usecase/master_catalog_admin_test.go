@@ -245,8 +245,8 @@ func TestMasterCatalog_UpdateMaster_Success(t *testing.T) {
 	sortOrder := 7
 	repo := &mockMasterCatalogRepository{
 		updateFn: func(_ domain.MasterCardgroupID, patch repository.MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
-			require.Equal(t, &newName, patch.Name, "patch.Name")
-			require.Equal(t, &description, patch.Description, "patch.Description")
+			require.Equal(t, new(domain.CardgroupName(newName)), patch.Name, "patch.Name")
+			require.Equal(t, &description, patch.Description.Ptr(), "patch.Description")
 			require.Equal(t, &starter, patch.IsDefaultStarter, "patch.IsDefaultStarter")
 			require.Equal(t, &sortOrder, patch.SortOrder, "patch.SortOrder")
 			return mcg, nil

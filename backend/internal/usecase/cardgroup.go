@@ -177,8 +177,7 @@ func (u *cardgroupUsecase) Update(ctx context.Context, id string, in UpdateCardg
 		return UpdateCardgroupOutcome{}, wrapInfraErr(err, "usecase: cardgroup: rename")
 	}
 
-	nameStr := existing.Name.String()
-	updated, err := u.repo.Update(ctx, domain.CardgroupID(id), repository.CardgroupUpdate{Name: &nameStr})
+	updated, err := u.repo.Update(ctx, domain.CardgroupID(id), repository.CardgroupUpdate{Name: &existing.Name})
 	if err != nil {
 		if translated := translateTextLengthViolation(err); translated != nil {
 			info, lerr := liftValidationErr(translated)

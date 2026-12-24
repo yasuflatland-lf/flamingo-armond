@@ -227,7 +227,7 @@ func TestMasterCardgroupRepository_UpdateTx_RenameToExistingNameIgnoringCase(t *
 	suffix := uuid.NewString()
 	deck := newMasterCardgroupMinimal("Deck " + suffix)
 	createMasterCardgroupForTest(t, ctx, repo, deck)
-	name := "DECK " + suffix
+	name := domain.CardgroupName("DECK " + suffix)
 	other := newMasterCardgroupMinimal("Other " + suffix)
 	createMasterCardgroupForTest(t, ctx, repo, other)
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
@@ -244,7 +244,7 @@ func TestMasterCardgroupRepository_UpdateTx_OwnNameCaseChange_Succeeds(t *testin
 	suffix := uuid.NewString()
 	deck := newMasterCardgroupMinimal("Deck " + suffix)
 	createMasterCardgroupForTest(t, ctx, repo, deck)
-	name := "DECK " + suffix
+	name := domain.CardgroupName("DECK " + suffix)
 	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
 		_, err := repo.UpdateTx(ctx, tx, deck.ID, repository.MasterCardgroupUpdate{Name: &name})
 		return err
@@ -252,5 +252,5 @@ func TestMasterCardgroupRepository_UpdateTx_OwnNameCaseChange_Succeeds(t *testin
 	require.NoError(t, err)
 	stored, err := repo.FindByID(ctx, deck.ID)
 	require.NoError(t, err)
-	require.Equal(t, name, stored.Name.String())
+	require.Equal(t, name, stored.Name)
 }

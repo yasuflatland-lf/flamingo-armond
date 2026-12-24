@@ -115,8 +115,7 @@ func buildUserProfilePatch(displayName *string, bio *string) (repository.UserUpd
 			}
 			return repository.UserUpdate{}, info, nil
 		}
-		name := string(dn)
-		patch.DisplayName = &name
+		patch.DisplayName = &dn
 	}
 	if bio != nil {
 		b, err := domain.ParseBio(bio)
@@ -127,7 +126,7 @@ func buildUserProfilePatch(displayName *string, bio *string) (repository.UserUpd
 			}
 			return repository.UserUpdate{}, info, nil
 		}
-		patch.Bio = b.Ptr()
+		patch.Bio = b
 	}
 	return patch, nil, nil
 }

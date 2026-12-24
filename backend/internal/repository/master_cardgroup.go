@@ -46,8 +46,8 @@ func whereCatalogVisible(db *gorm.DB, alias string) *gorm.DB {
 }
 
 type MasterCardgroupUpdate struct {
-	Name             *string
-	Description      *string
+	Name             *domain.CardgroupName
+	Description      domain.Description
 	SortOrder        *int
 	IsDefaultStarter *bool
 }
@@ -159,10 +159,10 @@ func (r *masterCardgroupRepo) CreateTx(ctx context.Context, tx Tx, m *domain.Mas
 func (r *masterCardgroupRepo) UpdateTx(ctx context.Context, tx Tx, id domain.MasterCardgroupID, patch MasterCardgroupUpdate) (*domain.MasterCardgroup, error) {
 	updates := map[string]any{}
 	if patch.Name != nil {
-		updates["name"] = *patch.Name
+		updates["name"] = string(*patch.Name)
 	}
-	if patch.Description != nil {
-		updates["description"] = *patch.Description
+	if p := patch.Description.Ptr(); p != nil {
+		updates["description"] = *p
 	}
 	if patch.SortOrder != nil {
 		updates["sort_order"] = *patch.SortOrder
