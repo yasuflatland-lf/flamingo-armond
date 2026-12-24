@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -14,7 +15,10 @@ import (
 	"backend/internal/usecase/ucerr"
 )
 
+const testAdminRoleID = "abcdef12-3456-7890-abcd-ef1234567890"
+
 type mockAdminRoleRepoForCRUD struct {
+	lastFindID domain.RoleID
 	txs        []repository.Tx
 	findResult *domain.Role
 	findErr    error
@@ -39,7 +43,8 @@ type mockAdminRoleRepoForCRUD struct {
 	listCalls  int
 }
 
-func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, _ domain.RoleID) (*domain.Role, error) {
+func (m *mockAdminRoleRepoForCRUD) FindByID(_ context.Context, id domain.RoleID) (*domain.Role, error) {
+	m.lastFindID = id
 	m.findCalls++
 	if m.findErr != nil {
 		return nil, m.findErr
@@ -118,7 +123,7 @@ func TestAdminRole_NonAdminForbidden(t *testing.T) {
 		{
 			name: "Get",
 			call: func(uc AdminRoleUsecase) error {
-				_, err := uc.Get(authedCtx("u1"), "any")
+				_, err := uc.Get(authedCtx("u1"), testAdminRoleID)
 				return err
 			},
 		},
@@ -132,14 +137,14 @@ func TestAdminRole_NonAdminForbidden(t *testing.T) {
 		{
 			name: "Update",
 			call: func(uc AdminRoleUsecase) error {
-				_, err := uc.Update(authedCtx("u1"), "r-1", "moderator")
+				_, err := uc.Update(authedCtx("u1"), testAdminRoleID, "moderator")
 				return err
 			},
 		},
 		{
 			name: "Delete",
 			call: func(uc AdminRoleUsecase) error {
-				return uc.Delete(authedCtx("u1"), "r-1")
+				return uc.Delete(authedCtx("u1"), testAdminRoleID)
 			},
 		},
 	}
@@ -182,7 +187,7 @@ func TestAdminRole_Unauthenticated(t *testing.T) {
 		{
 			name: "Get",
 			call: func(uc AdminRoleUsecase) error {
-				_, err := uc.Get(anonCtx(), "any")
+				_, err := uc.Get(anonCtx(), testAdminRoleID)
 				return err
 			},
 		},
@@ -196,14 +201,14 @@ func TestAdminRole_Unauthenticated(t *testing.T) {
 		{
 			name: "Update",
 			call: func(uc AdminRoleUsecase) error {
-				_, err := uc.Update(anonCtx(), "r-1", "moderator")
+				_, err := uc.Update(anonCtx(), testAdminRoleID, "moderator")
 				return err
 			},
 		},
 		{
 			name: "Delete",
 			call: func(uc AdminRoleUsecase) error {
-				return uc.Delete(anonCtx(), "r-1")
+				return uc.Delete(anonCtx(), testAdminRoleID)
 			},
 		},
 	}
@@ -316,12 +321,12 @@ func TestAdminRole_Property_NameValidationMatchesDomain(t *testing.T) {
 		ctx := authedCtx("admin-1")
 		createUC, createRepo := buildAdminRoleUC(nil, &adminAuthChecker{admins: map[string]bool{"admin-1": true}})
 		updateUC, updateRepo := buildAdminRoleUC(&mockAdminRoleRepoForCRUD{
-			findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+			findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 		}, &adminAuthChecker{admins: map[string]bool{"admin-1": true}})
 
 		created, err := createUC.Create(ctx, raw)
 		require.NoError(t, err)
-		updated, err := updateUC.Update(ctx, "r-1", raw)
+		updated, err := updateUC.Update(ctx, testAdminRoleID, raw)
 		require.NoError(t, err)
 		if parseErr != nil {
 			require.NotNil(t, created.Validation)
@@ -347,17 +352,97 @@ func TestAdminRole_Property_NameValidationMatchesDomain(t *testing.T) {
 	})
 }
 
+func testMalformedAdminRoleIDs(t *testing.T, check func(t *testing.T, uc AdminRoleUsecase, id string)) {
+	t.Helper()
+	for _, id := range []string{
+		"{" + testAdminRoleID + "}",
+		strings.ReplaceAll(testAdminRoleID, "-", ""),
+		"urn:uuid:" + testAdminRoleID,
+		"not-a-uuid",
+	} {
+		t.Run(id, func(t *testing.T) {
+			caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: true}
+			checker := &adminAuthChecker{admins: map[string]bool{"caller": true}}
+			roles := &mockAdminRoleRepoForCRUD{}
+			run := func(context.Context, func(repository.Tx) error) error {
+				t.Fatal("unexpected transaction")
+				return nil
+			}
+			uc := NewAdminRole(run, roles, NewAdminGate(checker, caller))
+
+			check(t, uc, id)
+
+			require.Equal(t, 1, checker.calls)
+			require.Empty(t, caller.calls)
+			require.Zero(t, roles.findCalls+roles.createCalls+roles.updateCalls+roles.deleteCalls+roles.listCalls)
+		})
+	}
+}
+
+func TestAdminRole_Get_MalformedID_ReturnsNil(t *testing.T) {
+	t.Parallel()
+	testMalformedAdminRoleIDs(t, func(t *testing.T, uc AdminRoleUsecase, id string) {
+		role, err := uc.Get(authedCtx("caller"), id)
+		require.NoError(t, err)
+		require.Nil(t, role)
+	})
+}
+
+func TestAdminRole_Update_MalformedID_RoleNotFoundValidation(t *testing.T) {
+	t.Parallel()
+	testMalformedAdminRoleIDs(t, func(t *testing.T, uc AdminRoleUsecase, id string) {
+		outcome, err := uc.Update(authedCtx("caller"), id, "reviewer")
+		require.NoError(t, err)
+		require.Equal(t, UpdateRoleOutcome{Validation: &InputValidationInfo{
+			Field: "id", Message: "role not found",
+		}}, outcome)
+	})
+}
+
+func TestAdminRole_Update_InvalidName_ReportedBeforeMalformedID(t *testing.T) {
+	t.Parallel()
+	testMalformedAdminRoleIDs(t, func(t *testing.T, uc AdminRoleUsecase, id string) {
+		outcome, err := uc.Update(authedCtx("caller"), id, "")
+		require.NoError(t, err)
+		require.Equal(t, UpdateRoleOutcome{Validation: &InputValidationInfo{
+			Field: "name", Message: "name is required",
+		}}, outcome)
+	})
+}
+
+func TestAdminRole_Delete_MalformedID_RoleNotFound(t *testing.T) {
+	t.Parallel()
+	testMalformedAdminRoleIDs(t, func(t *testing.T, uc AdminRoleUsecase, id string) {
+		err := uc.Delete(authedCtx("caller"), id)
+		assertValidationError(t, err, "id", "role not found")
+	})
+}
+
+func TestAdminRole_Update_UpperCaseID_ReachesRepositoryLowerCased(t *testing.T) {
+	t.Parallel()
+	roles := &mockAdminRoleRepoForCRUD{
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
+	}
+	uc, _ := buildAdminRoleUC(roles, &adminAuthChecker{admins: map[string]bool{"admin-1": true}})
+
+	outcome, err := uc.Update(authedCtx("admin-1"), strings.ToUpper(testAdminRoleID), "reviewer")
+	require.NoError(t, err)
+	require.NotNil(t, outcome.Role)
+	require.Equal(t, domain.RoleID(testAdminRoleID), roles.lastFindID)
+	require.Equal(t, testAdminRoleID, roles.lastUpdateID)
+}
+
 func TestAdminRole_Update_Success(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult:   &domain.Role{ID: "r-1", Name: "moderator"},
-		updateResult: &domain.Role{ID: "r-1", Name: "reviewer"},
+		findResult:   &domain.Role{ID: testAdminRoleID, Name: "moderator"},
+		updateResult: &domain.Role{ID: testAdminRoleID, Name: "reviewer"},
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	outcome, err := uc.Update(authedCtx("admin-1"), "r-1", "Reviewer")
+	outcome, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "Reviewer")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -371,9 +456,9 @@ func TestAdminRole_Update_Success(t *testing.T) {
 	if outcome.Role == nil || outcome.Role.Name != "reviewer" {
 		t.Fatalf("outcome.Role = %+v, want role with name=reviewer", outcome.Role)
 	}
-	if roles.lastUpdateID != "r-1" || roles.lastUpdateName != "reviewer" {
-		t.Fatalf("repo update args = (%q,%q), want (r-1, reviewer)",
-			roles.lastUpdateID, roles.lastUpdateName)
+	if roles.lastUpdateID != testAdminRoleID || roles.lastUpdateName != "reviewer" {
+		t.Fatalf("repo update args = (%q,%q), want (%q, reviewer)",
+			roles.lastUpdateID, roles.lastUpdateName, testAdminRoleID)
 	}
 }
 
@@ -394,12 +479,12 @@ func TestAdminRole_Update_RenameSystemRoleConflict(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			roles := &mockAdminRoleRepoForCRUD{
-				findResult: &domain.Role{ID: "r-x", Name: domain.RoleName(tc.roleName)},
+				findResult: &domain.Role{ID: testAdminRoleID, Name: domain.RoleName(tc.roleName)},
 			}
 			authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 			uc, _ := buildAdminRoleUC(roles, authChk)
 
-			outcome, err := uc.Update(authedCtx("admin-1"), "r-x", "renamed")
+			outcome, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "renamed")
 			if tc.wantSystem {
 				if err != nil {
 					t.Fatalf("expected nil error on system-role refusal, got %v", err)
@@ -407,10 +492,10 @@ func TestAdminRole_Update_RenameSystemRoleConflict(t *testing.T) {
 				if outcome.SystemRoleConflict == nil {
 					t.Fatalf("expected SystemRoleConflict, got nil; outcome=%+v", outcome)
 				}
-				if outcome.SystemRoleConflict.ID != "r-x" ||
+				if outcome.SystemRoleConflict.ID != testAdminRoleID ||
 					outcome.SystemRoleConflict.Name != tc.roleName {
-					t.Fatalf("SystemRoleConflict = %+v, want {ID:r-x Name:%s}",
-						outcome.SystemRoleConflict, tc.roleName)
+					t.Fatalf("SystemRoleConflict = %+v, want {ID:%s Name:%s}",
+						outcome.SystemRoleConflict, testAdminRoleID, tc.roleName)
 				}
 				if outcome.Role != nil || outcome.Validation != nil {
 					t.Fatalf("expected only SystemRoleConflict on system-role refusal, got %+v", outcome)
@@ -446,7 +531,7 @@ func TestAdminRole_Update_FindRepoError_Wrapped(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	_, err := uc.Update(authedCtx("admin-1"), "r-1", "moderator")
+	_, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "moderator")
 	assertInternalChain(t, err, "usecase: admin role update: find")
 	require.ErrorIs(t, err, roles.findErr)
 	require.Zero(t, roles.updateCalls)
@@ -459,7 +544,7 @@ func TestAdminRole_Update_NotFound(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	outcome, err := uc.Update(authedCtx("admin-1"), "missing", "moderator")
+	outcome, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "moderator")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -478,13 +563,13 @@ func TestAdminRole_Update_DuplicateOnRepo(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 		updateErr:  repository.ErrRoleDuplicate,
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	outcome, err := uc.Update(authedCtx("admin-1"), "r-1", "reviewer")
+	outcome, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "reviewer")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -501,13 +586,13 @@ func TestAdminRole_Update_TOCTOUNotFound(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 		updateErr:  repository.ErrRoleNotFound,
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	outcome, err := uc.Update(authedCtx("admin-1"), "r-1", "reviewer")
+	outcome, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "reviewer")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -523,19 +608,19 @@ func TestAdminRole_Delete_Success(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	if err := uc.Delete(authedCtx("admin-1"), "r-1"); err != nil {
+	if err := uc.Delete(authedCtx("admin-1"), testAdminRoleID); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if roles.deleteCalls != 1 {
 		t.Fatalf("expected 1 repo delete call, got %d", roles.deleteCalls)
 	}
-	if roles.lastDeleteID != "r-1" {
-		t.Fatalf("repo delete id = %q, want r-1", roles.lastDeleteID)
+	if roles.lastDeleteID != testAdminRoleID {
+		t.Fatalf("repo delete id = %q, want %q", roles.lastDeleteID, testAdminRoleID)
 	}
 }
 
@@ -556,12 +641,12 @@ func TestAdminRole_Delete_SystemRoleForbidden(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			roles := &mockAdminRoleRepoForCRUD{
-				findResult: &domain.Role{ID: "r-x", Name: domain.RoleName(tc.roleName)},
+				findResult: &domain.Role{ID: testAdminRoleID, Name: domain.RoleName(tc.roleName)},
 			}
 			authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 			uc, _ := buildAdminRoleUC(roles, authChk)
 
-			err := uc.Delete(authedCtx("admin-1"), "r-x")
+			err := uc.Delete(authedCtx("admin-1"), testAdminRoleID)
 			if tc.want == "FORBIDDEN" {
 				assertForbidden(t, err, fmt.Sprintf("cannot delete system role %q", tc.roleName))
 				if roles.deleteCalls != 0 {
@@ -588,7 +673,7 @@ func TestAdminRole_Delete_FindRepoError_Wrapped(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	err := uc.Delete(authedCtx("admin-1"), "r-1")
+	err := uc.Delete(authedCtx("admin-1"), testAdminRoleID)
 	_, validation := errors.AsType[*ucerr.ValidationError](err)
 	require.False(t, validation)
 	assertInternalChain(t, err, "usecase: admin role delete: find")
@@ -603,7 +688,7 @@ func TestAdminRole_Delete_NotFound(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	err := uc.Delete(authedCtx("admin-1"), "missing")
+	err := uc.Delete(authedCtx("admin-1"), testAdminRoleID)
 	assertValidationError(t, err, "id", "role not found")
 	if roles.deleteCalls != 0 {
 		t.Fatalf("expected 0 repo delete calls, got %d", roles.deleteCalls)
@@ -615,13 +700,13 @@ func TestAdminRole_Delete_TOCTOUNotFound(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 		deleteErr:  repository.ErrRoleNotFound,
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	err := uc.Delete(authedCtx("admin-1"), "r-1")
+	err := uc.Delete(authedCtx("admin-1"), testAdminRoleID)
 	assertValidationError(t, err, "id", "role not found")
 }
 
@@ -629,13 +714,13 @@ func TestAdminRole_Delete_RepoInternalError(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 		deleteErr:  errors.New("boom: db blew up"),
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	err := uc.Delete(authedCtx("admin-1"), "r-1")
+	err := uc.Delete(authedCtx("admin-1"), testAdminRoleID)
 	assertInternalChain(t, err, "usecase: admin role delete")
 }
 
@@ -643,13 +728,13 @@ func TestAdminRole_Update_RepoInternalError(t *testing.T) {
 	t.Parallel()
 
 	roles := &mockAdminRoleRepoForCRUD{
-		findResult: &domain.Role{ID: "r-1", Name: "moderator"},
+		findResult: &domain.Role{ID: testAdminRoleID, Name: "moderator"},
 		updateErr:  errors.New("boom: db blew up"),
 	}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	outcome, err := uc.Update(authedCtx("admin-1"), "r-1", "reviewer")
+	outcome, err := uc.Update(authedCtx("admin-1"), testAdminRoleID, "reviewer")
 
 	if outcome.Role != nil || outcome.Validation != nil || outcome.SystemRoleConflict != nil {
 		t.Fatalf("expected zero-value outcome, got %+v", outcome)
@@ -664,7 +749,7 @@ func TestAdminRole_Get_RepoError_Wrapped(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	got, err := uc.Get(authedCtx("admin-1"), "r-1")
+	got, err := uc.Get(authedCtx("admin-1"), testAdminRoleID)
 	require.Nil(t, got)
 	assertInternalChain(t, err, "usecase: admin role get")
 	require.ErrorIs(t, err, roles.findErr)
@@ -677,7 +762,7 @@ func TestAdminRole_Get_NotFoundReturnsNilNil(t *testing.T) {
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	got, err := uc.Get(authedCtx("admin-1"), "missing")
+	got, err := uc.Get(authedCtx("admin-1"), testAdminRoleID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -689,12 +774,12 @@ func TestAdminRole_Get_NotFoundReturnsNilNil(t *testing.T) {
 func TestAdminRole_Get_Found(t *testing.T) {
 	t.Parallel()
 
-	want := &domain.Role{ID: "r-1", Name: "moderator"}
+	want := &domain.Role{ID: testAdminRoleID, Name: "moderator"}
 	roles := &mockAdminRoleRepoForCRUD{findResult: want}
 	authChk := &adminAuthChecker{admins: map[string]bool{"admin-1": true}}
 	uc, _ := buildAdminRoleUC(roles, authChk)
 
-	got, err := uc.Get(authedCtx("admin-1"), "r-1")
+	got, err := uc.Get(authedCtx("admin-1"), testAdminRoleID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -759,7 +844,7 @@ func testAdminRoleWrite(t *testing.T, admin bool, op string) {
 	t.Helper()
 	caller := &callerTxStub{t: t, tx: &fakeTx{}, admin: admin}
 	checker := &adminAuthChecker{admins: map[string]bool{"caller": true}}
-	roles := &mockAdminRoleRepoForCRUD{findResult: &domain.Role{ID: "r", Name: "reviewer"}}
+	roles := &mockAdminRoleRepoForCRUD{findResult: &domain.Role{ID: testAdminRoleID, Name: "reviewer"}}
 	uc := NewAdminRole(caller.run, roles, NewAdminGate(checker, caller))
 	ctx := authedCtx("caller")
 	var err error
@@ -767,9 +852,9 @@ func testAdminRoleWrite(t *testing.T, admin bool, op string) {
 	case "create":
 		_, err = uc.Create(ctx, "editor")
 	case "update":
-		_, err = uc.Update(ctx, "r", "editor")
+		_, err = uc.Update(ctx, testAdminRoleID, "editor")
 	case "delete":
-		err = uc.Delete(ctx, "r")
+		err = uc.Delete(ctx, testAdminRoleID)
 	default:
 		t.Fatal(op)
 	}

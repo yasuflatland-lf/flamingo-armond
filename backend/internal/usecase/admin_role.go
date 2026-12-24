@@ -60,7 +60,11 @@ func (u *adminRoleUsecase) Get(ctx context.Context, id string) (*domain.Role, er
 	if _, err := u.adminGate.Require(ctx, "usecase: admin role: check admin"); err != nil {
 		return nil, err
 	}
-	role, err := u.roles.FindByID(ctx, domain.RoleID(id))
+	roleID, ok := domain.ParseID[domain.RoleID](id)
+	if !ok {
+		return nil, nil
+	}
+	role, err := u.roles.FindByID(ctx, roleID)
 	if err != nil {
 		if errors.Is(err, repository.ErrRoleNotFound) {
 			return nil, nil
@@ -126,11 +130,16 @@ func (u *adminRoleUsecase) Update(ctx context.Context, id, name string) (UpdateR
 	}
 
 	const prefix = "usecase: admin role update"
+	operation := prefix + ": find"
+	roleID, ok := domain.ParseID[domain.RoleID](id)
+	if !ok {
+		info, err := mapAdminRoleError(repository.ErrRoleNotFound, "id", operation)
+		return UpdateRoleOutcome{Validation: info}, err
+	}
+
 	var out UpdateRoleOutcome
 	var repoErr error
-	operation := prefix + ": find"
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		roleID := domain.RoleID(id)
 		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, roleID)
 		if err != nil {
 			repoErr = err
@@ -164,10 +173,14 @@ func (u *adminRoleUsecase) Delete(ctx context.Context, id string) error {
 	}
 
 	const prefix = "usecase: admin role delete"
-	var repoErr error
 	operation := prefix + ": find"
+	roleID, ok := domain.ParseID[domain.RoleID](id)
+	if !ok {
+		return lowerValidationInfo(mapAdminRoleError(repository.ErrRoleNotFound, "id", operation))
+	}
+
+	var repoErr error
 	err = u.adminGate.RunWriteTx(ctx, u.tx, callerID, prefix, func(tx repository.Tx) error {
-		roleID := domain.RoleID(id)
 		existing, err := u.roles.FindByIDForUpdateTx(ctx, tx, roleID)
 		if err != nil {
 			repoErr = err
