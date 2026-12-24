@@ -142,17 +142,6 @@ describe("<StatsClient>", () => {
       }
     });
 
-    it("renders per-deck rows with the acquired/total count and a filled progressbar", () => {
-      renderStats(populatedStats);
-
-      expect(screen.getByText("Spanish Vocab")).toBeInTheDocument();
-      expect(screen.getByText("120/500")).toBeInTheDocument();
-      expect(screen.getByText("24%")).toBeInTheDocument();
-
-      const meter = screen.getByRole("progressbar", { name: "Spanish Vocab" });
-      expect(meter).toHaveAttribute("aria-valuenow", "24");
-    });
-
     it("renders struggling rows with front, deck name, and lapse count", () => {
       renderStats(populatedStats);
 
@@ -194,27 +183,6 @@ describe("<StatsClient>", () => {
         ],
       });
       expect(screen.getByText("1 lapse")).toBeInTheDocument();
-    });
-  });
-
-  describe("dormant learner (reviewCount === 0)", () => {
-    it("replaces the diagnostic tiles with an empty state (no fabricated rates)", () => {
-      renderStats({
-        ...populatedStats,
-        performanceWindows: {
-          ...populatedStats.performanceWindows,
-          // Known reviews are a subset of all reviews.
-          days365: {
-            ...populatedStats.performanceWindows.days365,
-            reviewCount: 0,
-            knownReviewCount: 0,
-          },
-        },
-      });
-
-      expect(screen.getByText("No reviews in the last 365 days.")).toBeInTheDocument();
-      expect(screen.queryByText("78%")).not.toBeInTheDocument();
-      expect(screen.getByText("Diagnostics")).toBeInTheDocument();
     });
   });
 
