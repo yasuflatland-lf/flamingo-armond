@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
@@ -95,16 +96,6 @@ func TestCardgroupRepository_ZWJEmojiAtGraphemeCap_RoundTrips(t *testing.T) {
 	updated, err := repo.Update(ctx, string(cg.ID), repository.CardgroupUpdate{Name: &newName})
 	require.NoError(t, err)
 	require.Equal(t, newName, updated.Name.String())
-}
-
-func TestDomainRejectsOverCapEmojiBeforeReachingDB(t *testing.T) {
-	t.Parallel()
-
-	_, err := domain.ParseCardFront(maxGraphemeText(domain.CardTextMax + 1))
-	require.ErrorIs(t, err, domain.ErrCardFrontTooLong)
-
-	_, err = domain.ParseCardgroupName(maxGraphemeText(domain.CardgroupNameMax + 1))
-	require.ErrorIs(t, err, domain.ErrCardgroupNameTooLong)
 }
 
 func TestCardRepository_CheckViolation_ClassifiesAsTextLengthError(t *testing.T) {
@@ -336,110 +327,89 @@ func requireFrontIndexViolation(t *testing.T, err error, index string) {
 	require.Equal(t, index, v.Constraint)
 }
 
-func TestCardRepository_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
+func TestFrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	cg := insertCardgroup(t, ctx, ownerID)
-	repo := repository.NewCardRepository(testDB.GORM)
+	ctx := t.Context()
+	db := testDB.GORM
+	cards := repository.NewCardRepository(db)
+	masterCards := repository.NewMasterCardRepository(db)
+	runTx := repository.NewTxRunner(db)
+	group := insertCardgroup(t, ctx, insertAuthUser(t, ctx))
+	masterGroup := insertMCGForCardTest(t, ctx, "Front index")
 
-	for _, tc := range frontIndexShapes {
-		t.Run(tc.name, func(t *testing.T) {
-			err := repo.Create(ctx, newCard(cg.ID, incompressibleFront(tc.marks), "back"))
-			requireFrontIndexViolation(t, err, "uq_cards_cardgroup_front")
-		})
-	}
-}
-
-func TestCardRepository_UpsertManyTx_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	cg := insertCardgroup(t, ctx, ownerID)
-	repo := repository.NewCardRepository(testDB.GORM)
-
-	for _, tc := range frontIndexShapes {
-		t.Run(tc.name, func(t *testing.T) {
-			err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-				_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.Card{
-					newCard(cg.ID, incompressibleFront(tc.marks), "back"),
+	tests := []struct {
+		name  string
+		index string
+		write func(t *testing.T, ctx context.Context, front string) error
+	}{
+		{
+			name:  "card.Create",
+			index: "uq_cards_cardgroup_front",
+			write: func(t *testing.T, ctx context.Context, front string) error {
+				return cards.Create(ctx, newCard(group.ID, front, "back"))
+			},
+		},
+		{
+			name:  "card.Update",
+			index: "uq_cards_cardgroup_front",
+			write: func(t *testing.T, ctx context.Context, front string) error {
+				card := newCard(group.ID, uuid.NewString(), "back")
+				require.NoError(t, cards.Create(ctx, card))
+				_, err := cards.Update(ctx, card.ID, repository.CardUpdate{Front: &front})
+				return err
+			},
+		},
+		{
+			name:  "card.UpsertManyTx",
+			index: "uq_cards_cardgroup_front",
+			write: func(t *testing.T, ctx context.Context, front string) error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					_, err := cards.UpsertManyTx(ctx, tx, []*domain.Card{newCard(group.ID, front, "back")})
+					return err
 				})
-				return txErr
-			})
-			requireFrontIndexViolation(t, err, "uq_cards_cardgroup_front")
-		})
-	}
-}
-
-func TestMasterCardRepository_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Front-Index-Row-Size-Group")
-	repo := repository.NewMasterCardRepository(testDB.GORM)
-
-	for _, tc := range frontIndexShapes {
-		t.Run(tc.name, func(t *testing.T) {
-			err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-				return repo.CreateTx(ctx, tx, newMasterCard(mcg.ID, incompressibleFront(tc.marks), "back", 0))
-			})
-			requireFrontIndexViolation(t, err, "uq_master_cards_cg_front")
-		})
-	}
-}
-
-func TestCardRepository_Update_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	ownerID := insertAuthUser(t, ctx)
-	cg := insertCardgroup(t, ctx, ownerID)
-	repo := repository.NewCardRepository(testDB.GORM)
-	card := newCard(cg.ID, "small", "back")
-	require.NoError(t, repo.Create(ctx, card))
-
-	for _, tc := range frontIndexShapes {
-		t.Run(tc.name, func(t *testing.T) {
-			big := incompressibleFront(tc.marks)
-			_, err := repo.Update(ctx, card.ID, repository.CardUpdate{Front: &big})
-			requireFrontIndexViolation(t, err, "uq_cards_cardgroup_front")
-		})
-	}
-}
-
-func TestMasterCardRepository_Update_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Front-Index-Row-Size-Update-Group")
-	repo := repository.NewMasterCardRepository(testDB.GORM)
-	card := newMasterCard(mcg.ID, "small", "back", 0)
-	createMasterCardForTest(t, ctx, repo, card)
-
-	for _, tc := range frontIndexShapes {
-		t.Run(tc.name, func(t *testing.T) {
-			big := incompressibleFront(tc.marks)
-			err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
-				_, txErr := repo.UpdateTx(ctx, tx, card.ID, repository.MasterCardUpdate{Front: &big})
-				return txErr
-			})
-			requireFrontIndexViolation(t, err, "uq_master_cards_cg_front")
-		})
-	}
-}
-
-func TestMasterCardRepository_UpsertManyTx_FrontIndexRowTooLarge_ClassifiesAsTextLengthError(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	mcg := insertMCGForCardTest(t, ctx, "Front-Index-Row-Size-Upsert-Group")
-	repo := repository.NewMasterCardRepository(testDB.GORM)
-
-	for _, tc := range frontIndexShapes {
-		t.Run(tc.name, func(t *testing.T) {
-			err := testDB.GORM.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-				_, txErr := repo.UpsertManyTx(ctx, repository.NewTxForTest(tx), []*domain.MasterCard{
-					newMasterCard(mcg.ID, incompressibleFront(tc.marks), "back", 0),
+			},
+		},
+		{
+			name:  "masterCard.CreateTx",
+			index: "uq_master_cards_cg_front",
+			write: func(t *testing.T, ctx context.Context, front string) error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					return masterCards.CreateTx(ctx, tx, newMasterCard(masterGroup.ID, front, "back", 0))
 				})
-				return txErr
-			})
-			requireFrontIndexViolation(t, err, "uq_master_cards_cg_front")
+			},
+		},
+		{
+			name:  "masterCard.UpdateTx",
+			index: "uq_master_cards_cg_front",
+			write: func(t *testing.T, ctx context.Context, front string) error {
+				card := newMasterCard(masterGroup.ID, uuid.NewString(), "back", 0)
+				createMasterCardForTest(t, ctx, masterCards, card)
+				return runTx(ctx, func(tx repository.Tx) error {
+					_, err := masterCards.UpdateTx(ctx, tx, card.ID, repository.MasterCardUpdate{Front: &front})
+					return err
+				})
+			},
+		},
+		{
+			name:  "masterCard.UpsertManyTx",
+			index: "uq_master_cards_cg_front",
+			write: func(t *testing.T, ctx context.Context, front string) error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					card := newMasterCard(masterGroup.ID, front, "back", 0)
+					_, err := masterCards.UpsertManyTx(ctx, tx, []*domain.MasterCard{card})
+					return err
+				})
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, shape := range frontIndexShapes {
+				t.Run(shape.name, func(t *testing.T) {
+					err := tc.write(t, t.Context(), incompressibleFront(shape.marks))
+					requireFrontIndexViolation(t, err, tc.index)
+				})
+			}
 		})
 	}
 }

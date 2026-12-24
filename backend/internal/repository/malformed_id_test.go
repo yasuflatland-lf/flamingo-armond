@@ -291,6 +291,16 @@ func TestEmptyIDs_IssueNoQuery(t *testing.T) {
 			run: func(t *testing.T, ctx context.Context, db *gorm.DB, ids []string) {
 				got, err := NewUserCardFSRSRepository(db).FindByUserAndCardIDs(ctx, "user-id", ids)
 				require.NoError(t, err)
+				require.NotNil(t, got)
+				require.Empty(t, got)
+			},
+		},
+		{
+			name: "user card FSRS FindByUserAndCardIDsTx",
+			run: func(t *testing.T, ctx context.Context, db *gorm.DB, ids []string) {
+				got, err := NewUserCardFSRSRepository(db).FindByUserAndCardIDsTx(ctx, gormTx{db: db}, "user-id", ids)
+				require.NoError(t, err)
+				require.NotNil(t, got)
 				require.Empty(t, got)
 			},
 		},

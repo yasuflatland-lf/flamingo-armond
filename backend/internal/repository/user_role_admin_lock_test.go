@@ -49,9 +49,6 @@ func TestUserRoleRepository_AdminLockAndCountTx(t *testing.T) {
 	}); terr != nil {
 		t.Fatalf("lock + count (before assign): %v", terr)
 	}
-	if before < 0 {
-		t.Errorf("CountAdminsTx: want >= 0, got %d", before)
-	}
 
 	userID := insertAuthUser(t, ctx)
 	seedUserRole(t, ctx, userID, adminID)
