@@ -677,6 +677,8 @@ func TestCardUsecase_ListCardsByCardgroupConnection_NonOwner(t *testing.T) {
 	assertUnauthenticated(t, err)
 }
 
+const cardCursorID = "abcdef12-3456-789a-bcde-123456789abc"
+
 func TestCardUsecase_ListCardsByCardgroupConnection_AfterWithoutFirst(t *testing.T) {
 	t.Parallel()
 	cardRepo := &mockCardRepository{}
@@ -684,7 +686,7 @@ func TestCardUsecase_ListCardsByCardgroupConnection_AfterWithoutFirst(t *testing
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	after := idCursor("card-abc")
+	after := idCursor(cardCursorID)
 	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
 		CardgroupID: "cg1",
 		After:       after,
@@ -700,7 +702,7 @@ func TestCardUsecase_ListCardsByCardgroupConnection_DefaultsAndPaging(t *testing
 
 	rows := make([]*domain.Card, 21)
 	for i := range rows {
-		rows[i] = &domain.Card{ID: fmt.Sprintf("card-%02d", i), CardgroupID: domain.CardgroupID("cg1")}
+		rows[i] = &domain.Card{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i), CardgroupID: domain.CardgroupID("cg1")}
 	}
 	cardRepo := &mockCardRepository{findPageRows: rows, findPageTotal: 50}
 	uc := NewCardUsecase(cardRepo,
@@ -726,12 +728,8 @@ func TestCardUsecase_ListCardsByCardgroupConnection_DefaultsAndPaging(t *testing
 	if total := mustCountTotal(t, out.CountTotal); total != 50 {
 		t.Fatalf("expected TotalCount=50, got %d", total)
 	}
-	if out.StartCur != "card-00" {
-		t.Fatalf("expected StartCur=card-00, got %q", out.StartCur)
-	}
-	if out.EndCur != "card-19" {
-		t.Fatalf("expected EndCur=card-19, got %q", out.EndCur)
-	}
+	require.Equal(t, "00000000-0000-4000-8000-000000000000", out.StartCur)
+	require.Equal(t, "00000000-0000-4000-8000-000000000019", out.EndCur)
 	if cardRepo.capturedFindPage.first != 21 {
 		t.Fatalf("expected repo.first=21, got %d", cardRepo.capturedFindPage.first)
 	}
@@ -753,6 +751,32 @@ func TestCardUsecase_ResolveCursor_MalformedV1_ReturnsBadUserInput(t *testing.T)
 	assertValidationError(t, err, "after", "")
 }
 
+func TestCardUsecase_ResolveCursor_NonUUIDID_ReturnsBadUserInput(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{"abc", "urn:uuid:" + cardCursorID, "{" + cardCursorID + "}"} {
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+			repo := &mockCardRepository{
+				countFn: func(context.Context, string, *string) (int64, error) {
+					t.Fatal("unexpected CountByCardgroup call")
+					return 0, nil
+				},
+			}
+			uc := NewCardUsecase(repo,
+				&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}},
+				newTestLogger(),
+			)
+			_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
+				CardgroupID: "cg1", First: intPtr(2), After: idCursor(id),
+			})
+			assertValidationError(t, err, "after", "invalid cursor")
+			require.Zero(t, repo.findByIDCalls)
+			require.Empty(t, repo.capturedFindPage.cardgroupID)
+		})
+	}
+}
+
 func cardIDOrdering() PageOrdering {
 	return PageOrdering{
 		OrderBy:   "id",
@@ -769,7 +793,7 @@ func TestCardUsecase_ResolveCursor_V2OrderingMismatch_Rejected(t *testing.T) {
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	v2 := orderedCursor("card-abc", PageOrdering{OrderBy: "updated_at", Direction: "DESC"}, "2026-07-20T00:00:00Z")
+	v2 := orderedCursor(cardCursorID, PageOrdering{OrderBy: "updated_at", Direction: "DESC"}, "2026-07-20T00:00:00Z")
 	_, err := uc.(*cardUsecase).resolveCardCursor(
 		v2, cardIDOrdering(), "after",
 	)
@@ -783,7 +807,7 @@ func TestCardUsecase_ResolveCursor_IDOnly(t *testing.T) {
 		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
 		newTestLogger(),
 	)
-	after := idCursor("card-abc")
+	after := idCursor(cardCursorID)
 	c, err := uc.(*cardUsecase).resolveCardCursor(
 		after, cardIDOrdering(), "after",
 	)
@@ -793,9 +817,7 @@ func TestCardUsecase_ResolveCursor_IDOnly(t *testing.T) {
 	if c == nil {
 		t.Fatal("expected non-nil cursor, got nil")
 	}
-	if c.ID != "card-abc" {
-		t.Fatalf("expected decoded ID=card-abc, got %q", c.ID)
-	}
+	require.Equal(t, cardCursorID, c.ID)
 }
 
 func decodeJSONRecords(t *testing.T, data []byte) []map[string]any {

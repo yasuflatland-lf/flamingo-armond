@@ -476,6 +476,19 @@ func TestMasterCard_DeleteMasterCards_DropsMalformedIDs(t *testing.T) {
 	}
 }
 
+func TestMasterCard_DeleteMasterCards_DropsNonCanonicalUUIDForms(t *testing.T) {
+	t.Parallel()
+	mc := &mockMasterCardWriteRepo{deleteManyResult: 2}
+	uc := newMasterCardWriteUC(t, mc, true)
+	ids, valid := mixedBulkDeleteIDs()
+
+	n, err := uc.DeleteMasterCards(authedCtx("admin1"), ids)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), n)
+	require.True(t, mc.deleteManyCalled)
+	require.Equal(t, valid, mc.deleteManyIDs)
+}
+
 func TestMasterCard_DeleteMasterCards_AllMalformedNoOp(t *testing.T) {
 	t.Parallel()
 	mc := &mockMasterCardWriteRepo{}

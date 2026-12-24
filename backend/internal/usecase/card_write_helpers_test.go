@@ -13,7 +13,35 @@ import (
 	"github.com/google/uuid"
 	"github.com/rotisserie/eris"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 )
+
+func TestIsCanonicalUUID(t *testing.T) {
+	t.Parallel()
+
+	const id = "abcdef12-3456-789a-bcde-123456789abc"
+	require.True(t, isCanonicalUUID(id))
+	require.True(t, isCanonicalUUID(strings.ToUpper(id)))
+	require.False(t, isCanonicalUUID("urn:uuid:"+id))
+	require.False(t, isCanonicalUUID("{"+id+"}"))
+	require.False(t, isCanonicalUUID(strings.ReplaceAll(id, "-", "")))
+	require.False(t, isCanonicalUUID(""))
+	require.False(t, isCanonicalUUID("not-a-uuid"))
+	require.False(t, isCanonicalUUID("z"+id[1:]))
+}
+
+func TestIsCanonicalUUID_Property_AcceptsOnlyThe36CharForm(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(rt *rapid.T) {
+		raw := rapid.SliceOfN(rapid.Byte(), 16, 16).Draw(rt, "uuid")
+		id := uuid.UUID(raw).String()
+		require.True(rt, isCanonicalUUID(id))
+		require.False(rt, isCanonicalUUID("urn:uuid:"+id))
+		require.False(rt, isCanonicalUUID("{"+id+"}"))
+		require.False(rt, isCanonicalUUID(strings.ReplaceAll(id, "-", "")))
+	})
+}
 
 func TestFilterParseableIDs(t *testing.T) {
 	t.Parallel()
@@ -21,7 +49,7 @@ func TestFilterParseableIDs(t *testing.T) {
 	valid1 := uuid.NewString()
 	valid2 := uuid.NewString()
 
-	got := filterParseableIDs([]string{"not-a-uuid", valid1, "", valid2})
+	got := filterParseableIDs([]string{"not-a-uuid", valid1, "urn:uuid:" + valid1, "", valid2})
 	require.Equal(t, []string{valid1, valid2}, got,
 		"valid ids must survive in their original order")
 
