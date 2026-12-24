@@ -104,7 +104,28 @@ func findMasterCardgroupByID(db *gorm.DB, id, prefix string) (*domain.MasterCard
 	return masterCardgroupToDomain(row)
 }
 
-// Without a unique constraint on name, concurrent lookups could both insert the same deck.
+const masterCardgroupsNameIndex = "uq_master_cardgroups_name_lower"
+
+var ErrMasterCardgroupDuplicateName = errors.New("repository: master cardgroup: duplicate name")
+
+func classifyMasterCardgroupDuplicateName(err error) error {
+	if pgConstraintViolation(err, "23505", masterCardgroupsNameIndex) {
+		return ErrMasterCardgroupDuplicateName
+	}
+	return nil
+}
+
+func masterCardgroupWriteError(err error, prefix string) error {
+	if classified := classifyMasterCardgroupDuplicateName(err); classified != nil {
+		return classified
+	}
+	if classified := classifyTextLengthViolation(err); classified != nil {
+		return classified
+	}
+	return eris.Wrap(err, prefix)
+}
+
+// The lock coordinates concurrent syncs. The unique index also protects against admin writes.
 // The database length check is looser than the domain's grapheme limit.
 func (r *masterCardgroupRepo) EnsureByName(ctx context.Context, name string, now time.Time) (*domain.MasterCardgroup, error) {
 	cgName, err := domain.ParseCardgroupName(name)
@@ -115,12 +136,12 @@ func (r *masterCardgroupRepo) EnsureByName(ctx context.Context, name string, now
 
 	var out *domain.MasterCardgroup
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", "master", canonical).Error; err != nil {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(lower(?)))", "master", canonical).Error; err != nil {
 			return eris.Wrap(err, "repository: master cardgroup: ensure by name: advisory lock")
 		}
 
 		var row gormMasterCardgroup
-		err := tx.Where("name = ?", canonical).Take(&row).Error
+		err := tx.Where("lower(name) = lower(?)", canonical).Take(&row).Error
 		if err == nil {
 			out, err = masterCardgroupToDomain(row)
 			return err
@@ -137,7 +158,7 @@ func (r *masterCardgroupRepo) EnsureByName(ctx context.Context, name string, now
 		if err := tx.
 			Clauses(clause.Returning{Columns: []clause.Column{{Name: "updated_at"}}}).
 			Create(&row).Error; err != nil {
-			return eris.Wrap(err, "repository: master cardgroup: ensure by name: create")
+			return masterCardgroupWriteError(err, "repository: master cardgroup: ensure by name: create")
 		}
 		out, err = masterCardgroupToDomain(row)
 		return err
@@ -153,10 +174,7 @@ func (r *masterCardgroupRepo) CreateTx(ctx context.Context, tx Tx, m *domain.Mas
 	if err := tx.conn().WithContext(ctx).
 		Clauses(clause.Returning{Columns: []clause.Column{{Name: "updated_at"}}}).
 		Create(&row).Error; err != nil {
-		if classified := classifyTextLengthViolation(err); classified != nil {
-			return classified
-		}
-		return eris.Wrap(err, "repository: master cardgroup: create")
+		return masterCardgroupWriteError(err, "repository: master cardgroup: create")
 	}
 	m.UpdatedAt = row.UpdatedAt
 	return nil
@@ -182,10 +200,7 @@ func (r *masterCardgroupRepo) UpdateTx(ctx context.Context, tx Tx, id string, pa
 
 	res := tx.conn().WithContext(ctx).Model(&gormMasterCardgroup{}).Where("id = ?", id).Updates(updates)
 	if res.Error != nil {
-		if classified := classifyTextLengthViolation(res.Error); classified != nil {
-			return nil, classified
-		}
-		return nil, eris.Wrap(res.Error, "repository: master cardgroup: update")
+		return nil, masterCardgroupWriteError(res.Error, "repository: master cardgroup: update")
 	}
 	// The database trigger refreshes updated_at.
 	return refetchAfterUpdate(res.RowsAffected, ErrNotFound,

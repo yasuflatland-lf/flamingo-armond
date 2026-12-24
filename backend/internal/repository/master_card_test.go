@@ -18,7 +18,7 @@ func newMCGForCardTest(name string) *domain.MasterCardgroup {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	return &domain.MasterCardgroup{
 		ID:               uuid.NewString(),
-		Name:             domain.CardgroupName(name),
+		Name:             domain.CardgroupName(name + " " + uuid.NewString()),
 		Version:          1,
 		Status:           domain.MasterStatusDraft,
 		IsDefaultStarter: false,

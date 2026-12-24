@@ -218,12 +218,29 @@ func TestMasterCardgroupRepository_EnsureByName_TrimsName(t *testing.T) {
 
 func TestMasterCardgroupRepository_EnsureByName_Race(t *testing.T) {
 	t.Parallel()
+	name := "Ensure Race Master " + uuid.NewString()
+	checkEnsureByNameRace(t, name, name)
+}
+
+func TestMasterCardgroupRepository_EnsureByName_Race_CaseVariants(t *testing.T) {
+	t.Parallel()
+	suffix := uuid.NewString()
+	checkEnsureByNameRace(t, "Deck "+suffix, "DECK "+suffix)
+}
+
+func requireSingleMasterName(t *testing.T, name string) {
+	t.Helper()
+	var count int64
+	require.NoError(t, testDB.GORM.Table("master_cardgroups").Where("lower(name) = lower(?)", name).Count(&count).Error)
+	require.Equal(t, int64(1), count)
+}
+
+func checkEnsureByNameRace(t *testing.T, first, second string) {
+	t.Helper()
 	ctx := context.Background()
 	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
-
-	name := "Ensure Race Master " + uuid.NewString()
-
-	const workers = 2
+	names := []string{first, second}
+	workers := len(names)
 	results := make([]*domain.MasterCardgroup, workers)
 	errs := make([]error, workers)
 	var wg sync.WaitGroup
@@ -231,7 +248,7 @@ func TestMasterCardgroupRepository_EnsureByName_Race(t *testing.T) {
 	for i := 0; i < workers; i++ {
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = repo.EnsureByName(ctx, name, time.Now().UTC())
+			results[i], errs[i] = repo.EnsureByName(ctx, names[i], time.Now().UTC())
 		}(i)
 	}
 	wg.Wait()
@@ -243,6 +260,7 @@ func TestMasterCardgroupRepository_EnsureByName_Race(t *testing.T) {
 	require.NotNil(t, results[1])
 	require.Equal(t, results[0].ID, results[1].ID,
 		"concurrent EnsureByName must produce exactly one row")
+	requireSingleMasterName(t, first)
 }
 
 func TestMasterCardgroupRepository_Update_PartialPatch(t *testing.T) {
@@ -457,4 +475,22 @@ func filterMasterCardgroupsByIDs(rows []*domain.MasterCardgroup, wantIDs []strin
 		}
 	}
 	return out
+}
+
+func TestMasterCardgroupRepository_EnsureByName_FindsCaseVariant(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	suffix := uuid.NewString()
+	deck := newMasterCardgroupMinimal("Deck " + suffix)
+	createMasterCardgroupForTest(t, ctx, repo, deck)
+	name := "DECK " + suffix
+	got, err := repo.EnsureByName(ctx, name, time.Now().UTC())
+	require.NoError(t, err)
+	require.Equal(t, deck.ID, got.ID)
+	require.Equal(t, deck.Name, got.Name)
+	stored, err := repo.FindByID(ctx, deck.ID)
+	require.NoError(t, err)
+	require.Equal(t, deck.Name, stored.Name)
+	requireSingleMasterName(t, name)
 }

@@ -17,6 +17,8 @@ const (
 	cardsCardgroupFK = "cards_cardgroup_id_fkey"
 	cardsPK          = "cards_pkey"
 
+	masterCardgroupsPK = "master_cardgroups_pkey"
+
 	masterCardsCardgroupFK = "master_cards_master_cardgroup_id_fkey"
 	masterCardsPK          = "master_cards_pkey"
 
@@ -33,12 +35,13 @@ const (
 )
 
 var (
-	cardgroupsConstraints      = []string{cardgroupsOwnerFK, cardgroupsPK}
-	cardsConstraints           = []string{cardsCardgroupFK, cardsPK, cardsFrontIndex}
-	masterCardsConstraints     = []string{masterCardsCardgroupFK, masterCardsPK, masterCardsFrontIndex}
-	rolesConstraints           = []string{rolesNameKey, rolesPK}
-	userPreferencesConstraints = []string{userPreferencesCardgroupFK, userPreferencesPK, userPreferencesUserFK}
-	userRolesConstraints       = []string{userRolesPK, userRolesRoleFK, userRolesUserFK}
+	cardgroupsConstraints       = []string{cardgroupsOwnerFK, cardgroupsPK}
+	cardsConstraints            = []string{cardsCardgroupFK, cardsPK, cardsFrontIndex}
+	masterCardgroupsConstraints = []string{masterCardgroupsPK, masterCardgroupsNameIndex}
+	masterCardsConstraints      = []string{masterCardsCardgroupFK, masterCardsPK, masterCardsFrontIndex}
+	rolesConstraints            = []string{rolesNameKey, rolesPK}
+	userPreferencesConstraints  = []string{userPreferencesCardgroupFK, userPreferencesPK, userPreferencesUserFK}
+	userRolesConstraints        = []string{userRolesPK, userRolesRoleFK, userRolesUserFK}
 )
 
 type acceptedViolation struct {
@@ -87,6 +90,13 @@ var constraintClassifiers = []struct {
 		classify:    classifyMasterCardDuplicateFront,
 		constraints: masterCardsConstraints,
 		accepted:    []acceptedViolation{{"23505", masterCardsFrontIndex, ErrCardDuplicateFront}},
+		notFound:    false,
+	},
+	{
+		name:        "classifyMasterCardgroupDuplicateName",
+		classify:    classifyMasterCardgroupDuplicateName,
+		constraints: masterCardgroupsConstraints,
+		accepted:    []acceptedViolation{{"23505", masterCardgroupsNameIndex, ErrMasterCardgroupDuplicateName}},
 		notFound:    false,
 	},
 	{

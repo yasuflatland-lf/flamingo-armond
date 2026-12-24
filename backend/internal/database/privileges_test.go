@@ -127,7 +127,7 @@ func TestAPIRoles_OwnRowWritesArePermissionDenied(t *testing.T) {
 		{"user_card_fsrs_insert", fx.userA, insertUserCardFSRSSQL(), []any{fx.userA, fx.cardB, time.Now().UTC()}},
 		{"user_preferences_insert", fx.userC, insertUserPreferencesSQL(), []any{fx.userC}},
 		{"roles_admin_insert", fx.adminUser, `INSERT INTO public.roles (name) VALUES ($1)`, []any{uniqueName("bypass-role")}},
-		{"master_cardgroups_admin_insert", fx.adminUser, `INSERT INTO public.master_cardgroups (name) VALUES ($1)`, []any{"bypass master"}},
+		{"master_cardgroups_admin_insert", fx.adminUser, `INSERT INTO public.master_cardgroups (name) VALUES ($1)`, []any{"bypass master " + uuid.NewString()}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

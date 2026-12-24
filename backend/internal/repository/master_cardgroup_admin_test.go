@@ -294,3 +294,52 @@ func TestMasterCardgroupRepository_UpdateTx_EmptyPatch_ReadsOnTx(t *testing.T) {
 	require.Equal(t, m.ID, got.ID)
 	require.Equal(t, m.Name, got.Name)
 }
+
+func TestMasterCardgroupRepository_CreateTx_DuplicateNameIgnoringCase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	suffix := uuid.NewString()
+	deck := newMasterCardgroupMinimal("Deck " + suffix)
+	createMasterCardgroupForTest(t, ctx, repo, deck)
+	name := "DECK " + suffix
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		return repo.CreateTx(ctx, tx, newMasterCardgroupMinimal(name))
+	})
+	require.ErrorIs(t, err, repository.ErrMasterCardgroupDuplicateName)
+}
+
+func TestMasterCardgroupRepository_UpdateTx_RenameToExistingNameIgnoringCase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	suffix := uuid.NewString()
+	deck := newMasterCardgroupMinimal("Deck " + suffix)
+	createMasterCardgroupForTest(t, ctx, repo, deck)
+	name := "DECK " + suffix
+	other := newMasterCardgroupMinimal("Other " + suffix)
+	createMasterCardgroupForTest(t, ctx, repo, other)
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, other.ID, repository.MasterCardgroupUpdate{Name: &name})
+		return err
+	})
+	require.ErrorIs(t, err, repository.ErrMasterCardgroupDuplicateName)
+}
+
+func TestMasterCardgroupRepository_UpdateTx_OwnNameCaseChange_Succeeds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := repository.NewMasterCardgroupRepository(testDB.GORM)
+	suffix := uuid.NewString()
+	deck := newMasterCardgroupMinimal("Deck " + suffix)
+	createMasterCardgroupForTest(t, ctx, repo, deck)
+	name := "DECK " + suffix
+	err := repository.NewTxRunner(testDB.GORM)(ctx, func(tx repository.Tx) error {
+		_, err := repo.UpdateTx(ctx, tx, deck.ID, repository.MasterCardgroupUpdate{Name: &name})
+		return err
+	})
+	require.NoError(t, err)
+	stored, err := repo.FindByID(ctx, deck.ID)
+	require.NoError(t, err)
+	require.Equal(t, name, stored.Name.String())
+}

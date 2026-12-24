@@ -16,7 +16,7 @@ Optional:
 - `NOTION_MAX_ATTEMPTS`: default `5`.
 - `NOTION_MAX_ELAPSED`: default `20s` (kept below the server's 35s `WriteTimeout`).
 
-Master cardgroups are owner-less: the destination deck is identified by `NOTION_MASTER_CARDGROUP_NAME` alone. The backend resolves the name to a master cardgroup id via `MasterCardgroupRepository.EnsureByName`, which serializes lookup-then-insert under a `pg_advisory_xact_lock(hashtext('master'), hashtext(name))` so concurrent runs cannot create duplicate-name rows. No owner UUID is required.
+Set `NOTION_MASTER_CARDGROUP_NAME` to the destination deck name. No owner UUID is required. `MasterCardgroupRepository.EnsureByName` matches names case-insensitively and preserves the stored spelling. Concurrent syncs coordinate through `pg_advisory_xact_lock(hashtext('master'), hashtext(lower(name)))`. The unique index `uq_master_cardgroups_name_lower` enforces case-insensitive uniqueness across all writes.
 
 ## GitHub Actions
 

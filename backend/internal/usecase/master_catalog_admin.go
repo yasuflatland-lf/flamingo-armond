@@ -96,6 +96,7 @@ type PublishMasterOutcome struct {
 func mapMasterAdminErr(err error, wrap string) (*InputValidationInfo, error) {
 	return classifyRepoErr(err, wrap, []SentinelMapping{
 		{repository.ErrNotFound, "id", "master cardgroup not found"},
+		{repository.ErrMasterCardgroupDuplicateName, "name", "master cardgroup name already exists"},
 	})
 }
 
@@ -171,7 +172,8 @@ func (u *masterCatalogAdminUsecase) CreateMaster(ctx context.Context, in CreateM
 		info, err = liftValidationErr(translated)
 		return CreateMasterOutcome{Validation: info}, err
 	}
-	return CreateMasterOutcome{}, wrapInfraErr(repoErr, prefix)
+	info, err = mapMasterAdminErr(repoErr, prefix)
+	return CreateMasterOutcome{Validation: info}, err
 }
 
 func isMasterWritePassthrough(err error) bool {

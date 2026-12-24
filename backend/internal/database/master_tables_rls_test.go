@@ -36,9 +36,9 @@ func TestMasterTablesRLS_AdminOnly(t *testing.T) {
 			`SELECT count(*) FROM public.master_cardgroups WHERE id = $1`, fx.groupID), 1)
 
 		execDeniedAs(t, ctx, probePool, fx.nonAdminUser,
-			`INSERT INTO public.master_cardgroups (name) VALUES ($1)`, "non-admin blocked group")
+			`INSERT INTO public.master_cardgroups (name) VALUES ($1)`, "non-admin blocked group "+uuid.NewString())
 		assertRows(t, execOKAs(t, ctx, probePool, fx.adminUser,
-			`INSERT INTO public.master_cardgroups (name) VALUES ($1)`, "admin created group"), 1)
+			`INSERT INTO public.master_cardgroups (name) VALUES ($1)`, "admin created group "+uuid.NewString()), 1)
 	})
 
 	t.Run("master_cards", func(t *testing.T) {
@@ -75,7 +75,7 @@ func createMasterRLSFixture(t *testing.T, ctx context.Context, sqlDB *sql.DB) ma
 	groupID := uuid.NewString()
 	if _, err := sqlDB.ExecContext(ctx,
 		`INSERT INTO public.master_cardgroups (id, name) VALUES ($1, $2)`,
-		groupID, "seeded master group"); err != nil {
+		groupID, "seeded master group "+uuid.NewString()); err != nil {
 		t.Fatalf("seed master_cardgroups: %v", err)
 	}
 

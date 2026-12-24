@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -19,7 +20,7 @@ func TestTextLengthChecks_UpperBounds(t *testing.T) {
 	groupID := insertRLSCardgroup(t, ctx, sqlDB, ownerID, "Length checks")
 	var masterGroupID string
 	if err := sqlDB.QueryRowContext(ctx,
-		`INSERT INTO public.master_cardgroups (name) VALUES ('Length checks') RETURNING id`).Scan(&masterGroupID); err != nil {
+		`INSERT INTO public.master_cardgroups (name) VALUES ($1) RETURNING id`, "Length checks "+uuid.NewString()).Scan(&masterGroupID); err != nil {
 		t.Fatalf("insert master cardgroup: %v", err)
 	}
 
@@ -51,6 +52,10 @@ func TestTextLengthChecks_UpperBounds(t *testing.T) {
 			defer tx.Rollback(ctx)
 
 			value := strings.Repeat("x", tc.limit)
+			if tc.constraint == "master_cardgroups_name_length" {
+				suffix := uuid.NewString()
+				value = value[:tc.limit-len(suffix)] + suffix
+			}
 			if _, err := tx.Exec(ctx, tc.insert, append(tc.args, value)...); err != nil {
 				t.Fatalf("insert at length %d: %v", tc.limit, err)
 			}
