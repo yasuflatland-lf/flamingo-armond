@@ -51,20 +51,8 @@ const dueCardJoin = "LEFT JOIN user_card_fsrs ucs ON ucs.user_id = ? AND ucs.car
 const reviewKey = "floor(extract(epoch FROM (?::timestamptz - ucs_last_review)) / 86400) / greatest(ucs_stability, 0.001)"
 const weakestReviewOrder = reviewKey + " DESC, ucs_due ASC, id ASC"
 const reviewOrder = reviewKey + " ASC, ucs_due ASC, id ASC"
-const newCardOrder = "created_at DESC, position DESC, id DESC"
 
-// In go-fsrs, retrievability decreases as elapsed days divided by stability increases.
-// dateDiffRaw floors elapsed days and constrainStability clamps stability.
-// Separate limits prevent a backlog of new cards from displacing reviews.
-// UNION ALL does not guarantee row order.
-func findDueCardsOn(db *gorm.DB, userID, cardgroupID string, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
-	userID = coalesceUserIDForJoin(userID)
-	if limit <= 0 {
-		return domain.LearnQueueCandidates{}, nil
-	}
-
-	const wrapMsg = "repository: card: find due cards"
-	const query = `WITH due_reviews AS (
+var findDueCardsQuery = `WITH due_reviews AS (
     SELECT ` + dueCardColumns + `
     FROM cards ` + dueCardJoin + `
     WHERE cards.cardgroup_id = ? AND ucs.due IS NOT NULL AND ucs.due < ?
@@ -77,17 +65,29 @@ SELECT * FROM (
     SELECT 1 AS bucket, row_number() OVER (ORDER BY ` + weakestReviewOrder + `) AS rn, w.*
     FROM (SELECT * FROM due_reviews ORDER BY ` + weakestReviewOrder + ` LIMIT ?) w
     UNION ALL
-    SELECT 2 AS bucket, row_number() OVER (ORDER BY ` + newCardOrder + `) AS rn, n.*
+    SELECT 2 AS bucket, row_number() OVER (ORDER BY ` + cardBatchOrderBy("") + `) AS rn, n.*
     FROM (
         SELECT * FROM (
             SELECT ` + dueCardColumns + `
             FROM cards ` + dueCardJoin + `
             WHERE cards.cardgroup_id = ? AND ucs.due IS NULL
-        ) j ORDER BY ` + newCardOrder + ` LIMIT ?
+        ) j ORDER BY ` + cardBatchOrderBy("") + ` LIMIT ?
     ) n
 ) q ORDER BY bucket, rn`
+
+// In go-fsrs, retrievability decreases as elapsed days divided by stability increases.
+// dateDiffRaw floors elapsed days and constrainStability clamps stability.
+// Separate limits prevent a backlog of new cards from displacing reviews.
+// UNION ALL does not guarantee row order.
+func findDueCardsOn(db *gorm.DB, userID, cardgroupID string, window domain.LearnWindow, limit int) (domain.LearnQueueCandidates, error) {
+	userID = coalesceUserIDForJoin(userID)
+	if limit <= 0 {
+		return domain.LearnQueueCandidates{}, nil
+	}
+
+	const wrapMsg = "repository: card: find due cards"
 	var rows []dueCardRow
-	if err := db.Raw(query,
+	if err := db.Raw(findDueCardsQuery,
 		userID, cardgroupID, window.DueBefore, window.ReviewedBefore,
 		window.Now, window.Now, limit,
 		window.Now, window.Now, domain.ForgottenReviewSlots(limit),
