@@ -10,6 +10,7 @@ import {
   ImportMasterCardgroupDocument,
 } from "@/generated/graphql";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../../messages/en.json";
 import CatalogDeckClient from "./catalog-deck-client";
 import type { CatalogDeck } from "./catalog-deck-header";
 import { catalogCardsDefaultVars } from "./queries";
@@ -408,7 +409,9 @@ describe("<CatalogDeckClient>", () => {
     expect(await screen.findByText("hello")).toBeInTheDocument();
     await user.type(screen.getByTestId("cards-search-input"), "zzz");
 
-    expect(await screen.findByTestId("catalog-deck-query-error")).toHaveTextContent("boom");
+    expect(await screen.findByTestId("catalog-deck-query-error")).toHaveTextContent(
+      enMessages.Errors.internal,
+    );
     expect(screen.queryByTestId("catalog-deck-card-list")).toBeNull();
     expect(screen.queryByTestId("catalog-deck-empty-search")).toBeNull();
     expect(screen.queryByTestId("catalog-deck-empty")).toBeNull();
@@ -431,7 +434,9 @@ describe("<CatalogDeckClient>", () => {
     expect(await screen.findByTestId("catalog-deck-empty")).toBeInTheDocument();
     await user.type(screen.getByTestId("cards-search-input"), "zzz");
 
-    expect(await screen.findByTestId("catalog-deck-query-error")).toHaveTextContent("boom");
+    expect(await screen.findByTestId("catalog-deck-query-error")).toHaveTextContent(
+      enMessages.Errors.internal,
+    );
     expect(screen.queryByTestId("catalog-deck-empty-search")).toBeNull();
     expect(screen.queryByTestId("catalog-deck-empty")).toBeNull();
   });
@@ -601,7 +606,7 @@ describe("<CatalogDeckClient>", () => {
     fireIntersect();
 
     const banner = await screen.findByTestId("catalog-deck-fetch-more-error");
-    expect(banner).toHaveTextContent("Could not reach the server. Please try again.");
+    expect(banner).toHaveTextContent(enMessages.Errors.network);
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("goodbye")).toBeInTheDocument();

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/rotisserie/eris"
 
@@ -24,7 +23,8 @@ var (
 )
 
 type NotionSyncMasterCardgroupRepository interface {
-	EnsureByName(ctx context.Context, name string, now time.Time) (*domain.MasterCardgroup, error)
+	LockAndFindByNameTx(ctx context.Context, tx repository.Tx, name domain.CardgroupName) (*domain.MasterCardgroup, error)
+	CreateTx(ctx context.Context, tx repository.Tx, m *domain.MasterCardgroup) error
 }
 
 type NotionSyncMasterCardRepository interface {
@@ -131,29 +131,37 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 	}
 
 	now := u.clock.Now().UTC()
-	cardgroup, err := u.masterCardgroupRepo.EnsureByName(ctx, cgName.String(), now)
-	if err != nil {
-		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncPersist, err), "ensure master cardgroup")
-	}
-
-	plan := computeSyncPlan(rows, parseErrs, unreadable, cardgroup.ID, now)
-	// Logging here keeps computeSyncPlan testable without a fake logger.
-	for _, skip := range plan.DomainSkips {
-		u.warnSkippedMasterRow(ctx, cardgroup.ID, skip.Position, skip.Reason)
-	}
-
-	out := MasterNotionSyncOutput{
-		CardgroupID: cardgroup.ID,
-		ParseErrors: plan.ParseErrors,
-		KeptPages:   plan.KeptPages,
-	}
-	// Pruning with an empty keep-set would wipe the published deck.
-	if plan.NothingValidToPersist() {
-		u.warnNoCards(ctx, len(plan.KeptPages))
-		return out, nil
-	}
-	out.Parsed = plan.Rows
+	var plan notionSyncPlan
+	var out MasterNotionSyncOutput
 	err = runInTx(ctx, u.tx, func(tx repository.Tx) error {
+		cardgroup, err := u.masterCardgroupRepo.LockAndFindByNameTx(ctx, tx, cgName)
+		isNew := errors.Is(err, repository.ErrNotFound)
+		if isNew {
+			cardgroup, err = domain.NewDraftMasterCardgroup(cgName, now)
+			if err != nil {
+				return eris.Wrap(err, "build draft master cardgroup")
+			}
+		} else if err != nil {
+			return eris.Wrap(err, "find master cardgroup")
+		} else {
+			out.CardgroupID = cardgroup.ID
+		}
+
+		plan = computeSyncPlan(rows, parseErrs, unreadable, cardgroup.ID, now)
+		// Logging here keeps computeSyncPlan testable without a fake logger.
+		for _, skip := range plan.DomainSkips {
+			u.warnSkippedMasterRow(ctx, cardgroup.ID, skip.Position, skip.Reason)
+		}
+		// Pruning with an empty keep-set would wipe the published deck.
+		if plan.NothingValidToPersist() {
+			return nil
+		}
+		if isNew {
+			if err := u.masterCardgroupRepo.CreateTx(ctx, tx, cardgroup); err != nil {
+				return eris.Wrap(err, "create master cardgroup")
+			}
+			out.CardgroupID = cardgroup.ID
+		}
 		upserted, err := u.masterCardRepo.UpsertManyTx(ctx, tx, plan.Cards)
 		if err != nil {
 			return eris.Wrap(err, "upsert master cards")
@@ -179,6 +187,13 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 	if err != nil {
 		return MasterNotionSyncOutput{}, eris.Wrap(errors.Join(ErrNotionSyncPersist, err), "persist master cards")
 	}
+	out.ParseErrors = plan.ParseErrors
+	out.KeptPages = plan.KeptPages
+	if plan.NothingValidToPersist() {
+		u.warnNoCards(ctx, len(plan.KeptPages))
+		return out, nil
+	}
+	out.Parsed = plan.Rows
 	if !plan.PruneSafe() {
 		for _, page := range plan.KeptPages {
 			if page.Reason != NotionKeptPageNoCards {
@@ -186,7 +201,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 			}
 			out.ParseErrors = append(out.ParseErrors, zeroCardPageDiagnostic(page.PageID))
 			u.logger.WarnContext(ctx, "notion sync: zero-card page kept",
-				"cardgroup_id", cardgroup.ID,
+				"cardgroup_id", out.CardgroupID,
 				"page_id", page.PageID,
 			)
 		}
@@ -196,7 +211,7 @@ func (u *MasterNotionSyncUsecase) Sync(ctx context.Context, input SyncToMasterIn
 			Kind:    CardImportErrKindHard,
 		})
 		u.logger.WarnContext(ctx, "notion sync: stale-card prune deferred",
-			"cardgroup_id", cardgroup.ID,
+			"cardgroup_id", out.CardgroupID,
 			"skipped_pages", len(plan.KeptPages),
 		)
 	}

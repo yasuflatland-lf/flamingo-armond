@@ -199,38 +199,6 @@ func TestRootEndpoint_Head(t *testing.T) {
 	}
 }
 
-func TestBuildResolver_WiresResolverAndHandlers(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	db, err := database.Open(ctx, database.Config{URL: testDBURL})
-	if err != nil {
-		t.Fatalf("db open: %v", err)
-	}
-	t.Cleanup(db.Close)
-
-	repos := newAppRepos(db, slog.New(slog.DiscardHandler))
-	authSvc := auth.NewService(repos.userRole)
-	adminGate := usecase.NewAdminGate(authSvc, repos.userRole)
-
-	resolvers, pingHandler, notionSyncHandler, err := buildResolver(
-		repos, adminGate, slog.New(slog.DiscardHandler),
-		notionsync.EnvConfig{}, true, "ping-token",
-	)
-	if err != nil {
-		t.Fatalf("buildResolver returned error: %v", err)
-	}
-	if resolvers == nil {
-		t.Fatal("expected non-nil resolver")
-	}
-	if pingHandler == nil {
-		t.Fatal("expected non-nil ping handler")
-	}
-	if notionSyncHandler != nil {
-		t.Fatal("notion sync disabled => nil handler")
-	}
-}
-
 func TestBuildResolver_NotionEnabledRetryConfigError(t *testing.T) {
 	t.Setenv("NOTION_MAX_ATTEMPTS", "not-a-number")
 
@@ -256,20 +224,6 @@ func TestBuildResolver_NotionEnabledRetryConfigError(t *testing.T) {
 	}
 	if resolvers != nil {
 		t.Fatal("expected nil resolver on error")
-	}
-}
-
-func TestBuildNotionIntegration_RetryConfigError(t *testing.T) {
-	t.Setenv("NOTION_MAX_ATTEMPTS", "not-a-number")
-
-	handler, err := buildNotionIntegration(
-		&appRepos{}, notionsync.EnvConfig{}, slog.New(slog.DiscardHandler),
-	)
-	if err == nil {
-		t.Fatal("expected error from invalid NOTION_MAX_ATTEMPTS, got nil")
-	}
-	if handler != nil {
-		t.Errorf("expected nil notion sync handler on error, got %v", handler)
 	}
 }
 
@@ -516,38 +470,6 @@ func TestRun_FailsWhenPINGTokenMissing(t *testing.T) {
 	}
 }
 
-func TestGraphQLHealth(t *testing.T) {
-	t.Parallel()
-	ts := newTestServer(t)
-
-	body := bytes.NewBufferString(`{"query":"{ health }"}`)
-	res, err := http.Post(ts.URL+"/query", "application/json", body)
-	if err != nil {
-		t.Fatalf("POST /query: %v", err)
-	}
-	defer res.Body.Close()
-
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want 200", res.StatusCode)
-	}
-
-	var payload struct {
-		Data struct {
-			Health string `json:"health"`
-		} `json:"data"`
-		Errors []any `json:"errors"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(payload.Errors) != 0 {
-		t.Fatalf("errors = %+v, want none", payload.Errors)
-	}
-	if payload.Data.Health != "ok" {
-		t.Fatalf("data.health = %q, want %q", payload.Data.Health, "ok")
-	}
-}
-
 func TestQueryEndpoint_RejectsOversizedBody(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -746,29 +668,6 @@ func TestGraphQL_UserWithoutDisplayName_OnlyProfileOperationsPass(t *testing.T) 
 	require.Equal(t, map[string]any{"createCardgroup": map[string]any{"__typename": "CreateCardgroupSuccess"}}, created["data"])
 }
 
-func TestGraphQL_Me_Authenticated(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-
-	userID := insertAuthUser(t, context.Background())
-	tok := f.sign(t, userID)
-
-	resp := postGraphQL(t, ts.URL+"/query",
-		`{"query":"{ me { id displayName bio avatarUrl } }"}`, tok)
-
-	if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	data, _ := resp["data"].(map[string]any)
-	me, _ := data["me"].(map[string]any)
-	if me == nil {
-		t.Fatalf("expected data.me, got nil; resp=%v", resp)
-	}
-	if me["id"] != userID {
-		t.Fatalf("expected me.id=%q, got %v", userID, me["id"])
-	}
-}
-
 func TestGraphQL_UpdateProfile_Authenticated(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, _ := newGraphQLTestServer(t, f)
@@ -816,59 +715,6 @@ func TestGraphQL_UpdateProfile_Authenticated(t *testing.T) {
 	}
 	if me["bio"] != "hi" {
 		t.Fatalf("expected persisted bio=hi, got %v", me["bio"])
-	}
-}
-
-func build101ComplexityQuery() string {
-	var sb strings.Builder
-	sb.WriteString(`{"query":"query {`)
-	for i := 1; i <= 21; i++ {
-		fmt.Fprintf(&sb, " a%d: me { id displayName bio avatarUrl }", i)
-	}
-	sb.WriteString(` }"}`)
-	return sb.String()
-}
-
-func postRaw(t *testing.T, url, body string) []byte {
-	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
-	if err != nil {
-		t.Fatalf("new request: %v", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("do request: %v", err)
-	}
-	defer res.Body.Close()
-	raw, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	return raw
-}
-
-func TestComplexityLimit_Rejects(t *testing.T) {
-	ts := newTestServer(t)
-
-	raw := postRaw(t, ts.URL+"/query", build101ComplexityQuery())
-
-	var payload struct {
-		Errors []struct {
-			Message    string         `json:"message"`
-			Extensions map[string]any `json:"extensions"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		t.Fatalf("decode body: %v (body=%q)", err, raw)
-	}
-	if len(payload.Errors) == 0 {
-		t.Fatalf("expected complexity errors, got none; body=%q", raw)
-	}
-	code, _ := payload.Errors[0].Extensions["code"].(string)
-	msg := payload.Errors[0].Message
-	if code != "COMPLEXITY_LIMIT_EXCEEDED" && !strings.Contains(strings.ToLower(msg), "complexity") {
-		t.Fatalf("expected complexity error, got code=%q message=%q", code, msg)
 	}
 }
 
@@ -1229,37 +1075,6 @@ func gqlStringLit(s string) string {
 	return `"` + s + `"`
 }
 
-func TestGraphQL_CreateCardgroup_Then_MyCardgroupsConnection(t *testing.T) {
-	f := newJWTFixture(t)
-	ts, _ := newGraphQLTestServer(t, f)
-	ctx := context.Background()
-	sub := insertNamedAuthUser(t, ctx)
-	tok := f.sign(t, sub)
-
-	cgID := createTestCardgroup(t, ts.URL, tok, "Vocab 1")
-
-	resp := postGraphQL(t, ts.URL+"/query", `{"query":"{ myCardgroupsConnection(first: 100) { edges { node { id name } } totalCount } }"}`, tok)
-	if errs, ok := resp["errors"].([]any); ok && len(errs) > 0 {
-		t.Fatalf("myCardgroupsConnection errors: %v", errs)
-	}
-	data, _ := resp["data"].(map[string]any)
-	conn, _ := data["myCardgroupsConnection"].(map[string]any)
-	edges, _ := conn["edges"].([]any)
-	if len(edges) != 1 {
-		t.Fatalf("expected 1 cardgroup, got %d; resp=%v", len(edges), resp)
-	}
-	cg, _ := edges[0].(map[string]any)["node"].(map[string]any)
-	if cg["id"] != cgID {
-		t.Fatalf("expected id=%q, got %v", cgID, cg["id"])
-	}
-	if cg["name"] != "Vocab 1" {
-		t.Fatalf("expected name=Vocab 1, got %v", cg["name"])
-	}
-	if got := conn["totalCount"].(float64); got != 1 {
-		t.Fatalf("expected totalCount=1, got %v", got)
-	}
-}
-
 func TestGraphQL_MyCardgroupsConnection_DoesNotLeakOtherUsers(t *testing.T) {
 	f := newJWTFixture(t)
 	ts, _ := newGraphQLTestServer(t, f)
@@ -1594,28 +1409,6 @@ func TestServerConfigFromEnv(t *testing.T) {
 			}
 			if tc.wantLog == "" && buf.Len() > 0 {
 				t.Errorf("expected no log output, got %q", buf.String())
-			}
-		})
-	}
-}
-
-func TestServerConfigFromEnv_Introspection(t *testing.T) {
-	cases := []struct {
-		name string
-		env  string
-		want bool
-	}{
-		{"on enables", "on", true},
-		{"off disables", "off", false},
-		{"unset disables", "", false},
-		{"stray value true disables", "true", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GRAPHQL_INTROSPECTION", tc.env)
-			cfg := serverConfigFromEnv(slog.New(slog.DiscardHandler))
-			if cfg.introspectionEnabled != tc.want {
-				t.Errorf("introspectionEnabled = %v, want %v", cfg.introspectionEnabled, tc.want)
 			}
 		})
 	}

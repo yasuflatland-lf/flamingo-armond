@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { toast } from "sonner";
 import { AllCaughtUp } from "@/components/learn/all-caught-up";
 import { SwipeSession } from "@/components/learn/swipe-session";
 import { hasCards, type LearnDisplayMode } from "@/components/learn/types";
@@ -25,12 +26,16 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
   const tRetry = useTranslations("LearnSwipeRetry");
   const tCommon = useTranslations("Common");
   const [phase, setPhase] = useState<"learn" | "practice">("learn");
+  const onRatingNotCounted = useCallback(() => {
+    toast(t("ratingNotCounted"), { id: "learn-rating-not-counted" });
+  }, [t]);
 
   useMarkLastViewedCardgroup(cardgroupId, "[learn]");
   const { status, completionCheckFailure, retryCompletionCheck, queue, swipeFailure, onSwipe } =
     useLearnQueue({
       cardgroupId,
       initialCards,
+      onRatingNotCounted,
     });
 
   if (phase === "practice") {
@@ -51,7 +56,7 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
     }
     return (
       <ErrorBanner className="mx-auto flex max-w-xl flex-col items-center gap-3">
-        {completionCheckFailure?.message ?? tCommon("somethingWentWrong")}
+        {completionCheckFailure?.message}
         <Button variant="outline" onClick={retryCompletionCheck}>
           {tCommon("retry")}
         </Button>

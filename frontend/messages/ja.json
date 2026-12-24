@@ -21,6 +21,14 @@
     "deleteSelected": "選択を削除",
     "totalCount": "全{count, number}件"
   },
+  "Errors": {
+    "network": "サーバーに接続できませんでした。通信環境を確認して、もう一度お試しください。",
+    "unauthenticated": "セッションの有効期限が切れました。もう一度ログインしてください。",
+    "forbidden": "この操作を行う権限がありません。",
+    "internal": "サーバーで問題が発生しました。しばらくしてからもう一度お試しください。",
+    "cancelled": "処理が完了しませんでした。もう一度お試しください。",
+    "unknown": "予期しないエラーが発生しました。もう一度お試しください。"
+  },
   "Nav": {
     "cardgroups": "カードグループ",
     "catalog": "カタログ",
@@ -79,6 +87,7 @@
     "sessionExpired": "セッションの有効期限が切れました。",
     "signInAgain": "再度ログイン",
     "practiceLoadFailed": "今日の練習カードを読み込めませんでした。もう一度お試しください。",
+    "ratingNotCounted": "直前の評価は記録されませんでした。そのカードは復習済みです。",
     "swipeSaveFailed": "スワイプを保存できませんでした。もう一度お試しください。"
   },
   "LearnSwipeRetry": {
@@ -412,9 +421,9 @@
     "editRoleTitle": "ロールを編集",
     "editRoleAriaLabel": "ロール「{name}」を編集",
     "deleteRoleAriaLabel": "「{name}」を削除",
+    "deleteRoleForbidden": "このロールは削除できません。システムロールは保護されており、ロールを削除できるのは管理者だけです。",
     "roleDeleted": "ロール「{name}」を削除しました",
     "createRole": "作成",
-    "deleteAuthFailed": "セッションの有効期限が切れました。再度ログインしてください。",
     "systemRole": "システムロール",
     "roleNameLabel": "名前",
     "roleNamePlaceholder": "new-role-name",

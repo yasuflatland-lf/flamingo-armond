@@ -17,7 +17,7 @@ import { CatalogDeckFieldsFragment } from "@/features/catalog/documents";
 import { useMasterCatalogConnection } from "@/features/catalog/use-master-catalog-connection";
 import { useFragment } from "@/generated/fragment-masking";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
-import { getBackendErrorBanner } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 
 type SelectedDeck = { id: string; name: string };
 type ReviewState =
@@ -54,6 +54,7 @@ export function MergeFromCatalogSheet({
   onMerged,
 }: MergeFromCatalogSheetProps) {
   const t = useTranslations("Cardgroups");
+  const { bannerOf } = useBackendErrorText();
   const tCatalog = useTranslations("Catalog");
   const tCommon = useTranslations("Common");
   const {
@@ -109,9 +110,7 @@ export function MergeFromCatalogSheet({
     CatalogDeckFieldsFragment,
     edges.map((edge) => edge.node),
   );
-  const queryBannerError = queryError
-    ? (getBackendErrorBanner(queryError) ?? tCatalog("loadError"))
-    : null;
+  const queryBannerError = bannerOf(queryError, tCatalog("loadError"));
 
   const handleSelect = useCallback(
     async (id: string, name: string) => {

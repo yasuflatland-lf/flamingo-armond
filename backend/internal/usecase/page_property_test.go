@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"backend/internal/cursor"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -73,7 +72,7 @@ func TestAssemblePage_Property_PlusOneFetch(t *testing.T) {
 func TestValidateRelayArgs_Property_AfterRequiresPositiveFirst(t *testing.T) {
 	t.Parallel()
 	for _, first := range []*int{nil, intPtr(math.MinInt), intPtr(-1), intPtr(0), intPtr(1), intPtr(math.MaxInt)} {
-		for _, after := range []*string{nil, strPtr(""), strPtr("c")} {
+		for _, after := range []*PageCursor{nil, {}, idCursor("c")} {
 			err := validateRelayArgs(first, after)
 			if after == nil || (first != nil && *first > 0) {
 				require.NoError(t, err, "first=%v after=%v", first, after)
@@ -140,37 +139,11 @@ var (
 	genCursorDirection = rapid.SampledFrom([]string{"ASC", "DESC", ""})
 )
 
-func TestDecodeCursorOrBadInput_Property_PresentCursorDecodes(t *testing.T) {
-	t.Parallel()
-	rapid.Check(t, func(t *rapid.T) {
-		id := rapid.StringMatching(`[a-z0-9-]{1,36}`).Draw(t, "id")
-		field := genCursorField.Draw(t, "field")
-		v1 := cursor.Encode(id)
-		got, present, err := decodeCursorOrBadInput(&v1, field)
-		require.NoError(t, err)
-		require.True(t, present)
-		require.Equal(t, cursor.Payload{ID: id}, got)
-
-		p := cursor.Payload{
-			ID:        id,
-			OrderBy:   rapid.String().Draw(t, "orderBy"),
-			Direction: rapid.String().Draw(t, "direction"),
-			OrderKey:  rapid.String().Draw(t, "orderKey"),
-		}
-		v2 := cursor.EncodeV2(p)
-		got, present, err = decodeCursorOrBadInput(&v2, field)
-		require.NoError(t, err)
-		require.True(t, present)
-		p.HasOrdering = true
-		require.Equal(t, p, got)
-	})
-}
-
-func drawCursorOrderingPayload(t *rapid.T) cursor.Payload {
-	return cursor.Payload{
+func drawCursorOrderingPayload(t *rapid.T) PageCursor {
+	return PageCursor{
 		HasOrdering: rapid.Bool().Draw(t, "hasOrdering"),
-		OrderBy:     genCursorOrderBy.Draw(t, "orderBy"),
-		Direction:   genCursorDirection.Draw(t, "direction"),
+		Ordering: PageOrdering{OrderBy: genCursorOrderBy.Draw(t, "orderBy"),
+			Direction: genCursorDirection.Draw(t, "direction")},
 	}
 }
 
@@ -184,7 +157,7 @@ func TestRequireCursorOrdering_Property_RejectsIffOrderingDiffers(t *testing.T) 
 		}
 		field := genCursorField.Draw(t, "field")
 		err := requireCursorOrdering(p, req, field)
-		if !p.HasOrdering || (p.OrderBy == req.OrderBy && p.Direction == req.Direction) {
+		if !p.HasOrdering || (p.Ordering.OrderBy == req.OrderBy && p.Ordering.Direction == req.Direction) {
 			require.NoError(t, err)
 			return
 		}

@@ -1,12 +1,10 @@
 import { useApolloClient, useMutation } from "@apollo/client/react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RATING_META, SWIPE_RATING, type SwipeDirection } from "@/components/learn/types";
 import type { HandleSwipeInput, LearnNextDueCardsQuery } from "@/generated/graphql";
-import {
-  classifyMutationAuthError,
-  classifyQueryError,
-  getBackendErrorBanner,
-} from "@/lib/apollo/errors";
+import { classifyMutationAuthError, classifyQueryError } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import { learnDayKey } from "@/lib/learn/learn-day";
 import {
@@ -34,12 +32,12 @@ type SwipeFailure =
   | { kind: "save-failed"; retry: () => void }
   | { kind: "retry-expired" };
 
-type CompletionCheckFailure =
-  { kind: "session-expired" } | { kind: "other"; message: string | null };
+type CompletionCheckFailure = { kind: "session-expired" } | { kind: "other"; message: string };
 
 export interface UseLearnQueueInput {
   cardgroupId: string;
   initialCards: LearnCard[];
+  onRatingNotCounted: () => void;
 }
 
 export interface LearnQueue {
@@ -51,7 +49,13 @@ export interface LearnQueue {
   onSwipe: (card: LearnCard, direction: SwipeDirection) => Promise<void>;
 }
 
-export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput): LearnQueue {
+export function useLearnQueue({
+  cardgroupId,
+  initialCards,
+  onRatingNotCounted,
+}: UseLearnQueueInput): LearnQueue {
+  const { bannerOf } = useBackendErrorText();
+  const tCommon = useTranslations("Common");
   const client = useApolloClient();
   const [recheckNonce, setRecheckNonce] = useState(0);
   const [{ queue, check }, setSession] = useState<{ queue: LearnCard[]; check: CompletionCheck }>({
@@ -67,6 +71,10 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
 
   const [swipeFailure, setSwipeFailure] = useState<SwipeFailure | null>(null);
   const [handleSwipe] = useMutation(HandleSwipeMutation);
+  const onRatingNotCountedRef = useRef(onRatingNotCounted);
+  useEffect(() => {
+    onRatingNotCountedRef.current = onRatingNotCounted;
+  }, [onRatingNotCounted]);
 
   useEffect(() => {
     return subscribeFlamingo(FLAMINGO_EVENT.cardAdded, (detail) => {
@@ -207,11 +215,25 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
         setCompletionCheckFailure(
           classifyQueryError(err)?.kind === "unauthenticated"
             ? { kind: "session-expired" }
-            : { kind: "other", message: getBackendErrorBanner(err) ?? null },
+            : {
+                kind: "other",
+                message:
+                  bannerOf(err, tCommon("somethingWentWrong")) ?? tCommon("somethingWentWrong"),
+              },
         );
         setSession((current) => ({ ...current, check: "failed" }));
       });
-  }, [queue.length, pendingSwipes, check, recheckNonce, cardgroupId, client, syncLearnDay]);
+  }, [
+    queue.length,
+    pendingSwipes,
+    check,
+    recheckNonce,
+    cardgroupId,
+    client,
+    syncLearnDay,
+    bannerOf,
+    tCommon,
+  ]);
 
   // Retries need the original rating without another gesture.
   const applySwipe = useCallback(
@@ -268,6 +290,10 @@ export function useLearnQueue({ cardgroupId, initialCards }: UseLearnQueueInput)
 
       const payload = result.data?.handleSwipe;
       if (payload?.__typename === "HandleSwipeSuccess") {
+        if (!payload.counted) {
+          swipedThisSessionRef.current.delete(card.id);
+          if (isMountedRef.current) onRatingNotCountedRef.current();
+        }
         // Other cards may have become eligible since the last prefetch.
         exhaustedRef.current = false;
         return;

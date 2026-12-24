@@ -3,11 +3,10 @@ import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   classifyAndLogAuthOutcome,
+  classifyBackendError,
   classifyMutationAuthError,
   classifyQueryError,
-  getBackendErrorBanner,
   getBackendFieldErrors,
-  isHandledFieldError,
   mutationAuthBanner,
 } from "./errors";
 
@@ -16,8 +15,6 @@ type BackendError = { message: string; extensions?: Record<string, unknown> };
 function makeCombinedError(errors: BackendError[]): CombinedGraphQLErrors {
   return new CombinedGraphQLErrors({ errors });
 }
-
-const NETWORK_MESSAGE = "Could not reach the server. Please try again.";
 
 // Favor field errors and repeated INTERNAL codes so priority and overwrite rules get exercised.
 const graphQLErrorArb: fc.Arbitrary<BackendError> = fc.record({
@@ -45,19 +42,21 @@ function isFieldError(
 }
 
 describe("backend error laws (property)", () => {
-  it("isHandledFieldError is true only when every error is a BAD_USER_INPUT for a listed field", () => {
+  it("ignores BAD_USER_INPUT errors for known fields and returns null when nothing else is left", () => {
     fc.assert(
       fc.property(
         graphQLErrorsArb,
         fc.subarray(["name", "front", "bio", "back", ""]),
         (errors, fields) => {
-          const expected = errors.every((error) =>
-            fields.some(
-              (field) =>
-                error.extensions?.code === "BAD_USER_INPUT" && error.extensions?.field === field,
-            ),
+          const remaining = errors.filter(
+            ({ extensions }) =>
+              extensions?.code !== "BAD_USER_INPUT" ||
+              !fields.some((field) => field === extensions.field),
           );
-          expect(isHandledFieldError(makeCombinedError(errors), fields)).toBe(expected);
+          const expected = remaining.length
+            ? classifyBackendError(makeCombinedError(remaining))
+            : null;
+          expect(classifyBackendError(makeCombinedError(errors), fields)).toBe(expected);
         },
       ),
     );
@@ -74,54 +73,50 @@ describe("backend error laws (property)", () => {
     );
   });
 
-  it("picks the banner by priority: INTERNAL, then UNAUTHENTICATED, then the first non-field error", () => {
+  it("classifies by priority UNAUTHENTICATED, FORBIDDEN, INTERNAL, CANCELLED, then other, whatever the order", () => {
+    const codes = ["UNAUTHENTICATED", "FORBIDDEN", "INTERNAL", "CANCELLED", "UNKNOWN"];
     fc.assert(
-      fc.property(graphQLErrorsArb, (errors) => {
-        const internal = errors.find((e) => e.extensions?.code === "INTERNAL");
-        const expired = errors.some((e) => e.extensions?.code === "UNAUTHENTICATED");
-        const expected =
-          internal?.message ??
-          (expired
-            ? "Your session expired. Please sign in again."
-            : errors.find((e) => !isFieldError(e))?.message);
-        expect(getBackendErrorBanner(makeCombinedError(errors))).toBe(expected);
+      fc.property(fc.shuffledSubarray(codes, { minLength: 1 }), (order) => {
+        const first = codes.find((code) => order.includes(code));
+        const expected = first === "UNKNOWN" ? "other" : first?.toLowerCase();
+        const errors = order.map((code) => ({ message: "detail", extensions: { code } }));
+        expect(classifyBackendError(makeCombinedError(errors))).toBe(expected);
+        expect(classifyBackendError(makeCombinedError(errors.reverse()))).toBe(expected);
       }),
     );
   });
 
-  it("gives queries and mutations the kind of the first auth error", () => {
+  it("classifyQueryError and classifyMutationAuthError agree with classifyBackendError", () => {
     fc.assert(
       fc.property(graphQLErrorsArb, (errors) => {
-        const auth = errors
-          .map((e) => e.extensions?.code)
-          .find((code) => code === "FORBIDDEN" || code === "UNAUTHENTICATED");
         const err = makeCombinedError(errors);
-        expect(classifyMutationAuthError(err)).toBe(auth?.toLowerCase() ?? "other");
-        expect(classifyQueryError(err)?.kind).toBe(auth?.toLowerCase() ?? "banner");
+        const kind = classifyBackendError(err);
+        const auth = kind === "unauthenticated" || kind === "forbidden";
+        expect(classifyMutationAuthError(err)).toBe(auth ? kind : "other");
+        expect(classifyQueryError(err)).toEqual(auth ? { kind } : { kind: "banner", error: kind });
       }),
     );
+  });
+
+  it("classifies an empty error list as other", () => {
+    expect(classifyBackendError(makeCombinedError([]))).toBe("other");
   });
 });
 
 describe("errors that are not GraphQL responses", () => {
-  it("isHandledFieldError is false for a network failure and for an empty error list", () => {
-    expect(isHandledFieldError(new Error("Network failure"), ["front"])).toBe(false);
-    expect(isHandledFieldError(makeCombinedError([]), ["front"])).toBe(false);
-  });
-
-  it.each([null, undefined])("handles %s", (err) => {
+  it.each([null, undefined, false, 0, ""])("handles %s", (err) => {
     expect(getBackendFieldErrors(err)).toEqual({});
-    expect(getBackendErrorBanner(err)).toBeUndefined();
+    expect(classifyBackendError(err)).toBeNull();
     expect(classifyMutationAuthError(err)).toBe("other");
     expect(classifyQueryError(err)).toBeNull();
   });
 
-  it("handles a network failure", () => {
+  it("classifies a non-GraphQL error as network", () => {
     const err = new Error("Network failure");
     expect(getBackendFieldErrors(err)).toEqual({});
-    expect(getBackendErrorBanner(err)).toBe(NETWORK_MESSAGE);
+    expect(classifyBackendError(err)).toBe("network");
     expect(classifyMutationAuthError(err)).toBe("other");
-    expect(classifyQueryError(err)).toEqual({ kind: "banner", message: NETWORK_MESSAGE });
+    expect(classifyQueryError(err)).toEqual({ kind: "banner", error: "network" });
   });
 });
 

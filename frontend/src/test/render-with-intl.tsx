@@ -17,6 +17,8 @@ function Wrapper(
   );
 }
 
+export const IntlWrapper = Wrapper.bind(null, { locale: defaultLocale, messages: enMessages });
+
 export function renderWithIntl(
   ui: ReactElement,
   {

@@ -11,10 +11,11 @@ import { useFragment } from "@/generated/fragment-masking";
 import type { AdminUsersQuery as AdminUsersQueryResult } from "@/generated/graphql";
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import {
+  type BackendErrorKind,
   classifyQueryError,
-  getBackendErrorBanner,
   type QueryErrorKind,
 } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import {
   defineListConnectionConfig,
   useSearchableConnection,
@@ -56,6 +57,7 @@ function formatEditUserBannerError(
   kind: QueryErrorKind | null,
   editUserForbidden: string,
   unauthenticated: string,
+  bannerText: (error: BackendErrorKind) => string,
 ): string | null {
   if (!kind) return null;
   switch (kind.kind) {
@@ -64,13 +66,15 @@ function formatEditUserBannerError(
     case "unauthenticated":
       return unauthenticated;
     case "banner":
-      return kind.message;
+      return bannerText(kind.error);
   }
 }
 
 export function AdminUsersClient() {
   const t = useTranslations("Admin");
   const tCommon = useTranslations("Common");
+  const { bannerOf, textOf } = useBackendErrorText();
+  const tErrors = useTranslations("Errors");
   const tNav = useTranslations("Nav");
   const search = useHeaderTakeoverSearch();
   const searchQuery = search.query;
@@ -87,7 +91,7 @@ export function AdminUsersClient() {
   });
 
   const allRoles = useFragment(AdminRoleFieldsFragment, rolesData?.roles ?? []);
-  const rolesBannerError = getBackendErrorBanner(rolesError);
+  const rolesBannerError = bannerOf(rolesError, tCommon("somethingWentWrong"));
 
   const editUserId = sheet.state.mode === "edit" ? sheet.state.id : null;
   const editTarget = useSheetEditTarget({
@@ -105,6 +109,7 @@ export function AdminUsersClient() {
     editUserErrorKind,
     t("editUserForbidden"),
     t("unauthenticated"),
+    (e) => textOf(e, tErrors("unknown")),
   );
 
   const { reload } = editTarget;

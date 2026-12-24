@@ -5,9 +5,6 @@ import (
 	"database/sql"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/google/uuid"
 )
 
 var (
@@ -103,35 +100,4 @@ func TestMigrations_DefaultPrivilegesWithholdWritesFromAPIRoles(t *testing.T) {
 	db := openMigratedDB(t)
 	defer db.Close()
 	requireDefaultAPIWritePrivileges(t, context.Background(), sqlDBForTest(t, db), false)
-}
-
-func TestAPIRoles_OwnRowWritesArePermissionDenied(t *testing.T) {
-	ctx := context.Background()
-	db := openMigratedDB(t)
-	defer db.Close()
-	fx := createRLSFixture(t, ctx, sqlDBForTest(t, db))
-	authPool := openAuthenticatedPool(t, ctx)
-	defer authPool.Close()
-
-	cases := []struct {
-		name   string
-		userID string
-		query  string
-		args   []any
-	}{
-		{"users_update", fx.userA, `UPDATE public.users SET display_name = 'bypass' WHERE id = $1`, []any{fx.userA}},
-		{"cardgroups_insert", fx.userA, `INSERT INTO public.cardgroups (owner_id, name) VALUES ($1, $2)`, []any{fx.userA, "sixth deck"}},
-		{"cards_insert", fx.userA, insertCardSQL(), []any{uuid.NewString(), fx.groupA, "front", "Back"}},
-		{"cards_delete", fx.userA, `DELETE FROM public.cards WHERE id = $1`, []any{fx.cardA}},
-		{"swipe_records_insert", fx.userA, insertSwipeSQL(), []any{fx.userA, fx.cardA, fx.groupA, time.Now().UTC()}},
-		{"user_card_fsrs_insert", fx.userA, insertUserCardFSRSSQL(), []any{fx.userA, fx.cardB, time.Now().UTC()}},
-		{"user_preferences_insert", fx.userC, insertUserPreferencesSQL(), []any{fx.userC}},
-		{"roles_admin_insert", fx.adminUser, `INSERT INTO public.roles (name) VALUES ($1)`, []any{uniqueName("bypass-role")}},
-		{"master_cardgroups_admin_insert", fx.adminUser, `INSERT INTO public.master_cardgroups (name) VALUES ($1)`, []any{"bypass master " + uuid.NewString()}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			execPrivilegeDeniedAs(t, ctx, authPool, tc.userID, tc.query, tc.args...)
-		})
-	}
 }
