@@ -8,6 +8,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/graph-gophers/dataloader/v7"
+	"github.com/stretchr/testify/require"
 
 	"backend/graph/generated"
 	"backend/graph/resolver"
@@ -20,6 +21,7 @@ import (
 )
 
 type mockAdminUserUsecase struct {
+	gotAfter      *usecase.PageCursor
 	listResult    *usecase.Connection[*domain.User]
 	getResult     *domain.User
 	editOutcome   usecase.AdminEditUserOutcome
@@ -30,7 +32,8 @@ type mockAdminUserUsecase struct {
 	deleteCalls  int
 }
 
-func (m *mockAdminUserUsecase) List(_ context.Context, _ *int, _, _ *string) (*usecase.Connection[*domain.User], error) {
+func (m *mockAdminUserUsecase) List(_ context.Context, _ *int, after *usecase.PageCursor, _ *string) (*usecase.Connection[*domain.User], error) {
+	m.gotAfter = after
 	return m.listResult, nil
 }
 func (m *mockAdminUserUsecase) Get(_ context.Context, _ string) (*domain.User, error) {
@@ -119,6 +122,17 @@ func ctxWithRolesRepo(base context.Context, repo *mockRoleByUserIDRepo) context.
 		),
 	}
 	return loader.WithContext(base, loaders)
+}
+
+func TestAdminUserResolver_Users_DecodesAfter(t *testing.T) {
+	t.Parallel()
+	mock := &mockAdminUserUsecase{}
+	qr := (&resolver.Resolver{AdminUserUC: mock}).Query()
+	first := 5
+	raw := cursor.Encode("u1")
+	_, err := qr.Users(t.Context(), &first, &raw, nil)
+	require.NoError(t, err)
+	require.Equal(t, &usecase.PageCursor{ID: "u1"}, mock.gotAfter)
 }
 
 const usersQuery = `{"query":"{ users(first: 5) { edges { cursor node { id } } pageInfo { hasNextPage hasPreviousPage startCursor endCursor } totalCount } }"}`
