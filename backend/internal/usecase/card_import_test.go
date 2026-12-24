@@ -343,7 +343,7 @@ func TestCardImportUsecase_Import_KeepsPositionOfExistingCards(t *testing.T) {
 	require.Len(t, repo.captured, 2)
 }
 
-func TestCardImportUsecase_NonOwnerUnauthenticated(t *testing.T) {
+func TestCardImportUsecase_NonOwnerNotFound(t *testing.T) {
 	t.Parallel()
 
 	pairs := [][2]string{{"apple", jpRunes(3)}}
@@ -358,7 +358,7 @@ func TestCardImportUsecase_NonOwnerUnauthenticated(t *testing.T) {
 		CardgroupID: "cg-target",
 		Payload:     payload,
 	})
-	assertUnauthenticated(t, err)
+	assertValidationError(t, err, "cardgroupId", "cardgroup not found")
 	if cgRepo.findCalls != 1 {
 		t.Fatalf("expected 1 cardgroup ownership lookup, got %d", cgRepo.findCalls)
 	}

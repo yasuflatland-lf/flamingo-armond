@@ -134,7 +134,11 @@ func TestConnectionCounts_Property_MatchFullWalk(t *testing.T) {
 			}
 			checkCountWalk(t, term, first, published, catalog.CountPublished, catalog.FindPublishedPage, catalogCursor)
 			checkCountWalk(t, term, first, want, catalog.CountAnyStatus, catalog.FindPageAnyStatus, catalogCursor)
-			checkCountWalk(t, term, first, want, users.CountMatching, users.ListPage, func(u *domain.User) *string { id := string(u.ID); return &id })
+			checkCountWalk(t, term, first, want, users.CountMatching, users.ListPage, func(u *domain.User) *repository.UserCursor {
+				cursor, err := users.FindCursor(ctx, string(u.ID))
+				require.NoError(t, err)
+				return cursor
+			})
 		})
 	}
 }
