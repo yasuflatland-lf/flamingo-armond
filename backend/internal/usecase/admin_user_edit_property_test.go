@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -21,14 +20,14 @@ import (
 
 type adminEditRow struct {
 	user  domain.User
-	roles map[string]bool
+	roles map[domain.RoleID]bool
 }
 
 // A shallow snapshot suffices because writes replace rows and role sets.
 type adminEditDB struct {
 	adminUserRepository
 	rows                map[string]adminEditRow
-	roles               map[string]*domain.Role
+	roles               map[domain.RoleID]*domain.Role
 	count               int64
 	writes              []string
 	failures            map[string]error
@@ -37,25 +36,25 @@ type adminEditDB struct {
 }
 
 func newAdminEditDB(otherAdmin bool, count int64) *adminEditDB {
-	otherRole := "general"
+	var otherRole domain.RoleID = generalRoleID
 	if otherAdmin {
-		otherRole = "admin"
+		otherRole = adminRoleID
 	}
 	return &adminEditDB{
 		rows: map[string]adminEditRow{
-			"self":  {domain.User{ID: "self", Version: 7}, map[string]bool{"admin": true}},
-			"other": {domain.User{ID: "other", Version: 7}, map[string]bool{otherRole: true}},
+			adminSelfID:  {domain.User{ID: adminSelfID, Version: 7}, map[domain.RoleID]bool{adminRoleID: true}},
+			adminOtherID: {domain.User{ID: adminOtherID, Version: 7}, map[domain.RoleID]bool{otherRole: true}},
 		},
-		roles: map[string]*domain.Role{
-			"admin":   {ID: "admin", Name: domain.AdminRoleName},
-			"general": {ID: "general", Name: domain.GeneralRoleName},
+		roles: map[domain.RoleID]*domain.Role{
+			adminRoleID:   {ID: adminRoleID, Name: domain.AdminRoleName},
+			generalRoleID: {ID: generalRoleID, Name: domain.GeneralRoleName},
 		},
 		count: count, failures: make(map[string]error),
 	}
 }
 
 func (db *adminEditDB) usecase() AdminUserUsecase {
-	return db.usecaseFor("self")
+	return db.usecaseFor(adminSelfID)
 }
 
 func (db *adminEditDB) usecaseFor(caller string) AdminUserUsecase {
@@ -95,7 +94,12 @@ func (db *adminEditDB) HasRoleTx(_ context.Context, tx repository.Tx, id string,
 	if err := db.failures["membership/"+id]; err != nil {
 		return false, err
 	}
-	return db.rows[id].roles[string(name)], nil
+	for roleID := range db.rows[id].roles {
+		if db.roles[roleID].Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (db *adminEditDB) CountAdminsTx(_ context.Context, tx repository.Tx) (int64, error) {
@@ -106,12 +110,12 @@ func (db *adminEditDB) CountAdminsTx(_ context.Context, tx repository.Tx) (int64
 	return db.count, nil
 }
 
-func (db *adminEditDB) FindByIDsTx(_ context.Context, tx repository.Tx, ids []string) (map[string]*domain.Role, error) {
+func (db *adminEditDB) FindByIDsTx(_ context.Context, tx repository.Tx, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error) {
 	db.requireLockedTx(tx)
 	if err := db.failures["lookup"]; err != nil && len(ids) > 0 {
 		return nil, err
 	}
-	found := make(map[string]*domain.Role)
+	found := make(map[domain.RoleID]*domain.Role)
 	for _, id := range ids {
 		if role := db.roles[id]; role != nil {
 			found[id] = role
@@ -144,7 +148,7 @@ func (db *adminEditDB) UpdateTxVersioned(_ context.Context, tx repository.Tx, id
 	return nil
 }
 
-func (db *adminEditDB) SetUserRolesTx(_ context.Context, tx repository.Tx, id string, ids []string) error {
+func (db *adminEditDB) SetUserRolesTx(_ context.Context, tx repository.Tx, id string, ids []domain.RoleID) error {
 	db.requireLockedTx(tx)
 	db.writes = append(db.writes, "replace")
 	if err := db.failures["replace"]; err != nil {
@@ -154,7 +158,7 @@ func (db *adminEditDB) SetUserRolesTx(_ context.Context, tx repository.Tx, id st
 	if !ok {
 		return repository.ErrUserNotFound
 	}
-	row.roles = make(map[string]bool)
+	row.roles = make(map[domain.RoleID]bool)
 	for _, role := range ids {
 		if db.roles[role] == nil {
 			return repository.ErrRoleNotFound
@@ -199,23 +203,23 @@ type adminTarget struct {
 }
 
 func drawAdminTarget(t *rapid.T) adminTarget {
-	id := rapid.SampledFrom([]string{"self", "other", "missing"}).Draw(t, "target")
-	admin := id == "self" || (id == "other" && rapid.Bool().Draw(t, "admin"))
+	id := rapid.SampledFrom([]string{adminSelfID, adminOtherID, adminMissingID}).Draw(t, "target")
+	admin := id == adminSelfID || (id == adminOtherID && rapid.Bool().Draw(t, "admin"))
 	// Draw independently so another user can exercise the last-admin guard.
 	return adminTarget{id, admin, rapid.Int64Range(1, 3).Draw(t, "count")}
 }
 
 func (a adminTarget) editModel(ids []string, stale bool) (result string, noWrite bool) {
-	unknown := slices.Contains(ids, "unknown")
-	dropsAdmin := !slices.Contains(ids, "admin")
+	unknown := slices.Contains(ids, unknownRoleID)
+	dropsAdmin := !slices.Contains(ids, adminRoleID)
 	switch {
 	case unknown:
 		return "roleIds", true
-	case a.id == "self" && dropsAdmin:
+	case a.id == adminSelfID && dropsAdmin:
 		return "own", true
-	case a.id == "other" && dropsAdmin && a.admin && a.count <= 1:
+	case a.id == adminOtherID && dropsAdmin && a.admin && a.count <= 1:
 		return "forbidden", true
-	case a.id == "missing":
+	case a.id == adminMissingID:
 		return "id", false
 	case stale:
 		return "concurrent", false
@@ -226,7 +230,7 @@ func (a adminTarget) editModel(ids []string, stale bool) (result string, noWrite
 
 func (db *adminEditDB) checkAdmins(t *rapid.T) {
 	for _, row := range db.rows {
-		if row.roles["admin"] {
+		if row.roles[adminRoleID] {
 			return
 		}
 	}
@@ -247,7 +251,7 @@ func TestAdminUser_EditUser_Property_MatchesModel(t *testing.T) {
 		db := newAdminEditDB(target.admin, target.count)
 		before := maps.Clone(db.rows)
 		input := AdminEditUserInput{ExpectedVersion: 7}
-		for _, id := range []string{"admin", "general", "unknown"} {
+		for _, id := range []string{adminRoleID, generalRoleID, unknownRoleID} {
 			if rapid.Bool().Draw(t, "submit "+id) {
 				input.RoleIDs = append(input.RoleIDs, id)
 			}
@@ -261,11 +265,11 @@ func TestAdminUser_EditUser_Property_MatchesModel(t *testing.T) {
 			input.Bio = ptr("")
 		}
 		want, noWrite := target.editModel(input.RoleIDs, stale)
-		got, err := db.usecase().EditUser(adminCallerCtx("self"), target.id, input)
+		got, err := db.usecase().EditUser(adminCallerCtx(adminSelfID), target.id, input)
 		db.checkAdmins(t)
 		if noWrite {
 			require.Empty(t, db.writes)
-		} else if target.id == "missing" {
+		} else if target.id == adminMissingID {
 			require.Equal(t, []string{"update"}, db.writes)
 		}
 		if want != "success" {
@@ -294,9 +298,9 @@ func TestAdminUser_EditUser_Property_MatchesModel(t *testing.T) {
 				row.user.DisplayName = dnPtr("Bob")
 				row.user.Bio = domain.BioFromPtr(ptr(""))
 			}
-			row.roles = make(map[string]bool)
+			row.roles = make(map[domain.RoleID]bool)
 			for _, role := range input.RoleIDs {
-				row.roles[role] = true
+				row.roles[domain.RoleID(role)] = true
 			}
 			before[target.id] = row
 			require.Equal(t, before, db.rows)
@@ -309,71 +313,34 @@ func TestAdminUser_EditUser_Property_MatchesModel(t *testing.T) {
 
 const selfDeleteMessage = "cannot delete your own account from the admin panel; use deleteMyAccount"
 
-func drawPgSpelling(t *rapid.T, id uuid.UUID) string {
-	digits := hex.EncodeToString(id[:])
-	var spelling strings.Builder
-	for i := 0; i < len(digits); i += 4 {
-		group := digits[i : i+4]
-		if rapid.Bool().Draw(t, "uppercase") {
-			group = strings.ToUpper(group)
-		}
-		spelling.WriteString(group)
-		if i+4 < len(digits) && rapid.Bool().Draw(t, "hyphen") {
-			spelling.WriteByte('-')
-		}
-	}
-	if rapid.Bool().Draw(t, "braces") {
-		return "{" + spelling.String() + "}"
-	}
-	return spelling.String()
-}
-
-func TestParsePgUUID_Property_AcceptsEverySpelling(t *testing.T) {
-	t.Parallel()
-	rapid.Check(t, func(t *rapid.T) {
-		id := uuid.UUID(rapid.SliceOfN(rapid.Byte(), 16, 16).Draw(t, "id"))
-		spelling := drawPgSpelling(t, id)
-
-		got, ok := parsePgUUID(spelling)
-		require.True(t, ok)
-		require.Equal(t, id, got)
-		require.True(t, sameUserID(id.String(), spelling))
-
-		other := id
-		bit := rapid.IntRange(0, 127).Draw(t, "bit")
-		other[bit/8] ^= 1 << (bit % 8)
-		require.False(t, sameUserID(other.String(), spelling))
-	})
-}
-
-func TestAdminUser_SelfGuards_Property_AnySpellingOfOwnID(t *testing.T) {
+func TestAdminUser_SelfGuards_Property_UpperCaseOwnID(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		id := uuid.UUID(rapid.SliceOfN(rapid.Byte(), 16, 16).Draw(t, "id"))
 		self := id.String()
-		spelling := drawPgSpelling(t, id)
+		spelling := strings.ToUpper(self)
 		ctx := adminCallerCtx(self)
 
 		users := &mockAdminUserRepository{users: map[string]*domain.User{self: {ID: domain.UserID(self)}}}
 		auth := &adminAuthChecker{admins: map[string]bool{self: true}}
 		roles := &mockAdminRoleRepository{
-			roles: map[string]*domain.Role{
-				"r-general": {ID: "r-general", Name: "general"},
+			roles: map[domain.RoleID]*domain.Role{
+				generalRoleID: {ID: generalRoleID, Name: domain.GeneralRoleName},
 			},
 		}
 		uc, _, _, userRoles := buildAdminUC(users, roles, nil, auth)
-		outcome, err := uc.EditUser(ctx, spelling, AdminEditUserInput{RoleIDs: []string{"r-general"}})
+		outcome, err := uc.EditUser(ctx, spelling, AdminEditUserInput{RoleIDs: []string{generalRoleID}})
 		require.NoError(t, err)
 		require.Equal(t, AdminEditUserOutcome{CannotRevokeOwnAdmin: true}, outcome)
 		require.Zero(t, userRoles.setCalls)
 
 		roles = &mockAdminRoleRepository{
-			roles: map[string]*domain.Role{
-				"r-admin": {ID: "r-admin", Name: domain.AdminRoleName},
+			roles: map[domain.RoleID]*domain.Role{
+				adminRoleID: {ID: adminRoleID, Name: domain.AdminRoleName},
 			},
 		}
 		uc, _, _, userRoles = buildAdminUC(users, roles, nil, auth)
-		outcome, err = uc.EditUser(ctx, spelling, AdminEditUserInput{RoleIDs: []string{"r-unknown"}})
+		outcome, err = uc.EditUser(ctx, spelling, AdminEditUserInput{RoleIDs: []string{unknownRoleID}})
 		require.NoError(t, err)
 		require.Equal(t, AdminEditUserOutcome{
 			Validation: &InputValidationInfo{Field: "roleIds", Message: "role not found"},
@@ -396,16 +363,16 @@ func TestAdminUser_DeleteUser_Property_MatchesModel(t *testing.T) {
 		target := drawAdminTarget(t)
 		db := newAdminEditDB(target.admin, target.count)
 		want := maps.Clone(db.rows)
-		err := db.usecase().DeleteUser(adminCallerCtx("self"), target.id)
+		err := db.usecase().DeleteUser(adminCallerCtx(adminSelfID), target.id)
 		db.checkAdmins(t)
 		switch {
-		case target.id == "self":
+		case target.id == adminSelfID:
 			requireForbiddenMessage(t, err, selfDeleteMessage)
 			require.Empty(t, db.writes)
 		case target.admin && target.count <= 1:
 			requireForbiddenMessage(t, err, "cannot delete the last admin account")
 			require.Empty(t, db.writes)
-		case target.id == "missing":
+		case target.id == adminMissingID:
 			require.Equal(t, []string{"delete"}, db.writes)
 			var validation *ucerr.ValidationError
 			require.ErrorAs(t, err, &validation)
@@ -424,7 +391,7 @@ func TestAdminUser_EditUser_InputValidation(t *testing.T) {
 	t.Parallel()
 	ids := make([]string, maxAdminEditRoleIDs+1)
 	for i := range ids {
-		ids[i] = fmt.Sprintf("role-%d", i)
+		ids[i] = fmt.Sprintf("00000000-0000-7000-8000-%012x", i)
 	}
 	for _, tc := range []struct {
 		name  string
@@ -433,22 +400,23 @@ func TestAdminUser_EditUser_InputValidation(t *testing.T) {
 	}{
 		{"long name", AdminEditUserInput{DisplayName: ptr(strings.Repeat("a", domain.DisplayNameMax+1))}, "displayName"},
 		{"long bio", AdminEditUserInput{Bio: ptr(strings.Repeat("b", domain.BioMax+1))}, "bio"},
-		{"duplicate", AdminEditUserInput{RoleIDs: []string{"general", "general"}}, "roleIds"},
+		{"duplicate", AdminEditUserInput{RoleIDs: []string{generalRoleID, generalRoleID}}, "roleIds"},
 		{"over cap", AdminEditUserInput{RoleIDs: ids}, "roleIds"},
+		{"malformed role", AdminEditUserInput{RoleIDs: []string{"bad"}}, "roleIds"},
 		{"empty ID", AdminEditUserInput{RoleIDs: []string{""}}, "roleIds"},
 		{"at cap", AdminEditUserInput{RoleIDs: ids[:maxAdminEditRoleIDs], ExpectedVersion: 7, DisplayName: ptr(strings.Repeat("a", domain.DisplayNameMax)), Bio: ptr(strings.Repeat("b", domain.BioMax))}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := newAdminEditDB(false, 2)
 			for _, id := range ids {
-				db.roles[id] = &domain.Role{ID: id, Name: domain.GeneralRoleName}
+				db.roles[domain.RoleID(id)] = &domain.Role{ID: id, Name: domain.GeneralRoleName}
 			}
-			got, err := db.usecase().EditUser(adminCallerCtx("self"), "other", tc.input)
+			got, err := db.usecase().EditUser(adminCallerCtx(adminSelfID), adminOtherID, tc.input)
 			require.NoError(t, err)
 			assertAdminEditUserOutcomeXOR(t, got)
 			if tc.field == "" {
 				require.NotNil(t, got.User)
-				require.Len(t, db.rows["other"].roles, maxAdminEditRoleIDs)
+				require.Len(t, db.rows[adminOtherID].roles, maxAdminEditRoleIDs)
 				return
 			}
 			require.NotNil(t, got.Validation)
@@ -464,9 +432,9 @@ type adminFailureStep struct{ call, stage string }
 func adminGuardSteps(prefix string) []adminFailureStep {
 	return []adminFailureStep{
 		{"lock1", prefix + ": lock admin role"},
-		{"membership/self", prefix + ": check caller admin role"},
+		{"membership/" + adminSelfID, prefix + ": check caller admin role"},
 		{"lock2", prefix + ": count admins"},
-		{"membership/other", prefix + ": check admin role"},
+		{"membership/" + adminOtherID, prefix + ": check admin role"},
 		{"count", prefix + ": count admins"},
 	}
 }
@@ -495,7 +463,7 @@ func checkAdminFailures(t *testing.T, steps []adminFailureStep, run func(AdminUs
 					require.True(t, strings.HasSuffix(err.Error(), stage+": "+cause.Error()), "got %v, want stage %s", err, stage)
 				}
 				if step.call == "refetch" {
-					require.Equal(t, int64(8), db.rows["other"].user.Version)
+					require.Equal(t, int64(8), db.rows[adminOtherID].user.Version)
 				} else {
 					require.Equal(t, before, db.rows)
 				}
@@ -514,14 +482,14 @@ func TestAdminUser_EditUser_StepFailures(t *testing.T) {
 		adminFailureStep{"refetch", prefix + ": refetch"},
 	)
 	run := func(uc AdminUserUsecase) error {
-		_, err := uc.EditUser(adminCallerCtx("self"), "other", AdminEditUserInput{ExpectedVersion: 7, RoleIDs: []string{"general"}})
+		_, err := uc.EditUser(adminCallerCtx(adminSelfID), adminOtherID, AdminEditUserInput{ExpectedVersion: 7, RoleIDs: []string{generalRoleID}})
 		return err
 	}
 	checkAdminFailures(t, steps, run)
 	t.Run("membership/other/not found", func(t *testing.T) {
 		db := newAdminEditDB(true, 2)
-		db.failures["membership/other"] = repository.ErrUserNotFound
-		got, err := db.usecase().EditUser(adminCallerCtx("self"), "other", AdminEditUserInput{ExpectedVersion: 7})
+		db.failures["membership/"+adminOtherID] = repository.ErrUserNotFound
+		got, err := db.usecase().EditUser(adminCallerCtx(adminSelfID), adminOtherID, AdminEditUserInput{ExpectedVersion: 7})
 		require.NoError(t, err)
 		require.Equal(t, AdminEditUserOutcome{Validation: NewInputValidationInfo("id", "user not found")}, got)
 		require.Empty(t, db.writes)
@@ -533,12 +501,12 @@ func TestAdminUser_DeleteUser_StepFailures(t *testing.T) {
 	const prefix = "usecase: admin user: delete"
 	steps := append(adminGuardSteps(prefix), adminFailureStep{"delete", prefix})
 	checkAdminFailures(t, steps, func(uc AdminUserUsecase) error {
-		return uc.DeleteUser(adminCallerCtx("self"), "other")
+		return uc.DeleteUser(adminCallerCtx(adminSelfID), adminOtherID)
 	})
 	t.Run("membership/other/not found", func(t *testing.T) {
 		db := newAdminEditDB(true, 2)
-		db.failures["membership/other"] = repository.ErrUserNotFound
-		err := db.usecase().DeleteUser(adminCallerCtx("self"), "other")
+		db.failures["membership/"+adminOtherID] = repository.ErrUserNotFound
+		err := db.usecase().DeleteUser(adminCallerCtx(adminSelfID), adminOtherID)
 		assertValidationError(t, err, "id", "user not found")
 		require.Empty(t, db.writes)
 	})

@@ -162,12 +162,12 @@ func TestCursorWalk_LegacyCursorStillPages(t *testing.T) {
 		fetch       func(*testing.T, *PageCursor) []string
 		want        []string
 	}{
-		{"cardgroups", "cg-b", func(t *testing.T, after *PageCursor) []string {
+		{"cardgroups", cursorIDB, func(t *testing.T, after *PageCursor) []string {
 			return walkIDs(fetchWalkPage(t, newWalkUsecase(newCursorWalkFixture()), after))
-		}, []string{"cg-c", "cg-d"}},
-		{"master cards", "mc-b", func(t *testing.T, after *PageCursor) []string {
+		}, []string{cursorIDC, cursorIDD}},
+		{"master cards", cursorIDB, func(t *testing.T, after *PageCursor) []string {
 			return mcWalkIDs(mcFetchWalkPage(t, newMasterCardWalkUsecase(newMasterCardWalkFixture()), after))
-		}, []string{"mc-c", "mc-d"}},
+		}, []string{cursorIDC, cursorIDD}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			after := tc.after

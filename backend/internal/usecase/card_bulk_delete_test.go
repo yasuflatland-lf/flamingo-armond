@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+
+	"backend/internal/domain"
 )
 
 func TestCardUsecase_BulkDelete_EmptyIDs(t *testing.T) {
@@ -88,9 +90,9 @@ func TestCardUsecase_BulkDelete_DropsMalformedIDs(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	uc := &cardUsecase{cardRepo: cardRepo, cardgroupRepo: cgRepo, logger: logger}
 
-	valid1 := uuid.NewString()
+	const valid1 = cardCursorID
 	valid2 := uuid.NewString()
-	n, err := uc.BulkDelete(authedCtx("u1"), []string{valid1, "not-a-uuid", valid2})
+	n, err := uc.BulkDelete(authedCtx("u1"), []string{strings.ToUpper(valid1), "not-a-uuid", valid2})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -101,7 +103,7 @@ func TestCardUsecase_BulkDelete_DropsMalformedIDs(t *testing.T) {
 		t.Fatalf("expected 1 DeleteByIDs invocation, got %d", cardRepo.deleteByIDsCalls)
 	}
 	if len(cardRepo.capturedDeleteIDs) != 2 ||
-		cardRepo.capturedDeleteIDs[0] != valid1 || cardRepo.capturedDeleteIDs[1] != valid2 {
+		cardRepo.capturedDeleteIDs[0] != valid1 || cardRepo.capturedDeleteIDs[1] != domain.CardID(valid2) {
 		t.Fatalf("expected repo to receive only the valid ids in order, got %v", cardRepo.capturedDeleteIDs)
 	}
 	// Counting the original IDs keeps malformed skips visible in the partial-match log.
@@ -111,24 +113,22 @@ func TestCardUsecase_BulkDelete_DropsMalformedIDs(t *testing.T) {
 	}
 }
 
-func mixedBulkDeleteIDs() (ids, valid []string) {
-	valid = []string{uuid.NewString(), uuid.NewString()}
-	id := uuid.NewString()
-	ids = []string{valid[0], "urn:uuid:" + id, "{" + id + "}", strings.ReplaceAll(id, "-", ""), valid[1]}
-	return ids, valid
+func mixedBulkDeleteIDs() []string {
+	const id = cardCursorID
+	return []string{cursorIDA, "urn:uuid:" + id, "{" + id + "}", strings.ReplaceAll(id, "-", ""), cursorIDB}
 }
 
 func TestCardUsecase_BulkDelete_DropsNonCanonicalUUIDForms(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardRepository{deleteByIDsResult: 2}
 	uc := NewCardUsecase(repo, &mockCardgroupRepoForCard{}, newTestLogger())
-	ids, valid := mixedBulkDeleteIDs()
+	ids := mixedBulkDeleteIDs()
 
 	n, err := uc.BulkDelete(authedCtx("u1"), ids)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), n)
 	require.Equal(t, 1, repo.deleteByIDsCalls)
-	require.Equal(t, valid, repo.capturedDeleteIDs)
+	require.Equal(t, []domain.CardID{cursorIDA, cursorIDB}, repo.capturedDeleteIDs)
 }
 
 func TestCardUsecase_BulkDelete_AllMalformedIDs(t *testing.T) {

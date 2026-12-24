@@ -21,7 +21,7 @@ type CardRepository interface {
 	FindByCardgroupAndFront(ctx context.Context, cardgroupID, front string) (*domain.Card, error)
 	Update(ctx context.Context, id string, patch repository.CardUpdate) (*domain.Card, error)
 	Delete(ctx context.Context, id string) error
-	DeleteByIDs(ctx context.Context, ownerID string, ids []string) (int64, error)
+	DeleteByIDs(ctx context.Context, ownerID string, ids []domain.CardID) (int64, error)
 }
 
 type CardgroupRepositoryForCard interface {
@@ -273,9 +273,6 @@ func (u *cardUsecase) resolveCardCursor(after *PageCursor, ordering PageOrdering
 	if !p.HasOrdering || p.Ordering != ordering {
 		return nil, ucerr.NewValidationError(field, "cursor does not match the requested ordering")
 	}
-	if !isCanonicalUUID(p.ID) {
-		return nil, ucerr.NewValidationError(field, "invalid cursor")
-	}
 	c := &repository.CardCursor{ID: p.ID}
 	if err := applyCardOrderKey(c, p.OrderKey); err != nil {
 		return nil, ucerr.NewValidationError(field, "invalid cursor")
@@ -289,7 +286,7 @@ func (u *cardUsecase) BulkDelete(ctx context.Context, ids []string) (int64, erro
 	if err := requireCallerSub(user); err != nil {
 		return 0, err
 	}
-	return bulkDeleteCards(ids, func(valid []string) (int64, error) {
+	return bulkDeleteCards(ids, func(valid []domain.CardID) (int64, error) {
 		deleted, err := u.cardRepo.DeleteByIDs(ctx, user.Sub, valid)
 		if err != nil {
 			return 0, wrapInfraErr(err, "usecase: card: bulk delete")

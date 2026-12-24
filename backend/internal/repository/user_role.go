@@ -30,7 +30,7 @@ type UserRoleRepository interface {
 	// A promotion after an unlocked membership check can bypass the last-admin guard.
 	HasRoleTx(ctx context.Context, tx Tx, userID string, roleName domain.RoleName) (bool, error)
 
-	SetUserRolesTx(ctx context.Context, tx Tx, userID string, roleIDs []string) error
+	SetUserRolesTx(ctx context.Context, tx Tx, userID string, roleIDs []domain.RoleID) error
 
 	ListByUserIDs(ctx context.Context, userIDs []string) (map[string][]*domain.Role, error)
 
@@ -97,19 +97,12 @@ func requireExistsOn(ctx context.Context, db *gorm.DB, table, id, wrap string, n
 	return nil
 }
 
-func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID string, roleIDs []string) error {
+func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID string, roleIDs []domain.RoleID) error {
 	if tx == nil {
 		return eris.New("repository: user role: set tx is nil")
 	}
 	if err := requireExistsOn(ctx, tx.conn(), "users", userID, "repository: user role: set: check user", ErrUserNotFound); err != nil {
 		return err
-	}
-
-	for _, roleID := range roleIDs {
-		// Postgres uuid_in accepts braced and hyphenless UUIDs that findRolesByIDs rejects.
-		if !isCanonicalUUID(roleID) {
-			return ErrRoleNotFound
-		}
 	}
 
 	q := tx.conn().WithContext(ctx).Where("user_id = ?", userID)
@@ -125,7 +118,7 @@ func (r *userRoleRepo) SetUserRolesTx(ctx context.Context, tx Tx, userID string,
 	}
 	rows := make([]gormUserRole, 0, len(roleIDs))
 	for _, roleID := range roleIDs {
-		rows = append(rows, gormUserRole{UserID: userID, RoleID: roleID})
+		rows = append(rows, gormUserRole{UserID: userID, RoleID: string(roleID)})
 	}
 	if err := tx.conn().WithContext(ctx).
 		Clauses(clause.OnConflict{DoNothing: true}).

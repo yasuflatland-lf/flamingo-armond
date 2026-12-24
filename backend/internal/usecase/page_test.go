@@ -2,8 +2,11 @@ package usecase
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"backend/internal/usecase/ucerr"
 )
@@ -45,7 +48,7 @@ func TestResolveRelayPage_ValidArgsCallsClamp(t *testing.T) {
 
 func TestResolveRelayPage_InvalidComboSkipsClamp(t *testing.T) {
 	t.Parallel()
-	after := idCursor("cursor")
+	after := idCursor(cursorIDA)
 	clampCalled := false
 	_, err := resolveRelayPage(nil, after,
 		func(f *int) (int, error) {
@@ -97,4 +100,26 @@ func TestPageCursor_MalformedInputPins(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRequirePageCursor_NonCanonicalID_InvalidCursor(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"not-a-uuid", "{" + cursorIDA + "}", strings.ReplaceAll(cursorIDA, "-", ""), "urn:uuid:" + cursorIDA} {
+		got, present, err := requirePageCursor(idCursor(id), "before")
+		assertValidationError(t, err, "before", "invalid cursor")
+		require.False(t, present)
+		require.Zero(t, got)
+	}
+}
+
+func TestRequirePageCursor_UpperCaseID_IsLowerCased(t *testing.T) {
+	t.Parallel()
+	raw := orderedCursor(strings.ToUpper(cardCursorID), cardOrdering, "key")
+	before := *raw
+	got, present, err := requirePageCursor(raw, "after")
+	require.NoError(t, err)
+	require.True(t, present)
+	require.Equal(t, before, *raw)
+	before.ID = cardCursorID
+	require.Equal(t, before, got)
 }

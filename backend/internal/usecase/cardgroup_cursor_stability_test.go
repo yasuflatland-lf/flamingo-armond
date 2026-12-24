@@ -111,10 +111,10 @@ func newCursorWalkFixture() *cursorWalkRepo {
 			UpdatedAt: walkBase.Add(-time.Duration(minutesAgo) * time.Minute),
 		}
 	}
-	foreign := mk("cg-foreign", 3)
+	foreign := mk(cursorForeignID, 3)
 	foreign.OwnerID = "u2"
 	return &cursorWalkRepo{rows: []*domain.Cardgroup{
-		mk("cg-a", 1), mk("cg-b", 2), mk("cg-c", 3), mk("cg-d", 4), mk("cg-e", 5), foreign,
+		mk(cursorIDA, 1), mk(cursorIDB, 2), mk(cursorIDC, 3), mk(cursorIDD, 4), mk(cursorIDE, 5), foreign,
 	}}
 }
 
@@ -173,7 +173,7 @@ func TestResolveCardgroupCursor_V2ForeignOwner_ReturnsCursorNotFound(t *testing.
 	repo := newCursorWalkFixture()
 	uc := newWalkUsecase(repo)
 
-	cur := orderedCursor("cg-foreign", PageOrdering{OrderBy: "updated_at", Direction: string(repository.SortDesc)}, walkBase.Add(-3*time.Minute).Format(time.RFC3339Nano))
+	cur := orderedCursor(cursorForeignID, PageOrdering{OrderBy: "updated_at", Direction: string(repository.SortDesc)}, walkBase.Add(-3*time.Minute).Format(time.RFC3339Nano))
 	first := 2
 	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
@@ -185,7 +185,7 @@ func TestResolveCardgroupCursor_V2ForeignOwner_ReturnsCursorNotFound(t *testing.
 func TestApplyCardgroupOrderKey_UpdatedAt(t *testing.T) {
 	t.Parallel()
 
-	c := &repository.CardgroupCursor{ID: "cg-a"}
+	c := &repository.CardgroupCursor{ID: cursorIDA}
 	if err := applyCardgroupOrderKey(c, walkBase.Format(time.RFC3339Nano)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

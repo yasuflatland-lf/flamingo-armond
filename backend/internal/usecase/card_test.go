@@ -36,7 +36,7 @@ type mockCardRepository struct {
 	deleteByIDsResult int64
 	deleteByIDsErr    error
 	deleteByIDsCalls  int
-	capturedDeleteIDs []string
+	capturedDeleteIDs []domain.CardID
 	capturedDeleteOwn string
 
 	findPageRows     []*domain.Card
@@ -67,10 +67,10 @@ func (m *mockCardRepository) LockSwipeTargetTx(_ context.Context, _ repository.T
 	}
 	return repository.SwipeTarget{CardID: m.findResult.ID, CardgroupID: m.findResult.CardgroupID}, nil
 }
-func (m *mockCardRepository) DeleteByIDs(_ context.Context, ownerID string, ids []string) (int64, error) {
+func (m *mockCardRepository) DeleteByIDs(_ context.Context, ownerID string, ids []domain.CardID) (int64, error) {
 	m.deleteByIDsCalls++
 	m.capturedDeleteOwn = ownerID
-	m.capturedDeleteIDs = append([]string(nil), ids...)
+	m.capturedDeleteIDs = append([]domain.CardID(nil), ids...)
 	return m.deleteByIDsResult, m.deleteByIDsErr
 }
 func (m *mockCardRepository) Create(_ context.Context, card *domain.Card) error {

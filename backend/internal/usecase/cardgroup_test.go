@@ -735,7 +735,7 @@ func TestCardgroupUC_ConnectionGuards_AfterAlone(t *testing.T) {
 	repo := &mockCardgroupRepository{}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	after := idCursor("cursor-a")
+	after := idCursor(cursorIDA)
 	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("user-1"), CardgroupConnectionInput{
 		After: after,
 	})
@@ -750,9 +750,9 @@ func TestCardgroupUC_Connection_FirstPage(t *testing.T) {
 	t.Parallel()
 
 	cgs := []*domain.Cardgroup{
-		{ID: "cg1", OwnerID: "user-1", Name: "Alpha"},
-		{ID: "cg2", OwnerID: "user-1", Name: "Beta"},
-		{ID: "cg3", OwnerID: "user-1", Name: "Gamma"},
+		{ID: cursorIDA, OwnerID: "user-1", Name: "Alpha"},
+		{ID: cursorIDB, OwnerID: "user-1", Name: "Beta"},
+		{ID: cursorIDC, OwnerID: "user-1", Name: "Gamma"},
 	}
 	repo := &mockCardgroupRepository{
 		findPageResult: cgs,
@@ -780,11 +780,11 @@ func TestCardgroupUC_Connection_FirstPage(t *testing.T) {
 	if out.HasPrev {
 		t.Fatal("HasPrev = true, want false (no after cursor on page 1)")
 	}
-	if out.StartCur != "cg1" {
-		t.Fatalf("StartCur = %q, want %q", out.StartCur, "cg1")
+	if out.StartCur != cursorIDA {
+		t.Fatalf("StartCur = %q, want %q", out.StartCur, cursorIDA)
 	}
-	if out.EndCur != "cg2" {
-		t.Fatalf("EndCur = %q, want %q", out.EndCur, "cg2")
+	if out.EndCur != cursorIDB {
+		t.Fatalf("EndCur = %q, want %q", out.EndCur, cursorIDB)
 	}
 }
 
@@ -826,7 +826,7 @@ func TestCardgroupUC_Connection_Search(t *testing.T) {
 	t.Parallel()
 
 	matched := []*domain.Cardgroup{
-		{ID: "cg1", OwnerID: "user-1", Name: "apple"},
+		{ID: cursorIDA, OwnerID: "user-1", Name: "apple"},
 	}
 	repo := &mockCardgroupRepository{
 		findPageResult: matched,
@@ -900,7 +900,7 @@ func TestCardgroupUC_Connection_CursorHydration_RepoError_Internal(t *testing.T)
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
 	first := 5
-	after := idCursor("cg-cursor")
+	after := idCursor(cursorIDA)
 	_, err := uc.ListCardgroupsByOwnerConnection(authedCtx("u1"), CardgroupConnectionInput{
 		First: &first,
 		After: after,

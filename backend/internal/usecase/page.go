@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"backend/internal/domain"
 	"backend/internal/repository"
 	"backend/internal/usecase/ucerr"
 )
@@ -94,10 +95,13 @@ func requirePageCursor(c *PageCursor, field string) (cur PageCursor, present boo
 	if c == nil || *c == (PageCursor{}) {
 		return PageCursor{}, false, nil
 	}
-	if c.Malformed {
+	id, ok := domain.CanonicalID(c.ID)
+	if c.Malformed || !ok {
 		return PageCursor{}, false, ucerr.NewValidationError(field, "invalid cursor")
 	}
-	return *c, true, nil
+	cur = *c
+	cur.ID = id
+	return cur, true, nil
 }
 
 // Cursor ordering tokens must remain stable across database column renames.

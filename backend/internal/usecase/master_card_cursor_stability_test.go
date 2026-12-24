@@ -112,10 +112,10 @@ func newMasterCardWalkFixture() *masterCardWalkRepo {
 			UpdatedAt: mcWalkBase,
 		}
 	}
-	foreign := mk("mc-foreign", 3)
+	foreign := mk(cursorForeignID, 3)
 	foreign.MasterCardgroupID = mcWalkForeignDeckID
 	return &masterCardWalkRepo{rows: []*domain.MasterCard{
-		mk("mc-a", 1), mk("mc-b", 2), mk("mc-c", 3), mk("mc-d", 4), mk("mc-e", 5), foreign,
+		mk(cursorIDA, 1), mk(cursorIDB, 2), mk(cursorIDC, 3), mk(cursorIDD, 4), mk(cursorIDE, 5), foreign,
 	}}
 }
 
@@ -174,7 +174,7 @@ func TestResolveMasterCardCursor_V2ForeignDeck_ReturnsCursorNotFound(t *testing.
 	t.Parallel()
 
 	uc := newMasterCardWalkUsecase(newMasterCardWalkFixture())
-	cur := orderedCursor("mc-foreign", PageOrdering{OrderBy: "position", Direction: "ASC"}, "3")
+	cur := orderedCursor(cursorForeignID, PageOrdering{OrderBy: "position", Direction: "ASC"}, "3")
 	first := 2
 	_, err := uc.ListMasterCards(authedCtx("admin1"), MasterCardConnectionInput{
 		MasterCardgroupID: mcWalkDeckID,
@@ -188,7 +188,7 @@ func TestResolveMasterCardCursor_V2ForeignDeck_ReturnsCursorNotFound(t *testing.
 func TestApplyMasterCardOrderKey_Position(t *testing.T) {
 	t.Parallel()
 
-	c := &repository.MasterCardCursor{ID: "mc-a"}
+	c := &repository.MasterCardCursor{ID: cursorIDA}
 	if err := applyMasterCardOrderKey(c, "7"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestApplyMasterCardOrderKey_Position(t *testing.T) {
 		t.Fatalf("applyMasterCardOrderKey must hydrate Position, got %+v", c)
 	}
 
-	c = &repository.MasterCardCursor{ID: "mc-a"}
+	c = &repository.MasterCardCursor{ID: cursorIDA}
 	if err := applyMasterCardOrderKey(c, "not-an-integer"); !errors.Is(err, errCursorKeyMalformed) {
 		t.Fatalf("a malformed key must be rejected with errCursorKeyMalformed, got %v", err)
 	}

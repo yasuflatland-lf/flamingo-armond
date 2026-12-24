@@ -32,7 +32,7 @@ type RoleRepository interface {
 	FindByIDForUpdateTx(ctx context.Context, tx Tx, id string) (*domain.Role, error)
 
 	// The self-demotion check needs role names to stay stable until the user_roles write.
-	FindByIDsTx(ctx context.Context, tx Tx, ids []string) (map[string]*domain.Role, error)
+	FindByIDsTx(ctx context.Context, tx Tx, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error)
 	CreateTx(ctx context.Context, tx Tx, role *domain.Role) error
 	UpdateTx(ctx context.Context, tx Tx, id string, name domain.RoleName) (*domain.Role, error)
 
@@ -66,33 +66,26 @@ func findRoleByID(db *gorm.DB, id string) (*domain.Role, error) {
 	return roleToDomain(row), nil
 }
 
-func (r *roleRepo) FindByIDsTx(ctx context.Context, tx Tx, ids []string) (map[string]*domain.Role, error) {
+func (r *roleRepo) FindByIDsTx(ctx context.Context, tx Tx, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error) {
 	if tx == nil {
 		return nil, eris.New("repository: find roles by ids tx is nil")
 	}
 	return findRolesByIDs(ctx, tx.conn(), ids)
 }
 
-func findRolesByIDs(ctx context.Context, db *gorm.DB, ids []string) (map[string]*domain.Role, error) {
-	// One malformed ID would abort the entire IN query and discard valid matches.
-	canonicalIDs := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if isCanonicalUUID(id) {
-			canonicalIDs = append(canonicalIDs, id)
-		}
+func findRolesByIDs(ctx context.Context, db *gorm.DB, ids []domain.RoleID) (map[domain.RoleID]*domain.Role, error) {
+	if len(ids) == 0 {
+		return map[domain.RoleID]*domain.Role{}, nil
 	}
-	if len(canonicalIDs) == 0 {
-		return map[string]*domain.Role{}, nil
-	}
-	q := db.WithContext(ctx).Where("id IN ?", canonicalIDs).Clauses(clause.Locking{Strength: "UPDATE"})
+	q := db.WithContext(ctx).Where("id IN ?", ids).Clauses(clause.Locking{Strength: "UPDATE"})
 	var rows []gormRole
 	if err := q.Find(&rows).Error; err != nil {
 		return nil, eris.Wrap(err, "repository: find roles by ids")
 	}
-	out := make(map[string]*domain.Role, len(rows))
+	out := make(map[domain.RoleID]*domain.Role, len(rows))
 	for i := range rows {
 		role := roleToDomain(rows[i])
-		out[role.ID] = role
+		out[domain.RoleID(role.ID)] = role
 	}
 	return out, nil
 }

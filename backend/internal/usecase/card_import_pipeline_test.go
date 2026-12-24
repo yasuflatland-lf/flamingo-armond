@@ -15,6 +15,11 @@ import (
 	"backend/internal/textdic"
 )
 
+const (
+	importCardgroupID       = "01ab1234-1234-7123-8123-000000000001"
+	importMasterCardgroupID = "01ab1234-1234-7123-8123-000000000002"
+)
+
 func overCapPayload() string { return strings.Repeat("a", cardImportPayloadByteCap+1) }
 func atCapPayload() string   { return strings.Repeat("a", cardImportPayloadByteCap) }
 
@@ -98,7 +103,7 @@ func TestCardImport_PreviewAndCommitAgreeOnPayloadRejects(t *testing.T) {
 			uc.processCardImport = tc.process
 			ctx := authedCtx("user-1")
 			preview, previewErr := uc.Validate(ctx, learnerPreview(tc.payload))
-			_, commitErr := uc.Import(ctx, ImportCardsInput{CardgroupID: "cg-target", Payload: tc.payload})
+			_, commitErr := uc.Import(ctx, ImportCardsInput{CardgroupID: importCardgroupID, Payload: tc.payload})
 			previewReject := previewErr != nil || (!preview.Valid && slices.ContainsFunc(preview.Errors, func(e CardImportError) bool {
 				return e.Line == 0 && e.Kind == CardImportErrKindHard
 			}))
@@ -153,7 +158,7 @@ func TestCardImportUsecase_Import_OverSizePayloadIsTopLevelValidationError(t *te
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 	uc.processCardImport = oneWordProcess(t, false)
 
-	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: ImportText{Text: overCapPayload()}})
+	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: importCardgroupID, Payload: ImportText{Text: overCapPayload()}})
 
 	assertValidationError(t, err, "payload", oversizeMessage())
 	require.Zero(t, *txCalls, "over-size payload must not open a transaction")
@@ -167,7 +172,7 @@ func TestMasterCard_ImportMasterCards_OverSizePayloadIsTopLevelValidationError(t
 	tx, txCalls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, oneWordProcess(t, false))
 
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: overCapPayload()}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: importMasterCardgroupID, Payload: ImportText{Text: overCapPayload()}})
 
 	assertValidationError(t, err, "payload", oversizeMessage())
 	require.Zero(t, *txCalls, "over-size payload must not open a transaction")
@@ -182,7 +187,7 @@ func TestCardImportUsecase_Import_PayloadExactlyAtByteCapIsAccepted(t *testing.T
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 	uc.processCardImport = oneWordProcess(t, true)
 
-	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: "cg-target", Payload: ImportText{Text: atCapPayload()}})
+	out, err := uc.Import(authedCtx("user-1"), ImportCardsInput{CardgroupID: importCardgroupID, Payload: ImportText{Text: atCapPayload()}})
 
 	require.NoError(t, err)
 	require.Equal(t, int64(1), out.Inserted)
@@ -196,7 +201,7 @@ func TestMasterCard_ImportMasterCards_PayloadExactlyAtByteCapIsAccepted(t *testi
 	tx, txCalls := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, oneWordProcess(t, true))
 
-	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: atCapPayload()}})
+	out, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: importMasterCardgroupID, Payload: ImportText{Text: atCapPayload()}})
 
 	require.NoError(t, err)
 	require.Equal(t, int64(1), out.Inserted)
@@ -230,7 +235,7 @@ func TestMasterCard_ImportMasterCards_BuildsRowsFromValidatedVOs(t *testing.T) {
 	tx, _ := dictTxRunner()
 	uc := newMasterCardImportUC(t, mc, tx, true, process)
 
-	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: ImportText{Text: "ignored"}})
+	_, err := uc.ImportMasterCards(authedCtx("admin1"), ImportMasterCardsInput{MasterCardgroupID: importMasterCardgroupID, Payload: ImportText{Text: "ignored"}})
 
 	require.NoError(t, err)
 	require.Len(t, mc.upsertCaptured, 1)

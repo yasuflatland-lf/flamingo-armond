@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	hydrationTestID    = "row-1"
+	hydrationTestID    = cursorIDA
 	hydrationTestField = "after"
 	hydrationTestWrap  = "usecase: test: hydrate cursor"
 )

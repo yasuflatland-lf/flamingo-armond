@@ -59,24 +59,16 @@ func (r *cardWalkRepo) CountByCardgroup(ctx context.Context, cardgroupID string,
 	return total, nil
 }
 
-const (
-	cardWalkA = "00000000-0000-4000-8000-00000000000a"
-	cardWalkB = "00000000-0000-4000-8000-00000000000b"
-	cardWalkC = "00000000-0000-4000-8000-00000000000c"
-	cardWalkD = "00000000-0000-4000-8000-00000000000d"
-	cardWalkE = "00000000-0000-4000-8000-00000000000e"
-)
-
 func newCardWalkFixture() *cardWalkRepo {
 	now := time.Date(2026, 7, 20, 1, 2, 3, 123456000, time.UTC)
 	old := now.Add(-time.Hour)
 	return &cardWalkRepo{cards: []*domain.Card{
-		{ID: cardWalkE, CardgroupID: "cg1", CreatedAt: now, Position: 1},
-		{ID: cardWalkC, CardgroupID: "cg1", CreatedAt: now, Position: 2},
-		{ID: cardWalkA, CardgroupID: "cg1", CreatedAt: old, Position: 0},
-		{ID: cardWalkD, CardgroupID: "cg1", CreatedAt: now, Position: 2},
-		{ID: cardWalkB, CardgroupID: "cg1", CreatedAt: old, Position: 0},
-		{ID: "00000000-0000-4000-8000-00000000000f", CardgroupID: "cg2"},
+		{ID: cursorIDE, CardgroupID: "cg1", CreatedAt: now, Position: 1},
+		{ID: cursorIDC, CardgroupID: "cg1", CreatedAt: now, Position: 2},
+		{ID: cursorIDA, CardgroupID: "cg1", CreatedAt: old, Position: 0},
+		{ID: cursorIDD, CardgroupID: "cg1", CreatedAt: now, Position: 2},
+		{ID: cursorIDB, CardgroupID: "cg1", CreatedAt: old, Position: 0},
+		{ID: cursorForeignID, CardgroupID: "cg2"},
 	}}
 }
 
@@ -127,7 +119,7 @@ func TestCardCursorWalk_EmitsBatchOrderKeys(t *testing.T) {
 		next := orderedCursor(out.EndCur, out.Ordering, out.OrderKeys[out.EndCur])
 		out = fetchCardWalkPage(t, uc, next)
 	}
-	if want := []string{cardWalkE, cardWalkC, cardWalkD, cardWalkA, cardWalkB}; !slices.Equal(seen, want) {
+	if want := []string{cursorIDE, cursorIDC, cursorIDD, cursorIDA, cursorIDB}; !slices.Equal(seen, want) {
 		t.Fatalf("walk = %v, want %v", seen, want)
 	}
 }
@@ -142,9 +134,8 @@ func listCardsWithCursor(uc CardUsecase, cur *PageCursor) error {
 func TestResolveCardCursor_V2OrderingMismatch_ReturnsBadUserInput(t *testing.T) {
 	t.Parallel()
 	cases := map[string]*PageCursor{
-		"different column":           orderedCursor(cardWalkA, PageOrdering{OrderBy: "due", Direction: "ASC"}, "2026-07-20T12:01:00Z"),
-		"different direction":        orderedCursor(cardWalkA, PageOrdering{OrderBy: "created_at,position", Direction: "DESC,DESC,ASC"}, ""),
-		"mismatch before invalid ID": orderedCursor("abc", PageOrdering{OrderBy: "id", Direction: "DESC"}, ""),
+		"different column":    orderedCursor(cursorIDA, PageOrdering{OrderBy: "due", Direction: "ASC"}, "2026-07-20T12:01:00Z"),
+		"different direction": orderedCursor(cursorIDA, PageOrdering{OrderBy: "created_at,position", Direction: "DESC,DESC,ASC"}, ""),
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -153,4 +144,9 @@ func TestResolveCardCursor_V2OrderingMismatch_ReturnsBadUserInput(t *testing.T) 
 			assertValidationError(t, listCardsWithCursor(uc, p), "after", "cursor does not match the requested ordering")
 		})
 	}
+}
+
+func TestResolveCardCursor_InvalidIDBeforeOrderingMismatch(t *testing.T) {
+	t.Parallel()
+	assertRejectedCardCursor(t, orderedCursor("abc", PageOrdering{OrderBy: "id", Direction: "DESC"}, ""), "invalid cursor")
 }
