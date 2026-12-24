@@ -6,23 +6,33 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"backend/graph/model"
+	"backend/internal/auth"
 	"backend/internal/usecase"
 )
 
+func TestDecodeImportPayload_EmptyCallerSub(t *testing.T) {
+	t.Parallel()
+	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{})
+	require.Equal(t, usecase.ImportText{}, decodeImportPayload(ctx, "YQ=="))
+}
+
 func TestDecodeImportPayload_Empty(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, usecase.ImportText{}, decodeImportPayload(""))
+	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "u1"})
+	require.Equal(t, usecase.ImportText{}, decodeImportPayload(ctx, ""))
 }
 
 func TestDecodeImportPayload_Valid(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, usecase.ImportText{Text: "apple fruit\n\n"}, decodeImportPayload("YXBwbGUgZnJ1aXQKCg=="))
+	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "u1"})
+	require.Equal(t, usecase.ImportText{Text: "apple fruit\n\n"}, decodeImportPayload(ctx, "YXBwbGUgZnJ1aXQKCg=="))
 }
 
 func TestDecodeImportPayload_Malformed(t *testing.T) {
 	t.Parallel()
+	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "u1"})
 	for _, raw := range []string{"not base64!", "YQ", "YQ-=", "YQ_="} {
-		require.Equal(t, usecase.ImportText{Malformed: true}, decodeImportPayload(raw), "payload: %q", raw)
+		require.Equal(t, usecase.ImportText{Malformed: true}, decodeImportPayload(ctx, raw), "payload: %q", raw)
 	}
 }
 

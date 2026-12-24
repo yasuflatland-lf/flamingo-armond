@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/99designs/gqlgen/graphql/handler"
@@ -104,6 +105,23 @@ func newImportCardsSrv(cardImportUC usecase.CardImportUsecase) *handler.Server {
 
 func importCardsMutation(cardgroupID, payload string) string {
 	return `{"query":"mutation { importCards(input: { cardgroupId: \"` + cardgroupID + `\", payload: \"` + payload + `\" }) { inserted updated errors { line message kind } } }"}`
+}
+
+func TestCardImport_AnonymousForwardsEmptyPayload(t *testing.T) {
+	t.Parallel()
+	mock := &mockCardImportUsecase{
+		importPayload: usecase.ImportText{Text: "unset"},
+		validateInput: usecase.ValidateCardImportInput{Payload: usecase.ImportText{Text: "unset"}},
+	}
+	srv := newImportCardsSrv(mock)
+	const payload = "YXBwbGUgZnJ1aXQ="
+	resp := gqlRequest(t, srv, t.Context(), importCardsMutation("cg-1", payload))
+	require.NotContains(t, resp, "errors")
+	assert.Equal(t, usecase.ImportText{}, mock.importPayload)
+
+	resp = gqlRequest(t, srv, t.Context(), validateCardImportQuery(payload))
+	require.NotContains(t, resp, "errors")
+	require.Equal(t, usecase.ImportText{}, mock.validateInput.Payload)
 }
 
 func TestCardImport_ForwardsMalformedPayload(t *testing.T) {
