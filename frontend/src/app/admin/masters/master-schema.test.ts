@@ -1,9 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { fieldIssue } from "@/schemas/field-issue";
+import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "@/schemas/limits";
 import { assertBoundedTextLaw, assertTextRejectionLaw, GO_SPACES } from "@/test/text-arbitraries";
-import { fieldIssue } from "./field-issue";
-import { CARDGROUP_NAME_MAX, DESCRIPTION_MAX } from "./limits";
-import { masterDescriptionSchema, masterNameSchema, masterSortOrderSchema } from "./master";
+import { masterDescriptionSchema, masterNameSchema, masterSortOrderSchema } from "./master-schema";
 
 const INT32_MIN = -(2n ** 31n);
 const INT32_MAX = 2n ** 31n - 1n;

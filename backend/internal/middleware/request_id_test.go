@@ -4,101 +4,49 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
+	"pgregory.net/rapid"
 
 	mw "backend/internal/middleware"
 )
 
-func TestRequestID_EmptyHeader(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	e := echo.New()
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
+func TestRequestID_Property_KeepsHeaderWithinLimitElseGenerates(t *testing.T) {
+	t.Parallel()
+	lengths := rapid.OneOf(rapid.SampledFrom([]int{0, 1, 127, 128, 129}), rapid.IntRange(0, 300))
+	chars := rapid.RuneFrom([]rune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"))
+	rapid.Check(t, func(t *rapid.T) {
+		n := lengths.Draw(t, "length")
+		upstreamID := string(rapid.SliceOfN(chars, n, n).Draw(t, "upstreamID"))
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set(mw.RequestIDHeader, upstreamID)
 
-	var capturedID string
-	handler := mw.RequestID()(func(c *echo.Context) error {
-		capturedID = mw.RequestIDFromContext(c.Request().Context())
-		return nil
+		e := echo.New()
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+
+		var capturedID string
+		handler := mw.RequestID()(func(c *echo.Context) error {
+			capturedID = mw.RequestIDFromContext(c.Request().Context())
+			return nil
+		})
+
+		if err := handler(c); err != nil {
+			t.Fatalf("middleware error: %v", err)
+		}
+
+		if responseID := rec.Header().Get(mw.RequestIDHeader); responseID != capturedID {
+			t.Fatalf("context ID %q != response header ID %q", capturedID, responseID)
+		}
+		if n >= 1 && n <= 128 {
+			if capturedID != upstreamID {
+				t.Fatalf("context ID = %q, want %q", capturedID, upstreamID)
+			}
+		} else if capturedID == "" || capturedID == upstreamID {
+			t.Fatalf("expected a new non-empty ID for length %d, got %q", n, capturedID)
+		}
 	})
-
-	if err := handler(c); err != nil {
-		t.Fatalf("middleware error: %v", err)
-	}
-
-	if capturedID == "" {
-		t.Error("expected a generated request ID in context, got empty string")
-	}
-	responseID := rec.Header().Get(mw.RequestIDHeader)
-	if responseID == "" {
-		t.Error("expected X-Request-ID response header to be set")
-	}
-	if capturedID != responseID {
-		t.Errorf("context ID %q != response header ID %q", capturedID, responseID)
-	}
-}
-
-func TestRequestID_UpstreamHeaderRespected(t *testing.T) {
-	const upstreamID = "upstream-id-abc123"
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set(mw.RequestIDHeader, upstreamID)
-
-	e := echo.New()
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-
-	var capturedID string
-	handler := mw.RequestID()(func(c *echo.Context) error {
-		capturedID = mw.RequestIDFromContext(c.Request().Context())
-		return nil
-	})
-
-	if err := handler(c); err != nil {
-		t.Fatalf("middleware error: %v", err)
-	}
-
-	if capturedID != upstreamID {
-		t.Errorf("expected context ID %q, got %q", upstreamID, capturedID)
-	}
-	if got := rec.Header().Get(mw.RequestIDHeader); got != upstreamID {
-		t.Errorf("expected response header %q, got %q", upstreamID, got)
-	}
-}
-
-func TestRequestID_OverlongHeaderRegenerated(t *testing.T) {
-	overlong := strings.Repeat("x", 129)
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set(mw.RequestIDHeader, overlong)
-
-	e := echo.New()
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-
-	var capturedID string
-	handler := mw.RequestID()(func(c *echo.Context) error {
-		capturedID = mw.RequestIDFromContext(c.Request().Context())
-		return nil
-	})
-
-	if err := handler(c); err != nil {
-		t.Fatalf("middleware error: %v", err)
-	}
-
-	if capturedID == overlong {
-		t.Error("overlong incoming ID must not be propagated; expected a new generated ID")
-	}
-	if capturedID == "" {
-		t.Error("expected a generated replacement ID, got empty string")
-	}
-	responseID := rec.Header().Get(mw.RequestIDHeader)
-	if responseID == overlong {
-		t.Error("overlong ID must not appear in response header")
-	}
-	if responseID != capturedID {
-		t.Errorf("context ID %q != response header ID %q", capturedID, responseID)
-	}
 }
 
 func TestRequestIDFromContext_BareCtx(t *testing.T) {
