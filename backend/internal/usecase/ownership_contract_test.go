@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -33,7 +34,7 @@ func (f *ownershipFixture) group() CardgroupUsecase {
 }
 
 func (f *ownershipFixture) learn() LearnUsecase {
-	return NewLearnUsecase(&mockLearnCardRepo{}, &f.groups, notFoundPrefs(), service.NewOrderingPolicy(), 20, 100, fixedClock{})
+	return newLearnUsecaseAt(&mockLearnCardRepo{}, &f.groups, notFoundPrefs(), time.Time{})
 }
 
 func (f *ownershipFixture) catalog() MasterCatalogImportUsecase {

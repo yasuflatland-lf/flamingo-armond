@@ -15,7 +15,6 @@ import (
 	"backend/graph/generated"
 	"backend/graph/resolver"
 	"backend/internal/domain"
-	"backend/internal/domain/service"
 	"backend/internal/loader"
 	"backend/internal/repository"
 	"backend/internal/usecase"
@@ -113,15 +112,7 @@ func newCardSrv(
 }
 
 func newLearnSrv(cardRepo *cardMockRepo, cgRepo *cardMockCGRepo) *handler.Server {
-	learnUC := usecase.NewLearnUsecase(
-		cardRepo,
-		cgRepo,
-		learnUserPrefsStub{},
-		service.NewOrderingPolicy(),
-		20,
-		100,
-		nil,
-	)
+	learnUC := usecase.NewLearnUsecase(cardRepo, cgRepo, learnUserPrefsStub{})
 	r := resolver.NewResolver(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, learnUC, nil, nil, nil, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: r}))
 	srv.AddTransport(transport.POST{})
@@ -376,7 +367,7 @@ func TestResolver_UpdateCard_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
 	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: "c-1", CardgroupID: "cg-1"}}
 	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
-	srv := newUpdateCardSrv(repo, groups)
+	srv := newCardSrv(repo, groups)
 	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
 
 	require.NotContains(t, resp, "errors")
