@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
@@ -134,7 +135,9 @@ func TestRoleRepository_FindByIDsTx_LocksRowsForUpdate(t *testing.T) {
 	defer tx2.Rollback()
 	var id string
 	err = tx2.Raw("SELECT id FROM roles WHERE id = ? FOR UPDATE NOWAIT", roleID).Scan(&id).Error
-	require.Error(t, err, "second transaction should fail to acquire a NOWAIT lock on the row held by FindByIDsTx")
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	require.Equal(t, "55P03", pgErr.Code)
 }
 
 func newTestRole(t *testing.T, name string) *domain.Role {

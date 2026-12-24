@@ -119,7 +119,7 @@ func TestUserRoleRepository_SetUserRolesTx_UserNotFound(t *testing.T) {
 	}
 }
 
-func TestUserRoleRepository_SetUserRolesTx_RoleNotFoundRollsBack(t *testing.T) {
+func TestUserRoleRepository_SetUserRolesTx_RoleNotFoundKeepsExistingRoles(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	userID := insertAuthUser(t, ctx)
