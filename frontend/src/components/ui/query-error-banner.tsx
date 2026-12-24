@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { QueryErrorKind } from "@/lib/apollo/errors";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 
 // Callers use different translation namespaces.
 export type QueryErrorBannerCopy = {
@@ -26,6 +28,8 @@ export function QueryErrorBanner({
   testId,
   className,
 }: QueryErrorBannerProps) {
+  const { textOf } = useBackendErrorText();
+  const tErrors = useTranslations("Errors");
   if (!kind) return null;
 
   if (kind.kind === "forbidden") {
@@ -49,7 +53,7 @@ export function QueryErrorBanner({
 
   return (
     <ErrorBanner className={className} data-testid={testId}>
-      <span>{kind.message}</span>
+      <span>{textOf(kind.error, tErrors("unknown"))}</span>
       <button type="button" className="ml-3 underline" onClick={() => onRetry()}>
         {copy.retry}
       </button>

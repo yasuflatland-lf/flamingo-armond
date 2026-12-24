@@ -1,20 +1,23 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { IntlWrapper } from "@/test/render-with-intl";
 import type { CreateCardOutcome } from "./card-mutation-outcomes";
 import { useAddCardSheet } from "./use-add-card-sheet";
 
 function openSheet(mode: "continuous" | "close-on-success", outcome: CreateCardOutcome) {
   const resetCreateCard = vi.fn();
-  const { result } = renderHook(() =>
-    useAddCardSheet({
-      createCard: async () => outcome,
-      overwriteBack: async () => ({ status: "success" }),
-      overwriteFailedMessage: "Could not overwrite",
-      resetCreateCard,
-      addFailedMessage: "Could not add",
-      mode,
-    }),
+  const { result } = renderHook(
+    () =>
+      useAddCardSheet({
+        createCard: async () => outcome,
+        overwriteBack: async () => ({ status: "success" }),
+        overwriteFailedMessage: "Could not overwrite",
+        resetCreateCard,
+        addFailedMessage: "Could not add",
+        mode,
+      }),
+    { wrapper: IntlWrapper },
   );
   act(() => result.current.openSheet());
   act(() => result.current.onDirtyChange(true));

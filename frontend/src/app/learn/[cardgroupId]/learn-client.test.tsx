@@ -408,7 +408,7 @@ describe("<LearnClient>", () => {
       { skipDefaultPrefetchMocks: true },
     );
     await user.click(screen.getByRole("button", { name: "Rate as Easy" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server");
+    expect(await screen.findByRole("alert")).toHaveTextContent(enMessages.Errors.network);
     expect(screen.getByRole("link", { name: "Back to cardgroups" })).toHaveAttribute(
       "href",
       "/cardgroups",

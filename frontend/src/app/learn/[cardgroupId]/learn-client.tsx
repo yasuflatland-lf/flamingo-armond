@@ -56,7 +56,7 @@ export function LearnClient({ cardgroupId, initialCards, displayMode }: Props) {
     }
     return (
       <ErrorBanner className="mx-auto flex max-w-xl flex-col items-center gap-3">
-        {completionCheckFailure?.message ?? tCommon("somethingWentWrong")}
+        {completionCheckFailure?.message}
         <Button variant="outline" onClick={retryCompletionCheck}>
           {tCommon("retry")}
         </Button>

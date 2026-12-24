@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
+import enMessages from "../../../messages/en.json";
 import { CardForm } from "./card-form";
 
 function renderForm(props: Partial<Parameters<typeof CardForm>[0]> = {}) {
@@ -96,7 +97,7 @@ describe("<CardForm>", () => {
     const networkError = new Error("network down");
     renderForm({ defaultValues: { front: "x", back: "y" }, error: networkError });
 
-    expect(screen.getByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+    expect(screen.getByText(enMessages.Errors.network)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
