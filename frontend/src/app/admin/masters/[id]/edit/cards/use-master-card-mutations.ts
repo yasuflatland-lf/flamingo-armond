@@ -1,13 +1,13 @@
 "use client";
 
 import {
+  defineEntityCardMutationsConfig,
+  useEntityCardMutations,
+} from "@/features/cards/use-entity-card-mutations";
+import {
   AdminMasterCardsConnectionDocument,
   type AdminMasterCardsConnectionQueryVariables,
 } from "@/generated/graphql";
-import {
-  defineEntityCardMutationsConfig,
-  useEntityCardMutations,
-} from "@/lib/cards/use-entity-card-mutations";
 import {
   AdminCreateMasterCard,
   AdminDeleteMasterCard,

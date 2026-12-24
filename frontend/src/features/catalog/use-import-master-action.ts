@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
+import { formatCardgroupLimit } from "@/features/cardgroups/quota";
 import type { MutationAuthKind } from "@/lib/apollo/errors";
-import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { type ImportMasterSuccess, useImportMaster } from "./use-import-master";
 
 export interface UseImportMasterActionInput {

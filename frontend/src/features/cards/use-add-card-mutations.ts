@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  type CardNodeLike,
+  type EntityCardAddConfig,
+  useEntityCardAdd,
+} from "@/features/cards/use-entity-card-add";
+import {
   CardsByCardgroupConnectionDocument,
   type CardsByCardgroupConnectionQuery,
   type CardsByCardgroupConnectionQueryVariables,
@@ -9,11 +14,6 @@ import {
   type UpdateCardMutation as UpdateCardData,
   type UpdateCardMutationVariables,
 } from "@/generated/graphql";
-import {
-  type CardNodeLike,
-  type EntityCardAddConfig,
-  useEntityCardAdd,
-} from "@/lib/cards/use-entity-card-add";
 import { CreateCardMutation, cardsDefaultVars, UpdateCardMutation } from "./documents";
 
 // Module scope keeps the config identity stable for memoized callbacks.

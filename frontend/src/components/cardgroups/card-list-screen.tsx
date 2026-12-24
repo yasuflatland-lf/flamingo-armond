@@ -16,16 +16,16 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
-import { useBulkSelection } from "@/hooks/use-bulk-selection";
-import type { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
-import type { ValidationError } from "@/lib/apollo/mutation-outcome";
-import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import type {
   CardFormValues,
   CardMutationOutcome,
   CreateCardOutcome,
-} from "@/lib/cards/card-mutation-outcomes";
-import { useCardSheetForm } from "@/lib/cards/use-card-sheet-form";
+} from "@/features/cards/card-mutation-outcomes";
+import { useCardSheetForm } from "@/features/cards/use-card-sheet-form";
+import { useBulkSelection } from "@/hooks/use-bulk-selection";
+import type { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
+import type { ValidationError } from "@/lib/apollo/mutation-outcome";
+import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import {
   FLAMINGO_EVENT,
   type FlamingoEventName,

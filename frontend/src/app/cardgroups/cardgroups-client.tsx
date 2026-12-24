@@ -14,6 +14,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormSheet, useFormSheetClose } from "@/components/ui/form-sheet";
 import { hasSeededMyCardgroups, markMyCardgroupsSeeded } from "@/features/cardgroups/cache";
 import { CARDGROUPS_DEFAULT_VARS } from "@/features/cardgroups/documents";
+import { formatCardgroupLimit } from "@/features/cardgroups/quota";
 import {
   MyCardgroupsConnectionDocument,
   type MyCardgroupsConnectionQuery,
@@ -21,7 +22,6 @@ import {
 import { useHeaderTakeoverSearch } from "@/hooks/use-header-takeover-search";
 import type { MutationAuthKind } from "@/lib/apollo/errors";
 import type { ValidationError } from "@/lib/apollo/mutation-outcome";
-import { formatCardgroupLimit } from "@/lib/cardgroups/quota";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
 import {
   defineListConnectionConfig,

@@ -6,11 +6,11 @@ import {
   SWIPE_RATING,
   type SwipeDirection,
 } from "@/app/learn/[cardgroupId]/_components/types";
+import { learnDayKey } from "@/features/learn/learn-day";
 import type { HandleSwipeInput, LearnNextDueCardsQuery } from "@/generated/graphql";
 import { classifyMutationAuthError, classifyQueryError } from "@/lib/apollo/errors";
 import { useBackendErrorText } from "@/lib/apollo/use-backend-error-text";
 import { FLAMINGO_EVENT, subscribeFlamingo } from "@/lib/events/flamingo-events";
-import { learnDayKey } from "@/lib/learn/learn-day";
 import {
   HandleSwipeMutation,
   LEARN_PAGE_LIMIT,

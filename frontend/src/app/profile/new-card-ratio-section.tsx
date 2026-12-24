@@ -5,8 +5,6 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Slider } from "@/components/ui/slider";
-import { mutationAuthBanner } from "@/lib/apollo/errors";
-import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import {
   equalsPercent,
   gridPercent,
@@ -16,7 +14,9 @@ import {
   STEP,
   shareTenths,
   tenthsToPercent,
-} from "@/lib/learn/ratio";
+} from "@/features/learn/ratio";
+import { mutationAuthBanner } from "@/lib/apollo/errors";
+import { liftGraphQLCodes } from "@/lib/apollo/graphql-errors";
 import { UpdateNewCardRatioMutation } from "./mutations";
 
 type Props = { initialRatio: Ratio };

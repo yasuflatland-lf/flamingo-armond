@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ConfirmDestructiveDialog } from "@/components/ui/confirm-destructive-dialog";
-import type { DuplicateCardFront } from "@/lib/cards/card-mutation-outcomes";
+import type { DuplicateCardFront } from "@/features/cards/card-mutation-outcomes";
 
 export function DuplicateOverwriteDialog({
   duplicate,
