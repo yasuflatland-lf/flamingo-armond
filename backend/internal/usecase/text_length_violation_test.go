@@ -94,7 +94,7 @@ func TestMasterCardUsecase_Create_TextLengthViolation_BecomesValidationError(t *
 	}}
 	uc := newMasterCardWriteUC(t, mc, true)
 
-	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: "m1", Front: "hello", Back: "world"})
+	_, err := uc.CreateMasterCard(authedCtx("admin1"), CreateMasterCardInput{MasterCardgroupID: masterTestDeckID, Front: "hello", Back: "world"})
 	assertValidationError(t, err, "back", "back is too long")
 }
 
@@ -122,7 +122,7 @@ func TestMasterCatalog_UpdateMaster_TextLengthViolation_SurfacesAsValidationOutc
 	uc := NewMasterCatalogAdminUsecase(nil, repo, newTestAdminGate(true))
 
 	name := "Updated"
-	out, err := uc.UpdateMaster(authedCtx("admin1"), "id-1", UpdateMasterInput{Name: &name})
+	out, err := uc.UpdateMaster(authedCtx("admin1"), masterTestDeckID, UpdateMasterInput{Name: &name})
 	require.NoError(t, err)
 	require.NotNil(t, out.Validation)
 	require.Equal(t, "name", out.Validation.Field)
@@ -228,7 +228,7 @@ func TestCardImportUsecase_TextLengthViolation_BecomesValidationError(t *testing
 	uc := NewCardImportUsecase(ownedCardImportCardgroupRepo("user-1"), repo, tx)
 
 	_, err := uc.Import(authedCtx("user-1"), ImportCardsInput{
-		CardgroupID: "cg-target",
+		CardgroupID: testCardgroupID,
 		Payload:     payload,
 	})
 
@@ -241,7 +241,7 @@ func TestCardImportUsecase_TextLengthViolation_BecomesValidationError(t *testing
 func TestCardgroupUsecase_Update_TextLengthViolation_SurfacesAsValidationOutcome(t *testing.T) {
 	t.Parallel()
 	repo := &mockCardgroupRepository{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "user-1", Name: "Original"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1", Name: "Original"},
 		updateErr: eris.Wrap(
 			&repository.TextLengthViolationError{Constraint: "cardgroups_name_length", Field: "name"},
 			"repository: cardgroup: update",
@@ -249,7 +249,7 @@ func TestCardgroupUsecase_Update_TextLengthViolation_SurfacesAsValidationOutcome
 	}
 	uc := NewCardgroupUsecase(nil, repo, &mockAdminRoleTxReader{isAdmin: true})
 
-	outcome, err := uc.Update(authedCtx("user-1"), "cg1", UpdateCardgroupInput{Name: ptr("New Name")})
+	outcome, err := uc.Update(authedCtx("user-1"), testCardgroupID, UpdateCardgroupInput{Name: ptr("New Name")})
 
 	require.NoError(t, err)
 	require.Nil(t, outcome.Cardgroup)

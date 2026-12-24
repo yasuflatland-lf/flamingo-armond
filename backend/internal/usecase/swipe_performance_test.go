@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,12 +54,12 @@ func TestSwipeUsecase_HandleSwipeCreatesUserFSRSStateForFirstSwipe(t *testing.T)
 
 	cardRepo := &mockCardRepository{
 		findResult: &domain.Card{
-			ID:          "card-1",
-			CardgroupID: domain.CardgroupID("cg-1"),
+			ID:          testCardID,
+			CardgroupID: domain.CardgroupID(testCardgroupID),
 		},
 	}
 	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1"},
 	}
 	swipeRepo := &mockSwipeRecordRepoForSwipe{}
 	userFSRSRepo := &mockUserCardFSRSRepository{byCardID: map[string]*domain.UserCardFSRS{}}
@@ -74,8 +75,8 @@ func TestSwipeUsecase_HandleSwipeCreatesUserFSRSStateForFirstSwipe(t *testing.T)
 	)
 
 	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "CARD-1",
-		CardgroupID: "CG-1",
+		CardID:      strings.ToUpper(testCardID),
+		CardgroupID: strings.ToUpper(testCardgroupID),
 		Rating:      int(domain.RatingEasy),
 	})
 
@@ -85,15 +86,15 @@ func TestSwipeUsecase_HandleSwipeCreatesUserFSRSStateForFirstSwipe(t *testing.T)
 	if outcome.Swipe == nil {
 		t.Fatal("expected non-nil Swipe on success")
 	}
-	if outcome.Swipe.CardID != "card-1" {
-		t.Fatalf("Swipe.CardID=%q, want card-1", outcome.Swipe.CardID)
+	if outcome.Swipe.CardID != testCardID {
+		t.Fatalf("Swipe.CardID=%q, want %q", outcome.Swipe.CardID, testCardID)
 	}
 	require.True(t, outcome.Swipe.Counted)
 	require.Zero(t, cardgroupRepo.findByIDCalls)
 	if swipeRepo.schedule == nil {
 		t.Fatal("expected per-user FSRS row to be upserted")
 	}
-	if swipeRepo.schedule.UserID != "user-1" || swipeRepo.schedule.CardID != "card-1" {
+	if swipeRepo.schedule.UserID != "user-1" || swipeRepo.schedule.CardID != testCardID {
 		t.Fatalf("unexpected upserted identity: %+v", swipeRepo.schedule)
 	}
 	if swipeRepo.schedule.State.Reps != 1 {
@@ -102,8 +103,8 @@ func TestSwipeUsecase_HandleSwipeCreatesUserFSRSStateForFirstSwipe(t *testing.T)
 	if swipeRepo.created == nil || swipeRepo.created.DifficultyAfter != swipeRepo.schedule.State.Difficulty {
 		t.Fatalf("swipe DifficultyAfter must match the upserted user difficulty, swipe=%+v ucs=%+v", swipeRepo.created, swipeRepo.schedule)
 	}
-	if swipeRepo.created.CardgroupID != "cg-1" {
-		t.Fatalf("created swipe cardgroup=%q, want cg-1", swipeRepo.created.CardgroupID)
+	if swipeRepo.created.CardgroupID != testCardgroupID {
+		t.Fatalf("created swipe cardgroup=%q, want %q", swipeRepo.created.CardgroupID, testCardgroupID)
 	}
 }
 
@@ -112,12 +113,12 @@ func TestSwipeUsecase_HandleSwipe_RecordsPreRatingPhase(t *testing.T) {
 
 	cardRepo := &mockCardRepository{
 		findResult: &domain.Card{
-			ID:          "card-1",
-			CardgroupID: domain.CardgroupID("cg-1"),
+			ID:          testCardID,
+			CardgroupID: domain.CardgroupID(testCardgroupID),
 		},
 	}
 	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1"},
 	}
 	swipeRepo := &mockSwipeRecordRepoForSwipe{}
 	userFSRSRepo := &mockUserCardFSRSRepository{byCardID: map[string]*domain.UserCardFSRS{}}
@@ -133,8 +134,8 @@ func TestSwipeUsecase_HandleSwipe_RecordsPreRatingPhase(t *testing.T) {
 	)
 
 	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-1",
+		CardID:      testCardID,
+		CardgroupID: testCardgroupID,
 		Rating:      int(domain.RatingEasy),
 	})
 	if err != nil {
@@ -165,7 +166,7 @@ func TestSwipeUsecase_HandleSwipe_NonOwner_Validation(t *testing.T) {
 	t.Parallel()
 
 	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-2"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-2"},
 	}
 	tx := fakeTxRunner()
 	uc := NewSwipeUsecase(
@@ -179,8 +180,8 @@ func TestSwipeUsecase_HandleSwipe_NonOwner_Validation(t *testing.T) {
 	)
 
 	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-1",
+		CardID:      testCardID,
+		CardgroupID: testCardgroupID,
 		Rating:      int(domain.RatingEasy),
 	})
 
@@ -206,7 +207,7 @@ func TestSwipeUsecase_HandleSwipe_AnonymousRejectedBeforeRead(t *testing.T) {
 			uc := NewSwipeUsecase(fakeTxRunner(), cards, groups, &mockSwipeRecordRepoForSwipe{},
 				service.NewFSRSScheduler(), &mockUserCardFSRSRepository{}, newTestLogger())
 
-			_, err := uc.HandleSwipe(tc.ctx, HandleSwipeInput{CardID: "card-1", CardgroupID: "cg-1", Rating: 99})
+			_, err := uc.HandleSwipe(tc.ctx, HandleSwipeInput{CardID: testCardID, CardgroupID: testCardgroupID, Rating: 99})
 			assertUnauthenticated(t, err)
 			require.Zero(t, groups.findByIDCalls)
 			require.Zero(t, cards.findForUpdateCalls)
@@ -218,7 +219,7 @@ func TestSwipeUsecase_HandleSwipe_InvalidRating_ValidationVariant(t *testing.T) 
 	t.Parallel()
 
 	cardgroupRepo := &mockCardgroupRepoForCard{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1"},
 	}
 	tx := fakeTxRunner()
 	uc := NewSwipeUsecase(
@@ -232,8 +233,8 @@ func TestSwipeUsecase_HandleSwipe_InvalidRating_ValidationVariant(t *testing.T) 
 	)
 
 	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-1",
+		CardID:      testCardID,
+		CardgroupID: testCardgroupID,
 		Rating:      9999,
 	})
 
@@ -258,7 +259,7 @@ func TestSwipeUsecase_HandleSwipe_CardNotFound_ValidationVariant(t *testing.T) {
 		findErr: repository.ErrNotFound,
 	}
 	cardgroupRepo := &recordingCardgroupRepoForSwipe{
-		result: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "user-1"},
+		result: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "user-1"},
 	}
 	swipeRepo := &mockSwipeRecordRepoForSwipe{}
 	tx := fakeTxRunner()
@@ -273,8 +274,8 @@ func TestSwipeUsecase_HandleSwipe_CardNotFound_ValidationVariant(t *testing.T) {
 	)
 
 	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-missing",
-		CardgroupID: "cg-1",
+		CardID:      testCardID,
+		CardgroupID: testCardgroupID,
 		Rating:      int(domain.RatingEasy),
 	})
 
@@ -293,7 +294,7 @@ func TestSwipeUsecase_HandleSwipe_CardNotFound_ValidationVariant(t *testing.T) {
 	if outcome.Validation.Message != "card not found" {
 		t.Fatalf("expected Validation.Message=%q, got %q", "card not found", outcome.Validation.Message)
 	}
-	require.Equal(t, "cg-1", cardgroupRepo.gotID)
+	require.Equal(t, testCardgroupID, cardgroupRepo.gotID)
 }
 
 func TestSwipeUsecase_HandleSwipe_CardgroupNotFound_ValidationVariant(t *testing.T) {
@@ -314,8 +315,8 @@ func TestSwipeUsecase_HandleSwipe_CardgroupNotFound_ValidationVariant(t *testing
 	)
 
 	outcome, err := uc.HandleSwipe(authedCtx("user-1"), HandleSwipeInput{
-		CardID:      "card-1",
-		CardgroupID: "cg-missing",
+		CardID:      testCardID,
+		CardgroupID: testCardgroupID,
 		Rating:      int(domain.RatingEasy),
 	})
 

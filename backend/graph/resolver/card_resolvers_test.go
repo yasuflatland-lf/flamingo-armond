@@ -20,6 +20,11 @@ import (
 	"backend/internal/usecase"
 )
 
+const (
+	testCardID      = "aaaaaaaa-1234-4abc-8def-0123456789ab"
+	testCardgroupID = "bbbbbbbb-1234-4abc-8def-0123456789ab"
+)
+
 type cardMockRepo struct {
 	deleteByIDsResult int64
 	findDueRows       domain.LearnQueueCandidates
@@ -185,10 +190,10 @@ func assertSchedulesNotReloaded(t *testing.T, field string) {
 		{Card: &domain.Card{ID: "reviewed", CreatedAt: created}, Schedule: reviewed},
 		{Card: &domain.Card{ID: "unseen", CreatedAt: created}},
 	}
-	srv := newLearnSrv(&cardMockRepo{findDueRows: domain.LearnQueueCandidates{StrongestReviews: rows}, findPracticeRows: rows}, &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}})
+	srv := newLearnSrv(&cardMockRepo{findDueRows: domain.LearnQueueCandidates{StrongestReviews: rows}, findPracticeRows: rows}, &cardMockCGRepo{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}})
 	reader := &countingScheduleReader{reviewed: reviewed}
 	ctx := loader.WithContext(authedCtx("u1"), loader.NewWithUserCardFSRS(nil, nil, nil, nil, nil, reader, "u1"))
-	body := `{"query":"{ ` + field + `(cardgroupId: \"cg1\", limit: 5) { id userCardState { state due } } }"}`
+	body := `{"query":"{ ` + field + `(cardgroupId: \"` + testCardgroupID + `\", limit: 5) { id userCardState { state due } } }"}`
 	resp := gqlRequest(t, srv, ctx, body)
 	require.NotContains(t, resp, "errors")
 	cards := resp["data"].(map[string]any)[field]
@@ -204,7 +209,7 @@ func TestResolver_LearnNextDueCards_ReturnsDueCards(t *testing.T) {
 
 	c1 := &domain.Card{
 		ID:          "c1",
-		CardgroupID: domain.CardgroupID("cg1"),
+		CardgroupID: domain.CardgroupID(testCardgroupID),
 		CardFace: domain.CardFace{
 			Front: "front",
 			Back:  "back",
@@ -215,10 +220,10 @@ func TestResolver_LearnNextDueCards_ReturnsDueCards(t *testing.T) {
 	}
 	srv := newLearnSrv(
 		cardRepo,
-		&cardMockCGRepo{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&cardMockCGRepo{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 	)
 
-	body := `{"query":"query($cardgroupId: ID!, $limit: Int!) { learnNextDueCards(cardgroupId: $cardgroupId, limit: $limit) { id front back cardgroupId } }","variables":{"cardgroupId":"cg1","limit":5}}`
+	body := `{"query":"query($cardgroupId: ID!, $limit: Int!) { learnNextDueCards(cardgroupId: $cardgroupId, limit: $limit) { id front back cardgroupId } }","variables":{"cardgroupId":"` + testCardgroupID + `","limit":5}}`
 	resp := gqlRequest(t, srv, authedCtx("u1"), body)
 
 	if _, hasErrs := resp["errors"]; hasErrs {
@@ -242,12 +247,12 @@ func TestResolver_CreateCard_DuplicateFront_ReturnsCardDuplicateFrontError(t *te
 	t.Parallel()
 
 	cgRepo := &cardMockCGRepo{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"},
 	}
 	cardRepo := &duplicateCardMockRepo{
 		existingCard: &domain.Card{
 			ID:          "ex-1",
-			CardgroupID: domain.CardgroupID("cg1"),
+			CardgroupID: domain.CardgroupID(testCardgroupID),
 			CardFace: domain.CardFace{
 				Front: "Question",
 				Back:  "existing back",
@@ -269,7 +274,7 @@ func TestResolver_CreateCard_DuplicateFront_ReturnsCardDuplicateFrontError(t *te
 		}`,
 		"variables": map[string]any{
 			"input": map[string]any{
-				"cardgroupId": "cg1",
+				"cardgroupId": testCardgroupID,
 				"front":       "Question",
 				"back":        "Answer",
 			},
@@ -328,17 +333,17 @@ func updateCardMutation(id, front, back string) string {
 func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	t.Parallel()
 
-	updatedCard := &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "NewFront", Back: "NewBack"}}
+	updatedCard := &domain.Card{ID: testCardID, CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: "NewFront", Back: "NewBack"}}
 	cardRepo := &cardMockRepo{
-		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
+		findByIDResult: &domain.Card{ID: testCardID, CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
 		updateResult:   updatedCard,
 	}
 	cgRepo := &cardMockCGRepo{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"},
 	}
 	srv := newCardSrv(cardRepo, cgRepo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation(testCardID, "NewFront", "NewBack"))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors: %v", resp["errors"])
@@ -355,8 +360,8 @@ func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 	if card == nil {
 		t.Fatalf("expected card in success payload, got nil; response: %v", resp)
 	}
-	if card["id"] != "c-1" {
-		t.Fatalf("expected card.id=c-1, got %v", card["id"])
+	if card["id"] != testCardID {
+		t.Fatalf("expected card.id=%s, got %v", testCardID, card["id"])
 	}
 	if card["front"] != "NewFront" {
 		t.Fatalf("expected card.front=NewFront, got %v", card["front"])
@@ -365,10 +370,10 @@ func TestResolver_UpdateCard_HappyPath(t *testing.T) {
 
 func TestResolver_UpdateCard_NonOwner_NotFound(t *testing.T) {
 	t.Parallel()
-	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: "c-1", CardgroupID: "cg-1"}}
-	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: "cg-1", OwnerID: "other"}}
+	repo := &cardMockRepo{findByIDResult: &domain.Card{ID: testCardID, CardgroupID: testCardgroupID}}
+	groups := &cardMockCGRepo{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "other"}}
 	srv := newCardSrv(repo, groups)
-	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "NewFront", "NewBack"))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation(testCardID, "NewFront", "NewBack"))
 
 	require.NotContains(t, resp, "errors")
 	require.Equal(t, map[string]any{
@@ -385,14 +390,14 @@ func TestResolver_UpdateCard_InputValidation(t *testing.T) {
 	t.Parallel()
 
 	cardRepo := &cardMockRepo{
-		findByIDResult: &domain.Card{ID: "c-1", CardgroupID: domain.CardgroupID("cg-1"), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
+		findByIDResult: &domain.Card{ID: testCardID, CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: "OldFront", Back: "OldBack"}},
 	}
 	cgRepo := &cardMockCGRepo{
-		findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg-1"), OwnerID: "u-1"},
+		findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u-1"},
 	}
 	srv := newCardSrv(cardRepo, cgRepo)
 
-	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation("c-1", "", "SomeBack"))
+	resp := gqlRequest(t, srv, authedCtx("u-1"), updateCardMutation(testCardID, "", "SomeBack"))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected errors (validation should come as data): %v", resp["errors"])
@@ -413,8 +418,8 @@ func TestResolver_UpdateCard_InputValidation(t *testing.T) {
 func TestResolver_PracticeTodaysCards_ReturnsCards(t *testing.T) {
 	t.Parallel()
 
-	c1 := &domain.Card{ID: "p1", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: "practice front 1", Back: "back 1"}}
-	c2 := &domain.Card{ID: "p2", CardgroupID: domain.CardgroupID("cg1"), CardFace: domain.CardFace{Front: "practice front 2", Back: "back 2"}}
+	c1 := &domain.Card{ID: "p1", CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: "practice front 1", Back: "back 1"}}
+	c2 := &domain.Card{ID: "p2", CardgroupID: domain.CardgroupID(testCardgroupID), CardFace: domain.CardFace{Front: "practice front 2", Back: "back 2"}}
 	cardRepo := &cardMockRepo{
 		findPracticeRows: []domain.DueCard{
 			{Card: c1},
@@ -423,10 +428,10 @@ func TestResolver_PracticeTodaysCards_ReturnsCards(t *testing.T) {
 	}
 	srv := newLearnSrv(
 		cardRepo,
-		&cardMockCGRepo{findResult: &domain.Cardgroup{ID: domain.CardgroupID("cg1"), OwnerID: "u1"}},
+		&cardMockCGRepo{findResult: &domain.Cardgroup{ID: domain.CardgroupID(testCardgroupID), OwnerID: "u1"}},
 	)
 
-	body := `{"query":"query($cardgroupId: ID!) { practiceTodaysCards(cardgroupId: $cardgroupId) { id front back cardgroupId } }","variables":{"cardgroupId":"cg1"}}`
+	body := `{"query":"query($cardgroupId: ID!) { practiceTodaysCards(cardgroupId: $cardgroupId) { id front back cardgroupId } }","variables":{"cardgroupId":"` + testCardgroupID + `"}}`
 	resp := gqlRequest(t, srv, authedCtx("u1"), body)
 
 	if _, hasErrs := resp["errors"]; hasErrs {

@@ -45,6 +45,17 @@ func authorizeOwnedCardgroup(
 	return err
 }
 
+func authorizeCardgroupInput(ctx context.Context, repo CardgroupOwnershipFinder, rawID string, userID domain.UserID) (domain.CardgroupID, error) {
+	id, ok := domain.ParseID[domain.CardgroupID](rawID)
+	if !ok {
+		return "", cardgroupNotFoundInput()
+	}
+	if err := authorizeOwnedCardgroup(ctx, repo, id, userID, cardgroupNotFoundInput()); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
 func cardgroupNotFoundInput() error {
 	return cardgroupNotFound("cardgroupId")
 }

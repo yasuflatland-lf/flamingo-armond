@@ -70,7 +70,7 @@ func ctxWithBothLoaders(
 	return loader.WithContext(base, loaders)
 }
 
-const setLastViewedMutation = `{"query":"mutation { setLastViewedCardgroup(cardgroupId: \"cg-1\") { __typename ... on SetLastViewedCardgroupSuccess { user { id } } ... on InputValidationError { field message } } }"}`
+const setLastViewedMutation = `{"query":"mutation { setLastViewedCardgroup(cardgroupId: \"` + testCardgroupID + `\") { __typename ... on SetLastViewedCardgroupSuccess { user { id } } ... on InputValidationError { field message } } }"}`
 
 func TestSetLastViewedCardgroup_HappyPath(t *testing.T) {
 	t.Parallel()
@@ -104,8 +104,8 @@ func TestSetLastViewedCardgroup_HappyPath(t *testing.T) {
 	if mock.setCalls != 1 {
 		t.Fatalf("expected 1 Set call, got %d", mock.setCalls)
 	}
-	if mock.lastCardgroupID != "cg-1" {
-		t.Fatalf("Set called with cardgroupID=%q, want %q", mock.lastCardgroupID, "cg-1")
+	if mock.lastCardgroupID != testCardgroupID {
+		t.Fatalf("Set called with cardgroupID=%q, want %q", mock.lastCardgroupID, testCardgroupID)
 	}
 }
 

@@ -19,12 +19,12 @@ func TestMutationResolver_ImportMasterCardgroup_Success(t *testing.T) {
 	}
 	r := &Resolver{MasterCatalogImportUC: stub}
 
-	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), "m1")
+	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), resolverMasterDeckID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if stub.gotImport != "m1" {
-		t.Fatalf("usecase called with %q, want m1", stub.gotImport)
+	if stub.gotImport != resolverMasterDeckID {
+		t.Fatalf("usecase called with %q, want %q", stub.gotImport, resolverMasterDeckID)
 	}
 	ok, isOK := res.(model.ImportMasterCardgroupSuccess)
 	if !isOK {
@@ -41,7 +41,7 @@ func TestMutationResolver_ImportMasterCardgroup_NotFound_ReturnsTypedError(t *te
 	stub := &stubMasterCatalogUC{importOut: usecase.ImportMasterOutcome{NotFound: true}}
 	r := &Resolver{MasterCatalogImportUC: stub}
 
-	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), "missing")
+	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), resolverMasterDeckID)
 	if err != nil {
 		t.Fatalf("not-found must be data, not error; got %v", err)
 	}
@@ -65,7 +65,7 @@ func TestMutationResolver_ImportMasterCardgroup_LimitReached_ReturnsTypedError(t
 	}
 	r := &Resolver{MasterCatalogImportUC: stub}
 
-	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), "m1")
+	res, err := r.Mutation().ImportMasterCardgroup(context.Background(), resolverMasterDeckID)
 	if err != nil {
 		t.Fatalf("limit-reached must be data, not error; got %v", err)
 	}

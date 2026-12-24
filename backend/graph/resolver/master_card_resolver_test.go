@@ -14,6 +14,9 @@ import (
 	"backend/internal/usecase"
 )
 
+const resolverMasterDeckID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const resolverMasterCardID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
 type stubMasterCardUC struct {
 	gotListInput usecase.MasterCardConnectionInput
 	listOut      *usecase.Connection[*domain.MasterCard]
@@ -77,7 +80,7 @@ func TestAdminMaster_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCatalogUC{adminMaster: &usecase.MasterWithCount{
 		Master: &domain.MasterCardgroup{
-			ID:      "m1",
+			ID:      resolverMasterDeckID,
 			Name:    domain.CardgroupName("Deck"),
 			Status:  domain.MasterStatusDraft,
 			Version: 1,
@@ -86,10 +89,10 @@ func TestAdminMaster_Success(t *testing.T) {
 	}}
 	qr := &queryResolver{&Resolver{MasterCatalogAdminUC: stub}}
 
-	got, err := qr.AdminMaster(context.Background(), "m1")
+	got, err := qr.AdminMaster(context.Background(), resolverMasterDeckID)
 	require.NoError(t, err)
 	require.NotNil(t, got)
-	assert.Equal(t, "m1", got.ID)
+	assert.Equal(t, resolverMasterDeckID, got.ID)
 	assert.Equal(t, model.MasterCardgroupStatusDraft, got.Status)
 	assert.Equal(t, 5, got.CardCount)
 }
@@ -98,8 +101,8 @@ func TestAdminMasterCardsConnection_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{listOut: &usecase.Connection[*domain.MasterCard]{
 		Items: []*domain.MasterCard{
-			{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}, Position: 1},
-			{ID: "c2", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("f2"), Back: domain.CardText("b2")}, Position: 2},
+			{ID: "c1", MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}, Position: 1},
+			{ID: "c2", MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("f2"), Back: domain.CardText("b2")}, Position: 2},
 		},
 		CountTotal: fixedTotal(2),
 		HasNext:    true,
@@ -109,11 +112,11 @@ func TestAdminMasterCardsConnection_Success(t *testing.T) {
 	}}
 	qr := &queryResolver{&Resolver{MasterCardUC: stub}}
 
-	conn, err := qr.AdminMasterCardsConnection(context.Background(), "m1", nil, nil, nil)
+	conn, err := qr.AdminMasterCardsConnection(context.Background(), resolverMasterDeckID, nil, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 
-	assert.Equal(t, "m1", stub.gotListInput.MasterCardgroupID)
+	assert.Equal(t, resolverMasterDeckID, stub.gotListInput.MasterCardgroupID)
 
 	require.Len(t, conn.Edges, 2)
 	assert.Equal(t, 2, mustResolveTotal(t, conn.CountTotal))
@@ -121,7 +124,7 @@ func TestAdminMasterCardsConnection_Success(t *testing.T) {
 	assert.Equal(t, "front", conn.Edges[0].Node.Front)
 	assert.Equal(t, "back", conn.Edges[0].Node.Back)
 	assert.Equal(t, 1, conn.Edges[0].Node.Position)
-	assert.Equal(t, "m1", conn.Edges[0].Node.MasterCardgroupID)
+	assert.Equal(t, resolverMasterDeckID, conn.Edges[0].Node.MasterCardgroupID)
 	require.NotNil(t, conn.PageInfo)
 	assert.True(t, conn.PageInfo.HasNextPage)
 	assert.False(t, conn.PageInfo.HasPreviousPage)
@@ -139,7 +142,7 @@ func TestAdminMasterCardsConnection_TranslatesNonNilInputs(t *testing.T) {
 
 	_, err := qr.AdminMasterCardsConnection(
 		context.Background(),
-		"m1",
+		resolverMasterDeckID,
 		&first,
 		&afterCur,
 		&search,
@@ -147,7 +150,7 @@ func TestAdminMasterCardsConnection_TranslatesNonNilInputs(t *testing.T) {
 	require.NoError(t, err)
 
 	in := stub.gotListInput
-	assert.Equal(t, "m1", in.MasterCardgroupID, "MasterCardgroupID must pass through")
+	assert.Equal(t, resolverMasterDeckID, in.MasterCardgroupID, "MasterCardgroupID must pass through")
 
 	require.NotNil(t, in.Search, "Search must be non-nil when provided")
 	assert.Equal(t, "foo", *in.Search, "Search must pass through unchanged")
@@ -165,8 +168,8 @@ func TestAdminMasterCardsConnection_CursorRoundTrip(t *testing.T) {
 
 	stub := &stubMasterCardUC{listOut: &usecase.Connection[*domain.MasterCard]{
 		Items: []*domain.MasterCard{
-			{ID: "first-id", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("F"), Back: domain.CardText("B")}, Position: 1},
-			{ID: "last-id", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("F2"), Back: domain.CardText("B2")}, Position: 2},
+			{ID: "first-id", MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("F"), Back: domain.CardText("B")}, Position: 1},
+			{ID: "last-id", MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("F2"), Back: domain.CardText("B2")}, Position: 2},
 		},
 		CountTotal: fixedTotal(2),
 		HasNext:    false,
@@ -178,7 +181,7 @@ func TestAdminMasterCardsConnection_CursorRoundTrip(t *testing.T) {
 	}}
 	qr := &queryResolver{&Resolver{MasterCardUC: stub}}
 
-	conn, err := qr.AdminMasterCardsConnection(context.Background(), "m1", nil, nil, nil)
+	conn, err := qr.AdminMasterCardsConnection(context.Background(), resolverMasterDeckID, nil, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 	require.Len(t, conn.Edges, 2)
@@ -216,7 +219,7 @@ func TestMasterCardsConnection_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{publicListOut: &usecase.Connection[*domain.MasterCard]{
 		Items: []*domain.MasterCard{
-			{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}, Position: 1},
+			{ID: "c1", MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}, Position: 1},
 		},
 		CountTotal: fixedTotal(1),
 		StartCur:   "c1",
@@ -224,16 +227,16 @@ func TestMasterCardsConnection_Success(t *testing.T) {
 	}}
 	qr := &queryResolver{&Resolver{MasterCardUC: stub}}
 
-	conn, err := qr.MasterCardsConnection(context.Background(), "m1", nil, nil, nil)
+	conn, err := qr.MasterCardsConnection(context.Background(), resolverMasterDeckID, nil, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, conn)
 
 	assert.Equal(t, "", stub.gotListInput.MasterCardgroupID, "admin ListMasterCards must not be called")
-	assert.Equal(t, "m1", stub.gotPublicListInput.MasterCardgroupID)
+	assert.Equal(t, resolverMasterDeckID, stub.gotPublicListInput.MasterCardgroupID)
 
 	require.Len(t, conn.Edges, 1)
 	assert.Equal(t, 1, mustResolveTotal(t, conn.CountTotal))
 	assert.Equal(t, "c1", conn.Edges[0].Node.ID)
 	assert.Equal(t, "front", conn.Edges[0].Node.Front)
-	assert.Equal(t, "m1", conn.Edges[0].Node.MasterCardgroupID)
+	assert.Equal(t, resolverMasterDeckID, conn.Edges[0].Node.MasterCardgroupID)
 }

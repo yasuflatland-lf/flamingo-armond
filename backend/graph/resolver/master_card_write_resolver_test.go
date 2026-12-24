@@ -16,21 +16,21 @@ import (
 func TestAdminCreateMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{createOut: usecase.CreateMasterCardOutcome{
-		Card: &domain.MasterCard{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}},
+		Card: &domain.MasterCard{ID: resolverMasterCardID, MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("front"), Back: domain.CardText("back")}},
 	}}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
-	got, err := mr.AdminCreateMasterCard(context.Background(), model.NewMasterCardInput{MasterCardgroupID: "m1", Front: "front", Back: "back"})
+	got, err := mr.AdminCreateMasterCard(context.Background(), model.NewMasterCardInput{MasterCardgroupID: resolverMasterDeckID, Front: "front", Back: "back"})
 	require.NoError(t, err)
 
-	assert.Equal(t, "m1", stub.gotCreateInput.MasterCardgroupID)
+	assert.Equal(t, resolverMasterDeckID, stub.gotCreateInput.MasterCardgroupID)
 	assert.Equal(t, "front", stub.gotCreateInput.Front)
 	assert.Equal(t, "back", stub.gotCreateInput.Back)
 
 	succ, ok := got.(model.CreateMasterCardSuccess)
 	require.True(t, ok, "want CreateMasterCardSuccess variant, got %T", got)
 	require.NotNil(t, succ.MasterCard)
-	assert.Equal(t, "c1", succ.MasterCard.ID)
+	assert.Equal(t, resolverMasterCardID, succ.MasterCard.ID)
 	assert.Equal(t, "front", succ.MasterCard.Front)
 }
 
@@ -41,7 +41,7 @@ func TestAdminCreateMasterCard_DuplicateAsData(t *testing.T) {
 	}}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
-	got, err := mr.AdminCreateMasterCard(context.Background(), model.NewMasterCardInput{MasterCardgroupID: "m1", Front: "f", Back: "b"})
+	got, err := mr.AdminCreateMasterCard(context.Background(), model.NewMasterCardInput{MasterCardgroupID: resolverMasterDeckID, Front: "f", Back: "b"})
 	require.NoError(t, err)
 
 	dup, ok := got.(model.MasterCardDuplicateFrontError)
@@ -54,14 +54,14 @@ func TestAdminCreateMasterCard_DuplicateAsData(t *testing.T) {
 func TestAdminUpdateMasterCard_Success(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{updateOut: usecase.UpdateMasterCardOutcome{
-		Card: &domain.MasterCard{ID: "c1", MasterCardgroupID: "m1", CardFace: domain.CardFace{Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}},
+		Card: &domain.MasterCard{ID: resolverMasterCardID, MasterCardgroupID: resolverMasterDeckID, CardFace: domain.CardFace{Front: domain.CardText("new-front"), Back: domain.CardText("new-back")}},
 	}}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
 	front := "new-front"
-	got, err := mr.AdminUpdateMasterCard(context.Background(), "c1", model.UpdateMasterCardInput{Front: &front})
+	got, err := mr.AdminUpdateMasterCard(context.Background(), resolverMasterCardID, model.UpdateMasterCardInput{Front: &front})
 	require.NoError(t, err)
-	assert.Equal(t, "c1", stub.gotUpdateID)
+	assert.Equal(t, resolverMasterCardID, stub.gotUpdateID)
 	require.NotNil(t, stub.gotUpdateInput.Front)
 	assert.Equal(t, "new-front", *stub.gotUpdateInput.Front)
 
@@ -79,7 +79,7 @@ func TestAdminUpdateMasterCard_ValidationAsData(t *testing.T) {
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
 	empty := ""
-	got, err := mr.AdminUpdateMasterCard(context.Background(), "c1", model.UpdateMasterCardInput{Front: &empty})
+	got, err := mr.AdminUpdateMasterCard(context.Background(), resolverMasterCardID, model.UpdateMasterCardInput{Front: &empty})
 	require.NoError(t, err)
 
 	ve, ok := got.(model.InputValidationError)
@@ -93,10 +93,10 @@ func TestAdminDeleteMasterCard_Success(t *testing.T) {
 	stub := &stubMasterCardUC{}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
-	ok, err := mr.AdminDeleteMasterCard(context.Background(), "c1")
+	ok, err := mr.AdminDeleteMasterCard(context.Background(), resolverMasterCardID)
 	require.NoError(t, err)
 	assert.True(t, ok)
-	assert.Equal(t, "c1", stub.gotDeleteID)
+	assert.Equal(t, resolverMasterCardID, stub.gotDeleteID)
 }
 
 func TestAdminDeleteMasterCards_Success(t *testing.T) {
@@ -114,9 +114,9 @@ func TestAdminImportMasterCards_AnonymousForwardsEmptyPayload(t *testing.T) {
 	t.Parallel()
 	stub := &stubMasterCardUC{}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
-	_, err := mr.AdminImportMasterCards(t.Context(), model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "cGF5bG9hZA=="})
+	_, err := mr.AdminImportMasterCards(t.Context(), model.ImportMasterCardsInput{MasterCardgroupID: resolverMasterDeckID, Payload: "cGF5bG9hZA=="})
 	require.NoError(t, err)
-	require.Equal(t, "m1", stub.gotImportInput.MasterCardgroupID)
+	require.Equal(t, resolverMasterDeckID, stub.gotImportInput.MasterCardgroupID)
 	require.Equal(t, usecase.ImportText{}, stub.gotImportInput.Payload)
 }
 
@@ -132,10 +132,10 @@ func TestAdminImportMasterCards_Success(t *testing.T) {
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 
 	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "admin"})
-	payload, err := mr.AdminImportMasterCards(ctx, model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "cGF5bG9hZA=="})
+	payload, err := mr.AdminImportMasterCards(ctx, model.ImportMasterCardsInput{MasterCardgroupID: resolverMasterDeckID, Payload: "cGF5bG9hZA=="})
 	require.NoError(t, err)
 	require.NotNil(t, payload)
-	assert.Equal(t, "m1", stub.gotImportInput.MasterCardgroupID)
+	assert.Equal(t, resolverMasterDeckID, stub.gotImportInput.MasterCardgroupID)
 	assert.Equal(t, usecase.ImportText{Text: "payload"}, stub.gotImportInput.Payload)
 	assert.Equal(t, 2, payload.Inserted)
 	assert.Equal(t, 1, payload.Updated)
@@ -149,7 +149,7 @@ func TestAdminImportMasterCards_ForwardsMalformedPayload(t *testing.T) {
 	stub := &stubMasterCardUC{}
 	mr := &mutationResolver{&Resolver{MasterCardUC: stub}}
 	ctx := auth.ContextWithUser(t.Context(), &auth.AuthUser{Sub: "admin"})
-	_, err := mr.AdminImportMasterCards(ctx, model.ImportMasterCardsInput{MasterCardgroupID: "m1", Payload: "not base64!"})
+	_, err := mr.AdminImportMasterCards(ctx, model.ImportMasterCardsInput{MasterCardgroupID: resolverMasterDeckID, Payload: "not base64!"})
 	require.NoError(t, err)
 	require.Equal(t, usecase.ImportText{Malformed: true}, stub.gotImportInput.Payload)
 }

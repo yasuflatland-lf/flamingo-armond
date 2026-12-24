@@ -63,18 +63,18 @@ func newCardWalkFixture() *cardWalkRepo {
 	now := time.Date(2026, 7, 20, 1, 2, 3, 123456000, time.UTC)
 	old := now.Add(-time.Hour)
 	return &cardWalkRepo{cards: []*domain.Card{
-		{ID: cursorIDE, CardgroupID: "cg1", CreatedAt: now, Position: 1},
-		{ID: cursorIDC, CardgroupID: "cg1", CreatedAt: now, Position: 2},
-		{ID: cursorIDA, CardgroupID: "cg1", CreatedAt: old, Position: 0},
-		{ID: cursorIDD, CardgroupID: "cg1", CreatedAt: now, Position: 2},
-		{ID: cursorIDB, CardgroupID: "cg1", CreatedAt: old, Position: 0},
+		{ID: cursorIDE, CardgroupID: testCardgroupID, CreatedAt: now, Position: 1},
+		{ID: cursorIDC, CardgroupID: testCardgroupID, CreatedAt: now, Position: 2},
+		{ID: cursorIDA, CardgroupID: testCardgroupID, CreatedAt: old, Position: 0},
+		{ID: cursorIDD, CardgroupID: testCardgroupID, CreatedAt: now, Position: 2},
+		{ID: cursorIDB, CardgroupID: testCardgroupID, CreatedAt: old, Position: 0},
 		{ID: cursorForeignID, CardgroupID: "cg2"},
 	}}
 }
 
 func newCardWalkUsecase(repo *cardWalkRepo) CardUsecase {
 	return NewCardUsecase(repo,
-		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: "cg1", OwnerID: "u1"}},
+		&mockCardgroupRepoForCard{findResult: &domain.Cardgroup{ID: testCardgroupID, OwnerID: "u1"}},
 		newTestLogger(),
 	)
 }
@@ -90,7 +90,7 @@ func cardWalkIDs(out *Connection[*domain.Card]) []string {
 func fetchCardWalkPage(t *testing.T, uc CardUsecase, after *PageCursor) *Connection[*domain.Card] {
 	t.Helper()
 	out, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-		CardgroupID: "cg1", First: intPtr(2), After: after,
+		CardgroupID: testCardgroupID, First: intPtr(2), After: after,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error paging: %v", err)
@@ -126,7 +126,7 @@ func TestCardCursorWalk_EmitsBatchOrderKeys(t *testing.T) {
 
 func listCardsWithCursor(uc CardUsecase, cur *PageCursor) error {
 	_, err := uc.ListCardsByCardgroupConnection(authedCtx("u1"), CardConnectionInput{
-		CardgroupID: "cg1", First: intPtr(2), After: cur,
+		CardgroupID: testCardgroupID, First: intPtr(2), After: cur,
 	})
 	return err
 }

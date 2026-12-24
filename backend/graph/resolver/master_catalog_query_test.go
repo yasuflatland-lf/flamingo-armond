@@ -27,7 +27,8 @@ type stubMasterCatalogUC struct {
 	importOut usecase.ImportMasterOutcome
 	gotImport string
 
-	mergeOut usecase.MergeMasterOutcome
+	mergeInput usecase.MergeMasterInput
+	mergeOut   usecase.MergeMasterOutcome
 
 	previewOut usecase.PreviewMergeOutcome
 
@@ -84,11 +85,13 @@ func (s *stubMasterCatalogUC) SeedDefaultStarters(_ context.Context) ([]*domain.
 	return s.seedOut, nil
 }
 
-func (s *stubMasterCatalogUC) MergeMaster(_ context.Context, _ string, _ domain.CardgroupID) (usecase.MergeMasterOutcome, error) {
+func (s *stubMasterCatalogUC) MergeMaster(_ context.Context, in usecase.MergeMasterInput) (usecase.MergeMasterOutcome, error) {
+	s.mergeInput = in
 	return s.mergeOut, nil
 }
 
-func (s *stubMasterCatalogUC) PreviewMergeMaster(_ context.Context, _ string, _ domain.CardgroupID) (usecase.PreviewMergeOutcome, error) {
+func (s *stubMasterCatalogUC) PreviewMergeMaster(_ context.Context, in usecase.MergeMasterInput) (usecase.PreviewMergeOutcome, error) {
+	s.mergeInput = in
 	return s.previewOut, nil
 }
 

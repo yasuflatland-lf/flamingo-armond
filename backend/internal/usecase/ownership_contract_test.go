@@ -38,7 +38,7 @@ func (f *ownershipFixture) learn() LearnUsecase {
 }
 
 func (f *ownershipFixture) catalog() MasterCatalogImportUsecase {
-	masters := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{"master": {}}}
+	masters := &fakeMasterCGRepo{byID: map[string]*domain.MasterCardgroup{masterTestDeckID: {ID: masterTestDeckID}}}
 	decks := NewMasterDeckUsecase(masters, &fakeMasterCardRepo{}, &f.merged, &f.destinations,
 		&mockAdminRoleTxReader{}, stubTxRunner, newTestLogger())
 	return NewMasterCatalogImportUsecase(masters, decks)
@@ -84,17 +84,17 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 			return f.learn().PracticeTodaysCards(f.ctx, f.id, nil)
 		}},
 		{"mergeMasterCardgroup", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
-			return f.catalog().MergeMaster(f.ctx, "master", domain.CardgroupID(f.id))
+			return f.catalog().MergeMaster(f.ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: f.id})
 		}},
 		{"mergeMasterCardgroupPreview", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
-			return f.catalog().PreviewMergeMaster(f.ctx, "master", domain.CardgroupID(f.id))
+			return f.catalog().PreviewMergeMaster(f.ctx, MergeMasterInput{MasterCardgroupID: masterTestDeckID, CardgroupID: f.id})
 		}},
 		{"handleSwipe", "cardgroupId", "cardgroup not found", func(f *ownershipFixture) (any, error) {
 			// The owner-scoped lock cannot see a card in a foreign deck.
 			f.cards.findErr = repository.ErrNotFound
 			uc := NewSwipeUsecase(fakeTxRunner(), &f.cards, &f.groups, &f.reviews,
 				service.NewFSRSScheduler(), &mockUserCardFSRSRepository{}, newTestLogger())
-			return uc.HandleSwipe(f.ctx, HandleSwipeInput{CardID: "card", CardgroupID: domain.CardgroupID(f.id), Rating: int(domain.RatingEasy)})
+			return uc.HandleSwipe(f.ctx, HandleSwipeInput{CardID: testCardID, CardgroupID: f.id, Rating: int(domain.RatingEasy)})
 		}},
 		{"updateCardgroup", "id", "cardgroup not found", func(f *ownershipFixture) (any, error) {
 			return f.group().Update(f.ctx, f.id, UpdateCardgroupInput{Name: ptr("changed")})
@@ -103,10 +103,10 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 			return nil, f.group().Delete(f.ctx, f.id)
 		}},
 		{"updateCard", "id", "card not found", func(f *ownershipFixture) (any, error) {
-			return f.card().Update(f.ctx, "card", UpdateCardInput{Front: ptr("changed")})
+			return f.card().Update(f.ctx, testCardID, UpdateCardInput{Front: ptr("changed")})
 		}},
 		{"deleteCard", "id", "card not found", func(f *ownershipFixture) (any, error) {
-			return nil, f.card().Delete(f.ctx, "card")
+			return nil, f.card().Delete(f.ctx, testCardID)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -114,7 +114,7 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 				ids := rapid.StringMatching(`[a-z0-9]{1,16}`)
 				caller := ids.Draw(t, "caller")
 				owner := ids.Filter(func(id string) bool { return id != caller }).Draw(t, "owner")
-				id := ids.Draw(t, "deck")
+				id := rapid.StringMatching(`[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}`).Draw(t, "deck")
 				ctx := authedCtx(caller)
 				type response struct {
 					value          any
@@ -132,7 +132,7 @@ func TestOwnership_ForeignCardgroupIsIndistinguishableFromMissing(t *testing.T) 
 					if missingCard {
 						f.cards.findErr = repository.ErrNotFound
 					} else {
-						f.cards.findResult = &domain.Card{ID: "card", CardgroupID: domain.CardgroupID(id)}
+						f.cards.findResult = &domain.Card{ID: testCardID, CardgroupID: domain.CardgroupID(id)}
 					}
 
 					out, err := tc.call(f)

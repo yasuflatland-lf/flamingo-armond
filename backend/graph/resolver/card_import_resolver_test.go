@@ -115,7 +115,7 @@ func TestCardImport_AnonymousForwardsEmptyPayload(t *testing.T) {
 	}
 	srv := newImportCardsSrv(mock)
 	const payload = "YXBwbGUgZnJ1aXQ="
-	resp := gqlRequest(t, srv, t.Context(), importCardsMutation("cg-1", payload))
+	resp := gqlRequest(t, srv, t.Context(), importCardsMutation(testCardgroupID, payload))
 	require.NotContains(t, resp, "errors")
 	assert.Equal(t, usecase.ImportText{}, mock.importPayload)
 
@@ -129,7 +129,7 @@ func TestCardImport_ForwardsMalformedPayload(t *testing.T) {
 	mock := &mockCardImportUsecase{}
 	srv := newImportCardsSrv(mock)
 	ctx := authedCtx("u1")
-	resp := gqlRequest(t, srv, ctx, importCardsMutation("cg-1", "not base64!"))
+	resp := gqlRequest(t, srv, ctx, importCardsMutation(testCardgroupID, "not base64!"))
 	require.NotContains(t, resp, "errors")
 	require.Equal(t, usecase.ImportText{Malformed: true}, mock.importPayload)
 
@@ -152,7 +152,7 @@ func TestImportCards_ResolverHappyPath(t *testing.T) {
 	}
 	srv := newImportCardsSrv(mock)
 	payload := base64.StdEncoding.EncodeToString([]byte("apple fruit"))
-	resp := gqlRequest(t, srv, authedCtx("u1"), importCardsMutation("cg-1", payload))
+	resp := gqlRequest(t, srv, authedCtx("u1"), importCardsMutation(testCardgroupID, payload))
 	require.Equal(t, usecase.ImportText{Text: "apple fruit"}, mock.importPayload)
 
 	if _, hasErrs := resp["errors"]; hasErrs {
@@ -204,7 +204,7 @@ func TestImportCards_ResolverMapsValidationErrorLine(t *testing.T) {
 	}
 	srv := newImportCardsSrv(mock)
 	payload := base64.StdEncoding.EncodeToString([]byte("apple fruit"))
-	resp := gqlRequest(t, srv, authedCtx("u1"), importCardsMutation("cg-1", payload))
+	resp := gqlRequest(t, srv, authedCtx("u1"), importCardsMutation(testCardgroupID, payload))
 
 	if _, hasErrs := resp["errors"]; hasErrs {
 		t.Fatalf("unexpected top-level errors: %v", resp["errors"])
