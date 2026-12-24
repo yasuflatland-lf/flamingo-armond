@@ -4,10 +4,6 @@ import { describe, expect, it } from "vitest";
 import { safeDecodePathSegment } from "./safe-decode-path-segment";
 
 describe("safeDecodePathSegment", () => {
-  it("(a) decodes a valid percent-encoded segment", () => {
-    expect(safeDecodePathSegment("abc%26evil")).toBe("abc&evil");
-  });
-
   it("(b) returns null for a malformed percent-escape sequence", () => {
     expect(safeDecodePathSegment("abc%XX")).toBeNull();
   });

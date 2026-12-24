@@ -45,9 +45,10 @@ type AdminUserUsecase interface {
 type adminUserRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.User, error)
 	UpdateTxVersioned(ctx context.Context, tx repository.Tx, id string, patch repository.UserUpdate, expectedVersion int64) error
+	FindCursor(ctx context.Context, id string) (*repository.UserCursor, error)
 	ListPage(
 		ctx context.Context,
-		after *string,
+		after *repository.UserCursor,
 		first int,
 		search *string,
 	) ([]*domain.User, error)
@@ -111,21 +112,23 @@ func (u *adminUserUsecase) List(
 	if err := rejectOrderedCursor(afterCur, "after"); err != nil {
 		return nil, err
 	}
-	afterID := afterCur.ID
-	var afterPtr *string
+	var cursor *repository.UserCursor
 	if afterPresent {
-		afterPtr = &afterID
+		cursor, err = u.users.FindCursor(ctx, afterCur.ID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, ucerr.NewValidationError("after", "cursor not found")
+		}
+		if err != nil {
+			return nil, wrapInfraErr(err, "usecase: admin user: list: hydrate cursor")
+		}
 	}
 
 	return buildConnection(wantFirst, afterPresent, connectionSpec[*domain.User]{
 		id: func(u *domain.User) string { return string(u.ID) },
 	}, func(repoFirst int) ([]*domain.User, error) {
-		rows, e := u.users.ListPage(ctx, afterPtr, repoFirst, search)
-		if e != nil {
-			if errors.Is(e, repository.ErrCursorNotFound) {
-				return nil, ucerr.NewValidationError("after", "cursor not found")
-			}
-			return nil, wrapInfraErr(e, "usecase: admin user: list")
+		rows, err := u.users.ListPage(ctx, cursor, repoFirst, search)
+		if err != nil {
+			return nil, wrapInfraErr(err, "usecase: admin user: list")
 		}
 		return rows, nil
 	}, func(ctx context.Context) (int64, error) {

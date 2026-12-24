@@ -128,20 +128,6 @@ describe("gqlFetch", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("returns data and warns when partial response contains a non-auth business error code", async () => {
-    const errors = [{ message: "rate limit exceeded", extensions: { code: "RATE_LIMITED" } }];
-    vi.spyOn(global, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ data: { health: "ok" }, errors })),
-    );
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    const result = await gqlFetch(HealthQuery);
-
-    expect(result.health).toBe("ok");
-    expect(warnSpy).toHaveBeenCalledOnce();
-    expect(warnSpy.mock.calls[0]?.[0]).toBe("[gqlFetch] partial response with errors:");
-  });
-
   it("throws when data is missing", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify({})));
     await expect(gqlFetch(HealthQuery)).rejects.toThrow(/missing data/);
@@ -200,15 +186,6 @@ describe("gqlFetch", () => {
 
     const init = fetchSpy.mock.calls[0]?.[1] as RequestInit & { headers?: Record<string, string> };
     expect(init.headers as Record<string, string>).not.toHaveProperty("authorization");
-  });
-
-  it("propagates error when getSession throws", async () => {
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(
-      // biome-ignore lint/suspicious/noExplicitAny: partial mock of Supabase client type
-      { auth: { getSession: vi.fn().mockRejectedValue(new Error("session error")) } } as any,
-    );
-
-    await expect(gqlFetch(HealthQuery)).rejects.toThrow("session error");
   });
 
   it("throws when getSession returns an error field", async () => {

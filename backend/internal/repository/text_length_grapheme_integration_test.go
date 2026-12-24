@@ -185,6 +185,105 @@ func TestCardRepository_UpsertManyTx_CheckViolation_ClassifiesAsTextLengthError(
 	require.Equal(t, "cards_back_length", v.Constraint)
 }
 
+func TestTextLengthCheckViolation_ClassifiesOnEveryWriter(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testDB.GORM
+	cardRepo := repository.NewCardRepository(db)
+	masterCardRepo := repository.NewMasterCardRepository(db)
+	masterCardgroupRepo := repository.NewMasterCardgroupRepository(db)
+	runTx := repository.NewTxRunner(db)
+
+	group := insertCardgroup(t, ctx, insertAuthUser(t, ctx))
+	card := newCard(group.ID, "front", "back")
+	require.NoError(t, cardRepo.Create(ctx, card))
+	masterGroup := insertMCGForCardTest(t, ctx, "Length check")
+	masterCard := newMasterCard(masterGroup.ID, "front", "back", 0)
+	createMasterCardForTest(t, ctx, masterCardRepo, masterCard)
+
+	back := strings.Repeat("a", 10001)
+	name := strings.Repeat("a", 2001)
+	tests := []struct {
+		writer     string
+		constraint string
+		field      string
+		write      func() error
+	}{
+		{
+			writer:     "card.Update",
+			constraint: "cards_back_length",
+			field:      "back",
+			write: func() error {
+				_, err := cardRepo.Update(ctx, card.ID, repository.CardUpdate{Back: &back})
+				return err
+			},
+		},
+		{
+			writer:     "masterCard.CreateTx",
+			constraint: "master_cards_back_length",
+			field:      "back",
+			write: func() error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					return masterCardRepo.CreateTx(ctx, tx, newMasterCard(masterGroup.ID, "create", back, 1))
+				})
+			},
+		},
+		{
+			writer:     "masterCard.UpdateTx",
+			constraint: "master_cards_back_length",
+			field:      "back",
+			write: func() error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					_, err := masterCardRepo.UpdateTx(ctx, tx, masterCard.ID, repository.MasterCardUpdate{Back: &back})
+					return err
+				})
+			},
+		},
+		{
+			writer:     "masterCard.UpsertManyTx",
+			constraint: "master_cards_back_length",
+			field:      "back",
+			write: func() error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					_, err := masterCardRepo.UpsertManyTx(ctx, tx, []*domain.MasterCard{
+						newMasterCard(masterGroup.ID, "upsert", back, 2),
+					})
+					return err
+				})
+			},
+		},
+		{
+			writer:     "masterCardgroup.CreateTx",
+			constraint: "master_cardgroups_name_length",
+			field:      "name",
+			write: func() error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					return masterCardgroupRepo.CreateTx(ctx, tx, newMasterCardgroupMinimal(name))
+				})
+			},
+		},
+		{
+			writer:     "masterCardgroup.UpdateTx",
+			constraint: "master_cardgroups_name_length",
+			field:      "name",
+			write: func() error {
+				return runTx(ctx, func(tx repository.Tx) error {
+					_, err := masterCardgroupRepo.UpdateTx(ctx, tx, masterGroup.ID, repository.MasterCardgroupUpdate{Name: &name})
+					return err
+				})
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.writer, func(t *testing.T) {
+			var violation *repository.TextLengthViolationError
+			require.ErrorAs(t, tc.write(), &violation)
+			require.Equal(t, tc.constraint, violation.Constraint)
+			require.Equal(t, tc.field, violation.Field)
+		})
+	}
+}
+
 // Random characters keep pglz from compressing the input below the B-tree limit.
 func incompressibleFront(marks int) string {
 	r := rand.New(rand.NewPCG(1, 2))

@@ -9,9 +9,9 @@ import (
 
 	"github.com/rotisserie/eris"
 	"github.com/vektah/gqlparser/v2/gqlerror"
+	"pgregory.net/rapid"
 
 	"backend/internal/gqlerr"
-	"backend/internal/gqlerr/gqlerrtest"
 	"backend/internal/usecase/ucerr"
 )
 
@@ -23,125 +23,72 @@ func silenceLogger(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 }
 
-func TestFromUsecaseError(t *testing.T) {
-	// Run serially because subtests mutate the global slog default.
-	type tc struct {
-		name        string
-		err         error
-		wantNil     bool
-		wantCode    gqlerr.Code
-		wantMessage string
-		wantField   string
-	}
-
-	cases := []tc{
-		{
-			name:    "nil input returns nil",
-			err:     nil,
-			wantNil: true,
-		},
-		{
-			name:        "context.Canceled returns CANCELLED",
-			err:         context.Canceled,
-			wantCode:    gqlerr.CodeCancelled,
-			wantMessage: "request cancelled",
-		},
-		{
-			name:        "context.DeadlineExceeded returns CANCELLED",
-			err:         context.DeadlineExceeded,
-			wantCode:    gqlerr.CodeCancelled,
-			wantMessage: "request cancelled",
-		},
-		{
-			name:        "eris-wrapped context.Canceled returns CANCELLED (wrap traversal)",
-			err:         eris.Wrap(context.Canceled, "outer: cancel race"),
-			wantCode:    gqlerr.CodeCancelled,
-			wantMessage: "request cancelled",
-		},
-		{
-			name:        "ErrUnauthenticated returns UNAUTHENTICATED",
-			err:         ucerr.ErrUnauthenticated,
-			wantCode:    gqlerr.CodeUnauthenticated,
-			wantMessage: "unauthenticated",
-		},
-		{
-			name:        "display name missing",
-			err:         ucerr.ErrDisplayNameMissing,
-			wantCode:    gqlerr.CodeDisplayNameRequired,
-			wantMessage: "display name required",
-		},
-		{
-			name:        "eris-wrapped ErrUnauthenticated returns UNAUTHENTICATED",
-			err:         eris.Wrap(ucerr.ErrUnauthenticated, "outer: cardgroup"),
-			wantCode:    gqlerr.CodeUnauthenticated,
-			wantMessage: "unauthenticated",
-		},
-		{
-			name:        "ValidationError returns BAD_USER_INPUT with field and message",
-			err:         &ucerr.ValidationError{Field: "first", Message: "first or last must be > 0"},
-			wantCode:    gqlerr.CodeBadUserInput,
-			wantMessage: "first or last must be > 0",
-			wantField:   "first",
-		},
-		{
-			name:        "eris-wrapped ValidationError returns BAD_USER_INPUT (errors.As traversal)",
-			err:         eris.Wrap(&ucerr.ValidationError{Field: "after", Message: "cursor not found"}, "outer: cards page"),
-			wantCode:    gqlerr.CodeBadUserInput,
-			wantMessage: "cursor not found",
-			wantField:   "after",
-		},
-		{
-			name:        "ForbiddenError returns FORBIDDEN with message",
-			err:         &ucerr.ForbiddenError{Message: "admin only"},
-			wantCode:    gqlerr.CodeForbidden,
-			wantMessage: "admin only",
-		},
-		{
-			name:        "eris-wrapped ForbiddenError returns FORBIDDEN (errors.As traversal)",
-			err:         eris.Wrap(&ucerr.ForbiddenError{Message: "admin only"}, "outer: cardgroup"),
-			wantCode:    gqlerr.CodeForbidden,
-			wantMessage: "admin only",
-		},
-		{
-			name:        "unknown error returns INTERNAL",
-			err:         errors.New("boom"),
-			wantCode:    gqlerr.CodeInternal,
-			wantMessage: "internal server error",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			silenceLogger(t)
-
-			got := gqlerr.FromUsecaseError(context.Background(), tc.err)
-
-			if tc.wantNil {
-				if got != nil {
-					t.Errorf("FromUsecaseError(nil) = %v, want nil", got)
-				}
-				return
+func TestFromUsecaseError_Property_ClassifiesByCauseKind(t *testing.T) {
+	silenceLogger(t)
+	rapid.Check(t, func(t *rapid.T) {
+		word := rapid.StringMatching("[a-z]{1,8}")
+		field := word.Draw(t, "field")
+		message := word.Draw(t, "message")
+		kinds := []struct {
+			cause                error
+			code, message, field string
+		}{
+			{context.Canceled, "CANCELLED", "request cancelled", ""},
+			{context.DeadlineExceeded, "CANCELLED", "request cancelled", ""},
+			{ucerr.ErrUnauthenticated, "UNAUTHENTICATED", "unauthenticated", ""},
+			{ucerr.ErrDisplayNameMissing, "DISPLAY_NAME_REQUIRED", "display name required", ""},
+			{ucerr.NewValidationError(field, message), "BAD_USER_INPUT", message, field},
+			{ucerr.NewForbiddenError(message), "FORBIDDEN", message, ""},
+			{errors.New(message), "INTERNAL", "internal server error", ""},
+		}
+		want := rapid.SampledFrom(kinds).Draw(t, "kind")
+		err := want.cause
+		for range rapid.IntRange(0, 5).Draw(t, "depth") {
+			err = eris.Wrap(err, "gqlerr: test")
+		}
+		got := gqlerr.FromUsecaseError(context.Background(), err)
+		gqe, ok := errors.AsType[*gqlerror.Error](got)
+		if !ok {
+			t.Fatalf("got %T, want *gqlerror.Error", got)
+		}
+		if code := gqe.Extensions["code"]; code != want.code || gqe.Message != want.message {
+			t.Fatalf("code/message = %v/%q, want %s/%q", code, gqe.Message, want.code, want.message)
+		}
+		value, present := gqe.Extensions["field"]
+		if want.field == "" {
+			if present {
+				t.Fatalf("unexpected field extension: %v", value)
 			}
+		} else if value != want.field {
+			t.Fatalf("field = %v, want %q", value, want.field)
+		}
+	})
+}
 
-			if !gqlerrtest.IsCode(got, tc.wantCode) {
-				t.Errorf("IsCode(%v) = false, want true for code %q", got, tc.wantCode)
+func TestFromUsecaseError_Property_CancellationWinsOverUnauthenticated(t *testing.T) {
+	silenceLogger(t)
+	rapid.Check(t, func(t *rapid.T) {
+		cancel := rapid.SampledFrom([]error{context.Canceled, context.DeadlineExceeded}).Draw(t, "cancellation")
+		depth := rapid.IntRange(0, 3).Draw(t, "depth")
+		for _, err := range []error{
+			errors.Join(cancel, ucerr.ErrUnauthenticated),
+			errors.Join(ucerr.ErrUnauthenticated, cancel),
+		} {
+			for range depth {
+				err = eris.Wrap(err, "gqlerr: test")
 			}
+			got := gqlerr.FromUsecaseError(context.Background(), err)
+			gqe, ok := errors.AsType[*gqlerror.Error](got)
+			if !ok || gqe.Extensions["code"] != "CANCELLED" {
+				t.Fatalf("FromUsecaseError(%v) = %+v, want CANCELLED", err, got)
+			}
+		}
+	})
+}
 
-			var gqe *gqlerror.Error
-			if !errors.As(got, &gqe) {
-				t.Fatalf("returned error is not *gqlerror.Error: %T", got)
-			}
-
-			if gqe.Message != tc.wantMessage {
-				t.Errorf("Message = %q, want %q", gqe.Message, tc.wantMessage)
-			}
-
-			if tc.wantField != "" {
-				field, _ := gqe.Extensions["field"].(string)
-				if field != tc.wantField {
-					t.Errorf("Extensions[field] = %q, want %q", field, tc.wantField)
-				}
-			}
-		})
+func TestFromUsecaseError_NilReturnsNil(t *testing.T) {
+	silenceLogger(t)
+	if got := gqlerr.FromUsecaseError(context.Background(), nil); got != nil {
+		t.Errorf("FromUsecaseError(nil) = %v, want nil", got)
 	}
 }
