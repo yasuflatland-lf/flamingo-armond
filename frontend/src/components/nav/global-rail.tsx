@@ -39,7 +39,7 @@ const HOVER_CLOSE_DELAY_MS = 150;
 export function GlobalRail({ user, isAdmin }: GlobalRailProps) {
   const t = useTranslations("Nav");
   const pathname = usePathname();
-  const { state, setOpen, isMobile } = useSidebar();
+  const { state, setOpen } = useSidebar();
   const logout = useLogout();
 
   // Use a ref to avoid an async update dropping a pointerenter in the same frame as the timeout.
@@ -62,7 +62,6 @@ export function GlobalRail({ user, isAdmin }: GlobalRailProps) {
   }, []);
 
   const handlePointerEnter = () => {
-    if (isMobile) return;
     clearHoverTimer();
     if (state === "collapsed") {
       setOpen(true);
@@ -70,7 +69,6 @@ export function GlobalRail({ user, isAdmin }: GlobalRailProps) {
   };
 
   const handlePointerLeave = () => {
-    if (isMobile) return;
     clearHoverTimer();
     hoverCloseTimerRef.current = setTimeout(() => {
       setOpen(false);
